@@ -3,6 +3,7 @@ package db
 import (
     "database/sql"
     "encoding/json"
+    "fmt"
     "log"
 
     _ "github.com/lib/pq"
@@ -16,6 +17,12 @@ func InitDB(dsn string) {
     if err != nil {
         log.Fatalf("db open: %v", err)
     }
+    
+    // Set connection pool settings
+    Conn.SetMaxOpenConns(25)
+    Conn.SetMaxIdleConns(5)
+    Conn.SetConnMaxLifetime(5 * 60 * 1000000000) // 5 minutes
+    
     if err = Conn.Ping(); err != nil {
         log.Fatalf("db ping: %v", err)
     }
@@ -61,19 +68,27 @@ func SaveGame(game *GameModel) error {
     if err != nil { return err }
 
     for _, p := range game.Players {
-        handJSON, _ := json.Marshal(p.Hand)
+        handJSON, err := json.Marshal(p.Hand)
+        if err != nil {
+            return fmt.Errorf("marshal hand for player %s: %w", p.ID, err)
+        }
+        
         _, err = tx.Exec(`
             INSERT INTO players (id, connected) VALUES ($1,$2)
             ON CONFLICT (id) DO NOTHING
         `, p.ID, p.Connected)
-        if err != nil { return err }
+        if err != nil {
+            return fmt.Errorf("insert player %s: %w", p.ID, err)
+        }
 
         _, err = tx.Exec(`
             INSERT INTO game_players (game_id, player_id, hand, score)
             VALUES ($1,$2,$3,$4)
             ON CONFLICT (game_id, player_id) DO UPDATE SET hand=$3, score=$4
         `, game.ID, p.ID, handJSON, p.Score)
-        if err != nil { return err }
+        if err != nil {
+            return fmt.Errorf("insert game_player %s: %w", p.ID, err)
+        }
     }
 
     return tx.Commit()
@@ -87,24 +102,46 @@ func LoadGame(gameID string) (*GameModel, error) {
     }
 
     rows, err := Conn.Query(`SELECT player_id, hand, score FROM game_players WHERE game_id=$1`, gameID)
-    if err != nil { return nil, err }
+    if err != nil {
+        return nil, fmt.Errorf("query game_players: %w", err)
+    }
     defer rows.Close()
+    
     for rows.Next() {
         var pid string
         var handJSON []byte
         var score int
-        rows.Scan(&pid, &handJSON, &score)
+        if err := rows.Scan(&pid, &handJSON, &score); err != nil {
+            return nil, fmt.Errorf("scan game_player: %w", err)
+        }
+        
         var hand []string
-        json.Unmarshal(handJSON, &hand)
+        if err := json.Unmarshal(handJSON, &hand); err != nil {
+            return nil, fmt.Errorf("unmarshal hand for player %s: %w", pid, err)
+        }
+        
         gm.Players = append(gm.Players, &PlayerModel{ID: pid, Hand: hand, Score: score})
     }
+    
+    if err := rows.Err(); err != nil {
+        return nil, fmt.Errorf("rows error: %w", err)
+    }
+    
     return gm, nil
 }
 
 func SaveRound(gameID string, round int, tableCards map[string]string, winner string) error {
-    b, _ := json.Marshal(tableCards)
-    _, err := Conn.Exec(`INSERT INTO rounds (game_id, round_number, table_cards, winner) VALUES ($1,$2,$3,$4)`, gameID, round, b, winner)
-    return err
+    b, err := json.Marshal(tableCards)
+    if err != nil {
+        return fmt.Errorf("marshal table_cards: %w", err)
+    }
+    
+    _, err = Conn.Exec(`INSERT INTO rounds (game_id, round_number, table_cards, winner) VALUES ($1,$2,$3,$4)`, gameID, round, b, winner)
+    if err != nil {
+        return fmt.Errorf("insert round: %w", err)
+    }
+    
+    return nil
 }
 
 type LobbyEntry struct {
@@ -124,14 +161,24 @@ func LobbyUpsert(playerID string, ready bool, rounds int) error {
 
 func LobbyList() ([]LobbyEntry, error) {
     rows, err := Conn.Query(`SELECT player_id, ready, selected_rounds FROM lobby`)
-    if err != nil { return nil, err }
+    if err != nil {
+        return nil, fmt.Errorf("query lobby: %w", err)
+    }
     defer rows.Close()
+    
     var res []LobbyEntry
     for rows.Next() {
         var e LobbyEntry
-        rows.Scan(&e.PlayerID, &e.Ready, &e.Rounds)
+        if err := rows.Scan(&e.PlayerID, &e.Ready, &e.Rounds); err != nil {
+            return nil, fmt.Errorf("scan lobby entry: %w", err)
+        }
         res = append(res, e)
     }
+    
+    if err := rows.Err(); err != nil {
+        return nil, fmt.Errorf("rows error: %w", err)
+    }
+    
     return res, nil
 }
 

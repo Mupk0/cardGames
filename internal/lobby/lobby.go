@@ -86,32 +86,34 @@ func ListPlayers() []string {
 }
 
 // ===== Функция для API: создать игру =====
+// TryStartGameForAPI adds player to in-memory lobby and creates a game if there are at least 2 players
 func TryStartGameForAPI(playerID string) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 
-	// Если игрок уже в лобби
+	// Add player to in-memory lobby if not already present
 	if _, exists := lobbyPlayers[playerID]; !exists {
 		lobbyPlayers[playerID] = true
 	}
 
-	// Если есть хотя бы 1 игрок в лобби, создаём игру
-	if len(lobbyPlayers) >= 1 {
-		var players []string
-		for p := range lobbyPlayers {
-			players = append(players, p)
-		}
-
-		// Создаём игру через internal/game
-		gameID := gm.CreateGame(players)
-
-		// Убираем игроков из лобби
-		for _, p := range players {
-			delete(lobbyPlayers, p)
-		}
-
-		return gameID, nil
+	// Need at least 2 players to start a game
+	if len(lobbyPlayers) < 2 {
+		return "", errors.New("недостаточно игроков для начала игры (нужно минимум 2)")
 	}
 
-	return "", errors.New("нет других игроков для начала игры")
+	// Collect all players from lobby
+	var players []string
+	for p := range lobbyPlayers {
+		players = append(players, p)
+	}
+
+	// Create game through internal/game
+	gameID := gm.CreateGame(players)
+
+	// Remove players from in-memory lobby
+	for _, p := range players {
+		delete(lobbyPlayers, p)
+	}
+
+	return gameID, nil
 }

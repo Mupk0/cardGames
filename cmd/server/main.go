@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/lobby"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/example/cardgame-backend/internal/ws"
 )
@@ -38,8 +37,8 @@ func main() {
 	// Оборачиваем CORS
 	handler := corsMiddleware(mux)
 
-	log.Println("✅ Server running on :8080")
-	log.Fatal(http.ListenAndServe(":8080", handler))
+	log.Printf("✅ Server running on %s", cfg.HTTPAddr)
+	log.Fatal(http.ListenAndServe(cfg.HTTPAddr, handler))
 }
 
 // ===== CORS Middleware =====
@@ -58,58 +57,48 @@ func corsMiddleware(next http.Handler) http.Handler {
 
 // ===== API Handlers =====
 func newGameHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
 	playerID := r.URL.Query().Get("player_id")
 	if playerID == "" {
+		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(JSONResponse{Status: "error", Message: "player_id required"})
 		return
 	}
 
 	gameID, err := ws.CreateNewGameForPlayer(playerID)
 	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(JSONResponse{Status: "error", Message: err.Error()})
 		return
 	}
 
-	json.NewEncoder(w).Encode(JSONResponse{
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(JSONResponse{
 		Status: "ok",
 		Data: map[string]string{
 			"game_id": gameID,
 		},
-	})
+	}); err != nil {
+		log.Printf("Error encoding response: %v", err)
+	}
 }
 
 func lobbyHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	
 	lobbyPlayers, err := ws.GetLobbyPlayers()
 	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(JSONResponse{Status: "error", Message: err.Error()})
 		return
 	}
-	json.NewEncoder(w).Encode(JSONResponse{
+	
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(JSONResponse{
 		Status: "ok",
 		Data:   lobbyPlayers,
-	})
-}
-
-func CreateNewGameForPlayer(playerID string) (string, error) {
-	gameID, err := lobby.TryStartGameForAPI(playerID)
-	if err != nil {
-		return "", err
+	}); err != nil {
+		log.Printf("Error encoding response: %v", err)
 	}
-	return gameID, nil
-}
-
-func GetLobbyPlayers() ([]map[string]interface{}, error) {
-	entries, err := db.LobbyList()
-	if err != nil {
-		return nil, err
-	}
-	var players []map[string]interface{}
-	for _, e := range entries {
-		players = append(players, map[string]interface{}{
-			"id":     e.PlayerID,
-			"ready":  e.Ready,
-			"rounds": e.Rounds,
-		})
-	}
-	return players, nil
 }
