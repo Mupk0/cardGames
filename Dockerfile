@@ -1,14 +1,31 @@
-FROM golang:1.20-alpine AS builder
-WORKDIR /src
+# ---------- BUILD STAGE ----------
+FROM golang:1.22-alpine AS builder
+
+WORKDIR /app
+
+RUN apk add --no-cache git
+
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-WORKDIR /src/cmd/server
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server
 
-FROM alpine:3.18
+# Собираем Go-сервер
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o server ./cmd/server
+
+# ---------- RUNTIME STAGE ----------
+FROM alpine:latest
+
+WORKDIR /app
+
 RUN apk add --no-cache ca-certificates
-COPY --from=builder /app/server /app/server
+
+# Копируем бинарник
+COPY --from=builder /app/server .
+
+# Копируем веб-клиент
+COPY --from=builder /app/web ./web
+
 EXPOSE 8080
-ENTRYPOINT ["/app/server"]
+
+CMD ["./server"]

@@ -143,3 +143,27 @@ func broadcastLobby() {
 		c.WriteMessage(websocket.TextMessage, b)
 	}
 }
+
+func CreateNewGameForPlayer(playerID string) (string, error) {
+	gameID, err := lobby.TryStartGameForAPI(playerID)
+	if err != nil {
+		return "", err
+	}
+	return gameID, nil
+}
+
+func GetLobbyPlayers() ([]map[string]interface{}, error) {
+	entries, err := db.LobbyList()
+	if err != nil {
+		return nil, err
+	}
+	var players []map[string]interface{}
+	for _, e := range entries {
+		players = append(players, map[string]interface{}{
+			"id":     e.PlayerID,
+			"ready":  e.Ready,
+			"rounds": e.Rounds,
+		})
+	}
+	return players, nil
+}

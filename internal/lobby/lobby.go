@@ -1,44 +1,117 @@
 package lobby
 
 import (
-    "fmt"
-    "github.com/example/cardgame-backend/internal/db"
-    gm "github.com/example/cardgame-backend/internal/game"
-    "time"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/example/cardgame-backend/internal/db"
+	gm "github.com/example/cardgame-backend/internal/game"
 )
 
 // TryStartGame checks lobby entries and starts a game when >=2 players ready
 func TryStartGame() (string, error) {
-    entries, err := db.LobbyList()
-    if err != nil { return "", err }
-    var ready []db.LobbyEntry
-    maxRounds := 50
-    for _, e := range entries {
-        if e.Ready {
-            ready = append(ready, e)
-            if e.Rounds > maxRounds { maxRounds = e.Rounds }
-        }
-    }
-    if len(ready) < 2 { return "", nil }
+	entries, err := db.LobbyList()
+	if err != nil {
+		return "", err
+	}
+	var ready []db.LobbyEntry
+	maxRounds := 50
+	for _, e := range entries {
+		if e.Ready {
+			ready = append(ready, e)
+			if e.Rounds > maxRounds {
+				maxRounds = e.Rounds
+			}
+		}
+	}
+	if len(ready) < 2 {
+		return "", nil
+	}
 
-    // create game id
-    gameID := fmt.Sprintf("game_%d", time.Now().UnixNano())
-    // build GameModel
-    gmobj := &db.GameModel{ID: gameID, MaxRounds: maxRounds}
-    deck := gm.GenerateDeck()
-    // simple deal 5 to each and persist
-    for _, r := range ready {
-        p := &db.PlayerModel{ID: r.PlayerID, Hand: []string{}}
-        for i:=0;i<5 && len(deck)>0;i++ {
-            p.Hand = append(p.Hand, deck[0]); deck = deck[1:]
-        }
-        gmobj.Players = append(gmobj.Players, p)
-    }
-    if err := db.SaveGame(gmobj); err != nil { return "", err }
+	// create game id
+	gameID := fmt.Sprintf("game_%d", time.Now().UnixNano())
+	// build GameModel
+	gmobj := &db.GameModel{ID: gameID, MaxRounds: maxRounds}
+	deck := gm.GenerateDeck()
+	// simple deal 5 to each and persist
+	for _, r := range ready {
+		p := &db.PlayerModel{ID: r.PlayerID, Hand: []string{}}
+		for i := 0; i < 5 && len(deck) > 0; i++ {
+			p.Hand = append(p.Hand, deck[0])
+			deck = deck[1:]
+		}
+		gmobj.Players = append(gmobj.Players, p)
+	}
+	if err := db.SaveGame(gmobj); err != nil {
+		return "", err
+	}
 
-    // remove from lobby
-    for _, r := range ready {
-        db.LobbyRemove(r.PlayerID)
-    }
-    return gameID, nil
+	// remove from lobby
+	for _, r := range ready {
+		db.LobbyRemove(r.PlayerID)
+	}
+	return gameID, nil
+}
+
+var (
+	lobbyPlayers = make(map[string]bool)
+	mu           sync.Mutex
+)
+
+// Добавляем игрока в лобби
+func AddPlayer(playerID string) {
+	mu.Lock()
+	defer mu.Unlock()
+	lobbyPlayers[playerID] = true
+}
+
+// Убираем игрока из лобби
+func RemovePlayer(playerID string) {
+	mu.Lock()
+	defer mu.Unlock()
+	delete(lobbyPlayers, playerID)
+}
+
+// Список игроков
+func ListPlayers() []string {
+	mu.Lock()
+	defer mu.Unlock()
+	players := make([]string, 0, len(lobbyPlayers))
+	for p := range lobbyPlayers {
+		players = append(players, p)
+	}
+	return players
+}
+
+// ===== Функция для API: создать игру =====
+func TryStartGameForAPI(playerID string) (string, error) {
+	mu.Lock()
+	defer mu.Unlock()
+
+	// Если игрок уже в лобби
+	if _, exists := lobbyPlayers[playerID]; !exists {
+		lobbyPlayers[playerID] = true
+	}
+
+	// Если есть хотя бы 1 игрок в лобби, создаём игру
+	if len(lobbyPlayers) >= 1 {
+		var players []string
+		for p := range lobbyPlayers {
+			players = append(players, p)
+		}
+
+		// Создаём игру через internal/game
+		gameID := gm.CreateGame(players)
+
+		// Убираем игроков из лобби
+		for _, p := range players {
+			delete(lobbyPlayers, p)
+		}
+
+		return gameID, nil
+	}
+
+	return "", errors.New("нет других игроков для начала игры")
 }

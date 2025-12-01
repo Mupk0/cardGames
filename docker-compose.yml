@@ -3,36 +3,31 @@ version: "3.8"
 services:
   db:
     image: postgres:15
+    container_name: cardgame-postgres
     restart: always
     env_file: .env
     environment:
-      - POSTGRES_USER=${POSTGRES_USER}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - POSTGRES_DB=${POSTGRES_DB}
-    volumes:
-      - db-data:/var/lib/postgresql/data
-      - ./migrations:/docker-entrypoint-initdb.d:ro
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
 
-  app:
-    build: .
-    restart: on-failure
-    env_file: .env
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cardgame-server
     depends_on:
       - db
     ports:
       - "8080:8080"
-    volumes:
-      - ./:/cmd
-    command: ["/cmd/server"]
-
-  client:
-    build: ./client
-    container_name: cardgame-client
-    ports:
-      - "3000:80"
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/cardgame?sslmode=disable
     restart: always
 
 volumes:
-  db-data:
+  pgdata:
