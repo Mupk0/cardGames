@@ -1,0 +1,44 @@
+# Go build
+/bin/
+/obj/
+/*.exe
+/*.dll
+/*.so
+/*.dylib
+
+# Go modules
+/go.sum
+
+# IDE / редакторы
+.vscode/
+.idea/
+*.iml
+
+# OS файлы
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+*.log
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# PostgreSQL / SQLite data
+*.db
+pgdata/
+
+# Temporary files
+*.tmp
+*.swp
+*.bak
+
+# Test / coverage
+*.out
+coverage.out
+
+# Misc
+node_modules/
