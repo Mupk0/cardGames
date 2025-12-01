@@ -305,10 +305,77 @@ func broadcastLobby() {
 }
 
 func CreateNewGameForPlayer(playerID string) (string, error) {
-	gameID, err := lobby.TryStartGameForAPI(playerID)
-	if err != nil {
-		return "", err
+	// Ensure player exists in database
+	if err := db.LobbyUpsert(playerID, true, 50); err != nil {
+		return "", fmt.Errorf("failed to add player to lobby: %w", err)
 	}
+
+	// Try to start a game with ready players from database
+	gid, err := lobby.TryStartGame()
+	if err != nil {
+		return "", fmt.Errorf("failed to start game: %w", err)
+	}
+
+	if gid != "" {
+		// Game started with multiple players
+		// Initialize game state
+		gmobj, err := db.LoadGame(gid)
+		if err != nil {
+			return "", fmt.Errorf("failed to load game: %w", err)
+		}
+
+		gameStates.Lock()
+		gameStates.m[gid] = &gameState{
+			tableCards: make(map[string]string),
+			round:      0,
+		}
+		// Set first player as current
+		if len(gmobj.Players) > 0 {
+			gmobj.CurrentPlayerID = gmobj.Players[0].ID
+			gmobj.CurrentRound = 0
+			if err := db.SaveGame(gmobj); err != nil {
+				gameStates.Unlock()
+				return "", fmt.Errorf("failed to save game: %w", err)
+			}
+		}
+		gameStates.Unlock()
+
+		return gid, nil
+	}
+
+	// No game could be started (not enough ready players)
+	// Create a single-player game for this player
+	gameID := fmt.Sprintf("game_%d", time.Now().UnixNano())
+	gmobj := &db.GameModel{
+		ID:           gameID,
+		MaxRounds:    50,
+		CurrentRound: 0,
+	}
+	deck := game.GenerateDeck()
+	p := &db.PlayerModel{
+		ID:        playerID,
+		Hand:      make([]string, 0, 5),
+		Connected: true,
+	}
+	for i := 0; i < 5 && len(deck) > 0; i++ {
+		p.Hand = append(p.Hand, deck[0])
+		deck = deck[1:]
+	}
+	gmobj.Players = append(gmobj.Players, p)
+	gmobj.CurrentPlayerID = playerID
+
+	if err := db.SaveGame(gmobj); err != nil {
+		return "", fmt.Errorf("failed to save game: %w", err)
+	}
+
+	// Initialize game state
+	gameStates.Lock()
+	gameStates.m[gameID] = &gameState{
+		tableCards: make(map[string]string),
+		round:      0,
+	}
+	gameStates.Unlock()
+
 	return gameID, nil
 }
 
@@ -332,6 +399,7 @@ func handlePlayCard(playerID string, msg wsMsg) {
 	card, _ := msg["card"].(string)
 	if card == "" {
 		log.Printf("Invalid card from player %s", playerID)
+		sendErrorToPlayer(playerID, "Invalid card")
 		return
 	}
 
@@ -339,17 +407,20 @@ func handlePlayCard(playerID string, msg wsMsg) {
 	gmobj, gameID := findPlayerGame(playerID)
 	if gmobj == nil {
 		log.Printf("Player %s not in any game", playerID)
+		sendErrorToPlayer(playerID, "You are not in any active game")
 		return
 	}
 
 	if gmobj.Finished {
 		log.Printf("Game %s is finished", gameID)
+		sendErrorToPlayer(playerID, "Game is finished")
 		return
 	}
 
-	// Check if it's player's turn (simple round-robin for now)
+	// Check if it's player's turn
 	if gmobj.CurrentPlayerID != "" && gmobj.CurrentPlayerID != playerID {
-		log.Printf("Not player %s turn", playerID)
+		log.Printf("Not player %s turn (current: %s)", playerID, gmobj.CurrentPlayerID)
+		sendErrorToPlayer(playerID, "Not your turn")
 		return
 	}
 
@@ -357,25 +428,28 @@ func handlePlayCard(playerID string, msg wsMsg) {
 	player := findPlayerInGame(gmobj, playerID)
 	if player == nil {
 		log.Printf("Player %s not found in game", playerID)
+		sendErrorToPlayer(playerID, "Player not found in game")
 		return
 	}
 
+	// Check if player has the card
 	hasCard := false
+	cardIndex := -1
 	for i, c := range player.Hand {
 		if c == card {
 			hasCard = true
-			// Remove card from hand
-			player.Hand = append(player.Hand[:i], player.Hand[i+1:]...)
+			cardIndex = i
 			break
 		}
 	}
 
 	if !hasCard {
 		log.Printf("Player %s doesn't have card %s", playerID, card)
+		sendErrorToPlayer(playerID, fmt.Sprintf("You don't have card %s", card))
 		return
 	}
 
-	// Get or create game state
+	// Get or create game state (lock for the entire operation to prevent race conditions)
 	gameStates.Lock()
 	gs, exists := gameStates.m[gameID]
 	if !exists {
@@ -387,84 +461,140 @@ func handlePlayCard(playerID string, msg wsMsg) {
 	}
 	gameStates.Unlock()
 
+	// Lock game state to check if player already played
 	gs.Lock()
+	// Check if player already played a card in this round
+	if _, alreadyPlayed := gs.tableCards[playerID]; alreadyPlayed {
+		gs.Unlock()
+		log.Printf("Player %s already played a card in this round", playerID)
+		sendErrorToPlayer(playerID, "You already played a card in this round")
+		return
+	}
+
+	// Remove card from hand
+	player.Hand = append(player.Hand[:cardIndex], player.Hand[cardIndex+1:]...)
+
+	// Add card to table
 	gs.tableCards[playerID] = card
+	tableCardsCopy := make(map[string]string)
+	for k, v := range gs.tableCards {
+		tableCardsCopy[k] = v
+	}
 	tableCardsCount := len(gs.tableCards)
+	allPlayersPlayed := tableCardsCount >= len(gmobj.Players)
 	gs.Unlock()
 
-	// Save updated game state
+	// Save updated game state (with card removed from hand)
 	if err := db.SaveGame(gmobj); err != nil {
 		log.Printf("Error saving game: %v", err)
+		sendErrorToPlayer(playerID, "Error saving game state")
 		return
 	}
 
 	// Check if all players have played
-	if tableCardsCount >= len(gmobj.Players) {
+	if allPlayersPlayed {
 		// Evaluate round
 		gs.Lock()
 		winnerID := game.EvaluateRound(gs.tableCards)
+		roundCards := make(map[string]string)
+		for k, v := range gs.tableCards {
+			roundCards[k] = v
+		}
 		gs.Unlock()
 
 		if winnerID != "" {
+			// Reload game to get latest state
+			updatedGame, err := db.LoadGame(gameID)
+			if err != nil {
+				log.Printf("Error reloading game: %v", err)
+				return
+			}
+
 			// Update winner's score
-			winner := findPlayerInGame(gmobj, winnerID)
+			winner := findPlayerInGame(updatedGame, winnerID)
 			if winner != nil {
 				winner.Score++
 			}
 
-			// Save round
-			gs.Lock()
-			tableCardsCopy := make(map[string]string)
-			for k, v := range gs.tableCards {
-				tableCardsCopy[k] = v
-			}
-			gs.Unlock()
-
-			if err := db.SaveRound(gameID, gmobj.CurrentRound, tableCardsCopy, winnerID); err != nil {
+			// Save round to database
+			if err := db.SaveRound(gameID, updatedGame.CurrentRound, roundCards, winnerID); err != nil {
 				log.Printf("Error saving round: %v", err)
 			}
 
 			// Clear table for next round
 			gs.Lock()
 			gs.tableCards = make(map[string]string)
-			gs.round = gmobj.CurrentRound + 1
+			gs.round = updatedGame.CurrentRound + 1
 			gs.Unlock()
 
 			// Update game
-			gmobj.CurrentRound++
-			if gmobj.CurrentRound >= gmobj.MaxRounds {
+			updatedGame.CurrentRound++
+			if updatedGame.CurrentRound >= updatedGame.MaxRounds {
 				// Game finished - find overall winner
 				maxScore := -1
-				for _, p := range gmobj.Players {
+				var overallWinnerID string
+				for _, p := range updatedGame.Players {
 					if p.Score > maxScore {
 						maxScore = p.Score
-						gmobj.WinnerID = p.ID
+						overallWinnerID = p.ID
 					}
 				}
-				gmobj.Finished = true
+				updatedGame.WinnerID = overallWinnerID
+				updatedGame.Finished = true
+				updatedGame.CurrentPlayerID = "" // No more turns
 			} else {
-				// Set next player (round-robin)
-				nextPlayerIdx := (findPlayerIndex(gmobj, playerID) + 1) % len(gmobj.Players)
-				gmobj.CurrentPlayerID = gmobj.Players[nextPlayerIdx].ID
+				// Set next player to the winner of this round (they start next round)
+				updatedGame.CurrentPlayerID = winnerID
 			}
 
-			if err := db.SaveGame(gmobj); err != nil {
+			if err := db.SaveGame(updatedGame); err != nil {
 				log.Printf("Error saving game after round: %v", err)
+				return
 			}
+
+			// Use updated game for broadcasting
+			gmobj = updatedGame
 		}
 	} else {
-		// Set next player
-		nextPlayerIdx := (findPlayerIndex(gmobj, playerID) + 1) % len(gmobj.Players)
-		gmobj.CurrentPlayerID = gmobj.Players[nextPlayerIdx].ID
-		if err := db.SaveGame(gmobj); err != nil {
-			log.Printf("Error saving game: %v", err)
+		// Not all players have played - set next player
+		// Reload game to ensure we have latest state
+		updatedGame, err := db.LoadGame(gameID)
+		if err != nil {
+			log.Printf("Error reloading game: %v", err)
+			return
 		}
+
+		// Find next player in sequence
+		currentIdx := findPlayerIndex(updatedGame, playerID)
+		if currentIdx == -1 {
+			log.Printf("Player %s not found in game players list", playerID)
+			return
+		}
+
+		// Set next player (round-robin)
+		nextPlayerIdx := (currentIdx + 1) % len(updatedGame.Players)
+		updatedGame.CurrentPlayerID = updatedGame.Players[nextPlayerIdx].ID
+
+		if err := db.SaveGame(updatedGame); err != nil {
+			log.Printf("Error saving game: %v", err)
+			return
+		}
+
+		// Use updated game for broadcasting
+		gmobj = updatedGame
 	}
 
 	// Broadcast updated game state to all players
 	for _, p := range gmobj.Players {
 		broadcastGameState(p.ID, gameID)
 	}
+}
+
+func sendErrorToPlayer(playerID string, message string) {
+	sendToPlayer(playerID, map[string]interface{}{
+		"type":    "error",
+		"message": message,
+	})
 }
 
 func findPlayerGame(playerID string) (*db.GameModel, string) {
