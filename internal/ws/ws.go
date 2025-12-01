@@ -15,7 +15,7 @@ import (
 )
 
 var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
+	CheckOrigin:     func(r *http.Request) bool { return true },
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
 }
@@ -36,6 +36,18 @@ var conns = struct {
 	sync.Mutex
 	m map[string]*websocket.Conn
 }{m: make(map[string]*websocket.Conn)}
+
+// game state: map[gameID]*gameState
+type gameState struct {
+	sync.Mutex
+	tableCards map[string]string // playerID -> card
+	round      int
+}
+
+var gameStates = struct {
+	sync.Mutex
+	m map[string]*gameState
+}{m: make(map[string]*gameState)}
 
 type wsMsg map[string]interface{}
 
@@ -125,13 +137,34 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 						log.Printf("Error loading game: %v", err)
 						continue
 					}
+					// Initialize game state
+					gameStates.Lock()
+					gameStates.m[gid] = &gameState{
+						tableCards: make(map[string]string),
+						round:      0,
+					}
+					// Set first player as current
+					if len(gmobj.Players) > 0 {
+						gmobj.CurrentPlayerID = gmobj.Players[0].ID
+						gmobj.CurrentRound = 0
+						db.SaveGame(gmobj)
+					}
+					gameStates.Unlock()
+
 					// send new_game event to each player if connected
 					for _, p := range gmobj.Players {
 						notifyNewGame(p.ID, gid)
+						// Send initial game state
+						broadcastGameState(p.ID, gid)
 					}
 				}
 			case "play_card":
-				// not implemented in this simple ws example
+				handlePlayCard(playerID, m)
+			case "get_game_state":
+				gameID, _ := m["game_id"].(string)
+				if gameID != "" {
+					broadcastGameState(playerID, gameID)
+				}
 			}
 		}
 	}()
@@ -163,7 +196,7 @@ func cleanupConnection(playerID string) {
 		conn.Close()
 	}
 	conns.Unlock()
-	
+
 	if err := db.LobbyRemove(playerID); err != nil {
 		log.Printf("Error removing player from lobby: %v", err)
 	}
@@ -172,20 +205,20 @@ func cleanupConnection(playerID string) {
 
 func NewGameHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	
+
 	playerID := r.URL.Query().Get("player_id")
 	if playerID == "" {
 		http.Error(w, "player_id required", http.StatusBadRequest)
 		return
 	}
-	
+
 	// Try to start a game with ready players
 	gid, err := lobby.TryStartGame()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	
+
 	if gid == "" {
 		// Create a new empty game with just this player
 		gameID := fmt.Sprintf("game_%d", time.Now().UnixNano())
@@ -204,7 +237,7 @@ func NewGameHandler(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"game_id":"%s"}`, gameID)
 		return
 	}
-	
+
 	fmt.Fprintf(w, `{"game_id":"%s"}`, gid)
 }
 
@@ -215,7 +248,7 @@ func notifyNewGame(playerID, gameID string) {
 	if c == nil {
 		return
 	}
-	
+
 	c.SetWriteDeadline(time.Now().Add(writeWait))
 	ev := map[string]interface{}{"type": "new_game", "game_id": gameID}
 	b, err := json.Marshal(ev)
@@ -223,7 +256,7 @@ func notifyNewGame(playerID, gameID string) {
 		log.Printf("Error marshaling new_game event: %v", err)
 		return
 	}
-	
+
 	if err := c.WriteMessage(websocket.TextMessage, b); err != nil {
 		log.Printf("Error writing new_game message to %s: %v", playerID, err)
 		cleanupConnection(playerID)
@@ -236,7 +269,7 @@ func broadcastLobby() {
 		log.Printf("Error getting lobby list: %v", err)
 		return
 	}
-	
+
 	players := make([]map[string]interface{}, 0, len(entries))
 	for _, e := range entries {
 		players = append(players, map[string]interface{}{
@@ -245,7 +278,7 @@ func broadcastLobby() {
 			"rounds": e.Rounds,
 		})
 	}
-	
+
 	ev := map[string]interface{}{"type": "lobby_update", "lobby_players": players}
 	b, err := json.Marshal(ev)
 	if err != nil {
@@ -260,7 +293,7 @@ func broadcastLobby() {
 		connsCopy[k] = v
 	}
 	conns.Unlock()
-	
+
 	// Send to all connections
 	for playerID, c := range connsCopy {
 		c.SetWriteDeadline(time.Now().Add(writeWait))
@@ -293,4 +326,274 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 		})
 	}
 	return players, nil
+}
+
+func handlePlayCard(playerID string, msg wsMsg) {
+	card, _ := msg["card"].(string)
+	if card == "" {
+		log.Printf("Invalid card from player %s", playerID)
+		return
+	}
+
+	// Find which game this player is in
+	gmobj, gameID := findPlayerGame(playerID)
+	if gmobj == nil {
+		log.Printf("Player %s not in any game", playerID)
+		return
+	}
+
+	if gmobj.Finished {
+		log.Printf("Game %s is finished", gameID)
+		return
+	}
+
+	// Check if it's player's turn (simple round-robin for now)
+	if gmobj.CurrentPlayerID != "" && gmobj.CurrentPlayerID != playerID {
+		log.Printf("Not player %s turn", playerID)
+		return
+	}
+
+	// Verify player has the card
+	player := findPlayerInGame(gmobj, playerID)
+	if player == nil {
+		log.Printf("Player %s not found in game", playerID)
+		return
+	}
+
+	hasCard := false
+	for i, c := range player.Hand {
+		if c == card {
+			hasCard = true
+			// Remove card from hand
+			player.Hand = append(player.Hand[:i], player.Hand[i+1:]...)
+			break
+		}
+	}
+
+	if !hasCard {
+		log.Printf("Player %s doesn't have card %s", playerID, card)
+		return
+	}
+
+	// Get or create game state
+	gameStates.Lock()
+	gs, exists := gameStates.m[gameID]
+	if !exists {
+		gs = &gameState{
+			tableCards: make(map[string]string),
+			round:      gmobj.CurrentRound,
+		}
+		gameStates.m[gameID] = gs
+	}
+	gameStates.Unlock()
+
+	gs.Lock()
+	gs.tableCards[playerID] = card
+	tableCardsCount := len(gs.tableCards)
+	gs.Unlock()
+
+	// Save updated game state
+	if err := db.SaveGame(gmobj); err != nil {
+		log.Printf("Error saving game: %v", err)
+		return
+	}
+
+	// Check if all players have played
+	if tableCardsCount >= len(gmobj.Players) {
+		// Evaluate round
+		gs.Lock()
+		winnerID := game.EvaluateRound(gs.tableCards)
+		gs.Unlock()
+
+		if winnerID != "" {
+			// Update winner's score
+			winner := findPlayerInGame(gmobj, winnerID)
+			if winner != nil {
+				winner.Score++
+			}
+
+			// Save round
+			gs.Lock()
+			tableCardsCopy := make(map[string]string)
+			for k, v := range gs.tableCards {
+				tableCardsCopy[k] = v
+			}
+			gs.Unlock()
+
+			if err := db.SaveRound(gameID, gmobj.CurrentRound, tableCardsCopy, winnerID); err != nil {
+				log.Printf("Error saving round: %v", err)
+			}
+
+			// Clear table for next round
+			gs.Lock()
+			gs.tableCards = make(map[string]string)
+			gs.round = gmobj.CurrentRound + 1
+			gs.Unlock()
+
+			// Update game
+			gmobj.CurrentRound++
+			if gmobj.CurrentRound >= gmobj.MaxRounds {
+				// Game finished - find overall winner
+				maxScore := -1
+				for _, p := range gmobj.Players {
+					if p.Score > maxScore {
+						maxScore = p.Score
+						gmobj.WinnerID = p.ID
+					}
+				}
+				gmobj.Finished = true
+			} else {
+				// Set next player (round-robin)
+				nextPlayerIdx := (findPlayerIndex(gmobj, playerID) + 1) % len(gmobj.Players)
+				gmobj.CurrentPlayerID = gmobj.Players[nextPlayerIdx].ID
+			}
+
+			if err := db.SaveGame(gmobj); err != nil {
+				log.Printf("Error saving game after round: %v", err)
+			}
+		}
+	} else {
+		// Set next player
+		nextPlayerIdx := (findPlayerIndex(gmobj, playerID) + 1) % len(gmobj.Players)
+		gmobj.CurrentPlayerID = gmobj.Players[nextPlayerIdx].ID
+		if err := db.SaveGame(gmobj); err != nil {
+			log.Printf("Error saving game: %v", err)
+		}
+	}
+
+	// Broadcast updated game state to all players
+	for _, p := range gmobj.Players {
+		broadcastGameState(p.ID, gameID)
+	}
+}
+
+func findPlayerGame(playerID string) (*db.GameModel, string) {
+	// Query database to find active game for player
+	rows, err := db.Conn.Query(`
+		SELECT game_id FROM game_players 
+		WHERE player_id = $1 
+		AND game_id IN (SELECT id FROM games WHERE finished = false)
+		LIMIT 1
+	`, playerID)
+	if err != nil {
+		log.Printf("Error finding player game: %v", err)
+		return nil, ""
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
+		return nil, ""
+	}
+
+	var gameID string
+	if err := rows.Scan(&gameID); err != nil {
+		log.Printf("Error scanning game ID: %v", err)
+		return nil, ""
+	}
+
+	gmobj, err := db.LoadGame(gameID)
+	if err != nil {
+		log.Printf("Error loading game: %v", err)
+		return nil, ""
+	}
+
+	return gmobj, gameID
+}
+
+func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
+	for _, p := range gm.Players {
+		if p.ID == playerID {
+			return p
+		}
+	}
+	return nil
+}
+
+func findPlayerIndex(gm *db.GameModel, playerID string) int {
+	for i, p := range gm.Players {
+		if p.ID == playerID {
+			return i
+		}
+	}
+	return -1
+}
+
+func broadcastGameState(playerID, gameID string) {
+	gmobj, err := db.LoadGame(gameID)
+	if err != nil {
+		log.Printf("Error loading game for broadcast: %v", err)
+		return
+	}
+
+	// Get current player's hand
+	player := findPlayerInGame(gmobj, playerID)
+	if player == nil {
+		return
+	}
+
+	// Get table cards for current round
+	gameStates.Lock()
+	gs, exists := gameStates.m[gameID]
+	tableCards := make(map[string]string)
+	if exists {
+		gs.Lock()
+		for k, v := range gs.tableCards {
+			tableCards[k] = v
+		}
+		gs.Unlock()
+	}
+	gameStates.Unlock()
+
+	// Build scores
+	scores := make(map[string]int)
+	for _, p := range gmobj.Players {
+		scores[p.ID] = p.Score
+	}
+
+	// Build players list
+	players := make([]map[string]interface{}, 0, len(gmobj.Players))
+	for _, p := range gmobj.Players {
+		players = append(players, map[string]interface{}{
+			"id":    p.ID,
+			"score": p.Score,
+		})
+	}
+
+	ev := map[string]interface{}{
+		"type":           "game_state",
+		"game_id":        gameID,
+		"hand":           player.Hand,
+		"round":          gmobj.CurrentRound,
+		"max_rounds":     gmobj.MaxRounds,
+		"current_player": gmobj.CurrentPlayerID,
+		"table_cards":    tableCards,
+		"scores":         scores,
+		"players":        players,
+		"finished":       gmobj.Finished,
+		"winner":         gmobj.WinnerID,
+	}
+
+	sendToPlayer(playerID, ev)
+}
+
+func sendToPlayer(playerID string, data map[string]interface{}) {
+	conns.Lock()
+	c := conns.m[playerID]
+	conns.Unlock()
+
+	if c == nil {
+		return
+	}
+
+	c.SetWriteDeadline(time.Now().Add(writeWait))
+	b, err := json.Marshal(data)
+	if err != nil {
+		log.Printf("Error marshaling message: %v", err)
+		return
+	}
+
+	if err := c.WriteMessage(websocket.TextMessage, b); err != nil {
+		log.Printf("Error writing message to %s: %v", playerID, err)
+		cleanupConnection(playerID)
+	}
 }

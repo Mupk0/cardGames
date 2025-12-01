@@ -151,12 +151,27 @@ type LobbyEntry struct {
 }
 
 func LobbyUpsert(playerID string, ready bool, rounds int) error {
+    // First ensure the player exists in the players table
     _, err := Conn.Exec(`
+        INSERT INTO players (id, connected, updated_at)
+        VALUES ($1, true, now())
+        ON CONFLICT (id) DO UPDATE SET connected = true, updated_at = now()
+    `, playerID)
+    if err != nil {
+        return fmt.Errorf("ensure player exists: %w", err)
+    }
+    
+    // Now insert/update in lobby
+    _, err = Conn.Exec(`
         INSERT INTO lobby (player_id, ready, selected_rounds, updated_at)
         VALUES ($1,$2,$3, now())
         ON CONFLICT (player_id) DO UPDATE SET ready=$2, selected_rounds=$3, updated_at=now()
     `, playerID, ready, rounds)
-    return err
+    if err != nil {
+        return fmt.Errorf("upsert lobby: %w", err)
+    }
+    
+    return nil
 }
 
 func LobbyList() ([]LobbyEntry, error) {

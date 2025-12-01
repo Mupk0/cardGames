@@ -14,8 +14,8 @@ type Config struct {
 func LoadConfig() *Config {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
-		// Default for Docker Compose setup
-		dbURL = "postgres://postgres:postgres@db:5432/cardgame?sslmode=disable"
+		// Default for local setup
+		dbURL = "postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable"
 	}
 	
 	// Validate database URL format
