@@ -21,6 +21,11 @@ type JSONResponse struct {
 func main() {
 	cfg := util.LoadConfig()
 	db.InitDB(cfg.DatabaseURL)
+	
+	// Reset all connections on server startup
+	if err := db.ResetAllConnections(); err != nil {
+		log.Printf("Warning: Failed to reset connections: %v", err)
+	}
 
 	mux := http.NewServeMux()
 

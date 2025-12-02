@@ -329,7 +329,6 @@
             <div>
                 <button onclick="setReady(true)" id="readyBtn" disabled>✅ Set Ready</button>
                 <button onclick="setReady(false)" id="notReadyBtn" disabled>⏸️ Not Ready</button>
-                <span style="margin-left: 15px; color: #94a3b8; font-size: 14px;">Games are played with 50 rounds</span>
             </div>
             <div id="lobbyPlayers" class="lobby-players"></div>
             <div id="lobbyStatus" style="margin-top: 10px; color: #94a3b8;"></div>
@@ -738,8 +737,11 @@
                 updateConnectionStatus(true);
                 document.getElementById("connectBtn").disabled = true;
                 document.getElementById("disconnectBtn").disabled = false;
+                // Enable buttons but update their states based on ready status
                 document.getElementById("readyBtn").disabled = false;
                 document.getElementById("notReadyBtn").disabled = false;
+                // Update button states based on current ready status
+                updateReadyButtons();
                 
                 // If we have an active game, request game state immediately
                 if (gameState.gameId) {
@@ -756,8 +758,12 @@
                         game_id: gameState.gameId
                     }));
                 } else {
+                    // Show lobby section when connected (if no active game)
+                    document.getElementById("lobbySection").style.display = "block";
+                    document.getElementById("gameSection").style.display = "none";
                     // Check for active game on server side (it will send game_state if found)
                     log("🔍 Checking for active game...");
+                    // Server will send lobby_update automatically when we connect
                 }
             };
 
@@ -781,6 +787,8 @@
                 document.getElementById("disconnectBtn").disabled = true;
                 document.getElementById("readyBtn").disabled = true;
                 document.getElementById("notReadyBtn").disabled = true;
+                // Reset ready state on disconnect
+                isReady = false;
                 
                 // If we have an active game, show rejoin option
                 if (gameState.gameId) {
@@ -791,11 +799,32 @@
         }
 
         function stopSearch() {
-            if (socket) {
+            // Send leave_lobby message to server before closing connection
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({
+                    type: "leave_lobby"
+                }));
+                // Wait a bit for message to be sent, then close
+                setTimeout(() => {
+                    socket.close();
+                    socket = null;
+                }, 100);
+            } else if (socket) {
                 socket.close();
                 socket = null;
             }
+            
             updateConnectionStatus(false);
+            
+            // Hide lobby section when leaving lobby
+            document.getElementById("lobbySection").style.display = "none";
+            document.getElementById("gameSection").style.display = "none";
+            
+            // Reset ready state
+            isReady = false;
+            updateReadyButtons();
+            
+            log("🚪 Left lobby");
         }
 
         function setReady(ready) {
@@ -814,7 +843,23 @@
                 rounds: rounds
             }));
 
+            // Update button states immediately
+            updateReadyButtons();
+
             log(`📤 Set ready: ${ready}`);
+        }
+
+        // Update ready button states based on current ready status
+        function updateReadyButtons() {
+            const readyBtn = document.getElementById("readyBtn");
+            const notReadyBtn = document.getElementById("notReadyBtn");
+            
+            if (readyBtn && notReadyBtn) {
+                // If user is ready, disable "Set Ready" button, enable "Not Ready" button
+                // If user is not ready, enable "Set Ready" button, disable "Not Ready" button
+                readyBtn.disabled = isReady;
+                notReadyBtn.disabled = !isReady;
+            }
         }
 
         function giveUp() {
@@ -872,12 +917,25 @@
         }
 
         function updateLobby(players) {
+            // Show lobby section when we receive lobby update
+            document.getElementById("lobbySection").style.display = "block";
+            
             const container = document.getElementById("lobbyPlayers");
             container.innerHTML = "";
 
             if (players.length === 0) {
                 document.getElementById("lobbyStatus").textContent = "No players in lobby";
+                // Reset ready state when no players
+                isReady = false;
+                updateReadyButtons();
                 return;
+            }
+
+            // Find current player's ready status from server
+            const currentPlayer = players.find(p => p.id === playerId);
+            if (currentPlayer) {
+                isReady = currentPlayer.ready || false;
+                updateReadyButtons();
             }
 
             players.forEach(p => {
@@ -897,13 +955,19 @@
                 }
 
                 badge.appendChild(indicator);
-                badge.appendChild(document.createTextNode(p.id + (p.id === playerId ? " (You)" : "")));
-                if (p.rounds) {
-                    const roundsSpan = document.createElement("span");
-                    roundsSpan.style.marginLeft = "8px";
-                    roundsSpan.style.color = "#94a3b8";
-                    roundsSpan.textContent = `${p.rounds} rounds`;
-                    badge.appendChild(roundsSpan);
+                // Show username instead of player ID
+                const displayName = p.username || p.id;
+                badge.appendChild(document.createTextNode(displayName + (p.id === playerId ? " (You)" : "")));
+                // Show wins/losses instead of rounds
+                if (p.wins !== undefined || p.losses !== undefined) {
+                    const statsSpan = document.createElement("span");
+                    statsSpan.style.marginLeft = "8px";
+                    statsSpan.style.color = "#94a3b8";
+                    statsSpan.style.fontSize = "12px";
+                    const wins = p.wins || 0;
+                    const losses = p.losses || 0;
+                    statsSpan.innerHTML = `<span style="color: #10b981;">${wins}W</span> / <span style="color: #ef4444;">${losses}L</span>`;
+                    badge.appendChild(statsSpan);
                 }
 
                 container.appendChild(badge);
@@ -973,9 +1037,12 @@
             // If game finished, show completion message and then hide game section
             if (data.finished) {
                 log("🏁 Game finished! Updating statistics...");
+                // Find winner username
+                const winner = data.players ? data.players.find(p => p.id === data.winner) : null;
+                const winnerName = winner ? (winner.username || data.winner) : (data.winner || "Unknown");
                 const winnerMessage = data.winner === playerId 
                     ? "🎉 Congratulations! You won!" 
-                    : `Game finished. Winner: ${data.winner || "Unknown"}`;
+                    : `Game finished. Winner: ${winnerName}`;
                 log(winnerMessage);
                 
                 // Wait a bit for backend to update statistics, then refresh multiple times to ensure we get the latest
@@ -1016,7 +1083,10 @@
                 currentPlayerEl.textContent = "You (Your Turn!)";
                 currentPlayerEl.style.color = "#10b981";
             } else {
-                currentPlayerEl.textContent = gameState.currentPlayer || "Waiting...";
+                // Find username for current player
+                const currentPlayer = gameState.players.find(p => p.id === gameState.currentPlayer);
+                const displayName = currentPlayer ? (currentPlayer.username || gameState.currentPlayer) : gameState.currentPlayer;
+                currentPlayerEl.textContent = displayName || "Waiting...";
                 currentPlayerEl.style.color = "#f59e0b";
             }
 
@@ -1057,7 +1127,7 @@
                         scoreEl.style.border = "2px solid #10b981";
                     }
                     scoreEl.innerHTML = `
-                        <div style="font-weight: bold;">${p.id === playerId ? "You" : p.id}</div>
+                        <div style="font-weight: bold;">${p.id === playerId ? "You" : (p.username || p.id)}</div>
                         <div style="font-size: 24px; color: #60a5fa;">${p.score || 0}</div>
                     `;
                     scoresContainer.appendChild(scoreEl);
@@ -1077,7 +1147,10 @@
                     
                     const label = document.createElement("div");
                     label.className = "table-card-label";
-                    label.textContent = pid === playerId ? "You" : pid;
+                    // Find username for this player ID
+                    const player = gameState.players.find(p => p.id === pid);
+                    const displayName = player ? (player.username || pid) : pid;
+                    label.textContent = pid === playerId ? "You" : displayName;
                     
                     const cardEl = createCardElement(card);
                     cardEl.style.width = "60px";

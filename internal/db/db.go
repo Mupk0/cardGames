@@ -209,3 +209,22 @@ func LobbyRemove(playerID string) error {
     _, err := Conn.Exec(`DELETE FROM lobby WHERE player_id=$1`, playerID)
     return err
 }
+
+// ResetAllConnections sets all players' connected flag to false and clears the lobby
+// This should be called on server startup to ensure a clean state
+func ResetAllConnections() error {
+    // Set all players' connected flag to false
+    _, err := Conn.Exec(`UPDATE players SET connected = false, updated_at = now()`)
+    if err != nil {
+        return fmt.Errorf("failed to reset connected flags: %w", err)
+    }
+    
+    // Clear the lobby
+    _, err = Conn.Exec(`DELETE FROM lobby`)
+    if err != nil {
+        return fmt.Errorf("failed to clear lobby: %w", err)
+    }
+    
+    log.Println("✅ Reset all player connections and cleared lobby")
+    return nil
+}

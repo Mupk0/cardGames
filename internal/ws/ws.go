@@ -73,6 +73,13 @@ var conns = struct {
 	m map[string]*websocket.Conn
 }{m: make(map[string]*websocket.Conn)}
 
+// pending disconnections: map[playerID]*time.Timer
+// Used to give players 5 seconds to reconnect before removing from lobby
+var pendingDisconnects = struct {
+	sync.Mutex
+	m map[string]*time.Timer
+}{m: make(map[string]*time.Timer)}
+
 // game state: map[gameID]*gameState
 type gameState struct {
 	sync.Mutex
@@ -139,6 +146,18 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 	conns.m[playerID] = conn
 	conns.Unlock()
 
+	// Cancel any pending disconnect timer if player reconnects
+	pendingDisconnects.Lock()
+	if timer, exists := pendingDisconnects.m[playerID]; exists {
+		timer.Stop()
+		delete(pendingDisconnects.m, playerID)
+		log.Printf("Player %s reconnected, cancelled pending disconnect", playerID)
+	}
+	pendingDisconnects.Unlock()
+
+	// Update connected flag in database
+	updatePlayerConnected(playerID, true)
+
 	// Configure connection
 	conn.SetReadDeadline(time.Now().Add(pongWait))
 	conn.SetPongHandler(func(string) error {
@@ -156,11 +175,15 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 		notifyNewGame(playerID, activeGameID)
 		// Then send full game state
 		broadcastGameState(playerID, activeGameID)
+		// Don't add to lobby if they have an active game
 	} else {
 		// Put player in lobby (not ready)
 		if err := db.LobbyUpsert(playerID, false, 50); err != nil {
 			log.Printf("Error upserting player to lobby: %v", err)
 		}
+		// Update connected flag
+		updatePlayerConnected(playerID, true)
+		// Broadcast lobby update to all connected players
 		broadcastLobby()
 	}
 
@@ -233,6 +256,8 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 						// Send initial game state
 						broadcastGameState(p.ID, gid)
 					}
+					// Broadcast lobby update after game starts (players removed from lobby)
+					broadcastLobby()
 				}
 			case "play_card":
 				handlePlayCard(playerID, m)
@@ -243,6 +268,8 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 				}
 			case "give_up":
 				handleGiveUp(playerID)
+			case "leave_lobby":
+				handleLeaveLobby(playerID)
 			}
 		}
 	}()
@@ -267,18 +294,77 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// updatePlayerConnected updates the connected flag in the database
+func updatePlayerConnected(playerID string, connected bool) {
+	_, err := db.Conn.Exec(`
+		UPDATE players 
+		SET connected = $1, updated_at = now()
+		WHERE id = $2
+	`, connected, playerID)
+	if err != nil {
+		log.Printf("Error updating connected flag for player %s: %v", playerID, err)
+	}
+}
+
+// removePlayerFromLobby removes player from lobby and updates connected flag
+func removePlayerFromLobby(playerID string) {
+	// Update connected flag to false
+	updatePlayerConnected(playerID, false)
+
+	// Remove from lobby
+	if err := db.LobbyRemove(playerID); err != nil {
+		log.Printf("Error removing player %s from lobby: %v", playerID, err)
+	}
+
+	// Broadcast lobby update to all remaining connected players
+	broadcastLobby()
+
+	log.Printf("Player %s removed from lobby after disconnect timeout", playerID)
+}
+
 func cleanupConnection(playerID string) {
 	conns.Lock()
+	connExists := false
 	if conn, exists := conns.m[playerID]; exists {
+		connExists = true
 		delete(conns.m, playerID)
 		conn.Close()
 	}
 	conns.Unlock()
 
-	if err := db.LobbyRemove(playerID); err != nil {
-		log.Printf("Error removing player from lobby: %v", err)
+	// Only schedule removal if connection existed
+	if connExists {
+		// Check if there's already a pending disconnect timer
+		pendingDisconnects.Lock()
+		if _, exists := pendingDisconnects.m[playerID]; exists {
+			// Timer already exists, don't create another one
+			pendingDisconnects.Unlock()
+			return
+		}
+
+		// Create a timer to remove player after 5 seconds
+		timer := time.AfterFunc(5*time.Second, func() {
+			// Check if player reconnected
+			conns.Lock()
+			_, stillConnected := conns.m[playerID]
+			conns.Unlock()
+
+			if !stillConnected {
+				// Player didn't reconnect, remove from lobby
+				removePlayerFromLobby(playerID)
+			}
+
+			// Clean up timer
+			pendingDisconnects.Lock()
+			delete(pendingDisconnects.m, playerID)
+			pendingDisconnects.Unlock()
+		})
+
+		pendingDisconnects.m[playerID] = timer
+		pendingDisconnects.Unlock()
+
+		log.Printf("Player %s disconnected, will be removed from lobby in 5 seconds if not reconnected", playerID)
 	}
-	broadcastLobby()
 }
 
 func NewGameHandler(w http.ResponseWriter, r *http.Request) {
@@ -350,10 +436,27 @@ func broadcastLobby() {
 
 	players := make([]map[string]interface{}, 0, len(entries))
 	for _, e := range entries {
+		// Get username and stats for this player
+		username := e.PlayerID // Default to player ID if username not found
+		wins := 0
+		losses := 0
+
+		userID, err := auth.GetUserIDFromPlayerID(db.Conn, e.PlayerID)
+		if err == nil {
+			user, err := auth.GetUserByID(db.Conn, userID)
+			if err == nil {
+				username = user.Username
+				wins = user.Wins
+				losses = user.Losses
+			}
+		}
+
 		players = append(players, map[string]interface{}{
-			"id":     e.PlayerID,
-			"ready":  e.Ready,
-			"rounds": e.Rounds,
+			"id":       e.PlayerID,
+			"username": username,
+			"ready":    e.Ready,
+			"wins":     wins,
+			"losses":   losses,
 		})
 	}
 
@@ -373,11 +476,12 @@ func broadcastLobby() {
 	conns.Unlock()
 
 	// Send to all connections
-	for playerID, c := range connsCopy {
+	for pid, c := range connsCopy {
 		c.SetWriteDeadline(time.Now().Add(writeWait))
 		if err := c.WriteMessage(websocket.TextMessage, b); err != nil {
-			log.Printf("Error writing lobby_update to %s: %v", playerID, err)
-			cleanupConnection(playerID)
+			log.Printf("Error writing lobby_update to %s: %v", pid, err)
+			// Cleanup will handle the disconnect with grace period
+			go cleanupConnection(pid)
 		}
 	}
 }
@@ -464,10 +568,27 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 	}
 	var players []map[string]interface{}
 	for _, e := range entries {
+		// Get username and stats for this player
+		username := e.PlayerID // Default to player ID if username not found
+		wins := 0
+		losses := 0
+
+		userID, err := auth.GetUserIDFromPlayerID(db.Conn, e.PlayerID)
+		if err == nil {
+			user, err := auth.GetUserByID(db.Conn, userID)
+			if err == nil {
+				username = user.Username
+				wins = user.Wins
+				losses = user.Losses
+			}
+		}
+
 		players = append(players, map[string]interface{}{
-			"id":     e.PlayerID,
-			"ready":  e.Ready,
-			"rounds": e.Rounds,
+			"id":       e.PlayerID,
+			"username": username,
+			"ready":    e.Ready,
+			"wins":     wins,
+			"losses":   losses,
 		})
 	}
 	return players, nil
@@ -798,6 +919,31 @@ func handleGiveUp(playerID string) {
 	log.Printf("Player %s gave up in game %s. Winner: %s", playerID, gameID, winnerID)
 }
 
+// handleLeaveLobby removes player from lobby immediately
+func handleLeaveLobby(playerID string) {
+	// Cancel any pending disconnect timer since user explicitly left
+	pendingDisconnects.Lock()
+	if timer, exists := pendingDisconnects.m[playerID]; exists {
+		timer.Stop()
+		delete(pendingDisconnects.m, playerID)
+		log.Printf("Cancelled pending disconnect timer for player %s", playerID)
+	}
+	pendingDisconnects.Unlock()
+
+	// Remove from lobby immediately
+	if err := db.LobbyRemove(playerID); err != nil {
+		log.Printf("Error removing player %s from lobby: %v", playerID, err)
+	} else {
+		log.Printf("Player %s left lobby", playerID)
+	}
+
+	// Update connected flag to false
+	updatePlayerConnected(playerID, false)
+
+	// Broadcast lobby update to all remaining players
+	broadcastLobby()
+}
+
 func findPlayerIndex(gm *db.GameModel, playerID string) int {
 	for i, p := range gm.Players {
 		if p.ID == playerID {
@@ -839,12 +985,23 @@ func broadcastGameState(playerID, gameID string) {
 		scores[p.ID] = p.Score
 	}
 
-	// Build players list
+	// Build players list with usernames
 	players := make([]map[string]interface{}, 0, len(gmobj.Players))
 	for _, p := range gmobj.Players {
+		// Get username for this player
+		username := p.ID // Default to player ID if username not found
+		userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
+		if err == nil {
+			user, err := auth.GetUserByID(db.Conn, userID)
+			if err == nil {
+				username = user.Username
+			}
+		}
+
 		players = append(players, map[string]interface{}{
-			"id":    p.ID,
-			"score": p.Score,
+			"id":       p.ID,
+			"username": username,
+			"score":    p.Score,
 		})
 	}
 
