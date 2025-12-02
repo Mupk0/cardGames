@@ -1,3 +1,4 @@
+// Package auth provides HTTP handlers for user authentication endpoints.
 package auth
 
 import (
@@ -10,6 +11,16 @@ import (
 	"github.com/example/cardgame-backend/internal/db"
 )
 
+// JSONResponse is a standard JSON response structure for API endpoints.
+type JSONResponse struct {
+	Status  string      `json:"status"`            // Response status: "ok" or "error"
+	Message string      `json:"message,omitempty"` // Error or info message
+	Data    interface{} `json:"data,omitempty"`    // Response data payload
+}
+
+// RegisterHandler handles user registration requests.
+// Expects POST request with JSON body containing username, email (optional), and password.
+// Returns a JWT token and user info on success.
 func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
@@ -71,6 +82,9 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// LoginHandler handles user login requests.
+// Expects POST request with JSON body containing username and password.
+// Returns a JWT token and user info on successful authentication.
 func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
@@ -131,6 +145,8 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// MeHandler returns the current authenticated user's information including statistics.
+// Requires JWT authentication via JWTMiddleware.
 func MeHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
@@ -167,6 +183,9 @@ func MeHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GetActiveGameHandler returns the active game ID for the current authenticated user.
+// Returns null if the user has no active game.
+// Requires JWT authentication via JWTMiddleware.
 func GetActiveGameHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
@@ -206,6 +225,8 @@ func GetActiveGameHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// getActiveGameForPlayer queries the database to find an active (non-finished) game for a player.
+// Returns the game ID if found, empty string if no active game exists.
 func getActiveGameForPlayer(conn *sql.DB, playerID string) (string, error) {
 	// Query database to find active game for player
 	rows, err := conn.Query(`

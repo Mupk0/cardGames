@@ -1,3 +1,6 @@
+// Package ws handles WebSocket connections for real-time game communication.
+// It manages player connections, game state synchronization, lobby updates,
+// and all game actions (playing cards, giving up, etc.).
 package ws
 
 import (
@@ -15,7 +18,13 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// updateUserStatistics updates win/loss counters for all players when game finishes
+const (
+	// ReconnectGracePeriod is the time allowed for a disconnected player to reconnect
+	// before being removed from the lobby and marked as disconnected.
+	ReconnectGracePeriod = 5 * time.Second
+)
+
+// updateUserStatistics updates win/loss counters for all players when a game finishes.
 // This should only be called once when a game finishes
 func updateUserStatistics(gm *db.GameModel, winnerID string) {
 	if !gm.Finished {
@@ -92,8 +101,13 @@ var gameStates = struct {
 	m map[string]*gameState
 }{m: make(map[string]*gameState)}
 
+// wsMsg represents a WebSocket message as a map of string keys to interface{} values.
 type wsMsg map[string]interface{}
 
+// WsHandler handles WebSocket connection upgrades and manages the connection lifecycle.
+// It validates JWT tokens, upgrades HTTP connections to WebSocket, and starts
+// goroutines for reading messages and sending pings. The token can be provided
+// either as a query parameter (?token=...) or in the Authorization header.
 func WsHandler(w http.ResponseWriter, r *http.Request) {
 	// Try to get JWT token from query or header
 	tokenString := r.URL.Query().Get("token")
@@ -295,6 +309,7 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // updatePlayerConnected updates the connected flag in the database
+// updatePlayerConnected updates the connected status of a player in the database.
 func updatePlayerConnected(playerID string, connected bool) {
 	_, err := db.Conn.Exec(`
 		UPDATE players 
@@ -307,6 +322,8 @@ func updatePlayerConnected(playerID string, connected bool) {
 }
 
 // removePlayerFromLobby removes player from lobby and updates connected flag
+// removePlayerFromLobby removes a player from the lobby and marks them as disconnected.
+// This is called after the reconnection grace period expires.
 func removePlayerFromLobby(playerID string) {
 	// Update connected flag to false
 	updatePlayerConnected(playerID, false)
@@ -322,6 +339,9 @@ func removePlayerFromLobby(playerID string) {
 	log.Printf("Player %s removed from lobby after disconnect timeout", playerID)
 }
 
+// cleanupConnection handles cleanup when a WebSocket connection is lost.
+// It starts a grace period timer (ReconnectGracePeriod) before removing the player
+// from the lobby and marking them as disconnected, allowing time for reconnection.
 func cleanupConnection(playerID string) {
 	conns.Lock()
 	connExists := false
@@ -343,7 +363,7 @@ func cleanupConnection(playerID string) {
 		}
 
 		// Create a timer to remove player after 5 seconds
-		timer := time.AfterFunc(5*time.Second, func() {
+		timer := time.AfterFunc(ReconnectGracePeriod, func() {
 			// Check if player reconnected
 			conns.Lock()
 			_, stillConnected := conns.m[playerID]
@@ -367,6 +387,8 @@ func cleanupConnection(playerID string) {
 	}
 }
 
+// NewGameHandler is an HTTP handler for creating new games (deprecated, use CreateNewGameForPlayer instead).
+// This function is kept for backward compatibility but is not actively used.
 func NewGameHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
@@ -405,6 +427,7 @@ func NewGameHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, `{"game_id":"%s"}`, gid)
 }
 
+// notifyNewGame sends a new_game event to a player when they join a game.
 func notifyNewGame(playerID, gameID string) {
 	conns.Lock()
 	c := conns.m[playerID]
@@ -427,6 +450,9 @@ func notifyNewGame(playerID, gameID string) {
 	}
 }
 
+// broadcastLobby sends the current lobby state to all connected players.
+// It fetches lobby entries from the database, enriches them with user information,
+// and sends a lobby_update message to all connected WebSocket clients.
 func broadcastLobby() {
 	entries, err := db.LobbyList()
 	if err != nil {
@@ -486,6 +512,10 @@ func broadcastLobby() {
 	}
 }
 
+// CreateNewGameForPlayer creates a new game for a player or adds them to the lobby.
+// If there are enough ready players in the lobby, it starts a multiplayer game.
+// Otherwise, it creates a single-player game for the requesting player.
+// Returns the game ID or an error if game creation fails.
 func CreateNewGameForPlayer(playerID string) (string, error) {
 	// Ensure player exists in database
 	if err := db.LobbyUpsert(playerID, true, 50); err != nil {
@@ -561,6 +591,8 @@ func CreateNewGameForPlayer(playerID string) (string, error) {
 	return gameID, nil
 }
 
+// GetLobbyPlayers retrieves all players currently in the lobby with their usernames and statistics.
+// Returns a slice of maps containing player information (id, username, ready, wins, losses).
 func GetLobbyPlayers() ([]map[string]interface{}, error) {
 	entries, err := db.LobbyList()
 	if err != nil {
@@ -594,6 +626,9 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 	return players, nil
 }
 
+// handlePlayCard processes a card play action from a player.
+// It validates the card, checks if it's the player's turn, updates game state,
+// evaluates the round, and broadcasts updates to all players.
 func handlePlayCard(playerID string, msg wsMsg) {
 	card, _ := msg["card"].(string)
 	if card == "" {
@@ -799,6 +834,7 @@ func handlePlayCard(playerID string, msg wsMsg) {
 	}
 }
 
+// sendErrorToPlayer sends an error message to a specific player via WebSocket.
 func sendErrorToPlayer(playerID string, message string) {
 	sendToPlayer(playerID, map[string]interface{}{
 		"type":    "error",
@@ -821,6 +857,8 @@ func findPlayerGame(playerID string) (*db.GameModel, string) {
 	return gmobj, gameID
 }
 
+// GetActiveGameForPlayer finds an active (non-finished) game for a given player.
+// Returns the game ID if found, empty string if no active game exists.
 func GetActiveGameForPlayer(playerID string) (string, error) {
 	// Query database to find active game for player
 	rows, err := db.Conn.Query(`
@@ -856,6 +894,9 @@ func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
 }
 
 // handleGiveUp handles when a player gives up
+// handleGiveUp processes a player's surrender action.
+// It ends the game, assigns a loss to the surrendering player and a win to the opponent(s),
+// updates statistics, and broadcasts the final game state.
 func handleGiveUp(playerID string) {
 	// Find active game for this player
 	gmobj, gameID := findPlayerGame(playerID)
@@ -953,6 +994,9 @@ func findPlayerIndex(gm *db.GameModel, playerID string) int {
 	return -1
 }
 
+// broadcastGameState sends the current game state to a specific player.
+// It loads the game from the database and sends all relevant information including
+// players, scores, current round, table cards, and the player's hand.
 func broadcastGameState(playerID, gameID string) {
 	gmobj, err := db.LoadGame(gameID)
 	if err != nil {

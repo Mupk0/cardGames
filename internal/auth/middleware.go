@@ -1,3 +1,4 @@
+// Package auth provides JWT authentication middleware for protecting HTTP routes.
 package auth
 
 import (
@@ -5,12 +6,9 @@ import (
 	"net/http"
 )
 
-type JSONResponse struct {
-	Status  string      `json:"status"`
-	Message string      `json:"message,omitempty"`
-	Data    interface{} `json:"data,omitempty"`
-}
-
+// JWTMiddleware validates JWT tokens from the Authorization header and extracts user information.
+// On successful validation, it sets X-User-ID and X-Username headers for use by handlers.
+// Returns 401 Unauthorized if token is missing, invalid, or expired.
 func JWTMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tokenString, err := ExtractTokenFromHeader(r)
@@ -42,4 +40,3 @@ func JWTMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		next.ServeHTTP(w, r)
 	}
 }
-

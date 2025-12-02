@@ -1,3 +1,5 @@
+// Package auth provides user management functions including registration, authentication,
+// and password hashing using bcrypt.
 package auth
 
 import (
@@ -9,27 +11,40 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+const (
+	// MinPasswordLength is the minimum required password length
+	MinPasswordLength = 6
+)
+
+// User represents a user account in the system with authentication and statistics.
 type User struct {
-	ID           string
-	Username     string
-	Email        *string
-	PasswordHash string
-	Wins         int
-	Losses       int
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID           string    // Unique user identifier (UUID)
+	Username     string    // Unique username
+	Email        *string   // Optional email address
+	PasswordHash string    // Bcrypt hashed password
+	Wins         int       // Number of games won
+	Losses       int       // Number of games lost
+	CreatedAt    time.Time // Account creation timestamp
+	UpdatedAt    time.Time // Last update timestamp
 }
 
+// HashPassword hashes a plain text password using bcrypt with default cost.
+// Returns the hashed password string or an error if hashing fails.
 func HashPassword(password string) (string, error) {
 	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(bytes), err
 }
 
+// CheckPasswordHash verifies that a plain text password matches a bcrypt hash.
+// Returns true if the password matches, false otherwise.
 func CheckPasswordHash(password, hash string) bool {
 	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
 	return err == nil
 }
 
+// CreateUser creates a new user account with the provided credentials.
+// Validates input, hashes the password, and stores the user in the database.
+// Returns the created User or an error if validation or database operation fails.
 func CreateUser(db *sql.DB, username, email, password string) (*User, error) {
 	// Validate input
 	if username == "" {
@@ -38,8 +53,8 @@ func CreateUser(db *sql.DB, username, email, password string) (*User, error) {
 	if password == "" {
 		return nil, fmt.Errorf("password is required")
 	}
-	if len(password) < 6 {
-		return nil, fmt.Errorf("password must be at least 6 characters")
+	if len(password) < MinPasswordLength {
+		return nil, fmt.Errorf("password must be at least %d characters", MinPasswordLength)
 	}
 
 	// Hash password
@@ -78,6 +93,8 @@ func CreateUser(db *sql.DB, username, email, password string) (*User, error) {
 	return user, nil
 }
 
+// GetUserByUsername retrieves a user from the database by username.
+// Returns the User or an error if the user is not found or database operation fails.
 func GetUserByUsername(db *sql.DB, username string) (*User, error) {
 	user := &User{}
 	var email sql.NullString
@@ -108,6 +125,8 @@ func GetUserByUsername(db *sql.DB, username string) (*User, error) {
 	return user, nil
 }
 
+// GetUserByID retrieves a user from the database by user ID.
+// Returns the User or an error if the user is not found or database operation fails.
 func GetUserByID(db *sql.DB, userID string) (*User, error) {
 	user := &User{}
 	var email sql.NullString
@@ -138,6 +157,9 @@ func GetUserByID(db *sql.DB, userID string) (*User, error) {
 	return user, nil
 }
 
+// AuthenticateUser verifies user credentials and returns the user if authentication succeeds.
+// Returns an error with generic message "invalid credentials" if authentication fails
+// (to prevent username enumeration attacks).
 func AuthenticateUser(db *sql.DB, username, password string) (*User, error) {
 	user, err := GetUserByUsername(db, username)
 	if err != nil {
@@ -151,7 +173,8 @@ func AuthenticateUser(db *sql.DB, username, password string) (*User, error) {
 	return user, nil
 }
 
-// IncrementWin increments the win counter for a user
+// IncrementWin increments the win counter for a user by 1.
+// Updates the updated_at timestamp.
 func IncrementWin(db *sql.DB, userID string) error {
 	_, err := db.Exec(`
 		UPDATE users 
@@ -161,7 +184,8 @@ func IncrementWin(db *sql.DB, userID string) error {
 	return err
 }
 
-// IncrementLoss increments the loss counter for a user
+// IncrementLoss increments the loss counter for a user by 1.
+// Updates the updated_at timestamp.
 func IncrementLoss(db *sql.DB, userID string) error {
 	_, err := db.Exec(`
 		UPDATE users 
@@ -171,7 +195,9 @@ func IncrementLoss(db *sql.DB, userID string) error {
 	return err
 }
 
-// GetUserIDFromPlayerID gets the user_id for a given player_id
+// GetUserIDFromPlayerID retrieves the user_id associated with a player_id.
+// This is used to link game players to user accounts for statistics tracking.
+// Returns the user_id or an error if the player has no associated user.
 func GetUserIDFromPlayerID(db *sql.DB, playerID string) (string, error) {
 	var userID sql.NullString
 	err := db.QueryRow(`SELECT user_id FROM players WHERE id = $1`, playerID).Scan(&userID)
