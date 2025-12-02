@@ -287,6 +287,17 @@
                     <span>Wins: <strong id="userWins" style="color: #10b981;">0</strong></span>
                     <span style="margin-left: 15px;">Losses: <strong id="userLosses" style="color: #ef4444;">0</strong></span>
                 </div>
+                <div id="authActiveGameNotice" style="display: none; margin-top: 15px; padding: 12px; background: #065f46; border-radius: 6px; border: 2px solid #10b981;">
+                    <div style="margin-bottom: 10px;">
+                        <strong style="color: #10b981;">🎮 Active Game Found!</strong>
+                        <div style="font-size: 13px; margin-top: 5px; color: #d1fae5;">
+                            You have an active game in progress. Click below to rejoin.
+                        </div>
+                    </div>
+                    <button onclick="rejoinGame()" style="background: #10b981; color: white; padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%;">
+                        🔄 Rejoin Game
+                    </button>
+                </div>
                 <button onclick="logout()" style="margin-top: 10px;">🚪 Logout</button>
             </div>
         </div>
@@ -430,6 +441,12 @@
             localStorage.removeItem('gameId');
         }
 
+        function clearGameSession() {
+            // Clear only game-related data, keep auth session
+            localStorage.removeItem('gameId');
+            gameState.gameId = null;
+        }
+
         // Restore session on page load
         async function restoreSession() {
             if (loadSession()) {
@@ -444,13 +461,9 @@
                         if (data.status === "ok") {
                             log("✅ Session restored");
                             
-                            // Check for active game
+                            // Check for active game (will show rejoin button if found)
+                            // Don't auto-connect - let user click "Rejoin Game" button
                             await checkAndReconnectToGame();
-                            
-                            // Auto-connect to WebSocket if we have a game
-                            if (gameState.gameId) {
-                                enterLobby();
-                            }
                         } else {
                             // Token invalid, clear session
                             clearSession();
@@ -481,18 +494,18 @@
                         gameState.gameId = gameId;
                         log("🎮 Found active game: " + gameId);
                         
-                        // Show active game notice
+                        // Show active game notice in auth section (before entering lobby)
+                        document.getElementById("authActiveGameNotice").style.display = "block";
+                        // Also show in connection section (if visible)
                         document.getElementById("activeGameNotice").style.display = "block";
                         
-                        // Show game section
-                        document.getElementById("gameSection").style.display = "block";
-                        document.getElementById("lobbySection").style.display = "none";
-                        document.getElementById("gameId").textContent = gameId;
+                        // Don't show game section yet - wait for user to click rejoin
+                        // The game section will be shown when they click "Rejoin Game"
                         
-                        // Request game state will be sent when WebSocket connects
                         return true;
                     } else {
                         // No active game
+                        document.getElementById("authActiveGameNotice").style.display = "none";
                         document.getElementById("activeGameNotice").style.display = "none";
                     }
                 }
@@ -509,20 +522,26 @@
                 return;
             }
 
-            // Check for active game
+            // Check for active game first
             const hasActiveGame = await checkAndReconnectToGame();
-            if (!hasActiveGame) {
+            if (!hasActiveGame && !gameState.gameId) {
                 alert("No active game found");
                 return;
             }
+
+            // Hide auth notice since we're rejoining
+            document.getElementById("authActiveGameNotice").style.display = "none";
 
             // Connect to WebSocket if not already connected
             if (!socket || socket.readyState !== WebSocket.OPEN) {
                 enterLobby();
             } else {
-                // Already connected, just request game state
+                // Already connected, show game section and request game state
                 if (gameState.gameId) {
-                    log("🔄 Requesting game state for: " + gameState.gameId);
+                    log("🔄 Rejoining game: " + gameState.gameId);
+                    document.getElementById("gameSection").style.display = "block";
+                    document.getElementById("lobbySection").style.display = "none";
+                    document.getElementById("gameId").textContent = gameState.gameId;
                     socket.send(JSON.stringify({
                         type: "get_game_state",
                         game_id: gameState.gameId
@@ -642,6 +661,8 @@
                 document.getElementById("connectionSection").style.display = "block";
                 // Load user statistics
                 loadUserStats();
+                // Check for active game after authentication
+                checkAndReconnectToGame();
             } else {
                 document.getElementById("loginForm").style.display = "block";
                 document.getElementById("registerForm").style.display = "none";
@@ -649,22 +670,44 @@
                 document.getElementById("connectionSection").style.display = "none";
                 document.getElementById("lobbySection").style.display = "none";
                 document.getElementById("gameSection").style.display = "none";
+                // Hide active game notices
+                document.getElementById("authActiveGameNotice").style.display = "none";
+                document.getElementById("activeGameNotice").style.display = "none";
             }
         }
 
         // Load user statistics
         async function loadUserStats() {
+            if (!authToken) {
+                return; // Can't load stats without auth
+            }
+            
             try {
                 const response = await apiCall("/api/me");
                 if (response.ok) {
                     const data = await response.json();
                     if (data.status === "ok" && data.data) {
-                        document.getElementById("userWins").textContent = data.data.wins || 0;
-                        document.getElementById("userLosses").textContent = data.data.losses || 0;
+                        const wins = parseInt(data.data.wins) || 0;
+                        const losses = parseInt(data.data.losses) || 0;
+                        
+                        const winsEl = document.getElementById("userWins");
+                        const lossesEl = document.getElementById("userLosses");
+                        
+                        if (winsEl && lossesEl) {
+                            winsEl.textContent = wins;
+                            lossesEl.textContent = losses;
+                            log(`📊 Statistics updated: ${wins} wins, ${losses} losses`);
+                        }
+                    } else {
+                        log("⚠️ Failed to load user statistics: invalid response");
                     }
+                } else {
+                    const errorText = await response.text();
+                    log(`⚠️ Failed to load user statistics: ${response.status} ${errorText}`);
                 }
             } catch (error) {
                 console.error("Error loading user stats:", error);
+                log("❌ Error loading user statistics: " + error.message);
             }
         }
 
@@ -701,8 +744,13 @@
                 // If we have an active game, request game state immediately
                 if (gameState.gameId) {
                     log("🔄 Reconnecting to active game: " + gameState.gameId);
-                    // Hide notice since we're reconnecting
+                    // Hide notices since we're reconnecting
+                    document.getElementById("authActiveGameNotice").style.display = "none";
                     document.getElementById("activeGameNotice").style.display = "none";
+                    // Show game section
+                    document.getElementById("gameSection").style.display = "block";
+                    document.getElementById("lobbySection").style.display = "none";
+                    document.getElementById("gameId").textContent = gameState.gameId;
                     socket.send(JSON.stringify({
                         type: "get_game_state",
                         game_id: gameState.gameId
@@ -794,6 +842,13 @@
             }));
 
             log("🏳️ You gave up");
+            
+            // Statistics will be updated when we receive the game_state with finished=true
+            // But also refresh after a delay to ensure we get the latest
+            setTimeout(() => {
+                loadUserStats();
+                setTimeout(loadUserStats, 1000); // Refresh again after 1 second
+            }, 2000);
         }
 
         function handleMessage(data) {
@@ -861,6 +916,21 @@
             document.getElementById("lobbyStatus").textContent = status;
         }
 
+        // Helper function for authenticated API calls
+        async function apiCall(endpoint, options = {}) {
+            const headers = {
+                "Content-Type": "application/json",
+                ...options.headers
+            };
+            if (authToken) {
+                headers["Authorization"] = `Bearer ${authToken}`;
+            }
+            return fetch(endpoint, {
+                ...options,
+                headers
+            });
+        }
+
         function handleNewGame(gameId) {
             log(`🎮 New game started: ${gameId}`);
             gameState.gameId = gameId;
@@ -900,13 +970,36 @@
             // Hide active game notice since we're now in the game
             document.getElementById("activeGameNotice").style.display = "none";
             
-            // Show game section
-            document.getElementById("gameSection").style.display = "block";
-            document.getElementById("lobbySection").style.display = "none";
-            
-            // If game finished, refresh user stats
+            // If game finished, show completion message and then hide game section
             if (data.finished) {
-                setTimeout(loadUserStats, 1000); // Wait a bit for backend to update
+                log("🏁 Game finished! Updating statistics...");
+                const winnerMessage = data.winner === playerId 
+                    ? "🎉 Congratulations! You won!" 
+                    : `Game finished. Winner: ${data.winner || "Unknown"}`;
+                log(winnerMessage);
+                
+                // Wait a bit for backend to update statistics, then refresh multiple times to ensure we get the latest
+                setTimeout(() => {
+                    loadUserStats();
+                    // Refresh again after delays to ensure we have the latest stats
+                    setTimeout(loadUserStats, 1000);
+                    setTimeout(loadUserStats, 2500);
+                }, 2000);
+                
+                // Hide game section after showing final state for a few seconds
+                setTimeout(() => {
+                    document.getElementById("gameSection").style.display = "none";
+                    document.getElementById("lobbySection").style.display = "block";
+                    log("✅ Returned to lobby. You can start a new game!");
+                    // Clear game state
+                    gameState.gameId = null;
+                    gameState.finished = false;
+                    clearGameSession(); // Clear game ID from localStorage
+                }, 5000); // Hide after 5 seconds
+            } else {
+                // Show game section for active games
+                document.getElementById("gameSection").style.display = "block";
+                document.getElementById("lobbySection").style.display = "none";
             }
             
             renderGame();

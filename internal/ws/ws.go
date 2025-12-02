@@ -16,27 +16,35 @@ import (
 )
 
 // updateUserStatistics updates win/loss counters for all players when game finishes
+// This should only be called once when a game finishes
 func updateUserStatistics(gm *db.GameModel, winnerID string) {
+	if !gm.Finished {
+		log.Printf("Warning: updateUserStatistics called for unfinished game %s", gm.ID)
+		return
+	}
+
+	log.Printf("Updating statistics for game %s: winner is %s", gm.ID, winnerID)
+
 	for _, p := range gm.Players {
 		userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
 		if err != nil {
-			log.Printf("Error getting user ID for player %s: %v", p.ID, err)
+			log.Printf("Error getting user ID for player %s: %v (player may not be associated with a user)", p.ID, err)
 			continue
 		}
 
 		if p.ID == winnerID {
 			// Increment win for winner
 			if err := auth.IncrementWin(db.Conn, userID); err != nil {
-				log.Printf("Error incrementing win for user %s: %v", userID, err)
+				log.Printf("Error incrementing win for user %s (player %s): %v", userID, p.ID, err)
 			} else {
-				log.Printf("Incremented win for user %s (player %s)", userID, p.ID)
+				log.Printf("✅ Incremented win for user %s (player %s)", userID, p.ID)
 			}
 		} else {
 			// Increment loss for losers
 			if err := auth.IncrementLoss(db.Conn, userID); err != nil {
-				log.Printf("Error incrementing loss for user %s: %v", userID, err)
+				log.Printf("Error incrementing loss for user %s (player %s): %v", userID, p.ID, err)
 			} else {
-				log.Printf("Incremented loss for user %s (player %s)", userID, p.ID)
+				log.Printf("✅ Incremented loss for user %s (player %s)", userID, p.ID)
 			}
 		}
 	}
@@ -599,10 +607,12 @@ func handlePlayCard(playerID string, msg wsMsg) {
 
 			// Update game
 			updatedGame.CurrentRound++
+			gameJustFinished := false
+			var overallWinnerID string
+
 			if updatedGame.CurrentRound >= updatedGame.MaxRounds {
 				// Game finished - find overall winner
 				maxScore := -1
-				var overallWinnerID string
 				for _, p := range updatedGame.Players {
 					if p.Score > maxScore {
 						maxScore = p.Score
@@ -612,17 +622,22 @@ func handlePlayCard(playerID string, msg wsMsg) {
 				updatedGame.WinnerID = overallWinnerID
 				updatedGame.Finished = true
 				updatedGame.CurrentPlayerID = "" // No more turns
-
-				// Update user statistics (wins/losses)
-				updateUserStatistics(updatedGame, overallWinnerID)
+				gameJustFinished = true
 			} else {
 				// Set next player to the winner of this round (they start next round)
 				updatedGame.CurrentPlayerID = winnerID
 			}
 
+			// Save game first
 			if err := db.SaveGame(updatedGame); err != nil {
 				log.Printf("Error saving game after round: %v", err)
 				return
+			}
+
+			// Update user statistics AFTER game is saved successfully
+			// Only update if game just finished (not already finished)
+			if gameJustFinished {
+				updateUserStatistics(updatedGame, overallWinnerID)
 			}
 
 			// Use updated game for broadcasting
@@ -765,14 +780,14 @@ func handleGiveUp(playerID string) {
 	gmobj.WinnerID = winnerID
 	gmobj.CurrentPlayerID = "" // No more turns
 
-	// Save game state
+	// Save game state first
 	if err := db.SaveGame(gmobj); err != nil {
 		log.Printf("Error saving game after give up: %v", err)
 		sendErrorToPlayer(playerID, "Error processing give up")
 		return
 	}
 
-	// Update user statistics
+	// Update user statistics AFTER game is saved successfully
 	updateUserStatistics(gmobj, winnerID)
 
 	// Broadcast updated game state to all players

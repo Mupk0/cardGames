@@ -73,10 +73,14 @@ func SaveGame(game *GameModel) error {
             return fmt.Errorf("marshal hand for player %s: %w", p.ID, err)
         }
         
+        // Insert or update player, setting user_id to the same as id (since player ID = user ID for authenticated users)
+        // This ensures the user_id column is set for statistics tracking
         _, err = tx.Exec(`
-            INSERT INTO players (id, connected) VALUES ($1,$2)
-            ON CONFLICT (id) DO NOTHING
-        `, p.ID, p.Connected)
+            INSERT INTO players (id, connected, user_id) VALUES ($1,$2,$3)
+            ON CONFLICT (id) DO UPDATE SET 
+                connected = EXCLUDED.connected,
+                user_id = COALESCE(players.user_id, EXCLUDED.user_id)
+        `, p.ID, p.Connected, p.ID)
         if err != nil {
             return fmt.Errorf("insert player %s: %w", p.ID, err)
         }
@@ -152,11 +156,15 @@ type LobbyEntry struct {
 
 func LobbyUpsert(playerID string, ready bool, rounds int) error {
     // First ensure the player exists in the players table
+    // Set user_id to the same as id (since player ID = user ID for authenticated users)
     _, err := Conn.Exec(`
-        INSERT INTO players (id, connected, updated_at)
-        VALUES ($1, true, now())
-        ON CONFLICT (id) DO UPDATE SET connected = true, updated_at = now()
-    `, playerID)
+        INSERT INTO players (id, connected, user_id, updated_at)
+        VALUES ($1, true, $2, now())
+        ON CONFLICT (id) DO UPDATE SET 
+            connected = true, 
+            user_id = COALESCE(players.user_id, EXCLUDED.user_id),
+            updated_at = now()
+    `, playerID, playerID)
     if err != nil {
         return fmt.Errorf("ensure player exists: %w", err)
     }
