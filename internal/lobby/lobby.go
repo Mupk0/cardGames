@@ -17,13 +17,11 @@ func TryStartGame() (string, error) {
 		return "", err
 	}
 	var ready []db.LobbyEntry
+	// Fixed rounds value - all games use 50 rounds
 	maxRounds := 50
 	for _, e := range entries {
 		if e.Ready {
 			ready = append(ready, e)
-			if e.Rounds > maxRounds {
-				maxRounds = e.Rounds
-			}
 		}
 	}
 	if len(ready) < 2 {

@@ -14,6 +14,8 @@ type User struct {
 	Username     string
 	Email        *string
 	PasswordHash string
+	Wins         int
+	Losses       int
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -56,8 +58,8 @@ func CreateUser(db *sql.DB, username, email, password string) (*User, error) {
 
 	// Insert user
 	query := `
-		INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, now(), now())
+		INSERT INTO users (id, username, email, password_hash, wins, losses, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, 0, 0, now(), now())
 		RETURNING created_at, updated_at
 	`
 
@@ -80,12 +82,14 @@ func GetUserByUsername(db *sql.DB, username string) (*User, error) {
 	user := &User{}
 	var email sql.NullString
 
-	query := `SELECT id, username, email, password_hash, created_at, updated_at FROM users WHERE username = $1`
+	query := `SELECT id, username, email, password_hash, wins, losses, created_at, updated_at FROM users WHERE username = $1`
 	err := db.QueryRow(query, username).Scan(
 		&user.ID,
 		&user.Username,
 		&email,
 		&user.PasswordHash,
+		&user.Wins,
+		&user.Losses,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
@@ -108,12 +112,14 @@ func GetUserByID(db *sql.DB, userID string) (*User, error) {
 	user := &User{}
 	var email sql.NullString
 
-	query := `SELECT id, username, email, password_hash, created_at, updated_at FROM users WHERE id = $1`
+	query := `SELECT id, username, email, password_hash, wins, losses, created_at, updated_at FROM users WHERE id = $1`
 	err := db.QueryRow(query, userID).Scan(
 		&user.ID,
 		&user.Username,
 		&email,
 		&user.PasswordHash,
+		&user.Wins,
+		&user.Losses,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
@@ -145,3 +151,35 @@ func AuthenticateUser(db *sql.DB, username, password string) (*User, error) {
 	return user, nil
 }
 
+// IncrementWin increments the win counter for a user
+func IncrementWin(db *sql.DB, userID string) error {
+	_, err := db.Exec(`
+		UPDATE users 
+		SET wins = wins + 1, updated_at = now()
+		WHERE id = $1
+	`, userID)
+	return err
+}
+
+// IncrementLoss increments the loss counter for a user
+func IncrementLoss(db *sql.DB, userID string) error {
+	_, err := db.Exec(`
+		UPDATE users 
+		SET losses = losses + 1, updated_at = now()
+		WHERE id = $1
+	`, userID)
+	return err
+}
+
+// GetUserIDFromPlayerID gets the user_id for a given player_id
+func GetUserIDFromPlayerID(db *sql.DB, playerID string) (string, error) {
+	var userID sql.NullString
+	err := db.QueryRow(`SELECT user_id FROM players WHERE id = $1`, playerID).Scan(&userID)
+	if err != nil {
+		return "", err
+	}
+	if !userID.Valid {
+		return "", fmt.Errorf("player %s has no associated user", playerID)
+	}
+	return userID.String, nil
+}

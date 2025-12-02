@@ -161,6 +161,8 @@ func MeHandler(w http.ResponseWriter, r *http.Request) {
 			"user_id":  user.ID,
 			"username": user.Username,
 			"email":    user.Email,
+			"wins":     user.Wins,
+			"losses":   user.Losses,
 		},
 	})
 }

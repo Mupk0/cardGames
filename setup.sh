@@ -54,6 +54,13 @@ else
     echo "⚠️  migrations/add_users.sql not found"
 fi
 
+if [ -f "migrations/add_user_stats.sql" ]; then
+    psql -U "$DB_USER" -h localhost -d "$DB_NAME" -f migrations/add_user_stats.sql
+    echo "✅ User statistics migration completed"
+else
+    echo "⚠️  migrations/add_user_stats.sql not found"
+fi
+
 echo ""
 echo "✅ Setup complete!"
 echo ""

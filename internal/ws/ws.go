@@ -15,6 +15,33 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// updateUserStatistics updates win/loss counters for all players when game finishes
+func updateUserStatistics(gm *db.GameModel, winnerID string) {
+	for _, p := range gm.Players {
+		userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
+		if err != nil {
+			log.Printf("Error getting user ID for player %s: %v", p.ID, err)
+			continue
+		}
+
+		if p.ID == winnerID {
+			// Increment win for winner
+			if err := auth.IncrementWin(db.Conn, userID); err != nil {
+				log.Printf("Error incrementing win for user %s: %v", userID, err)
+			} else {
+				log.Printf("Incremented win for user %s (player %s)", userID, p.ID)
+			}
+		} else {
+			// Increment loss for losers
+			if err := auth.IncrementLoss(db.Conn, userID); err != nil {
+				log.Printf("Error incrementing loss for user %s: %v", userID, err)
+			} else {
+				log.Printf("Incremented loss for user %s (player %s)", userID, p.ID)
+			}
+		}
+	}
+}
+
 var upgrader = websocket.Upgrader{
 	CheckOrigin:     func(r *http.Request) bool { return true },
 	ReadBufferSize:  1024,
@@ -161,6 +188,10 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 				ready, _ := m["ready"].(bool)
 				roundsF, _ := m["rounds"].(float64)
 				rounds := int(roundsF)
+				// Default to 50 rounds if not provided or invalid
+				if rounds <= 0 {
+					rounds = 50
+				}
 				if err := db.LobbyUpsert(playerID, ready, rounds); err != nil {
 					log.Printf("Error updating lobby status: %v", err)
 					continue
@@ -202,6 +233,8 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 				if gameID != "" {
 					broadcastGameState(playerID, gameID)
 				}
+			case "give_up":
+				handleGiveUp(playerID)
 			}
 		}
 	}()
@@ -579,6 +612,9 @@ func handlePlayCard(playerID string, msg wsMsg) {
 				updatedGame.WinnerID = overallWinnerID
 				updatedGame.Finished = true
 				updatedGame.CurrentPlayerID = "" // No more turns
+
+				// Update user statistics (wins/losses)
+				updateUserStatistics(updatedGame, overallWinnerID)
 			} else {
 				// Set next player to the winner of this round (they start next round)
 				updatedGame.CurrentPlayerID = winnerID
@@ -681,6 +717,70 @@ func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
 		}
 	}
 	return nil
+}
+
+// handleGiveUp handles when a player gives up
+func handleGiveUp(playerID string) {
+	// Find active game for this player
+	gmobj, gameID := findPlayerGame(playerID)
+	if gmobj == nil || gameID == "" {
+		sendErrorToPlayer(playerID, "No active game found")
+		return
+	}
+
+	// Check if game is already finished
+	if gmobj.Finished {
+		sendErrorToPlayer(playerID, "Game is already finished")
+		return
+	}
+
+	// Find the giving up player
+	givingUpPlayer := findPlayerInGame(gmobj, playerID)
+	if givingUpPlayer == nil {
+		sendErrorToPlayer(playerID, "Player not found in game")
+		return
+	}
+
+	// Find the winner (first other player, or player with highest score if multiple)
+	var winnerID string
+	maxScore := -1
+	for _, p := range gmobj.Players {
+		if p.ID != playerID {
+			if winnerID == "" || p.Score > maxScore {
+				winnerID = p.ID
+				maxScore = p.Score
+			}
+		}
+	}
+
+	// If no other players (shouldn't happen, but handle it)
+	if winnerID == "" {
+		log.Printf("No winner found when player %s gave up in game %s", playerID, gameID)
+		sendErrorToPlayer(playerID, "Cannot give up: no other players in game")
+		return
+	}
+
+	// Mark game as finished
+	gmobj.Finished = true
+	gmobj.WinnerID = winnerID
+	gmobj.CurrentPlayerID = "" // No more turns
+
+	// Save game state
+	if err := db.SaveGame(gmobj); err != nil {
+		log.Printf("Error saving game after give up: %v", err)
+		sendErrorToPlayer(playerID, "Error processing give up")
+		return
+	}
+
+	// Update user statistics
+	updateUserStatistics(gmobj, winnerID)
+
+	// Broadcast updated game state to all players
+	for _, p := range gmobj.Players {
+		broadcastGameState(p.ID, gameID)
+	}
+
+	log.Printf("Player %s gave up in game %s. Winner: %s", playerID, gameID, winnerID)
 }
 
 func findPlayerIndex(gm *db.GameModel, playerID string) int {

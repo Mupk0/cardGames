@@ -1,4 +1,4 @@
-.PHONY: help setup build run test clean migrate
+.PHONY: help setup build run test clean migrate migrate-up migrate-status dev
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -13,8 +13,7 @@ setup: ## Setup database and run migrations
 	else \
 		echo "Creating database..."; \
 		createdb cardgame 2>/dev/null || true; \
-		echo "Running migrations..."; \
-		psql -U postgres -d cardgame -f migrations/init.sql; \
+		$(MAKE) migrate; \
 	fi
 
 build: ## Build the server binary
@@ -32,9 +31,21 @@ clean: ## Clean build artifacts
 	@rm -f server server.exe
 	@echo "Clean complete"
 
-migrate: ## Run database migrations
-	@echo "Running migrations..."
-	@psql -U postgres -d cardgame -f migrations/init.sql
+migrate: ## Run all database migrations
+	@echo "Running database migrations..."
+	@echo "📝 Running init.sql..."
+	@psql -U postgres -d cardgame -f migrations/init.sql || echo "⚠️  init.sql migration failed or already applied"
+	@echo "📝 Running add_users.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_users.sql || echo "⚠️  add_users.sql migration failed or already applied"
+	@echo "📝 Running add_user_stats.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_user_stats.sql || echo "⚠️  add_user_stats.sql migration failed or already applied"
+	@echo "✅ All migrations completed"
+
+migrate-up: migrate ## Alias for migrate
+
+migrate-status: ## Check migration status (shows tables)
+	@echo "Checking database schema..."
+	@psql -U postgres -d cardgame -c "\dt" || echo "Database not accessible"
 
 dev: ## Run in development mode with auto-reload (requires air: go install github.com/cosmtrek/air@latest)
 	@if command -v air > /dev/null; then \

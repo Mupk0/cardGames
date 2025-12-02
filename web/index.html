@@ -283,6 +283,10 @@
             </div>
             <div id="userInfo" style="display: none; margin-top: 15px; padding: 10px; background: #0f172a; border-radius: 6px;">
                 <div>Logged in as: <strong id="currentUsername"></strong></div>
+                <div id="userStats" style="margin-top: 10px; font-size: 14px; color: #94a3b8;">
+                    <span>Wins: <strong id="userWins" style="color: #10b981;">0</strong></span>
+                    <span style="margin-left: 15px;">Losses: <strong id="userLosses" style="color: #ef4444;">0</strong></span>
+                </div>
                 <button onclick="logout()" style="margin-top: 10px;">🚪 Logout</button>
             </div>
         </div>
@@ -312,10 +316,9 @@
         <div class="section" id="lobbySection">
             <h3>Lobby</h3>
             <div>
-                <label>Rounds: </label>
-                <input type="number" id="roundsInput" value="50" min="1" max="100" style="width: 80px;">
                 <button onclick="setReady(true)" id="readyBtn" disabled>✅ Set Ready</button>
                 <button onclick="setReady(false)" id="notReadyBtn" disabled>⏸️ Not Ready</button>
+                <span style="margin-left: 15px; color: #94a3b8; font-size: 14px;">Games are played with 50 rounds</span>
             </div>
             <div id="lobbyPlayers" class="lobby-players"></div>
             <div id="lobbyStatus" style="margin-top: 10px; color: #94a3b8;"></div>
@@ -352,6 +355,15 @@
             <div>
                 <h4>Your Hand:</h4>
                 <div id="hand" class="hand-container"></div>
+            </div>
+
+            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #334155;">
+                <button onclick="giveUp()" id="giveUpBtn" style="background: #dc2626; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                    🏳️ Give Up
+                </button>
+                <div style="margin-top: 10px; font-size: 12px; color: #94a3b8;">
+                    If you give up, you will lose and the other player(s) will win.
+                </div>
             </div>
         </div>
 
@@ -560,6 +572,8 @@
                     saveSession();
                     updateAuthUI(true);
                     log("✅ Registration successful");
+                    // Load stats after a short delay to ensure user is created
+                    setTimeout(loadUserStats, 500);
                 } else {
                     alert("Registration failed: " + data.message);
                 }
@@ -595,6 +609,7 @@
                     log("✅ Login successful");
                     // Check for active game after login
                     await checkAndReconnectToGame();
+                    // Stats are loaded in updateAuthUI
                 } else {
                     alert("Login failed: " + data.message);
                 }
@@ -625,6 +640,8 @@
                 document.getElementById("userInfo").style.display = "block";
                 document.getElementById("currentUsername").textContent = username;
                 document.getElementById("connectionSection").style.display = "block";
+                // Load user statistics
+                loadUserStats();
             } else {
                 document.getElementById("loginForm").style.display = "block";
                 document.getElementById("registerForm").style.display = "none";
@@ -632,6 +649,22 @@
                 document.getElementById("connectionSection").style.display = "none";
                 document.getElementById("lobbySection").style.display = "none";
                 document.getElementById("gameSection").style.display = "none";
+            }
+        }
+
+        // Load user statistics
+        async function loadUserStats() {
+            try {
+                const response = await apiCall("/api/me");
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.status === "ok" && data.data) {
+                        document.getElementById("userWins").textContent = data.data.wins || 0;
+                        document.getElementById("userLosses").textContent = data.data.losses || 0;
+                    }
+                }
+            } catch (error) {
+                console.error("Error loading user stats:", error);
             }
         }
 
@@ -723,7 +756,8 @@
                 return;
             }
 
-            const rounds = parseInt(document.getElementById("roundsInput").value) || 50;
+            // Fixed rounds value (50) - not user selectable
+            const rounds = 50;
             isReady = ready;
             
             socket.send(JSON.stringify({
@@ -732,7 +766,34 @@
                 rounds: rounds
             }));
 
-            log(`📤 Set ready: ${ready}, rounds: ${rounds}`);
+            log(`📤 Set ready: ${ready}`);
+        }
+
+        function giveUp() {
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                alert("Not connected to server");
+                return;
+            }
+
+            if (!gameState.gameId) {
+                alert("No active game");
+                return;
+            }
+
+            if (gameState.finished) {
+                alert("Game is already finished");
+                return;
+            }
+
+            if (!confirm("Are you sure you want to give up? You will lose and the other player(s) will win.")) {
+                return;
+            }
+
+            socket.send(JSON.stringify({
+                type: "give_up"
+            }));
+
+            log("🏳️ You gave up");
         }
 
         function handleMessage(data) {
@@ -745,6 +806,10 @@
                     break;
                 case "game_state":
                     updateGameState(data);
+                    break;
+                case "error":
+                    log(`❌ Error: ${data.message}`);
+                    alert(data.message);
                     break;
                 default:
                     log(`📥 Unknown message type: ${data.type}`);
@@ -839,6 +904,11 @@
             document.getElementById("gameSection").style.display = "block";
             document.getElementById("lobbySection").style.display = "none";
             
+            // If game finished, refresh user stats
+            if (data.finished) {
+                setTimeout(loadUserStats, 1000); // Wait a bit for backend to update
+            }
+            
             renderGame();
         }
 
@@ -859,12 +929,25 @@
 
             // Update game status
             const statusEl = document.getElementById("gameStatus");
+            const giveUpBtn = document.getElementById("giveUpBtn");
             if (gameState.finished) {
                 statusEl.textContent = gameState.winner === playerId ? "You Won! 🏆" : "Finished";
                 statusEl.style.color = "#8b5cf6";
+                // Disable give up button when game is finished
+                if (giveUpBtn) {
+                    giveUpBtn.disabled = true;
+                    giveUpBtn.style.opacity = "0.5";
+                    giveUpBtn.style.cursor = "not-allowed";
+                }
             } else {
                 statusEl.textContent = "In Progress";
                 statusEl.style.color = "#3b82f6";
+                // Enable give up button when game is active
+                if (giveUpBtn) {
+                    giveUpBtn.disabled = false;
+                    giveUpBtn.style.opacity = "1";
+                    giveUpBtn.style.cursor = "pointer";
+                }
             }
 
             // Update scores
