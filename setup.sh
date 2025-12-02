@@ -42,9 +42,16 @@ psql -U "$DB_USER" -h localhost -tc "SELECT 1 FROM pg_database WHERE datname = '
 echo "📝 Running database migrations..."
 if [ -f "migrations/init.sql" ]; then
     psql -U "$DB_USER" -h localhost -d "$DB_NAME" -f migrations/init.sql
-    echo "✅ Migrations completed"
+    echo "✅ Initial schema migration completed"
 else
     echo "⚠️  migrations/init.sql not found"
+fi
+
+if [ -f "migrations/add_users.sql" ]; then
+    psql -U "$DB_USER" -h localhost -d "$DB_NAME" -f migrations/add_users.sql
+    echo "✅ Users table migration completed"
+else
+    echo "⚠️  migrations/add_users.sql not found"
 fi
 
 echo ""
@@ -59,4 +66,5 @@ echo "  ./server"
 echo ""
 echo "The server will be available at: http://localhost:8080"
 echo "WebSocket endpoint: ws://localhost:8080/ws?player_id=YOUR_ID"
+
 

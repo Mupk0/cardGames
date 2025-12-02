@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/example/cardgame-backend/internal/ws"
@@ -23,12 +24,19 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// WebSocket
+	// Public auth endpoints
+	mux.HandleFunc("/api/register", auth.RegisterHandler)
+	mux.HandleFunc("/api/login", auth.LoginHandler)
+
+	// Protected auth endpoint
+	mux.HandleFunc("/api/me", auth.JWTMiddleware(auth.MeHandler))
+
+	// WebSocket (will check auth in handler)
 	mux.HandleFunc("/ws", ws.WsHandler)
 
-	// REST API
-	mux.HandleFunc("/new_game", newGameHandler)
-	mux.HandleFunc("/lobby", lobbyHandler)
+	// Protected REST API endpoints
+	mux.HandleFunc("/api/new_game", auth.JWTMiddleware(newGameHandler))
+	mux.HandleFunc("/api/lobby", auth.JWTMiddleware(lobbyHandler))
 
 	// Раздача встроенного веб-клиента
 	fs := http.FileServer(http.Dir("./web"))
@@ -46,7 +54,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*") // для iOS
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -59,14 +67,16 @@ func corsMiddleware(next http.Handler) http.Handler {
 func newGameHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	
-	playerID := r.URL.Query().Get("player_id")
-	if playerID == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(JSONResponse{Status: "error", Message: "player_id required"})
+	// Get user ID from JWT (set by middleware)
+	userID := r.Header.Get("X-User-ID")
+	if userID == "" {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(JSONResponse{Status: "error", Message: "Unauthorized"})
 		return
 	}
 
-	gameID, err := ws.CreateNewGameForPlayer(playerID)
+	// Use user ID as player ID
+	gameID, err := ws.CreateNewGameForPlayer(userID)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(JSONResponse{Status: "error", Message: err.Error()})

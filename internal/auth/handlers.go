@@ -1,0 +1,165 @@
+package auth
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+
+	"github.com/example/cardgame-backend/internal/db"
+)
+
+func RegisterHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Method not allowed",
+		})
+		return
+	}
+
+	var req struct {
+		Username string `json:"username"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Invalid request body",
+		})
+		return
+	}
+
+	// Create user
+	user, err := CreateUser(db.Conn, req.Username, req.Email, req.Password)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: err.Error(),
+		})
+		return
+	}
+
+	// Generate JWT token
+	token, err := GenerateToken(user.ID, user.Username)
+	if err != nil {
+		log.Printf("Error generating token: %v", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to generate token",
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(JSONResponse{
+		Status: "ok",
+		Data: map[string]interface{}{
+			"token":    token,
+			"user_id":  user.ID,
+			"username": user.Username,
+		},
+	})
+}
+
+func LoginHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Method not allowed",
+		})
+		return
+	}
+
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Invalid request body",
+		})
+		return
+	}
+
+	// Authenticate user
+	user, err := AuthenticateUser(db.Conn, req.Username, req.Password)
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Invalid credentials",
+		})
+		return
+	}
+
+	// Generate JWT token
+	token, err := GenerateToken(user.ID, user.Username)
+	if err != nil {
+		log.Printf("Error generating token: %v", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to generate token",
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(JSONResponse{
+		Status: "ok",
+		Data: map[string]interface{}{
+			"token":    token,
+			"user_id":  user.ID,
+			"username": user.Username,
+		},
+	})
+}
+
+func MeHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	userID := r.Header.Get("X-User-ID")
+	if userID == "" {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Unauthorized",
+		})
+		return
+	}
+
+	user, err := GetUserByID(db.Conn, userID)
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "User not found",
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(JSONResponse{
+		Status: "ok",
+		Data: map[string]interface{}{
+			"user_id":  user.ID,
+			"username": user.Username,
+			"email":    user.Email,
+		},
+	})
+}
+

@@ -86,14 +86,40 @@ The server will start on `http://localhost:8080`
 
 ## API Endpoints
 
-### REST API
+### Authentication (Public)
 
-- `GET /new_game?player_id=YOUR_ID` - Create a new game
-- `GET /lobby` - Get list of players in lobby
+- `POST /api/register` - Register a new user
+  ```json
+  {
+    "username": "player1",
+    "email": "player1@example.com",  // optional
+    "password": "password123"
+  }
+  ```
+  Returns: `{ "status": "ok", "data": { "token": "...", "user_id": "...", "username": "..." } }`
+
+- `POST /api/login` - Login with username and password
+  ```json
+  {
+    "username": "player1",
+    "password": "password123"
+  }
+  ```
+  Returns: `{ "status": "ok", "data": { "token": "...", "user_id": "...", "username": "..." } }`
+
+- `GET /api/me` - Get current user info (requires JWT token in Authorization header)
+
+### Protected REST API (Requires JWT Token)
+
+All protected endpoints require `Authorization: Bearer <token>` header.
+
+- `GET /api/new_game` - Create a new game (uses authenticated user ID)
+- `GET /api/lobby` - Get list of players in lobby
 
 ### WebSocket
 
-- `ws://localhost:8080/ws?player_id=YOUR_ID` - Connect to game server
+- `ws://localhost:8080/ws?token=JWT_TOKEN` - Connect to game server (authenticated)
+- `ws://localhost:8080/ws?player_id=YOUR_ID` - Connect to game server (legacy, for backward compatibility)
 
 **WebSocket Messages:**
 
@@ -129,7 +155,11 @@ The server will start on `http://localhost:8080`
 ### Running Migrations
 
 ```bash
+# Initial schema
 psql -U postgres -d cardgame -f migrations/init.sql
+
+# Add users table for authentication
+psql -U postgres -d cardgame -f migrations/add_users.sql
 ```
 
 ### Building
@@ -149,6 +179,7 @@ go test ./...
 Environment variables:
 - `DATABASE_URL` - PostgreSQL connection string
 - `HTTP_ADDR` - Server address (default: `0.0.0.0:8080`)
+- `JWT_SECRET` - Secret key for JWT token signing (default: development key, **change in production!**)
 
 ## License
 

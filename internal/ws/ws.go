@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/lobby"
@@ -52,21 +53,46 @@ var gameStates = struct {
 type wsMsg map[string]interface{}
 
 func WsHandler(w http.ResponseWriter, r *http.Request) {
-	conn, err := upgrader.Upgrade(w, r, nil)
-	if err != nil {
-		log.Printf("WebSocket upgrade error: %v", err)
-		return
+	// Try to get JWT token from query or header
+	tokenString := r.URL.Query().Get("token")
+	if tokenString == "" {
+		authHeader := r.Header.Get("Authorization")
+		if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
+			tokenString = authHeader[7:]
+		}
 	}
 
-	playerID := r.URL.Query().Get("player_id")
-	if playerID == "" {
-		playerID = r.RemoteAddr
+	var playerID string
+
+	// If token provided, validate it
+	if tokenString != "" {
+		claims, err := auth.ValidateToken(tokenString)
+		if err != nil {
+			log.Printf("Invalid JWT token: %v", err)
+			http.Error(w, "Invalid token", http.StatusUnauthorized)
+			return
+		}
+		playerID = claims.UserID
+		log.Printf("WebSocket connection authenticated for user: %s", claims.Username)
+	} else {
+		// Fallback to player_id query param for backward compatibility
+		playerID = r.URL.Query().Get("player_id")
+		if playerID == "" {
+			playerID = r.RemoteAddr
+		}
+		log.Printf("WebSocket connection using player_id: %s", playerID)
 	}
 
 	// Validate playerID is not empty
 	if playerID == "" {
 		log.Println("Invalid player ID")
-		conn.Close()
+		http.Error(w, "Invalid player ID", http.StatusBadRequest)
+		return
+	}
+
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		log.Printf("WebSocket upgrade error: %v", err)
 		return
 	}
 
