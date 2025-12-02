@@ -28,8 +28,9 @@ func main() {
 	mux.HandleFunc("/api/register", auth.RegisterHandler)
 	mux.HandleFunc("/api/login", auth.LoginHandler)
 
-	// Protected auth endpoint
+	// Protected auth endpoints
 	mux.HandleFunc("/api/me", auth.JWTMiddleware(auth.MeHandler))
+	mux.HandleFunc("/api/active_game", auth.JWTMiddleware(auth.GetActiveGameHandler))
 
 	// WebSocket (will check auth in handler)
 	mux.HandleFunc("/ws", ws.WsHandler)

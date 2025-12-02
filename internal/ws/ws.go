@@ -112,11 +112,22 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 	})
 	conn.SetReadLimit(maxMessageSize)
 
-	// Put player in lobby (not ready)
-	if err := db.LobbyUpsert(playerID, false, 50); err != nil {
-		log.Printf("Error upserting player to lobby: %v", err)
+	// Check if player has an active game
+	activeGameID, err := GetActiveGameForPlayer(playerID)
+	if err == nil && activeGameID != "" {
+		// Player has an active game, send game state immediately
+		log.Printf("Player %s reconnected to active game %s", playerID, activeGameID)
+		// Send new_game event first so client knows which game to display
+		notifyNewGame(playerID, activeGameID)
+		// Then send full game state
+		broadcastGameState(playerID, activeGameID)
+	} else {
+		// Put player in lobby (not ready)
+		if err := db.LobbyUpsert(playerID, false, 50); err != nil {
+			log.Printf("Error upserting player to lobby: %v", err)
+		}
+		broadcastLobby()
 	}
-	broadcastLobby()
 
 	// Cleanup on exit
 	defer cleanupConnection(playerID)
@@ -624,26 +635,8 @@ func sendErrorToPlayer(playerID string, message string) {
 }
 
 func findPlayerGame(playerID string) (*db.GameModel, string) {
-	// Query database to find active game for player
-	rows, err := db.Conn.Query(`
-		SELECT game_id FROM game_players 
-		WHERE player_id = $1 
-		AND game_id IN (SELECT id FROM games WHERE finished = false)
-		LIMIT 1
-	`, playerID)
-	if err != nil {
-		log.Printf("Error finding player game: %v", err)
-		return nil, ""
-	}
-	defer rows.Close()
-
-	if !rows.Next() {
-		return nil, ""
-	}
-
-	var gameID string
-	if err := rows.Scan(&gameID); err != nil {
-		log.Printf("Error scanning game ID: %v", err)
+	gameID, err := GetActiveGameForPlayer(playerID)
+	if err != nil || gameID == "" {
 		return nil, ""
 	}
 
@@ -654,6 +647,31 @@ func findPlayerGame(playerID string) (*db.GameModel, string) {
 	}
 
 	return gmobj, gameID
+}
+
+func GetActiveGameForPlayer(playerID string) (string, error) {
+	// Query database to find active game for player
+	rows, err := db.Conn.Query(`
+		SELECT game_id FROM game_players 
+		WHERE player_id = $1 
+		AND game_id IN (SELECT id FROM games WHERE finished = false)
+		LIMIT 1
+	`, playerID)
+	if err != nil {
+		return "", fmt.Errorf("error finding player game: %w", err)
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
+		return "", nil // No active game
+	}
+
+	var gameID string
+	if err := rows.Scan(&gameID); err != nil {
+		return "", fmt.Errorf("error scanning game ID: %w", err)
+	}
+
+	return gameID, nil
 }
 
 func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
