@@ -96,6 +96,15 @@
         .card.black {
             color: #1e293b;
         }
+        .card.trump {
+            border-color: #fbbf24;
+            border-width: 3px;
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
+        }
+        .card.trump:hover:not(.disabled) {
+            border-color: #fbbf24;
+            box-shadow: 0 0 15px rgba(251, 191, 36, 0.8);
+        }
         .card.selected {
             border-color: #10b981;
             background: #d1fae5;
@@ -248,7 +257,7 @@
 </head>
 <body>
     <div class="container">
-        <h1>🂡 Card Game — Web Client</h1>
+<h1>🂡 Card Game — Web Client</h1>
 
         <!-- Auth Section -->
         <div class="section" id="authSection">
@@ -287,17 +296,6 @@
                     <span>Wins: <strong id="userWins" style="color: #10b981;">0</strong></span>
                     <span style="margin-left: 15px;">Losses: <strong id="userLosses" style="color: #ef4444;">0</strong></span>
                 </div>
-                <div id="authActiveGameNotice" style="display: none; margin-top: 15px; padding: 12px; background: #065f46; border-radius: 6px; border: 2px solid #10b981;">
-                    <div style="margin-bottom: 10px;">
-                        <strong style="color: #10b981;">🎮 Active Game Found!</strong>
-                        <div style="font-size: 13px; margin-top: 5px; color: #d1fae5;">
-                            You have an active game in progress. Click below to rejoin.
-                        </div>
-                    </div>
-                    <button onclick="rejoinGame()" style="background: #10b981; color: white; padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%;">
-                        🔄 Rejoin Game
-                    </button>
-                </div>
                 <button onclick="logout()" style="margin-top: 10px;">🚪 Logout</button>
             </div>
         </div>
@@ -316,23 +314,13 @@
                     <button onclick="rejoinGame()" style="background: #10b981; padding: 8px 16px;">🔄 Rejoin Game</button>
                 </div>
             </div>
-            <div>
-                <button onclick="enterLobby()" id="connectBtn">🔍 Enter Lobby</button>
-                <button onclick="stopSearch()" id="disconnectBtn" disabled>❌ Leave Lobby</button>
+<div>
+                <button onclick="toggleSearch()" id="searchBtn">🔍 Search Game</button>
                 <span id="connectionStatus" class="status-badge waiting">Disconnected</span>
             </div>
+            <div id="searchStatus" style="margin-top: 10px; color: #94a3b8; font-size: 14px;"></div>
         </div>
 
-        <!-- Lobby Section -->
-        <div class="section" id="lobbySection">
-            <h3>Lobby</h3>
-            <div>
-                <button onclick="setReady(true)" id="readyBtn" disabled>✅ Set Ready</button>
-                <button onclick="setReady(false)" id="notReadyBtn" disabled>⏸️ Not Ready</button>
-            </div>
-            <div id="lobbyPlayers" class="lobby-players"></div>
-            <div id="lobbyStatus" style="margin-top: 10px; color: #94a3b8;"></div>
-        </div>
 
         <!-- Game Section -->
         <div class="section" id="gameSection" style="display: none;">
@@ -347,6 +335,10 @@
                     <div class="info-value" id="round">-</div>
                 </div>
                 <div class="info-item">
+                    <div class="info-label">Deck</div>
+                    <div class="info-value" id="deckSize">-</div>
+                </div>
+                <div class="info-item">
                     <div class="info-label">Current Player</div>
                     <div class="info-value" id="currentPlayer" style="font-size: 14px;">-</div>
                 </div>
@@ -354,12 +346,33 @@
                     <div class="info-label">Status</div>
                     <div class="info-value" id="gameStatus" style="font-size: 14px;">-</div>
                 </div>
-            </div>
+                <div class="info-item">
+                    <div class="info-label">Trump Suit</div>
+                    <div class="info-value" id="trumpSuit" style="font-size: 20px; font-weight: bold;">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Phase</div>
+                    <div class="info-value" id="gamePhase" style="font-size: 14px; text-transform: capitalize;">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Attacker</div>
+                    <div class="info-value" id="attacker" style="font-size: 14px;">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Defender</div>
+                    <div class="info-value" id="defender" style="font-size: 14px;">-</div>
+                </div>
+</div>
 
             <div id="scoresContainer" class="scores"></div>
-            <div id="tableCardsContainer" style="display: none;">
-                <h4>Cards on Table:</h4>
+            
+            <!-- Board Area: Shows both pending attacks and committed cards -->
+            <div id="tableCardsContainer" style="display: none; margin: 20px 0; padding: 15px; background: #0f172a; border-radius: 8px; border: 2px solid #334155;">
+                <h4 style="color: #e2e8f0; margin-bottom: 15px; font-size: 16px;">Board</h4>
                 <div id="tableCards" class="table-cards"></div>
+                <button onclick="endTurn()" id="endTurnBtn" style="margin-top: 15px; background: #10b981; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; display: none;">
+                    ✅ End Turn
+                </button>
             </div>
 
             <div>
@@ -368,31 +381,44 @@
             </div>
 
             <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #334155;">
-                <button onclick="giveUp()" id="giveUpBtn" style="background: #dc2626; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                <button onclick="giveUp()" id="giveUpBtn" style="background: #dc2626; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-right: 10px;">
                     🏳️ Give Up
                 </button>
+                <button onclick="pickUp()" id="pickUpBtn" style="background: #f59e0b; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; display: none;">
+                    📥 Pick Up Cards
+                </button>
                 <div style="margin-top: 10px; font-size: 12px; color: #94a3b8;">
-                    If you give up, you will lose and the other player(s) will win.
+                    <div>If you give up, you will lose and the other player(s) will win.</div>
+                    <div id="pickUpHint" style="display: none; margin-top: 5px; color: #f59e0b;">
+                        You can't defend. Click "Pick Up Cards" to take all attack cards.
+                    </div>
                 </div>
             </div>
         </div>
 
         <!-- Log Section -->
         <div class="section">
-            <h3>Log</h3>
-            <div id="log"></div>
+<h3>Log</h3>
+<div id="log"></div>
         </div>
     </div>
 
-    <script>
+<script>
         let socket = null;
         let gameState = {
             gameId: null,
             hand: [],
             round: 0,
-            maxRounds: 50,
+            maxRounds: 0, // No limit
+            deckSize: 0,
             currentPlayer: null,
-            tableCards: {},
+            attackerId: null,
+            defenderId: null,
+            phase: "attack", // "attack", "defend", "pickup"
+            trumpSuit: null, // "S", "H", "D", "C"
+            tableCards: {}, // Map of attack card -> defend card (empty string if not defended) - committed cards on board
+            pendingAttacks: [], // cards selected by attacker but not yet committed
+            selectedCards: [], // cards currently selected by player in UI
             scores: {},
             players: [],
             finished: false,
@@ -490,22 +516,35 @@
                     const data = await response.json();
                     if (data.status === "ok" && data.data && data.data.game_id) {
                         const gameId = data.data.game_id;
-                        gameState.gameId = gameId;
+                        
+                        // Verify the game is not finished by checking game state
+                        // The backend should already filter finished games, but double-check
                         log("🎮 Found active game: " + gameId);
                         
-                        // Show active game notice in auth section (before entering lobby)
-                        document.getElementById("authActiveGameNotice").style.display = "block";
-                        // Also show in connection section (if visible)
+                        // Show active game notice in connection section (if visible)
                         document.getElementById("activeGameNotice").style.display = "block";
                         
-                        // Don't show game section yet - wait for user to click rejoin
+                        // Hide search button since we have an active game
+                        const searchBtn = document.getElementById("searchBtn");
+                        if (searchBtn) {
+                            searchBtn.style.display = "none";
+                        }
+                        
+                        // Store game ID but don't show game section yet - wait for user to click rejoin
                         // The game section will be shown when they click "Rejoin Game"
+                        gameState.gameId = gameId;
                         
                         return true;
                     } else {
-                        // No active game
-                        document.getElementById("authActiveGameNotice").style.display = "none";
+                        // No active game (or game is finished)
+                        gameState.gameId = null;
+                        clearGameSession(); // Clear any stale game ID from localStorage
                         document.getElementById("activeGameNotice").style.display = "none";
+                        // Show search button since there's no active game
+                        const searchBtn = document.getElementById("searchBtn");
+                        if (searchBtn) {
+                            searchBtn.style.display = "block";
+                        }
                     }
                 }
             } catch (error) {
@@ -524,22 +563,23 @@
             // Check for active game first
             const hasActiveGame = await checkAndReconnectToGame();
             if (!hasActiveGame && !gameState.gameId) {
-                alert("No active game found");
+                alert("No active game found. The game may have finished.");
+                // Clear any stale game ID
+                gameState.gameId = null;
+                clearGameSession();
                 return;
             }
 
             // Hide auth notice since we're rejoining
-            document.getElementById("authActiveGameNotice").style.display = "none";
 
             // Connect to WebSocket if not already connected
             if (!socket || socket.readyState !== WebSocket.OPEN) {
-                enterLobby();
+                startSearch();
             } else {
                 // Already connected, show game section and request game state
                 if (gameState.gameId) {
                     log("🔄 Rejoining game: " + gameState.gameId);
                     document.getElementById("gameSection").style.display = "block";
-                    document.getElementById("lobbySection").style.display = "none";
                     document.getElementById("gameId").textContent = gameState.gameId;
                     socket.send(JSON.stringify({
                         type: "get_game_state",
@@ -667,11 +707,14 @@
                 document.getElementById("registerForm").style.display = "none";
                 document.getElementById("userInfo").style.display = "none";
                 document.getElementById("connectionSection").style.display = "none";
-                document.getElementById("lobbySection").style.display = "none";
                 document.getElementById("gameSection").style.display = "none";
                 // Hide active game notices
-                document.getElementById("authActiveGameNotice").style.display = "none";
                 document.getElementById("activeGameNotice").style.display = "none";
+                // Show search button (no active game after logout)
+                const searchBtn = document.getElementById("searchBtn");
+                if (searchBtn) {
+                    searchBtn.style.display = "block";
+                }
             }
         }
 
@@ -710,59 +753,66 @@
             }
         }
 
-        function log(msg) {
-            const logDiv = document.getElementById("log");
+    function log(msg) {
+        const logDiv = document.getElementById("log");
             const time = new Date().toLocaleTimeString();
             logDiv.innerHTML += `[${time}] ${msg}<br>`;
-            logDiv.scrollTop = logDiv.scrollHeight;
+        logDiv.scrollTop = logDiv.scrollHeight;
+    }
+
+        function toggleSearch() {
+            const searchBtn = document.getElementById("searchBtn");
+            const isSearching = searchBtn.textContent.includes("Cancel");
+            
+            if (isSearching) {
+                // Cancel search
+                stopSearch();
+            } else {
+                // Start search
+                startSearch();
+            }
         }
 
-        function enterLobby() {
+        function startSearch() {
             if (!authToken) {
                 alert("Please login first");
                 return;
             }
 
             if (socket && socket.readyState === WebSocket.OPEN) {
-                log("⚠️ Already connected");
+                log("⚠️ Already searching");
                 return;
             }
+
+            // Update button
+            const searchBtn = document.getElementById("searchBtn");
+            searchBtn.textContent = "❌ Cancel Search";
+            searchBtn.style.background = "#dc2626";
 
             // Connect with JWT token
             const wsUrl = `ws://${location.host}/ws?token=${encodeURIComponent(authToken)}`;
             socket = new WebSocket(wsUrl);
 
             socket.onopen = () => {
-                log("✅ Connected to server");
+                log("✅ Connected to server - Searching for game...");
                 updateConnectionStatus(true);
-                document.getElementById("connectBtn").disabled = true;
-                document.getElementById("disconnectBtn").disabled = false;
-                // Enable buttons but update their states based on ready status
-                document.getElementById("readyBtn").disabled = false;
-                document.getElementById("notReadyBtn").disabled = false;
-                // Update button states based on current ready status
-                updateReadyButtons();
                 
                 // If we have an active game, request game state immediately
                 if (gameState.gameId) {
                     log("🔄 Reconnecting to active game: " + gameState.gameId);
                     // Hide notices since we're reconnecting
-                    document.getElementById("authActiveGameNotice").style.display = "none";
                     document.getElementById("activeGameNotice").style.display = "none";
                     // Show game section
                     document.getElementById("gameSection").style.display = "block";
-                    document.getElementById("lobbySection").style.display = "none";
                     document.getElementById("gameId").textContent = gameState.gameId;
                     socket.send(JSON.stringify({
                         type: "get_game_state",
                         game_id: gameState.gameId
                     }));
                 } else {
-                    // Show lobby section when connected (if no active game)
-                    document.getElementById("lobbySection").style.display = "block";
-                    document.getElementById("gameSection").style.display = "none";
+                    // Player is automatically set as ready when they connect (handled by backend)
+                    log("🔍 Searching for players...");
                     // Check for active game on server side (it will send game_state if found)
-                    log("🔍 Checking for active game...");
                     // Server will send lobby_update automatically when we connect
                 }
             };
@@ -783,22 +833,38 @@
             socket.onclose = () => {
                 log("❌ Disconnected from server");
                 updateConnectionStatus(false);
-                document.getElementById("connectBtn").disabled = false;
-                document.getElementById("disconnectBtn").disabled = true;
-                document.getElementById("readyBtn").disabled = true;
-                document.getElementById("notReadyBtn").disabled = true;
+                
+                // Reset search button
+                const searchBtn = document.getElementById("searchBtn");
+                searchBtn.textContent = "🔍 Search Game";
+                searchBtn.style.background = "#3b82f6";
+                
+                // Clear search status
+                document.getElementById("searchStatus").textContent = "";
+                
                 // Reset ready state on disconnect
                 isReady = false;
                 
                 // If we have an active game, show rejoin option
                 if (gameState.gameId) {
                     document.getElementById("activeGameNotice").style.display = "block";
+                    // Hide search button since we have an active game
+                    const searchBtn = document.getElementById("searchBtn");
+                    if (searchBtn) {
+                        searchBtn.style.display = "none";
+                    }
                     log("💡 You can click 'Rejoin Game' to reconnect to your active game");
+                } else {
+                    // Show search button if no active game
+                    const searchBtn = document.getElementById("searchBtn");
+                    if (searchBtn) {
+                        searchBtn.style.display = "block";
+                    }
                 }
             };
         }
 
-        function stopSearch() {
+    function stopSearch() {
             // Send leave_lobby message to server before closing connection
             if (socket && socket.readyState === WebSocket.OPEN) {
                 socket.send(JSON.stringify({
@@ -816,50 +882,45 @@
             
             updateConnectionStatus(false);
             
-            // Hide lobby section when leaving lobby
-            document.getElementById("lobbySection").style.display = "none";
+            // Reset button
+            const searchBtn = document.getElementById("searchBtn");
+            searchBtn.textContent = "🔍 Search Game";
+            searchBtn.style.background = "#3b82f6";
+            
+            // Clear search status
+            document.getElementById("searchStatus").textContent = "";
+            
+            // Hide game section when canceling search
             document.getElementById("gameSection").style.display = "none";
             
             // Reset ready state
             isReady = false;
-            updateReadyButtons();
             
-            log("🚪 Left lobby");
+            log("❌ Search canceled");
         }
 
-        function setReady(ready) {
+
+        function pickUp() {
             if (!socket || socket.readyState !== WebSocket.OPEN) {
-                alert("Not connected to server");
+                alert("Not connected");
                 return;
             }
 
-            // Fixed rounds value (50) - not user selectable
-            const rounds = 50;
-            isReady = ready;
-            
+            if (gameState.phase !== "pickup" || gameState.defenderId !== playerId) {
+                alert("You can only pick up cards when you are the defender and in pickup phase");
+                return;
+            }
+
+            if (gameState.finished) {
+                alert("Game is finished");
+                return;
+            }
+
             socket.send(JSON.stringify({
-                type: "set_ready",
-                ready: ready,
-                rounds: rounds
+                type: "pickup"
             }));
 
-            // Update button states immediately
-            updateReadyButtons();
-
-            log(`📤 Set ready: ${ready}`);
-        }
-
-        // Update ready button states based on current ready status
-        function updateReadyButtons() {
-            const readyBtn = document.getElementById("readyBtn");
-            const notReadyBtn = document.getElementById("notReadyBtn");
-            
-            if (readyBtn && notReadyBtn) {
-                // If user is ready, disable "Set Ready" button, enable "Not Ready" button
-                // If user is not ready, enable "Set Ready" button, disable "Not Ready" button
-                readyBtn.disabled = isReady;
-                notReadyBtn.disabled = !isReady;
-            }
+            log("📥 Picking up all attack cards");
         }
 
         function giveUp() {
@@ -886,7 +947,15 @@
                 type: "give_up"
             }));
 
-            log("🏳️ You gave up");
+            log("🏳️ You gave up. Game will end...");
+            
+            // Disable give up button immediately to prevent multiple clicks
+            const giveUpBtn = document.getElementById("giveUpBtn");
+            if (giveUpBtn) {
+                giveUpBtn.disabled = true;
+                giveUpBtn.style.opacity = "0.5";
+                giveUpBtn.style.cursor = "not-allowed";
+            }
             
             // Statistics will be updated when we receive the game_state with finished=true
             // But also refresh after a delay to ensure we get the latest
@@ -917,67 +986,30 @@
         }
 
         function updateLobby(players) {
-            // Show lobby section when we receive lobby update
-            document.getElementById("lobbySection").style.display = "block";
+            // Update search status with player count
+            const searchStatusEl = document.getElementById("searchStatus");
+            const totalPlayers = players.length;
+            const readyPlayers = players.filter(p => p.ready).length;
             
-            const container = document.getElementById("lobbyPlayers");
-            container.innerHTML = "";
-
-            if (players.length === 0) {
-                document.getElementById("lobbyStatus").textContent = "No players in lobby";
-                // Reset ready state when no players
-                isReady = false;
-                updateReadyButtons();
+            if (totalPlayers === 0) {
+                searchStatusEl.textContent = "🔍 Searching for players... (0 players searching)";
                 return;
+            }
+
+            // Update search status
+            if (totalPlayers === 1) {
+                searchStatusEl.textContent = `🔍 1 player searching for game`;
+            } else if (readyPlayers >= 2) {
+                searchStatusEl.textContent = `✅ ${readyPlayers} players ready - Game starting...`;
+            } else {
+                searchStatusEl.textContent = `🔍 ${totalPlayers} players searching for game`;
             }
 
             // Find current player's ready status from server
             const currentPlayer = players.find(p => p.id === playerId);
             if (currentPlayer) {
                 isReady = currentPlayer.ready || false;
-                updateReadyButtons();
             }
-
-            players.forEach(p => {
-                const badge = document.createElement("div");
-                badge.className = "player-badge";
-                if (p.id === playerId) {
-                    badge.classList.add("you");
-                }
-                if (p.ready) {
-                    badge.classList.add("ready");
-                }
-
-                const indicator = document.createElement("div");
-                indicator.className = "ready-indicator";
-                if (p.ready) {
-                    indicator.classList.add("active");
-                }
-
-                badge.appendChild(indicator);
-                // Show username instead of player ID
-                const displayName = p.username || p.id;
-                badge.appendChild(document.createTextNode(displayName + (p.id === playerId ? " (You)" : "")));
-                // Show wins/losses instead of rounds
-                if (p.wins !== undefined || p.losses !== undefined) {
-                    const statsSpan = document.createElement("span");
-                    statsSpan.style.marginLeft = "8px";
-                    statsSpan.style.color = "#94a3b8";
-                    statsSpan.style.fontSize = "12px";
-                    const wins = p.wins || 0;
-                    const losses = p.losses || 0;
-                    statsSpan.innerHTML = `<span style="color: #10b981;">${wins}W</span> / <span style="color: #ef4444;">${losses}L</span>`;
-                    badge.appendChild(statsSpan);
-                }
-
-                container.appendChild(badge);
-            });
-
-            const readyCount = players.filter(p => p.ready).length;
-            const status = readyCount >= 2 
-                ? `✅ ${readyCount} players ready - Game will start soon!`
-                : `⏳ ${readyCount} of 2 players ready`;
-            document.getElementById("lobbyStatus").textContent = status;
         }
 
         // Helper function for authenticated API calls
@@ -996,16 +1028,24 @@
         }
 
         function handleNewGame(gameId) {
-            log(`🎮 New game started: ${gameId}`);
+            log(`🎮 Game found! Starting game: ${gameId}`);
             gameState.gameId = gameId;
             saveSession(); // Save game ID to localStorage
             
             // Hide active game notice (we're already in the game)
             document.getElementById("activeGameNotice").style.display = "none";
             
+            // Hide search button since we're in an active game
+            const searchBtn = document.getElementById("searchBtn");
+            if (searchBtn) {
+                searchBtn.style.display = "none";
+            }
+            
+            // Clear search status
+            document.getElementById("searchStatus").textContent = "✅ Game found! Starting...";
+            
             document.getElementById("gameId").textContent = gameId;
             document.getElementById("gameSection").style.display = "block";
-            document.getElementById("lobbySection").style.display = "none";
             
             // Request game state
             if (socket && socket.readyState === WebSocket.OPEN) {
@@ -1015,35 +1055,98 @@
                 }));
             }
         }
+        
+        // Check if game is finished and clear it from session
+        function checkAndClearFinishedGame(gameData) {
+            if (gameData.finished && gameState.gameId) {
+                log("🏁 Game is finished, clearing from session");
+                gameState.gameId = null;
+                clearGameSession();
+                // Hide game section
+                document.getElementById("gameSection").style.display = "none";
+                // Show search button since game is finished
+                const searchBtn = document.getElementById("searchBtn");
+                if (searchBtn) {
+                    searchBtn.style.display = "block";
+                }
+                // Show that game is finished
+                document.getElementById("searchStatus").textContent = "Game finished. You can search for a new game!";
+            }
+        }
 
         function updateGameState(data) {
-            if (data.game_id) {
+            // Check if game is finished first
+            if (data.finished !== undefined) {
+                gameState.finished = data.finished;
+                if (data.finished) {
+                    // Game is finished - clear session and don't save game ID
+                    gameState.gameId = null;
+                    clearGameSession();
+                    document.getElementById("activeGameNotice").style.display = "none";
+                    checkAndClearFinishedGame(data);
+                }
+            }
+            
+            if (data.game_id && !data.finished) {
                 gameState.gameId = data.game_id;
-                saveSession(); // Save game ID when we receive game state
+                saveSession(); // Save game ID when we receive game state (only if not finished)
             }
             if (data.hand) gameState.hand = data.hand;
             if (data.round !== undefined) gameState.round = data.round;
-            if (data.max_rounds) gameState.maxRounds = data.max_rounds;
-            if (data.current_player) gameState.currentPlayer = data.current_player;
+            if (data.max_rounds !== undefined) gameState.maxRounds = data.max_rounds;
+            if (data.deck_size !== undefined) gameState.deckSize = data.deck_size;
+            if (data.current_player !== undefined) {
+                gameState.currentPlayer = data.current_player;
+                log(`👤 Current player: ${data.current_player === playerId ? "You" : (data.current_player || "None")}`);
+            }
+            if (data.attacker_id) gameState.attackerId = data.attacker_id;
+            if (data.defender_id) gameState.defenderId = data.defender_id;
+            if (data.phase) gameState.phase = data.phase;
+            if (data.trump_suit) gameState.trumpSuit = data.trump_suit;
             if (data.table_cards) gameState.tableCards = data.table_cards;
+            if (data.pending_attacks) gameState.pendingAttacks = data.pending_attacks;
             if (data.scores) gameState.scores = data.scores;
             if (data.players) gameState.players = data.players;
-            if (data.finished !== undefined) gameState.finished = data.finished;
             if (data.winner) gameState.winner = data.winner;
 
             // Hide active game notice since we're now in the game
             document.getElementById("activeGameNotice").style.display = "none";
             
+            // Hide search button since we're in an active game
+            const searchBtn = document.getElementById("searchBtn");
+            if (searchBtn) {
+                searchBtn.style.display = "none";
+            }
+            
+            // Ensure game section is visible when receiving game state (only if not finished)
+            if (gameState.gameId && !gameState.finished) {
+                document.getElementById("gameSection").style.display = "block";
+                document.getElementById("gameId").textContent = gameState.gameId;
+            }
+            
+            // Always render game state, even on reconnect (will show finished state if applicable)
+            renderGame();
+            
             // If game finished, show completion message and then hide game section
             if (data.finished) {
                 log("🏁 Game finished! Updating statistics...");
-                // Find winner username
-                const winner = data.players ? data.players.find(p => p.id === data.winner) : null;
-                const winnerName = winner ? (winner.username || data.winner) : (data.winner || "Unknown");
-                const winnerMessage = data.winner === playerId 
-                    ? "🎉 Congratulations! You won!" 
-                    : `Game finished. Winner: ${winnerName}`;
-                log(winnerMessage);
+                
+                // In Durak, the "winner" field stores the loser (durak) ID
+                const loserId = data.winner;
+                const loser = data.players ? data.players.find(p => p.id === loserId) : null;
+                const loserName = loser ? (loser.username || loserId) : (loserId || "Unknown");
+                
+                // Determine finish message based on whether current player is the loser
+                let finishMessage = "";
+                if (loserId === playerId) {
+                    finishMessage = "😔 You gave up. You lost the game!";
+                } else {
+                    finishMessage = `🎉 Congratulations! ${loserName} gave up. You won!`;
+                }
+                log(finishMessage);
+                
+                // Show alert with finish message
+                alert(finishMessage);
                 
                 // Wait a bit for backend to update statistics, then refresh multiple times to ensure we get the latest
                 setTimeout(() => {
@@ -1056,26 +1159,35 @@
                 // Hide game section after showing final state for a few seconds
                 setTimeout(() => {
                     document.getElementById("gameSection").style.display = "none";
-                    document.getElementById("lobbySection").style.display = "block";
-                    log("✅ Returned to lobby. You can start a new game!");
+                    log("✅ Game finished. You can search for a new game!");
                     // Clear game state
                     gameState.gameId = null;
                     gameState.finished = false;
                     clearGameSession(); // Clear game ID from localStorage
+                    // Reset search button and show it (game is finished)
+                    const searchBtn = document.getElementById("searchBtn");
+                    if (searchBtn) {
+                        searchBtn.textContent = "🔍 Search Game";
+                        searchBtn.style.background = "#3b82f6";
+                        searchBtn.style.display = "block";
+                    }
+                    document.getElementById("searchStatus").textContent = "";
                 }, 5000); // Hide after 5 seconds
-            } else {
-                // Show game section for active games
-                document.getElementById("gameSection").style.display = "block";
-                document.getElementById("lobbySection").style.display = "none";
             }
-            
-            renderGame();
         }
 
         function renderGame() {
-            // Update round
+            // Update round (just show current round, no limit)
             document.getElementById("round").textContent = 
-                `${gameState.round} / ${gameState.maxRounds}`;
+                `Round ${gameState.round + 1}`;
+
+            // Update deck size
+            const deckSizeEl = document.getElementById("deckSize");
+            if (gameState.deckSize !== undefined) {
+                deckSizeEl.textContent = `${gameState.deckSize} cards`;
+            } else {
+                deckSizeEl.textContent = "-";
+            }
 
             // Update current player
             const currentPlayerEl = document.getElementById("currentPlayer");
@@ -1090,12 +1202,74 @@
                 currentPlayerEl.style.color = "#f59e0b";
             }
 
+            // Update trump suit
+            const trumpSuitEl = document.getElementById("trumpSuit");
+            if (gameState.trumpSuit) {
+                const suitSymbol = getSuitSymbol(gameState.trumpSuit);
+                const suitColor = getSuitColor(gameState.trumpSuit);
+                trumpSuitEl.textContent = suitSymbol;
+                trumpSuitEl.className = `card-suit ${suitColor}`;
+                trumpSuitEl.style.color = suitColor === 'red' ? '#dc2626' : '#1e293b';
+            } else {
+                trumpSuitEl.textContent = "-";
+            }
+
+            // Update phase
+            const phaseEl = document.getElementById("gamePhase");
+            if (gameState.phase) {
+                phaseEl.textContent = gameState.phase;
+                // Color code phase
+                if (gameState.phase === "attack") {
+                    phaseEl.style.color = "#3b82f6";
+                } else if (gameState.phase === "defend") {
+                    phaseEl.style.color = "#f59e0b";
+                } else if (gameState.phase === "pickup") {
+                    phaseEl.style.color = "#dc2626";
+                }
+            } else {
+                phaseEl.textContent = "-";
+            }
+
+            // Update attacker
+            const attackerEl = document.getElementById("attacker");
+            if (gameState.attackerId) {
+                const attacker = gameState.players.find(p => p.id === gameState.attackerId);
+                const attackerName = attacker ? (attacker.username || gameState.attackerId) : gameState.attackerId;
+                attackerEl.textContent = gameState.attackerId === playerId ? "You" : attackerName;
+                attackerEl.style.color = gameState.attackerId === playerId ? "#10b981" : "#3b82f6";
+            } else {
+                attackerEl.textContent = "-";
+            }
+
+            // Update defender
+            const defenderEl = document.getElementById("defender");
+            if (gameState.defenderId) {
+                const defender = gameState.players.find(p => p.id === gameState.defenderId);
+                const defenderName = defender ? (defender.username || gameState.defenderId) : gameState.defenderId;
+                defenderEl.textContent = gameState.defenderId === playerId ? "You" : defenderName;
+                defenderEl.style.color = gameState.defenderId === playerId ? "#10b981" : "#f59e0b";
+            } else {
+                defenderEl.textContent = "-";
+            }
+
+            // Show/hide Pick Up button
+            const pickUpBtn = document.getElementById("pickUpBtn");
+            const pickUpHint = document.getElementById("pickUpHint");
+            if (gameState.phase === "pickup" && gameState.defenderId === playerId && !gameState.finished) {
+                pickUpBtn.style.display = "inline-block";
+                pickUpHint.style.display = "block";
+            } else {
+                pickUpBtn.style.display = "none";
+                pickUpHint.style.display = "none";
+            }
+
             // Update game status
             const statusEl = document.getElementById("gameStatus");
             const giveUpBtn = document.getElementById("giveUpBtn");
             if (gameState.finished) {
-                statusEl.textContent = gameState.winner === playerId ? "You Won! 🏆" : "Finished";
-                statusEl.style.color = "#8b5cf6";
+                // In Durak, winner is actually the loser (durak)
+                statusEl.textContent = gameState.winner === playerId ? "You Lost (Durak) 😔" : "You Won! 🏆";
+                statusEl.style.color = gameState.winner === playerId ? "#dc2626" : "#10b981";
                 // Disable give up button when game is finished
                 if (giveUpBtn) {
                     giveUpBtn.disabled = true;
@@ -1134,42 +1308,203 @@
                 });
             }
 
-            // Update table cards
+            // Update board: Show both pending attacks and committed cards together
             const tableCardsContainer = document.getElementById("tableCardsContainer");
             const tableCardsEl = document.getElementById("tableCards");
+            const endTurnBtn = document.getElementById("endTurnBtn");
             tableCardsEl.innerHTML = "";
             
-            if (gameState.tableCards && Object.keys(gameState.tableCards).length > 0) {
+            const isAttacker = gameState.attackerId === playerId;
+            const isDefender = gameState.defenderId === playerId;
+            const isCurrentPlayer = gameState.currentPlayer === playerId;
+            const isMyAttackTurn = gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+            const isMyDefendTurn = gameState.phase === "defend" && isDefender && isCurrentPlayer;
+            
+            // Show pending attacks on the board (selected but not committed)
+            const hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
+            const hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
+            
+            // Board should be visible if there are pending attacks, committed cards, or if it's defender's turn
+            const shouldShowBoard = hasPendingAttacks || hasCommittedCards || isMyDefendTurn;
+            
+            // Always show board if there are pending attacks, committed cards, or if it's defender's turn
+            if (shouldShowBoard) {
                 tableCardsContainer.style.display = "block";
-                Object.entries(gameState.tableCards).forEach(([pid, card]) => {
-                    const wrapper = document.createElement("div");
-                    wrapper.className = "table-card-wrapper";
+                if (isMyDefendTurn && hasCommittedCards) {
+                    log(`🛡️ Defender turn: Showing ${Object.keys(gameState.tableCards).length} attack card(s) on board`);
+                }
+                
+                // Show pending attacks first (if any) - these are selected by attacker but not yet committed
+                if (hasPendingAttacks) {
+                    log(`📋 Displaying ${gameState.pendingAttacks.length} pending attack card(s) on board`);
+                    const pendingSection = document.createElement("div");
+                    pendingSection.style.marginBottom = "20px";
+                    pendingSection.style.padding = "15px";
+                    pendingSection.style.background = "#1e293b";
+                    pendingSection.style.borderRadius = "8px";
+                    pendingSection.style.border = "2px dashed #3b82f6";
+                    pendingSection.style.boxShadow = "0 0 10px rgba(59, 130, 246, 0.3)";
                     
-                    const label = document.createElement("div");
-                    label.className = "table-card-label";
-                    // Find username for this player ID
-                    const player = gameState.players.find(p => p.id === pid);
-                    const displayName = player ? (player.username || pid) : pid;
-                    label.textContent = pid === playerId ? "You" : displayName;
+                    const pendingLabel = document.createElement("div");
+                    pendingLabel.textContent = "🎯 Selected Cards (Click 'End Turn' to commit)";
+                    pendingLabel.style.color = "#3b82f6";
+                    pendingLabel.style.fontWeight = "bold";
+                    pendingLabel.style.marginBottom = "12px";
+                    pendingLabel.style.fontSize = "15px";
+                    pendingSection.appendChild(pendingLabel);
                     
-                    const cardEl = createCardElement(card);
-                    cardEl.style.width = "60px";
-                    cardEl.style.height = "85px";
-                    cardEl.style.padding = "6px 5px";
-                    cardEl.style.cursor = "default";
-                    cardEl.style.pointerEvents = "none";
+                    const pendingCardsContainer = document.createElement("div");
+                    pendingCardsContainer.style.display = "flex";
+                    pendingCardsContainer.style.flexWrap = "wrap";
+                    pendingCardsContainer.style.gap = "12px";
+                    pendingCardsContainer.style.justifyContent = "center";
                     
-                    const valueEl = cardEl.querySelector(".card-value");
-                    const suitEl = cardEl.querySelector(".card-suit");
-                    if (valueEl) valueEl.style.fontSize = "16px";
-                    if (suitEl) suitEl.style.fontSize = "20px";
+                    gameState.pendingAttacks.forEach(card => {
+                        const cardEl = createCardElement(card, gameState.trumpSuit);
+                        cardEl.style.width = "70px";
+                        cardEl.style.height = "95px";
+                        cardEl.style.padding = "8px 6px";
+                        cardEl.style.cursor = "default";
+                        cardEl.style.pointerEvents = "none";
+                        cardEl.style.opacity = "1";
+                        cardEl.style.border = "2px solid #3b82f6";
+                        cardEl.style.boxShadow = "0 0 8px rgba(59, 130, 246, 0.5)";
+                        cardEl.style.transform = "scale(1.05)";
+                        pendingCardsContainer.appendChild(cardEl);
+                    });
                     
-                    wrapper.appendChild(label);
-                    wrapper.appendChild(cardEl);
-                    tableCardsEl.appendChild(wrapper);
-                });
+                    pendingSection.appendChild(pendingCardsContainer);
+                    tableCardsEl.appendChild(pendingSection);
+                }
+                
+                // Show committed cards on board (attack/defend pairs)
+                if (hasCommittedCards) {
+                    const committedSection = document.createElement("div");
+                    committedSection.style.marginTop = hasPendingAttacks ? "20px" : "0";
+                    committedSection.style.padding = "10px";
+                    committedSection.style.background = "#1e293b";
+                    committedSection.style.borderRadius = "8px";
+                    committedSection.style.border = "2px solid #10b981";
+                    
+                    const committedLabel = document.createElement("div");
+                    if (isMyDefendTurn) {
+                        committedLabel.textContent = "🛡️ Attack Cards - Select cards to defend";
+                        committedLabel.style.color = "#f59e0b";
+                    } else {
+                        committedLabel.textContent = "🎴 Cards on Board";
+                        committedLabel.style.color = "#10b981";
+                    }
+                    committedLabel.style.fontWeight = "bold";
+                    committedLabel.style.marginBottom = "12px";
+                    committedLabel.style.fontSize = "15px";
+                    committedSection.appendChild(committedLabel);
+                    
+                    const committedCardsContainer = document.createElement("div");
+                    
+                    Object.entries(gameState.tableCards).forEach(([attackCard, defendCard]) => {
+                    const pairWrapper = document.createElement("div");
+                    pairWrapper.className = "table-card-pair";
+                    pairWrapper.style.display = "flex";
+                    pairWrapper.style.alignItems = "center";
+                    pairWrapper.style.marginBottom = "15px";
+                    pairWrapper.style.gap = "10px";
+                    
+                    // Attack card
+                    const attackWrapper = document.createElement("div");
+                    attackWrapper.className = "table-card-wrapper";
+                    const attackLabel = document.createElement("div");
+                    attackLabel.className = "table-card-label";
+                    attackLabel.textContent = "Attack";
+                    attackLabel.style.color = "#3b82f6";
+                    attackLabel.style.fontWeight = "bold";
+                    
+                    const attackCardEl = createCardElement(attackCard, gameState.trumpSuit);
+                    attackCardEl.style.width = "60px";
+                    attackCardEl.style.height = "85px";
+                    attackCardEl.style.padding = "6px 5px";
+                    attackCardEl.style.cursor = "default";
+                    attackCardEl.style.pointerEvents = "none";
+                    
+                    const attackValueEl = attackCardEl.querySelector(".card-value");
+                    const attackSuitEl = attackCardEl.querySelector(".card-suit");
+                    if (attackValueEl) attackValueEl.style.fontSize = "16px";
+                    if (attackSuitEl) attackSuitEl.style.fontSize = "20px";
+                    
+                    attackWrapper.appendChild(attackLabel);
+                    attackWrapper.appendChild(attackCardEl);
+                    
+                    // Arrow
+                    const arrow = document.createElement("div");
+                    arrow.textContent = "→";
+                    arrow.style.fontSize = "24px";
+                    arrow.style.color = "#94a3b8";
+                    
+                    // Defend card (or placeholder)
+                    const defendWrapper = document.createElement("div");
+                    defendWrapper.className = "table-card-wrapper";
+                    const defendLabel = document.createElement("div");
+                    defendLabel.className = "table-card-label";
+                    defendLabel.textContent = defendCard ? "Defend" : "?";
+                    defendLabel.style.color = defendCard ? "#10b981" : "#f59e0b";
+                    defendLabel.style.fontWeight = "bold";
+                    
+                    if (defendCard) {
+                        const defendCardEl = createCardElement(defendCard, gameState.trumpSuit);
+                        defendCardEl.style.width = "60px";
+                        defendCardEl.style.height = "85px";
+                        defendCardEl.style.padding = "6px 5px";
+                        defendCardEl.style.cursor = "default";
+                        defendCardEl.style.pointerEvents = "none";
+                        
+                        const defendValueEl = defendCardEl.querySelector(".card-value");
+                        const defendSuitEl = defendCardEl.querySelector(".card-suit");
+                        if (defendValueEl) defendValueEl.style.fontSize = "16px";
+                        if (defendSuitEl) defendSuitEl.style.fontSize = "20px";
+                        
+                        defendWrapper.appendChild(defendLabel);
+                        defendWrapper.appendChild(defendCardEl);
+                    } else {
+                        const placeholder = document.createElement("div");
+                        placeholder.style.width = "60px";
+                        placeholder.style.height = "85px";
+                        placeholder.style.border = "2px dashed #f59e0b";
+                        placeholder.style.borderRadius = "8px";
+                        placeholder.style.display = "flex";
+                        placeholder.style.alignItems = "center";
+                        placeholder.style.justifyContent = "center";
+                        placeholder.style.color = "#f59e0b";
+                        placeholder.style.fontSize = "24px";
+                        placeholder.textContent = "?";
+                        defendWrapper.appendChild(defendLabel);
+                        defendWrapper.appendChild(placeholder);
+                    }
+                    
+                    pairWrapper.appendChild(attackWrapper);
+                    pairWrapper.appendChild(arrow);
+                    pairWrapper.appendChild(defendWrapper);
+                    committedCardsContainer.appendChild(pairWrapper);
+                    });
+                    
+                    committedSection.appendChild(committedCardsContainer);
+                    tableCardsEl.appendChild(committedSection);
+                }
+                
+                // Show End Turn button if attacker has pending cards (always at the bottom of board)
+                if (isMyAttackTurn && hasPendingAttacks && !gameState.finished) {
+                    endTurnBtn.style.display = "block";
+                    endTurnBtn.style.marginTop = "20px";
+                } else {
+                    endTurnBtn.style.display = "none";
+                }
+                
+                // Debug: Log board state
+                if (hasPendingAttacks) {
+                    log(`✅ Board visible with ${gameState.pendingAttacks.length} pending attack(s): ${gameState.pendingAttacks.join(", ")}`);
+                }
             } else {
+                // No pending attacks and no committed cards - hide board
                 tableCardsContainer.style.display = "none";
+                if (endTurnBtn) endTurnBtn.style.display = "none";
             }
 
             // Update hand
@@ -1179,15 +1514,64 @@
             if (gameState.hand.length === 0) {
                 handEl.innerHTML = "<div style='color: #94a3b8;'>No cards</div>";
             } else {
+                const isAttacker = gameState.attackerId === playerId;
+                const isDefender = gameState.defenderId === playerId;
+                const isCurrentPlayer = gameState.currentPlayer === playerId;
+                const isMyAttackTurn = gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+                const isMyDefendTurn = gameState.phase === "defend" && isDefender && isCurrentPlayer;
+                
                 gameState.hand.forEach(card => {
-                    const cardDiv = createCardElement(card);
-                    const isMyTurn = gameState.currentPlayer === playerId && !gameState.finished;
-                    if (!isMyTurn) {
+                    const cardDiv = createCardElement(card, gameState.trumpSuit);
+                    
+                    // Check if card can be selected based on attack rules
+                    let canSelect = false;
+                    if (isMyAttackTurn) {
+                        // Attacker can select cards of same suit OR same value as existing attack cards
+                        const allAttackCards = [
+                            ...(gameState.pendingAttacks || []),
+                            ...Object.keys(gameState.tableCards || {})
+                        ];
+                        
+                        if (allAttackCards.length === 0) {
+                            // First card can always be selected
+                            canSelect = true;
+                        } else {
+                            // Check if card matches suit OR value of any existing attack card
+                            const cardValue = parseCard(card).value;
+                            const cardSuit = parseCard(card).suit;
+                            
+                            canSelect = allAttackCards.some(attackCard => {
+                                const attackValue = parseCard(attackCard).value;
+                                const attackSuit = parseCard(attackCard).suit;
+                                return attackValue === cardValue || attackSuit === cardSuit;
+                            });
+                        }
+                        
+                        // Don't allow selecting cards already in pending attacks
+                        if (gameState.pendingAttacks && gameState.pendingAttacks.includes(card)) {
+                            canSelect = false;
+                            cardDiv.style.opacity = "0.5";
+                            cardDiv.style.border = "2px solid #3b82f6";
+                        }
+                    } else if (isMyDefendTurn) {
+                        // Defender can select any card (validation happens on server)
+                        canSelect = true;
+                    }
+                    
+                    if (!canSelect && (isMyAttackTurn || isMyDefendTurn)) {
+                        cardDiv.style.opacity = "0.5";
+                        cardDiv.style.cursor = "not-allowed";
+                    }
+                    
+                    if (!isMyAttackTurn && !isMyDefendTurn || gameState.finished) {
                         cardDiv.classList.add("disabled");
                     }
+                    
                     cardDiv.onclick = () => {
-                        if (isMyTurn) {
+                        if ((isMyAttackTurn || isMyDefendTurn) && !gameState.finished && canSelect) {
                             playCard(card);
+                        } else if (isMyAttackTurn && !canSelect) {
+                            alert("You can only select cards of the same suit or same value as existing attack cards");
                         }
                     };
                     handEl.appendChild(cardDiv);
@@ -1201,7 +1585,14 @@
                 return;
             }
 
-            if (gameState.currentPlayer !== playerId) {
+            // Check if it's player's turn based on phase and current player
+            const isAttacker = gameState.attackerId === playerId;
+            const isDefender = gameState.defenderId === playerId;
+            const isCurrentPlayer = gameState.currentPlayer === playerId;
+            const isMyAttackTurn = gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+            const isMyDefendTurn = gameState.phase === "defend" && isDefender && isCurrentPlayer;
+            
+            if (!isMyAttackTurn && !isMyDefendTurn) {
                 alert("Not your turn");
                 return;
             }
@@ -1216,12 +1607,83 @@
                 return;
             }
 
+            if (isMyAttackTurn) {
+                // Attacker: select card to add to pending attacks
+                socket.send(JSON.stringify({
+                    type: "play_card",
+                    card: card
+                }));
+                log(`🃏 Selected card for attack: ${card}`);
+                // Optimistically add to pending attacks for immediate UI feedback
+                if (!gameState.pendingAttacks) {
+                    gameState.pendingAttacks = [];
+                }
+                if (!gameState.pendingAttacks.includes(card)) {
+                    gameState.pendingAttacks.push(card);
+                    renderGame(); // Update UI immediately
+                }
+            } else if (isMyDefendTurn) {
+                // Defender: need to specify which attack card to beat
+                // Find an undefended attack card
+                const undefendedCards = Object.entries(gameState.tableCards)
+                    .filter(([attackCard, defendCard]) => !defendCard)
+                    .map(([attackCard]) => attackCard);
+                
+                if (undefendedCards.length === 0) {
+                    alert("No attack cards to defend");
+                    return;
+                }
+                
+                // If only one undefended card, use it; otherwise let user select
+                const attackCard = undefendedCards[0]; // For now, use first undefended card
+                
+                socket.send(JSON.stringify({
+                    type: "play_card",
+                    card: card,
+                    attack_card: attackCard
+                }));
+                log(`🛡️ Defending ${attackCard} with ${card}`);
+            }
+        }
+
+        function endTurn() {
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                alert("Not connected");
+                return;
+            }
+
+            const isAttacker = gameState.attackerId === playerId;
+            const isCurrentPlayer = gameState.currentPlayer === playerId;
+            const isMyAttackTurn = gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+            
+            if (!isMyAttackTurn) {
+                alert("You can only end turn when it's your turn to attack");
+                return;
+            }
+
+            if (!gameState.pendingAttacks || gameState.pendingAttacks.length === 0) {
+                alert("No cards selected to attack with");
+                return;
+            }
+
             socket.send(JSON.stringify({
-                type: "play_card",
-                card: card
+                type: "end_turn"
             }));
 
-            log(`🃏 Playing card: ${card}`);
+            log(`✅ Ending turn with ${gameState.pendingAttacks.length} card(s)`);
+            
+            // Optimistically move pending attacks to table cards for immediate UI feedback
+            if (gameState.pendingAttacks && gameState.pendingAttacks.length > 0) {
+                if (!gameState.tableCards) {
+                    gameState.tableCards = {};
+                }
+                gameState.pendingAttacks.forEach(card => {
+                    gameState.tableCards[card] = ""; // Empty string means not defended yet
+                });
+                gameState.pendingAttacks = []; // Clear pending attacks
+                gameState.phase = "defend"; // Switch to defend phase
+                renderGame(); // Update UI immediately
+            }
         }
 
         function updateConnectionStatus(connected) {
@@ -1268,14 +1730,18 @@
             return valueMap[value] || value;
         }
 
-        function createCardElement(cardString) {
+        function createCardElement(cardString, trumpSuit = null) {
             const { value, suit } = parseCard(cardString);
             const suitSymbol = getSuitSymbol(suit);
             const suitColor = getSuitColor(suit);
             const displayValue = formatCardValue(value);
+            const isTrump = trumpSuit && suit === trumpSuit;
 
             const cardDiv = document.createElement("div");
             cardDiv.className = `card ${suitColor}`;
+            if (isTrump) {
+                cardDiv.classList.add("trump");
+            }
             cardDiv.setAttribute("data-card", cardString);
 
             const valueEl = document.createElement("div");
@@ -1288,6 +1754,18 @@
 
             cardDiv.appendChild(valueEl);
             cardDiv.appendChild(suitEl);
+
+            // Add trump indicator
+            if (isTrump) {
+                const trumpBadge = document.createElement("div");
+                trumpBadge.textContent = "★";
+                trumpBadge.style.position = "absolute";
+                trumpBadge.style.top = "2px";
+                trumpBadge.style.right = "4px";
+                trumpBadge.style.fontSize = "12px";
+                trumpBadge.style.color = "#fbbf24";
+                cardDiv.appendChild(trumpBadge);
+            }
 
             return cardDiv;
         }
@@ -1319,7 +1797,7 @@
                     log("🔄 Connection lost, attempting to reconnect...");
                     if (gameState.gameId) {
                         // Try to reconnect to active game
-                        enterLobby();
+                        startSearch();
                     }
                 } else if (socket.readyState === WebSocket.OPEN && gameState.gameId) {
                     // Connection is open, refresh game state
@@ -1330,6 +1808,6 @@
                 }
             }
         });
-    </script>
+</script>
 </body>
 </html>

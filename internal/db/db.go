@@ -55,15 +55,21 @@ type PlayerModel struct {
 	Connected bool     // Whether player is currently connected via WebSocket
 }
 
-// GameModel represents the complete state of a game.
+// GameModel represents the complete state of a Durak game.
 // It includes all players, current round, and game status.
 type GameModel struct {
 	ID              string         // Unique game identifier
 	Players         []*PlayerModel // All players participating in the game
-	MaxRounds       int            // Maximum number of rounds (fixed at 50)
+	MaxRounds       int            // Maximum number of rounds (not enforced, kept for compatibility)
 	CurrentRound    int            // Current round number (0-indexed)
-	CurrentPlayerID string         // ID of player whose turn it is
-	WinnerID        string         // ID of winner (empty if game not finished)
+	CurrentPlayerID string         // ID of player whose turn it is (attacker)
+	AttackerID      string         // ID of current attacker
+	DefenderID      string         // ID of current defender
+	Phase           string         // Game phase: "attack", "defend", "pickup"
+	TrumpSuit       string         // Trump suit (S, H, D, or C)
+	Deck            []string       // Remaining cards in the deck
+	PendingAttacks  []string       // Cards selected by attacker but not yet committed to the board
+	WinnerID        string         // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
 	Finished        bool           // Whether the game has ended
 }
 
@@ -77,17 +83,49 @@ func SaveGame(game *GameModel) error {
 	}
 	defer tx.Rollback()
 
+	// Set defaults for Durak fields if not set
+	trumpSuit := game.TrumpSuit
+	if trumpSuit == "" {
+		trumpSuit = "S" // Default, will be set during game creation
+	}
+	phase := game.Phase
+	if phase == "" {
+		phase = "attack"
+	}
+	attackerID := game.AttackerID
+	if attackerID == "" {
+		attackerID = game.CurrentPlayerID
+	}
+
+	// Marshal deck to JSON
+	deckJSON, err := json.Marshal(game.Deck)
+	if err != nil {
+		return fmt.Errorf("marshal deck: %w", err)
+	}
+
+	// Marshal pending attacks to JSON
+	pendingAttacksJSON, err := json.Marshal(game.PendingAttacks)
+	if err != nil {
+		return fmt.Errorf("marshal pending attacks: %w", err)
+	}
+
 	_, err = tx.Exec(`
-        INSERT INTO games (id, max_rounds, current_round, current_player, winner, finished)
-        VALUES ($1,$2,$3,$4,$5,$6)
+        INSERT INTO games (id, max_rounds, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, winner, finished)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
         ON CONFLICT (id) DO UPDATE SET
           max_rounds = EXCLUDED.max_rounds,
           current_round = EXCLUDED.current_round,
           current_player = EXCLUDED.current_player,
+          attacker_id = EXCLUDED.attacker_id,
+          defender_id = EXCLUDED.defender_id,
+          phase = EXCLUDED.phase,
+          trump_suit = EXCLUDED.trump_suit,
+          deck = EXCLUDED.deck,
+          pending_attacks = EXCLUDED.pending_attacks,
           winner = EXCLUDED.winner,
           finished = EXCLUDED.finished,
           updated_at = now()
-    `, game.ID, game.MaxRounds, game.CurrentRound, game.CurrentPlayerID, game.WinnerID, game.Finished)
+    `, game.ID, game.MaxRounds, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phase, trumpSuit, deckJSON, pendingAttacksJSON, game.WinnerID, game.Finished)
 	if err != nil {
 		return err
 	}
@@ -128,9 +166,49 @@ func SaveGame(game *GameModel) error {
 // Returns an error if the game is not found or if there's a database error.
 func LoadGame(gameID string) (*GameModel, error) {
 	gm := &GameModel{ID: gameID}
-	row := Conn.QueryRow(`SELECT max_rounds, current_round, current_player, winner, finished FROM games WHERE id=$1`, gameID)
-	if err := row.Scan(&gm.MaxRounds, &gm.CurrentRound, &gm.CurrentPlayerID, &gm.WinnerID, &gm.Finished); err != nil {
+	row := Conn.QueryRow(`
+		SELECT max_rounds, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, winner, finished 
+		FROM games WHERE id=$1`, gameID)
+	
+	var attackerID, defenderID, phase, trumpSuit sql.NullString
+	var deckJSON, pendingAttacksJSON []byte
+	if err := row.Scan(&gm.MaxRounds, &gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &gm.WinnerID, &gm.Finished); err != nil {
 		return nil, err
+	}
+
+	// Unmarshal deck
+	if len(deckJSON) > 0 {
+		if err := json.Unmarshal(deckJSON, &gm.Deck); err != nil {
+			return nil, fmt.Errorf("unmarshal deck: %w", err)
+		}
+	} else {
+		gm.Deck = []string{} // Default to empty deck
+	}
+
+	// Unmarshal pending attacks
+	if len(pendingAttacksJSON) > 0 {
+		if err := json.Unmarshal(pendingAttacksJSON, &gm.PendingAttacks); err != nil {
+			return nil, fmt.Errorf("unmarshal pending attacks: %w", err)
+		}
+	} else {
+		gm.PendingAttacks = []string{} // Default to empty pending attacks
+	}
+	
+	if attackerID.Valid {
+		gm.AttackerID = attackerID.String
+	} else {
+		gm.AttackerID = gm.CurrentPlayerID
+	}
+	if defenderID.Valid {
+		gm.DefenderID = defenderID.String
+	}
+	if phase.Valid {
+		gm.Phase = phase.String
+	} else {
+		gm.Phase = "attack"
+	}
+	if trumpSuit.Valid {
+		gm.TrumpSuit = trumpSuit.String
 	}
 
 	rows, err := Conn.Query(`SELECT player_id, hand, score FROM game_players WHERE game_id=$1`, gameID)

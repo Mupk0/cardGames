@@ -92,8 +92,9 @@ var pendingDisconnects = struct {
 // game state: map[gameID]*gameState
 type gameState struct {
 	sync.Mutex
-	tableCards map[string]string // playerID -> card
-	round      int
+	attackCards    map[string]string // attacker card -> defender card (empty if not defended) - committed cards on board
+	pendingAttacks []string          // cards selected by attacker but not yet committed (not on board yet)
+	round          int
 }
 
 var gameStates = struct {
@@ -180,26 +181,129 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 	})
 	conn.SetReadLimit(maxMessageSize)
 
-	// Check if player has an active game
+	// Check if player has an active game (only non-finished games)
 	activeGameID, err := GetActiveGameForPlayer(playerID)
 	if err == nil && activeGameID != "" {
-		// Player has an active game, send game state immediately
-		log.Printf("Player %s reconnected to active game %s", playerID, activeGameID)
-		// Send new_game event first so client knows which game to display
-		notifyNewGame(playerID, activeGameID)
-		// Then send full game state
-		broadcastGameState(playerID, activeGameID)
-		// Don't add to lobby if they have an active game
-	} else {
-		// Put player in lobby (not ready)
-		if err := db.LobbyUpsert(playerID, false, 50); err != nil {
-			log.Printf("Error upserting player to lobby: %v", err)
+		// Verify the game is not finished (double-check)
+		gmobj, err := db.LoadGame(activeGameID)
+		if err != nil {
+			log.Printf("Error loading game %s on reconnect: %v", activeGameID, err)
+			// Fall through to lobby
+		} else if gmobj.Finished {
+			log.Printf("Player %s tried to reconnect to finished game %s, ignoring and clearing from session", playerID, activeGameID)
+			// Game is finished, don't reconnect - clear the game from player's session
+			// Remove player from game_players table for this finished game
+			_, err = db.Conn.Exec(`DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, activeGameID)
+			if err != nil {
+				log.Printf("Error removing player %s from finished game %s: %v", playerID, activeGameID, err)
+			}
+			// Fall through to lobby
+		} else {
+			// Player has an active non-finished game, send game state immediately
+			log.Printf("Player %s reconnected to active game %s", playerID, activeGameID)
+
+			// Ensure game state is initialized in memory
+			gameStates.Lock()
+			_, exists := gameStates.m[activeGameID]
+			if !exists {
+				// Load pending attacks from database
+				pendingAttacksFromDB := make([]string, len(gmobj.PendingAttacks))
+				copy(pendingAttacksFromDB, gmobj.PendingAttacks)
+				gameStates.m[activeGameID] = &gameState{
+					attackCards:    make(map[string]string),
+					pendingAttacks: pendingAttacksFromDB,
+					round:          gmobj.CurrentRound,
+				}
+				log.Printf("Initialized game state for game %s on reconnect with %d pending attacks", activeGameID, len(pendingAttacksFromDB))
+			}
+			gameStates.Unlock()
+
+			// Send new_game event first so client knows which game to display
+			notifyNewGame(playerID, activeGameID)
+			// Small delay to ensure client is ready, then send full game state
+			go func() {
+				time.Sleep(100 * time.Millisecond)
+				broadcastGameState(playerID, activeGameID)
+			}()
+			// Don't add to lobby if they have an active game
+			return
 		}
-		// Update connected flag
-		updatePlayerConnected(playerID, true)
-		// Broadcast lobby update to all connected players
-		broadcastLobby()
 	}
+
+	// No active game or game is finished - add to lobby
+	// Put player in lobby and automatically set as ready (searching for game)
+	if err := db.LobbyUpsert(playerID, true, 50); err != nil {
+		log.Printf("Error upserting player to lobby: %v", err)
+	} else {
+		log.Printf("Player %s joined lobby and set as ready", playerID)
+	}
+	// Update connected flag
+	updatePlayerConnected(playerID, true)
+	// Broadcast lobby update to all connected players
+	broadcastLobby()
+	// Try to start a game if enough players are ready
+	// Use a goroutine to avoid blocking the connection handler
+	go func() {
+		// Small delay to ensure both players are fully connected
+		time.Sleep(200 * time.Millisecond)
+		if gid, err := lobby.TryStartGame(); err == nil && gid != "" {
+			log.Printf("Game %s started! Notifying all players...", gid)
+			// Game started! Notify all players
+			gmobj, err := db.LoadGame(gid)
+			if err != nil {
+				log.Printf("Error loading game: %v", err)
+				return
+			}
+
+			// Initialize game state
+			gameStates.Lock()
+			gameStates.m[gid] = &gameState{
+				attackCards:    make(map[string]string),
+				pendingAttacks: make([]string, 0),
+				round:          0,
+			}
+			gameStates.Unlock()
+
+			// Reload game to ensure we have the latest state (with attacker/defender set and pending attacks)
+			gmobj, err = db.LoadGame(gid)
+			if err != nil {
+				log.Printf("Error reloading game: %v", err)
+				return
+			}
+			// Update pending attacks in game state from database
+			gameStates.Lock()
+			if gs, exists := gameStates.m[gid]; exists {
+				gs.Lock()
+				gs.pendingAttacks = make([]string, len(gmobj.PendingAttacks))
+				copy(gs.pendingAttacks, gmobj.PendingAttacks)
+				gs.Unlock()
+			}
+			gameStates.Unlock()
+
+			// Send new_game event to each player if connected
+			for _, p := range gmobj.Players {
+				// Check if player is connected before sending
+				conns.Lock()
+				conn := conns.m[p.ID]
+				conns.Unlock()
+
+				if conn != nil {
+					log.Printf("Notifying player %s about new game %s", p.ID, gid)
+					notifyNewGame(p.ID, gid)
+					// Small delay between messages to avoid overwhelming the connection
+					time.Sleep(100 * time.Millisecond)
+					// Send initial game state
+					broadcastGameState(p.ID, gid)
+				} else {
+					log.Printf("Player %s not connected, skipping notification", p.ID)
+				}
+			}
+			// Broadcast lobby update after game starts (players removed from lobby)
+			broadcastLobby()
+		} else if err != nil {
+			log.Printf("Error trying to start game: %v", err)
+		}
+	}()
 
 	// Cleanup on exit
 	defer cleanupConnection(playerID)
@@ -230,6 +334,7 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 			t, _ := m["type"].(string)
 			switch t {
 			case "set_ready":
+				// This is still supported for backward compatibility, but players are auto-ready when they connect
 				ready, _ := m["ready"].(bool)
 				roundsF, _ := m["rounds"].(float64)
 				rounds := int(roundsF)
@@ -242,46 +347,103 @@ func WsHandler(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				broadcastLobby()
-				// try start
-				if gid, err := lobby.TryStartGame(); err == nil && gid != "" {
-					// notify players in game by reading game model
-					gmobj, err := db.LoadGame(gid)
-					if err != nil {
-						log.Printf("Error loading game: %v", err)
-						continue
-					}
-					// Initialize game state
-					gameStates.Lock()
-					gameStates.m[gid] = &gameState{
-						tableCards: make(map[string]string),
-						round:      0,
-					}
-					// Set first player as current
-					if len(gmobj.Players) > 0 {
-						gmobj.CurrentPlayerID = gmobj.Players[0].ID
-						gmobj.CurrentRound = 0
-						db.SaveGame(gmobj)
-					}
-					gameStates.Unlock()
+				// Try to start game if enough players are ready
+				// Use a goroutine to avoid blocking message handling
+				go func() {
+					// Small delay to ensure both players are fully connected
+					time.Sleep(200 * time.Millisecond)
+					if gid, err := lobby.TryStartGame(); err == nil && gid != "" {
+						log.Printf("Game %s started from set_ready! Notifying all players...", gid)
+						// notify players in game by reading game model
+						gmobj, err := db.LoadGame(gid)
+						if err != nil {
+							log.Printf("Error loading game: %v", err)
+							return
+						}
+						// Initialize game state
+						gameStates.Lock()
+						gameStates.m[gid] = &gameState{
+							attackCards:    make(map[string]string),
+							pendingAttacks: make([]string, 0),
+							round:          0,
+						}
+						gameStates.Unlock()
 
-					// send new_game event to each player if connected
-					for _, p := range gmobj.Players {
-						notifyNewGame(p.ID, gid)
-						// Send initial game state
-						broadcastGameState(p.ID, gid)
+						// Reload game to ensure we have the latest state (with attacker/defender set)
+						gmobj, err = db.LoadGame(gid)
+						if err != nil {
+							log.Printf("Error reloading game: %v", err)
+							return
+						}
+
+						// send new_game event to each player if connected
+						for _, p := range gmobj.Players {
+							// Check if player is connected before sending
+							conns.Lock()
+							conn := conns.m[p.ID]
+							conns.Unlock()
+
+							if conn != nil {
+								log.Printf("Notifying player %s about new game %s", p.ID, gid)
+								notifyNewGame(p.ID, gid)
+								// Small delay between messages to avoid overwhelming the connection
+								time.Sleep(100 * time.Millisecond)
+								// Send initial game state
+								broadcastGameState(p.ID, gid)
+							} else {
+								log.Printf("Player %s not connected, skipping notification", p.ID)
+							}
+						}
+						// Broadcast lobby update after game starts (players removed from lobby)
+						broadcastLobby()
 					}
-					// Broadcast lobby update after game starts (players removed from lobby)
-					broadcastLobby()
-				}
+				}()
 			case "play_card":
-				handlePlayCard(playerID, m)
+				handlePlayCardDurak(playerID, m)
+			case "end_turn":
+				handleEndTurn(playerID, m)
 			case "get_game_state":
 				gameID, _ := m["game_id"].(string)
 				if gameID != "" {
+					// Check if game is finished - don't allow reconnection to finished games
+					gmobj, err := db.LoadGame(gameID)
+					if err != nil {
+						sendErrorToPlayer(playerID, "Game not found")
+						continue
+					}
+
+					if gmobj.Finished {
+						sendErrorToPlayer(playerID, "Cannot reconnect to finished game")
+						log.Printf("Player %s tried to get state for finished game %s", playerID, gameID)
+						// Remove player from game_players table for this finished game
+						_, err = db.Conn.Exec(`DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID)
+						if err != nil {
+							log.Printf("Error removing player %s from finished game %s: %v", playerID, gameID, err)
+						}
+						continue
+					}
+
+					// Ensure game state is initialized before sending
+					gameStates.Lock()
+					_, exists := gameStates.m[gameID]
+					if !exists {
+						// Load pending attacks from database
+						pendingAttacksFromDB := make([]string, len(gmobj.PendingAttacks))
+						copy(pendingAttacksFromDB, gmobj.PendingAttacks)
+						gameStates.m[gameID] = &gameState{
+							attackCards:    make(map[string]string),
+							pendingAttacks: pendingAttacksFromDB,
+							round:          gmobj.CurrentRound,
+						}
+						log.Printf("Initialized game state for game %s on get_game_state request with %d pending attacks", gameID, len(pendingAttacksFromDB))
+					}
+					gameStates.Unlock()
 					broadcastGameState(playerID, gameID)
 				}
 			case "give_up":
 				handleGiveUp(playerID)
+			case "pickup":
+				handlePickup(playerID)
 			case "leave_lobby":
 				handleLeaveLobby(playerID)
 			}
@@ -385,46 +547,6 @@ func cleanupConnection(playerID string) {
 
 		log.Printf("Player %s disconnected, will be removed from lobby in 5 seconds if not reconnected", playerID)
 	}
-}
-
-// NewGameHandler is an HTTP handler for creating new games (deprecated, use CreateNewGameForPlayer instead).
-// This function is kept for backward compatibility but is not actively used.
-func NewGameHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-
-	playerID := r.URL.Query().Get("player_id")
-	if playerID == "" {
-		http.Error(w, "player_id required", http.StatusBadRequest)
-		return
-	}
-
-	// Try to start a game with ready players
-	gid, err := lobby.TryStartGame()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	if gid == "" {
-		// Create a new empty game with just this player
-		gameID := fmt.Sprintf("game_%d", time.Now().UnixNano())
-		gmobj := &db.GameModel{ID: gameID, MaxRounds: 50}
-		deck := game.GenerateDeck()
-		p := &db.PlayerModel{ID: playerID, Hand: make([]string, 0, 5)}
-		for i := 0; i < 5 && len(deck) > 0; i++ {
-			p.Hand = append(p.Hand, deck[0])
-			deck = deck[1:]
-		}
-		gmobj.Players = append(gmobj.Players, p)
-		if err := db.SaveGame(gmobj); err != nil {
-			http.Error(w, fmt.Sprintf("Error saving game: %v", err), http.StatusInternalServerError)
-			return
-		}
-		fmt.Fprintf(w, `{"game_id":"%s"}`, gameID)
-		return
-	}
-
-	fmt.Fprintf(w, `{"game_id":"%s"}`, gid)
 }
 
 // notifyNewGame sends a new_game event to a player when they join a game.
@@ -538,8 +660,9 @@ func CreateNewGameForPlayer(playerID string) (string, error) {
 
 		gameStates.Lock()
 		gameStates.m[gid] = &gameState{
-			tableCards: make(map[string]string),
-			round:      0,
+			attackCards:    make(map[string]string),
+			pendingAttacks: make([]string, 0),
+			round:          0,
 		}
 		// Set first player as current
 		if len(gmobj.Players) > 0 {
@@ -583,8 +706,8 @@ func CreateNewGameForPlayer(playerID string) (string, error) {
 	// Initialize game state
 	gameStates.Lock()
 	gameStates.m[gameID] = &gameState{
-		tableCards: make(map[string]string),
-		round:      0,
+		attackCards: make(map[string]string),
+		round:       0,
 	}
 	gameStates.Unlock()
 
@@ -626,212 +749,10 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 	return players, nil
 }
 
-// handlePlayCard processes a card play action from a player.
-// It validates the card, checks if it's the player's turn, updates game state,
-// evaluates the round, and broadcasts updates to all players.
+// handlePlayCard is deprecated - redirects to handlePlayCardDurak
+// Kept for backward compatibility
 func handlePlayCard(playerID string, msg wsMsg) {
-	card, _ := msg["card"].(string)
-	if card == "" {
-		log.Printf("Invalid card from player %s", playerID)
-		sendErrorToPlayer(playerID, "Invalid card")
-		return
-	}
-
-	// Find which game this player is in
-	gmobj, gameID := findPlayerGame(playerID)
-	if gmobj == nil {
-		log.Printf("Player %s not in any game", playerID)
-		sendErrorToPlayer(playerID, "You are not in any active game")
-		return
-	}
-
-	if gmobj.Finished {
-		log.Printf("Game %s is finished", gameID)
-		sendErrorToPlayer(playerID, "Game is finished")
-		return
-	}
-
-	// Check if it's player's turn
-	if gmobj.CurrentPlayerID != "" && gmobj.CurrentPlayerID != playerID {
-		log.Printf("Not player %s turn (current: %s)", playerID, gmobj.CurrentPlayerID)
-		sendErrorToPlayer(playerID, "Not your turn")
-		return
-	}
-
-	// Verify player has the card
-	player := findPlayerInGame(gmobj, playerID)
-	if player == nil {
-		log.Printf("Player %s not found in game", playerID)
-		sendErrorToPlayer(playerID, "Player not found in game")
-		return
-	}
-
-	// Check if player has the card
-	hasCard := false
-	cardIndex := -1
-	for i, c := range player.Hand {
-		if c == card {
-			hasCard = true
-			cardIndex = i
-			break
-		}
-	}
-
-	if !hasCard {
-		log.Printf("Player %s doesn't have card %s", playerID, card)
-		sendErrorToPlayer(playerID, fmt.Sprintf("You don't have card %s", card))
-		return
-	}
-
-	// Get or create game state (lock for the entire operation to prevent race conditions)
-	gameStates.Lock()
-	gs, exists := gameStates.m[gameID]
-	if !exists {
-		gs = &gameState{
-			tableCards: make(map[string]string),
-			round:      gmobj.CurrentRound,
-		}
-		gameStates.m[gameID] = gs
-	}
-	gameStates.Unlock()
-
-	// Lock game state to check if player already played
-	gs.Lock()
-	// Check if player already played a card in this round
-	if _, alreadyPlayed := gs.tableCards[playerID]; alreadyPlayed {
-		gs.Unlock()
-		log.Printf("Player %s already played a card in this round", playerID)
-		sendErrorToPlayer(playerID, "You already played a card in this round")
-		return
-	}
-
-	// Remove card from hand
-	player.Hand = append(player.Hand[:cardIndex], player.Hand[cardIndex+1:]...)
-
-	// Add card to table
-	gs.tableCards[playerID] = card
-	tableCardsCopy := make(map[string]string)
-	for k, v := range gs.tableCards {
-		tableCardsCopy[k] = v
-	}
-	tableCardsCount := len(gs.tableCards)
-	allPlayersPlayed := tableCardsCount >= len(gmobj.Players)
-	gs.Unlock()
-
-	// Save updated game state (with card removed from hand)
-	if err := db.SaveGame(gmobj); err != nil {
-		log.Printf("Error saving game: %v", err)
-		sendErrorToPlayer(playerID, "Error saving game state")
-		return
-	}
-
-	// Check if all players have played
-	if allPlayersPlayed {
-		// Evaluate round
-		gs.Lock()
-		winnerID := game.EvaluateRound(gs.tableCards)
-		roundCards := make(map[string]string)
-		for k, v := range gs.tableCards {
-			roundCards[k] = v
-		}
-		gs.Unlock()
-
-		if winnerID != "" {
-			// Reload game to get latest state
-			updatedGame, err := db.LoadGame(gameID)
-			if err != nil {
-				log.Printf("Error reloading game: %v", err)
-				return
-			}
-
-			// Update winner's score
-			winner := findPlayerInGame(updatedGame, winnerID)
-			if winner != nil {
-				winner.Score++
-			}
-
-			// Save round to database
-			if err := db.SaveRound(gameID, updatedGame.CurrentRound, roundCards, winnerID); err != nil {
-				log.Printf("Error saving round: %v", err)
-			}
-
-			// Clear table for next round
-			gs.Lock()
-			gs.tableCards = make(map[string]string)
-			gs.round = updatedGame.CurrentRound + 1
-			gs.Unlock()
-
-			// Update game
-			updatedGame.CurrentRound++
-			gameJustFinished := false
-			var overallWinnerID string
-
-			if updatedGame.CurrentRound >= updatedGame.MaxRounds {
-				// Game finished - find overall winner
-				maxScore := -1
-				for _, p := range updatedGame.Players {
-					if p.Score > maxScore {
-						maxScore = p.Score
-						overallWinnerID = p.ID
-					}
-				}
-				updatedGame.WinnerID = overallWinnerID
-				updatedGame.Finished = true
-				updatedGame.CurrentPlayerID = "" // No more turns
-				gameJustFinished = true
-			} else {
-				// Set next player to the winner of this round (they start next round)
-				updatedGame.CurrentPlayerID = winnerID
-			}
-
-			// Save game first
-			if err := db.SaveGame(updatedGame); err != nil {
-				log.Printf("Error saving game after round: %v", err)
-				return
-			}
-
-			// Update user statistics AFTER game is saved successfully
-			// Only update if game just finished (not already finished)
-			if gameJustFinished {
-				updateUserStatistics(updatedGame, overallWinnerID)
-			}
-
-			// Use updated game for broadcasting
-			gmobj = updatedGame
-		}
-	} else {
-		// Not all players have played - set next player
-		// Reload game to ensure we have latest state
-		updatedGame, err := db.LoadGame(gameID)
-		if err != nil {
-			log.Printf("Error reloading game: %v", err)
-			return
-		}
-
-		// Find next player in sequence
-		currentIdx := findPlayerIndex(updatedGame, playerID)
-		if currentIdx == -1 {
-			log.Printf("Player %s not found in game players list", playerID)
-			return
-		}
-
-		// Set next player (round-robin)
-		nextPlayerIdx := (currentIdx + 1) % len(updatedGame.Players)
-		updatedGame.CurrentPlayerID = updatedGame.Players[nextPlayerIdx].ID
-
-		if err := db.SaveGame(updatedGame); err != nil {
-			log.Printf("Error saving game: %v", err)
-			return
-		}
-
-		// Use updated game for broadcasting
-		gmobj = updatedGame
-	}
-
-	// Broadcast updated game state to all players
-	for _, p := range gmobj.Players {
-		broadcastGameState(p.ID, gameID)
-	}
+	handlePlayCardDurak(playerID, msg)
 }
 
 // sendErrorToPlayer sends an error message to a specific player via WebSocket.
@@ -918,29 +839,29 @@ func handleGiveUp(playerID string) {
 		return
 	}
 
-	// Find the winner (first other player, or player with highest score if multiple)
-	var winnerID string
-	maxScore := -1
-	for _, p := range gmobj.Players {
-		if p.ID != playerID {
-			if winnerID == "" || p.Score > maxScore {
-				winnerID = p.ID
-				maxScore = p.Score
-			}
-		}
-	}
-
-	// If no other players (shouldn't happen, but handle it)
-	if winnerID == "" {
-		log.Printf("No winner found when player %s gave up in game %s", playerID, gameID)
-		sendErrorToPlayer(playerID, "Cannot give up: no other players in game")
-		return
-	}
+	// In Durak, when a player gives up, they are the loser (durak)
+	// The "winner" field stores the loser ID (for consistency with Durak rules)
+	loserID := playerID
 
 	// Mark game as finished
 	gmobj.Finished = true
-	gmobj.WinnerID = winnerID
+	gmobj.WinnerID = loserID   // In Durak, "winner" is actually the loser (durak)
 	gmobj.CurrentPlayerID = "" // No more turns
+	gmobj.AttackerID = ""
+	gmobj.DefenderID = ""
+	gmobj.Phase = "finished"
+
+	// Clear any pending attacks and table cards
+	gameStates.Lock()
+	gs, exists := gameStates.m[gameID]
+	if exists {
+		gs.Lock()
+		gs.attackCards = make(map[string]string)
+		gs.pendingAttacks = make([]string, 0)
+		gs.Unlock()
+	}
+	gameStates.Unlock()
+	gmobj.PendingAttacks = make([]string, 0) // Clear in database model
 
 	// Save game state first
 	if err := db.SaveGame(gmobj); err != nil {
@@ -949,15 +870,30 @@ func handleGiveUp(playerID string) {
 		return
 	}
 
-	// Update user statistics AFTER game is saved successfully
-	updateUserStatistics(gmobj, winnerID)
+	// Update user statistics: loser (who gave up) gets a loss, others get wins
+	for _, p := range gmobj.Players {
+		userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
+		if err != nil {
+			log.Printf("Error getting user ID for player %s: %v", p.ID, err)
+			continue
+		}
+		if p.ID == loserID {
+			// Player who gave up gets a loss
+			auth.IncrementLoss(db.Conn, userID)
+			log.Printf("Player %s (user %s) got a loss for giving up", p.ID, userID)
+		} else {
+			// Other players get wins
+			auth.IncrementWin(db.Conn, userID)
+			log.Printf("Player %s (user %s) got a win (opponent gave up)", p.ID, userID)
+		}
+	}
 
 	// Broadcast updated game state to all players
 	for _, p := range gmobj.Players {
 		broadcastGameState(p.ID, gameID)
 	}
 
-	log.Printf("Player %s gave up in game %s. Winner: %s", playerID, gameID, winnerID)
+	log.Printf("Player %s gave up in game %s. Loser (durak): %s", playerID, gameID, loserID)
 }
 
 // handleLeaveLobby removes player from lobby immediately
@@ -1010,17 +946,47 @@ func broadcastGameState(playerID, gameID string) {
 		return
 	}
 
-	// Get table cards for current round
+	// Get table cards for current round (attack/defend pairs) and pending attacks
 	gameStates.Lock()
 	gs, exists := gameStates.m[gameID]
 	tableCards := make(map[string]string)
-	if exists {
+	pendingAttacks := make([]string, 0)
+	if !exists {
+		// Initialize game state if it doesn't exist (e.g., after server restart or reconnect)
+		// Load pending attacks from database
+		pendingAttacksFromDB := make([]string, len(gmobj.PendingAttacks))
+		copy(pendingAttacksFromDB, gmobj.PendingAttacks)
+
+		gs = &gameState{
+			attackCards:    make(map[string]string),
+			pendingAttacks: pendingAttacksFromDB,
+			round:          gmobj.CurrentRound,
+		}
+		gameStates.m[gameID] = gs
+		log.Printf("Initialized game state for game %s (reconnect scenario) with %d pending attacks", gameID, len(pendingAttacksFromDB))
+	} else {
+		// Sync pending attacks from database to in-memory state if database has newer data
+		// (This ensures consistency after reconnect)
 		gs.Lock()
-		for k, v := range gs.tableCards {
-			tableCards[k] = v
+		if len(gmobj.PendingAttacks) > 0 && len(gs.pendingAttacks) == 0 {
+			// Database has pending attacks but memory doesn't - restore from database
+			gs.pendingAttacks = make([]string, len(gmobj.PendingAttacks))
+			copy(gs.pendingAttacks, gmobj.PendingAttacks)
+			log.Printf("Restored %d pending attacks from database for game %s", len(gmobj.PendingAttacks), gameID)
+		} else if len(gs.pendingAttacks) > 0 {
+			// Memory has pending attacks - sync to database model
+			gmobj.PendingAttacks = make([]string, len(gs.pendingAttacks))
+			copy(gmobj.PendingAttacks, gs.pendingAttacks)
 		}
 		gs.Unlock()
 	}
+	gs.Lock()
+	for attackCard, defendCard := range gs.attackCards {
+		tableCards[attackCard] = defendCard
+	}
+	// Use pending attacks from in-memory state (which may have been synced from DB)
+	pendingAttacks = append(pendingAttacks, gs.pendingAttacks...)
+	gs.Unlock()
 	gameStates.Unlock()
 
 	// Build scores
@@ -1050,17 +1016,23 @@ func broadcastGameState(playerID, gameID string) {
 	}
 
 	ev := map[string]interface{}{
-		"type":           "game_state",
-		"game_id":        gameID,
-		"hand":           player.Hand,
-		"round":          gmobj.CurrentRound,
-		"max_rounds":     gmobj.MaxRounds,
-		"current_player": gmobj.CurrentPlayerID,
-		"table_cards":    tableCards,
-		"scores":         scores,
-		"players":        players,
-		"finished":       gmobj.Finished,
-		"winner":         gmobj.WinnerID,
+		"type":            "game_state",
+		"game_id":         gameID,
+		"hand":            player.Hand,
+		"round":           gmobj.CurrentRound,
+		"max_rounds":      gmobj.MaxRounds,
+		"current_player":  gmobj.CurrentPlayerID,
+		"attacker_id":     gmobj.AttackerID,
+		"defender_id":     gmobj.DefenderID,
+		"phase":           gmobj.Phase,
+		"trump_suit":      gmobj.TrumpSuit,
+		"deck_size":       len(gmobj.Deck),
+		"table_cards":     tableCards,
+		"pending_attacks": pendingAttacks,
+		"scores":          scores,
+		"players":         players,
+		"finished":        gmobj.Finished,
+		"winner":          gmobj.WinnerID,
 	}
 
 	sendToPlayer(playerID, ev)

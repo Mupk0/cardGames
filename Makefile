@@ -39,6 +39,12 @@ migrate: ## Run all database migrations
 	@psql -U postgres -d cardgame -f migrations/add_users.sql || echo "⚠️  add_users.sql migration failed or already applied"
 	@echo "📝 Running add_user_stats.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_user_stats.sql || echo "⚠️  add_user_stats.sql migration failed or already applied"
+	@echo "📝 Running add_durak_support.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_durak_support.sql || echo "⚠️  add_durak_support.sql migration failed or already applied"
+	@echo "📝 Running add_deck.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_deck.sql || echo "⚠️  add_deck.sql migration failed or already applied"
+	@echo "📝 Running add_pending_attacks.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_pending_attacks.sql || echo "⚠️  add_pending_attacks.sql migration failed or already applied"
 	@echo "✅ All migrations completed"
 
 migrate-up: migrate ## Alias for migrate

@@ -52,9 +52,87 @@ func GenerateDeck() []string {
 	return deck
 }
 
+// GetCardSuit extracts the suit from a card string (e.g., "AS" -> "S", "10H" -> "H").
+func GetCardSuit(card string) string {
+	if len(card) < 2 {
+		return ""
+	}
+	return card[len(card)-1:]
+}
+
+// GetCardValue extracts the value from a card string (e.g., "AS" -> "A", "10H" -> "10").
+func GetCardValue(card string) string {
+	if len(card) < 2 {
+		return ""
+	}
+	return strings.TrimRight(card, CardSuits)
+}
+
+// IsTrump checks if a card is a trump card (matches the trump suit).
+func IsTrump(card, trumpSuit string) bool {
+	return GetCardSuit(card) == trumpSuit
+}
+
+// CanBeat checks if a defending card can beat an attacking card in Durak.
+// Rules:
+//   - Trump cards beat non-trump cards
+//   - Within the same category (trump or non-trump), higher value wins
+//   - If both are non-trump, they must be the same suit
+//   - If both are trump, higher value wins
+//
+// Returns true if defendingCard can beat attackingCard.
+func CanBeat(attackingCard, defendingCard, trumpSuit string) bool {
+	attackingSuit := GetCardSuit(attackingCard)
+	defendingSuit := GetCardSuit(defendingCard)
+	attackingValue := GetCardValue(attackingCard)
+	defendingValue := GetCardValue(defendingCard)
+
+	attackingIsTrump := IsTrump(attackingCard, trumpSuit)
+	defendingIsTrump := IsTrump(defendingCard, trumpSuit)
+
+	// Trump beats non-trump
+	if defendingIsTrump && !attackingIsTrump {
+		return true
+	}
+	if !defendingIsTrump && attackingIsTrump {
+		return false
+	}
+
+	// Both are trump or both are non-trump
+	if attackingIsTrump && defendingIsTrump {
+		// Both trump: higher value wins
+		attackingVal := CardValueOrder[attackingValue]
+		defendingVal := CardValueOrder[defendingValue]
+		return defendingVal > attackingVal
+	}
+
+	// Both non-trump: must be same suit and higher value
+	if attackingSuit != defendingSuit {
+		return false
+	}
+
+	attackingVal := CardValueOrder[attackingValue]
+	defendingVal := CardValueOrder[defendingValue]
+	return defendingVal > attackingVal
+}
+
+// SelectTrumpSuit selects a random card from the deck to determine the trump suit.
+// Returns the trump suit (S, H, D, or C) and the remaining deck.
+func SelectTrumpSuit(deck []string) (string, []string) {
+	if len(deck) == 0 {
+		return "S", deck // Default to Spades if deck is empty
+	}
+	trumpCard := deck[0]
+	trumpSuit := GetCardSuit(trumpCard)
+	// Remove the trump card from deck (it's not dealt to players)
+	remainingDeck := deck[1:]
+	return trumpSuit, remainingDeck
+}
+
 // EvaluateRound determines the winner of a round based on the cards played.
 // Cards are compared by their numeric value (Ace=14, King=13, ..., 2=2).
 // In case of a tie, the first player with the highest value wins.
+// NOTE: This function is kept for backward compatibility but is not used in Durak.
 //
 // Parameters:
 //   - table: map of playerID -> card string (e.g., "AS", "10H")
@@ -76,7 +154,7 @@ func EvaluateRound(table map[string]string) string {
 		}
 
 		// Extract card value (e.g., "10S" -> "10", "AS" -> "A")
-		value := strings.TrimRight(card, CardSuits)
+		value := GetCardValue(card)
 		if value == "" {
 			continue
 		}

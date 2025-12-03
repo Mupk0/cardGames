@@ -15,4 +15,3 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) O
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_players_user_id ON players(user_id);
-
