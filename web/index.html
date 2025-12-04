@@ -900,17 +900,34 @@
 
         function pickUp() {
             if (!socket || socket.readyState !== WebSocket.OPEN) {
-                alert("Not connected");
+                alert("Not connected to server");
                 return;
             }
 
-            if (gameState.phase !== "pickup" || gameState.defenderId !== playerId) {
-                alert("You can only pick up cards when you are the defender and in pickup phase");
+            if (!gameState.gameId) {
+                alert("No active game");
                 return;
             }
 
             if (gameState.finished) {
-                alert("Game is finished");
+                alert("Game is already finished");
+                return;
+            }
+
+            // Defender can pick up cards during defend or pickup phase
+            const isDefender = gameState.defenderId === playerId;
+            
+            if (!isDefender) {
+                alert("You can only pick up cards when you are the defender and in defend or pickup phase");
+                return;
+            }
+
+            // Check if there are cards on the board
+            const hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
+            const hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
+            
+            if (!hasCommittedCards && !hasPendingAttacks) {
+                alert("No cards on the board to pick up");
                 return;
             }
 
@@ -918,7 +935,7 @@
                 type: "pickup"
             }));
 
-            log("📥 Picking up all attack cards");
+            log("📥 Picking up all cards from the board");
         }
 
         function giveUp() {
@@ -1259,11 +1276,22 @@
             }
 
             // Show/hide Pick Up button
+            // Defender can pick up cards during defend or pickup phase when there are cards on the board
             const pickUpBtn = document.getElementById("pickUpBtn");
             const pickUpHint = document.getElementById("pickUpHint");
-            if (gameState.phase === "pickup" && gameState.defenderId === playerId && !gameState.finished) {
+            let isDefender = gameState.defenderId === playerId;
+            let hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
+            let hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
+            const hasCardsOnBoard = hasCommittedCards || hasPendingAttacks;
+            
+            if (isDefender && hasCardsOnBoard && !gameState.finished) {
                 pickUpBtn.style.display = "inline-block";
                 pickUpHint.style.display = "block";
+                if (gameState.phase === "pickup") {
+                    pickUpHint.textContent = "You can't defend. Click 'Pick Up Cards' to take all cards from the board.";
+                } else {
+                    pickUpHint.textContent = "You can pick up all cards from the board instead of defending.";
+                }
             } else {
                 pickUpBtn.style.display = "none";
                 pickUpHint.style.display = "none";
@@ -1321,14 +1349,14 @@
             tableCardsEl.innerHTML = "";
             
             const isAttacker = gameState.attackerId === playerId;
-            const isDefender = gameState.defenderId === playerId;
+            isDefender = gameState.defenderId === playerId;
             const isCurrentPlayer = gameState.currentPlayer === playerId;
             const isMyAttackTurn = gameState.phase === "attack" && isAttacker && isCurrentPlayer;
             const isMyDefendTurn = gameState.phase === "defend" && isDefender && isCurrentPlayer;
             
             // Show pending attacks on the board (selected but not committed)
-            const hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
-            const hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
+            hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
+            hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
             
             // Board should be visible if there are pending attacks, committed cards, or if it's defender's turn
             const shouldShowBoard = hasPendingAttacks || hasCommittedCards || isMyDefendTurn;
