@@ -45,7 +45,7 @@ func (sc *SafeConnect) IsHealthy() bool {
 
 // checkActiveConnectionsPeriodically runs a health check on all active connections every 2 seconds.
 func checkActiveConnectionsPeriodically() {
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 
 	for range ticker.C {

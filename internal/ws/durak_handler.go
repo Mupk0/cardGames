@@ -25,19 +25,19 @@ func handlePlayCardDurak(playerID string, msg WebSocketMessage) {
 	}
 
 	// Find which game this player is in
-	gmobj, gameID := findPlayerGame(playerID)
-	if gmobj == nil {
+	gameState, gameID := findPlayerGame(playerID)
+	if gameState == nil {
 		sendErrorToPlayer(playerID, "You are not in any active game")
 		return
 	}
 
-	if gmobj.Finished {
+	if gameState.Finished {
 		sendErrorToPlayer(playerID, "Game is finished")
 		return
 	}
 
 	// Verify player has the card
-	player := findPlayerInGame(gmobj, playerID)
+	player := findPlayerInGame(gameState, playerID)
 	if player == nil {
 		sendErrorToPlayer(playerID, "Player not found in game")
 		return
@@ -66,21 +66,20 @@ func handlePlayCardDurak(playerID string, msg WebSocketMessage) {
 		gs = &GameState{
 			attackCards:    make(map[string]string),
 			pendingAttacks: make([]string, 0),
-			round:          gmobj.CurrentRound,
+			round:          gameState.CurrentRound,
 		}
 		gameStates.m[gameID] = gs
 	}
 	gameStates.Unlock()
 
-	gs.Lock()
-	defer gs.Unlock()
-
 	// Handle based on game phase
-	switch gmobj.Phase {
+	// Note: We don't hold gs.Lock() here because handleAttackPhase and handleDefendPhase
+	// will lock/unlock as needed, and broadcastGameState also needs to lock gs
+	switch gameState.Phase {
 	case "attack":
-		handleAttackPhase(playerID, card, gmobj, gameID, gs)
+		handleAttackPhase(playerID, card, gameState, gameID, gs)
 	case "defend":
-		handleDefendPhase(playerID, card, cardIndex, gmobj, gameID, gs, msg)
+		handleDefendPhase(playerID, card, cardIndex, gameState, gameID, gs, msg)
 	case "pickup":
 		sendErrorToPlayer(playerID, "Defender must pick up cards first")
 		return
@@ -99,9 +98,13 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 		return
 	}
 
+	// Lock game state for reading/writing
+	gs.Lock()
+
 	// Check if card is already in pending attacks
 	for _, pendingCard := range gs.pendingAttacks {
 		if pendingCard == card {
+			gs.Unlock()
 			sendErrorToPlayer(playerID, "Card already selected")
 			return
 		}
@@ -128,6 +131,7 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 			}
 		}
 		if !canAdd {
+			gs.Unlock()
 			sendErrorToPlayer(playerID, "You can only add cards of the same suit or same value as existing attack cards")
 			return
 		}
@@ -139,6 +143,9 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 	// Sync pending attacks to database model
 	gameState.PendingAttacks = make([]string, len(gs.pendingAttacks))
 	copy(gameState.PendingAttacks, gs.pendingAttacks)
+
+	// Unlock before saving and broadcasting (broadcastGameState will lock again)
+	gs.Unlock()
 
 	// Save game state (to persist hand changes and pending attacks)
 	if err := db.SaveGame(gameState); err != nil {
@@ -155,9 +162,9 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 
 // handleDefendPhase handles when defender selects a card to beat an attack card
 // The attack_card parameter specifies which attack card to beat
-func handleDefendPhase(playerID, card string, cardIndex int, gmobj *db.GameModel, gameID string, gs *GameState, msg WebSocketMessage) {
+func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameModel, gameID string, gs *GameState, msg WebSocketMessage) {
 	// Check if it's defender's turn
-	if gmobj.DefenderID != playerID {
+	if gameState.DefenderID != playerID {
 		sendErrorToPlayer(playerID, "Not your turn to defend")
 		return
 	}
@@ -169,38 +176,37 @@ func handleDefendPhase(playerID, card string, cardIndex int, gmobj *db.GameModel
 		return
 	}
 
+	// Lock game state for reading/writing
+	gs.Lock()
+
 	// Verify attack card exists and is not already defended
 	defendCard, exists := gs.attackCards[attackCard]
 	if !exists {
+		gs.Unlock()
 		sendErrorToPlayer(playerID, "Invalid attack card")
 		return
 	}
 	if defendCard != "" {
+		gs.Unlock()
 		sendErrorToPlayer(playerID, "This attack card is already defended")
 		return
 	}
 
 	// Check if defending card can beat attacking card
-	if !game.CanBeat(attackCard, card, gmobj.TrumpSuit) {
+	if !game.CanBeat(attackCard, card, gameState.TrumpSuit) {
+		gs.Unlock()
 		sendErrorToPlayer(playerID, fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
 		return
 	}
 
 	// Remove card from hand
-	player := findPlayerInGame(gmobj, playerID)
+	player := findPlayerInGame(gameState, playerID)
 	if player != nil {
 		player.Hand = append(player.Hand[:cardIndex], player.Hand[cardIndex+1:]...)
 	}
 
 	// Mark attack card as defended
 	gs.attackCards[attackCard] = card
-
-	// Save game state
-	if err := db.SaveGame(gmobj); err != nil {
-		log.Printf("Error saving game: %v", err)
-		sendErrorToPlayer(playerID, "Error saving game state")
-		return
-	}
 
 	// Check if all attack cards are defended
 	allDefended := true
@@ -214,60 +220,66 @@ func handleDefendPhase(playerID, card string, cardIndex int, gmobj *db.GameModel
 	if allDefended {
 		// All cards defended - clear table and pass turn
 		gs.attackCards = make(map[string]string)
-		gs.pendingAttacks = make([]string, 0)    // Clear any pending attacks
-		gmobj.PendingAttacks = make([]string, 0) // Sync to database model
-		gmobj.Phase = "attack"
-		gmobj.CurrentRound++
+		gs.pendingAttacks = make([]string, 0)        // Clear any pending attacks
+		gameState.PendingAttacks = make([]string, 0) // Sync to database model
+		gameState.Phase = "attack"
+		gameState.CurrentRound++
 
 		// Move to next attacker/defender
-		nextAttackerIdx := findPlayerIndex(gmobj, gmobj.DefenderID)
+		nextAttackerIdx := findPlayerIndex(gameState, gameState.DefenderID)
 		if nextAttackerIdx == -1 {
+			gs.Unlock()
 			log.Printf("Defender not found in players list")
 			return
 		}
-		nextDefenderIdx := (nextAttackerIdx + 1) % len(gmobj.Players)
-		gmobj.AttackerID = gmobj.Players[nextAttackerIdx].ID
-		gmobj.DefenderID = gmobj.Players[nextDefenderIdx].ID
-		gmobj.CurrentPlayerID = gmobj.AttackerID
+		nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
+		gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
+		gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
+		gameState.CurrentPlayerID = gameState.AttackerID
 	}
 
-	if err := db.SaveGame(gmobj); err != nil {
+	// Unlock before saving and broadcasting (broadcastGameState will lock again)
+	gs.Unlock()
+
+	// Save game state
+	if err := db.SaveGame(gameState); err != nil {
 		log.Printf("Error saving game: %v", err)
+		sendErrorToPlayer(playerID, "Error saving game state")
 		return
 	}
 
 	// Check win condition
 	if player != nil && len(player.Hand) == 0 {
-		checkDurakWinCondition(gmobj, gameID)
+		checkDurakWinCondition(gameState, gameID)
 		return
 	}
 
 	// Broadcast game state
-	for _, p := range gmobj.Players {
+	for _, p := range gameState.Players {
 		broadcastGameState(p.ID, gameID)
 	}
 }
 
 // handlePickup handles when defender picks up all cards (can't defend)
 func handlePickup(playerID string) {
-	gmobj, gameID := findPlayerGame(playerID)
-	if gmobj == nil {
+	gameState, gameID := findPlayerGame(playerID)
+	if gameState == nil {
 		sendErrorToPlayer(playerID, "You are not in any active game")
 		return
 	}
 
-	if gmobj.Finished {
+	if gameState.Finished {
 		sendErrorToPlayer(playerID, "Game is finished")
 		return
 	}
 
 	// Check if it's defender's turn and phase is pickup
-	if gmobj.DefenderID != playerID {
+	if gameState.DefenderID != playerID {
 		sendErrorToPlayer(playerID, "Only defender can pick up cards")
 		return
 	}
 
-	if gmobj.Phase != "pickup" {
+	if gameState.Phase != "pickup" {
 		sendErrorToPlayer(playerID, "Cannot pick up - not in pickup phase")
 		return
 	}
@@ -284,7 +296,7 @@ func handlePickup(playerID string) {
 
 	gs.Lock()
 	// Add all attack cards to defender's hand
-	defender := findPlayerInGame(gmobj, playerID)
+	defender := findPlayerInGame(gameState, playerID)
 	for attackCard := range gs.attackCards {
 		if defender != nil {
 			defender.Hand = append(defender.Hand, attackCard)
@@ -294,42 +306,42 @@ func handlePickup(playerID string) {
 	gs.attackCards = make(map[string]string)
 	gs.pendingAttacks = make([]string, 0)
 	gs.Unlock()
-	gmobj.PendingAttacks = make([]string, 0) // Sync to database model
+	gameState.PendingAttacks = make([]string, 0) // Sync to database model
 
 	// Move to next attacker/defender
-	gmobj.Phase = "attack"
-	gmobj.CurrentRound++
+	gameState.Phase = "attack"
+	gameState.CurrentRound++
 
-	nextAttackerIdx := findPlayerIndex(gmobj, gmobj.DefenderID)
+	nextAttackerIdx := findPlayerIndex(gameState, gameState.DefenderID)
 	if nextAttackerIdx == -1 {
 		log.Printf("Defender not found in players list")
 		return
 	}
-	nextDefenderIdx := (nextAttackerIdx + 1) % len(gmobj.Players)
-	gmobj.AttackerID = gmobj.Players[nextAttackerIdx].ID
-	gmobj.DefenderID = gmobj.Players[nextDefenderIdx].ID
-	gmobj.CurrentPlayerID = gmobj.AttackerID
+	nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
+	gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
+	gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
+	gameState.CurrentPlayerID = gameState.AttackerID
 
-	if err := db.SaveGame(gmobj); err != nil {
+	if err := db.SaveGame(gameState); err != nil {
 		log.Printf("Error saving game after pickup: %v", err)
 		return
 	}
 
 	// Check win condition
-	checkDurakWinCondition(gmobj, gameID)
+	checkDurakWinCondition(gameState, gameID)
 
 	// Broadcast game state
-	for _, p := range gmobj.Players {
+	for _, p := range gameState.Players {
 		broadcastGameState(p.ID, gameID)
 	}
 }
 
 // checkDurakWinCondition checks if game should end (only one player has cards left)
-func checkDurakWinCondition(gmobj *db.GameModel, gameID string) {
+func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 	playersWithCards := 0
 	var loserID string
 
-	for _, p := range gmobj.Players {
+	for _, p := range gameState.Players {
 		if len(p.Hand) > 0 {
 			playersWithCards++
 			loserID = p.ID
@@ -338,14 +350,14 @@ func checkDurakWinCondition(gmobj *db.GameModel, gameID string) {
 
 	// If only one player has cards, they lose (are the durak)
 	if playersWithCards == 1 {
-		gmobj.Finished = true
-		gmobj.WinnerID = loserID // In Durak, "winner" is actually the loser (durak)
-		gmobj.CurrentPlayerID = ""
-		gmobj.AttackerID = ""
-		gmobj.DefenderID = ""
-		gmobj.Phase = "finished"
+		gameState.Finished = true
+		gameState.WinnerID = loserID // In Durak, "winner" is actually the loser (durak)
+		gameState.CurrentPlayerID = ""
+		gameState.AttackerID = ""
+		gameState.DefenderID = ""
+		gameState.Phase = "finished"
 
-		if err := db.SaveGame(gmobj); err != nil {
+		if err := db.SaveGame(gameState); err != nil {
 			log.Printf("Error saving finished game: %v", err)
 			return
 		}
@@ -353,7 +365,7 @@ func checkDurakWinCondition(gmobj *db.GameModel, gameID string) {
 		// Update statistics: loser gets a loss, others get wins
 		// Note: In Durak, the "winner" is actually the loser (durak)
 		// So we need to update stats differently
-		for _, p := range gmobj.Players {
+		for _, p := range gameState.Players {
 			if p.ID == loserID {
 				// Loser gets a loss
 				userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
@@ -370,7 +382,7 @@ func checkDurakWinCondition(gmobj *db.GameModel, gameID string) {
 		}
 
 		// Broadcast final state
-		for _, p := range gmobj.Players {
+		for _, p := range gameState.Players {
 			broadcastGameState(p.ID, gameID)
 		}
 	}

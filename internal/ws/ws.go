@@ -160,6 +160,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		} else {
 			// Player has an active non-finished game, send game state immediately
 			log.Printf("Player %s reconnected to active game %s (wasReconnecting: %v)", playerID, activeGameID, wasReconnecting)
+			subscribeForWebSocketEvents(conn, playerID)
 
 			// Ensure game state is initialized in memory
 			gameStates.Lock()
@@ -258,6 +259,10 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	// Cleanup on exit
 	defer cleanupConnection(playerID)
 
+	subscribeForWebSocketEvents(conn, playerID)
+}
+
+func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 	// Start ping ticker
 	ticker := time.NewTicker(pingPeriod)
 	defer ticker.Stop()
@@ -370,7 +375,6 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 					broadcastGameState(playerID, gameID)
 				}
 			case "give_up":
-				log.Printf("Handling give_up for player %s", playerID)
 				handleGiveUp(playerID)
 			case "pickup":
 				handlePickup(playerID)
@@ -754,8 +758,6 @@ func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
 // It ends the game, assigns a loss to the surrendering player and a win to the opponent(s),
 // updates statistics, and broadcasts the final game state.
 func handleGiveUp(playerID string) {
-	log.Printf("handleGiveUp called for player %s", playerID)
-
 	// Verify player is still connected
 	connects.Lock()
 	c := connects.m[playerID]
@@ -818,13 +820,11 @@ func handleGiveUp(playerID string) {
 	gameStates.Lock()
 	gs, exists := gameStates.m[gameID]
 	if exists && gs != nil {
-		gs.Lock()
 		gs.attackCards = make(map[string]string)
 		gs.pendingAttacks = make([]string, 0)
-		gs.Unlock()
 	}
-	gameStates.Unlock()
 	gameState.PendingAttacks = make([]string, 0)
+	gameStates.Unlock()
 
 	// Save game
 	if err := db.SaveGame(gameState); err != nil {
@@ -841,20 +841,26 @@ func handleGiveUp(playerID string) {
 			continue
 		}
 		if p.ID == loserID {
-			auth.IncrementLoss(db.Conn, userID)
+			err := auth.IncrementLoss(db.Conn, userID)
+			if err != nil {
+				log.Printf("Player %s decrement win error: %v", userID, err)
+			}
 			log.Printf("Player %s lost (gave up)", p.ID)
 		} else {
-			auth.IncrementWin(db.Conn, userID)
+			err := auth.IncrementWin(db.Conn, userID)
+			if err != nil {
+				log.Printf("Player %s increment win error: %v", userID, err)
+			}
 			log.Printf("Player %s won (opponent gave up)", p.ID)
 		}
 	}
 
 	// Broadcast to all players with delay to ensure message delivery
-	log.Printf("Broadcasting final game state for game %s", gameID)
 	for _, p := range gameState.Players {
 		// Small delay between broadcasts
 		time.Sleep(50 * time.Millisecond)
 		broadcastGameState(p.ID, gameID)
+		log.Printf("Broadcasting final state for game: %s, player: %v", gameID, p.ID)
 	}
 
 	log.Printf("Give up processed: Player %s gave up in game %s", playerID, gameID)
