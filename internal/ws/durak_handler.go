@@ -9,6 +9,11 @@ import (
 	"github.com/example/cardgame-backend/internal/game"
 )
 
+const (
+	// MinHandSize is the minimum number of cards each player should have after drawing from deck
+	MinHandSize = 6
+)
+
 // handlePlayCardDurak processes a card play action in Durak game.
 // Durak rules:
 // - Attacker plays a card
@@ -256,8 +261,13 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		log.Printf("All cards defended - added %d cards to discard pile (total discarded: %d)", len(cardsToDiscard), len(gameState.DiscardedCards))
 	}
 
-	// Unlock before saving and broadcasting (broadcastGameState will lock again)
+	// Unlock before dealing cards and saving (dealCardsToPlayers modifies gameState, not gs)
 	gs.Unlock()
+
+	// Deal cards from deck to players after turn ends (if all cards were defended)
+	if allDefended {
+		dealCardsToPlayers(gameState)
+	}
 
 	// Save game state
 	if err := db.SaveGame(gameState); err != nil {
@@ -291,14 +301,15 @@ func handlePickup(playerID string) {
 		return
 	}
 
-	// Check if it's defender's turn and phase is pickup
+	// Check if it's defender's turn
 	if gameState.DefenderID != playerID {
 		sendErrorToPlayer(playerID, "Only defender can pick up cards")
 		return
 	}
 
-	if gameState.Phase != "pickup" {
-		sendErrorToPlayer(playerID, "Cannot pick up - not in pickup phase")
+	// Defender can pick up cards during defend or pickup phase
+	if gameState.Phase != "defend" && gameState.Phase != "pickup" {
+		sendErrorToPlayer(playerID, "Cannot pick up - not in defend or pickup phase")
 		return
 	}
 
@@ -313,11 +324,19 @@ func handlePickup(playerID string) {
 	}
 
 	gs.Lock()
-	// Add all attack cards to defender's hand
+	// Add all attack cards (and any defense cards that were already played) to defender's hand
 	defender := findPlayerInGame(gameState, playerID)
-	for attackCard := range gs.attackCards {
+	cardsPickedUp := 0
+	for attackCard, defendCard := range gs.attackCards {
 		if defender != nil {
+			// Add attack card to defender's hand
 			defender.Hand = append(defender.Hand, attackCard)
+			cardsPickedUp++
+			// If there's a defense card already played, add it back to defender's hand too
+			if defendCard != "" {
+				defender.Hand = append(defender.Hand, defendCard)
+				cardsPickedUp++
+			}
 		}
 	}
 	// Clear table and pending attacks
@@ -325,6 +344,10 @@ func handlePickup(playerID string) {
 	gs.pendingAttacks = make([]string, 0)
 	gs.Unlock()
 	gameState.PendingAttacks = make([]string, 0) // Sync to database model
+
+	if defender != nil {
+		log.Printf("Defender %s picked up %d cards from the board (now has %d cards)", playerID, cardsPickedUp, len(defender.Hand))
+	}
 
 	// Move to next attacker/defender
 	gameState.Phase = "attack"
@@ -339,6 +362,9 @@ func handlePickup(playerID string) {
 	gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
 	gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
 	gameState.CurrentPlayerID = gameState.AttackerID
+
+	// Deal cards from deck to players after turn ends
+	dealCardsToPlayers(gameState)
 
 	if err := db.SaveGame(gameState); err != nil {
 		log.Printf("Error saving game after pickup: %v", err)
@@ -403,5 +429,47 @@ func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 		for _, p := range gameState.Players {
 			broadcastGameState(p.ID, gameID)
 		}
+	}
+}
+
+// dealCardsToPlayers deals cards from the deck to all players until each has at least MinHandSize cards.
+// This is called after a turn ends (when all cards are defended or when defender picks up).
+// Only deals cards if the deck has cards available.
+func dealCardsToPlayers(gameState *db.GameModel) {
+	if len(gameState.Deck) == 0 {
+		log.Printf("Deck is empty, cannot deal cards to players")
+		return
+	}
+
+	deckIndex := 0
+	totalDealt := 0
+
+	// Deal cards to each player until they have at least MinHandSize cards
+	for _, player := range gameState.Players {
+		// Calculate how many cards this player needs
+		cardsNeeded := MinHandSize - len(player.Hand)
+		if cardsNeeded <= 0 {
+			// Player already has enough cards
+			continue
+		}
+
+		// Deal cards from deck (only if deck has cards)
+		cardsDealtToPlayer := 0
+		for i := 0; i < cardsNeeded && deckIndex < len(gameState.Deck); i++ {
+			player.Hand = append(player.Hand, gameState.Deck[deckIndex])
+			deckIndex++
+			totalDealt++
+			cardsDealtToPlayer++
+		}
+
+		if cardsDealtToPlayer > 0 {
+			log.Printf("Dealt %d card(s) to player %s (now has %d cards)", cardsDealtToPlayer, player.ID, len(player.Hand))
+		}
+	}
+
+	// Update deck - remove dealt cards
+	if deckIndex > 0 {
+		gameState.Deck = gameState.Deck[deckIndex:]
+		log.Printf("Dealt %d total cards to players. Remaining in deck: %d", totalDealt, len(gameState.Deck))
 	}
 }
