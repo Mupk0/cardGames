@@ -62,11 +62,12 @@ func handleEndTurn(playerID string) {
 	}
 	gameStates.Unlock()
 
+	// Lock game state for modifications
 	gs.Lock()
-	defer gs.Unlock()
 
 	// Check if there are pending attacks
 	if len(gs.pendingAttacks) == 0 {
+		gs.Unlock()
 		log.Printf("handleEndTurn: No pending attacks for player %s", playerID)
 		sendErrorToPlayer(playerID, "No cards selected to attack with")
 		return
@@ -76,6 +77,7 @@ func handleEndTurn(playerID string) {
 	// Verify player has all pending cards in hand
 	player := findPlayerInGame(gameState, playerID)
 	if player == nil {
+		gs.Unlock()
 		sendErrorToPlayer(playerID, "Player not found in game")
 		return
 	}
@@ -103,19 +105,7 @@ func handleEndTurn(playerID string) {
 	gs.pendingAttacks = make([]string, 0)
 	gameState.PendingAttacks = make([]string, 0) // Sync to database model
 
-	// Save game state
-	if err := db.SaveGame(gameState); err != nil {
-		log.Printf("Error saving game: %v", err)
-		sendErrorToPlayer(playerID, "Error saving game state")
-		return
-	}
-
-	// Switch to defend phase - defender must defend now
-	gameState.Phase = "defend"
-	gameState.CurrentPlayerID = gameState.DefenderID
-	log.Printf("End turn: Switched to defend phase, current player is now defender %s", gameState.DefenderID)
-
-	// Check if defender can defend any attack card
+	// Check if defender can defend any attack card (need to check before unlocking)
 	defender := findPlayerInGame(gameState, gameState.DefenderID)
 	canDefend := false
 	if defender != nil {
@@ -132,13 +122,23 @@ func handleEndTurn(playerID string) {
 		}
 	}
 
+	// Unlock before saving and broadcasting (broadcastGameState will lock again)
+	gs.Unlock()
+
+	// Switch to defend phase - defender must defend now
+	gameState.Phase = "defend"
+	gameState.CurrentPlayerID = gameState.DefenderID
+	log.Printf("End turn: Switched to defend phase, current player is now defender %s", gameState.DefenderID)
+
 	// If defender can't defend, switch to pickup phase
 	if !canDefend {
 		gameState.Phase = "pickup"
 	}
 
+	// Save game state
 	if err := db.SaveGame(gameState); err != nil {
 		log.Printf("Error saving game: %v", err)
+		sendErrorToPlayer(playerID, "Error saving game state")
 		return
 	}
 
