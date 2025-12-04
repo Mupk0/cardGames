@@ -380,6 +380,10 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 				handlePickup(playerID)
 			case "leave_lobby":
 				handleLeaveLobby(playerID)
+			case "get_user_info":
+				handleGetUserInfo(playerID)
+			case "get_active_game":
+				handleGetActiveGame(playerID)
 			default:
 				log.Printf("Unknown message type '%s' from player %s: %v", t, playerID, m)
 			}
@@ -1048,4 +1052,38 @@ func sendToPlayer(playerID string, data map[string]interface{}) {
 		// Now safe to call cleanup (no locked mutex)
 		cleanupConnection(playerID)
 	}
+}
+
+// handleGetUserInfo sends the current user's information via WebSocket.
+func handleGetUserInfo(playerID string) {
+	user, err := auth.GetUserByID(db.Conn, playerID)
+	if err != nil {
+		sendErrorToPlayer(playerID, "User not found")
+		return
+	}
+
+	sendToPlayer(playerID, map[string]interface{}{
+		"type":     "user_info",
+		"user_id":  user.ID,
+		"username": user.Username,
+		"email":    user.Email,
+		"wins":     user.Wins,
+		"losses":   user.Losses,
+	})
+}
+
+// handleGetActiveGame sends the active game ID for the current player via WebSocket.
+func handleGetActiveGame(playerID string) {
+	gameID, err := GetActiveGameForPlayer(playerID)
+	if err != nil {
+		sendErrorToPlayer(playerID, err.Error())
+		return
+	}
+
+	sendToPlayer(playerID, map[string]interface{}{
+		"type": "active_game",
+		"data": map[string]interface{}{
+			"game_id": gameID,
+		},
+	})
 }

@@ -35,16 +35,8 @@ func main() {
 	mux.HandleFunc("/api/register", auth.RegisterHandler)
 	mux.HandleFunc("/api/login", auth.LoginHandler)
 
-	// Protected auth endpoints
-	mux.HandleFunc("/api/me", auth.JWTMiddleware(auth.MeHandler))
-	mux.HandleFunc("/api/active_game", auth.JWTMiddleware(auth.GetActiveGameHandler))
-
 	// WebSocket (will check auth in handler)
 	mux.HandleFunc("/ws", ws.WebSocketHandler)
-
-	// Protected REST API endpoints
-	mux.HandleFunc("/api/new_game", auth.JWTMiddleware(newGameHandler))
-	mux.HandleFunc("/api/lobby", auth.JWTMiddleware(lobbyHandler))
 
 	// Serve static web client files
 	fs := http.FileServer(http.Dir("./web"))

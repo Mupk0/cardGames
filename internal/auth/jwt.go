@@ -3,7 +3,6 @@ package auth
 
 import (
 	"errors"
-	"net/http"
 	"os"
 	"time"
 
@@ -80,21 +79,4 @@ func ValidateToken(tokenString string) (*Claims, error) {
 	}
 
 	return claims, nil
-}
-
-// ExtractTokenFromHeader extracts the JWT token from the Authorization header.
-// Supports both "Bearer <token>" format and plain token format.
-// Returns the token string or an error if the header is missing.
-func ExtractTokenFromHeader(r *http.Request) (string, error) {
-	authHeader := r.Header.Get("Authorization")
-	if authHeader == "" {
-		return "", errors.New("authorization header missing")
-	}
-
-	// Check if it starts with "Bearer "
-	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-		return authHeader[7:], nil
-	}
-
-	return authHeader, nil
 }

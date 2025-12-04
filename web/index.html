@@ -475,80 +475,18 @@
             if (loadSession()) {
                 log("🔄 Restoring session...");
                 updateAuthUI(true);
-                
-                // Verify token is still valid by calling /api/me
-                try {
-                    const response = await apiCall("/api/me");
-                    if (response.ok) {
-                        const data = await response.json();
-                        if (data.status === "ok") {
-                            log("✅ Session restored");
-                            
-                            // Check for active game (will show rejoin button if found)
-                            // Don't auto-connect - let user click "Rejoin Game" button
-                            await checkAndReconnectToGame();
-                        } else {
-                            // Token invalid, clear session
-                            clearSession();
-                            updateAuthUI(false);
-                            log("❌ Session expired, please login again");
-                        }
-                    } else {
-                        // Token invalid
-                        clearSession();
-                        updateAuthUI(false);
-                        log("❌ Session expired, please login again");
-                    }
-                } catch (error) {
-                    log("⚠️ Could not verify session: " + error.message);
-                    // Keep session but don't auto-connect
-                }
+                // Load stats after a short delay to ensure user is created
+                setTimeout(loadUserStats, 500);
             }
         }
 
         // Check for active game and reconnect
-        async function checkAndReconnectToGame() {
-            try {
-                const response = await apiCall("/api/active_game");
-                if (response.ok) {
-                    const data = await response.json();
-                    if (data.status === "ok" && data.data && data.data.game_id) {
-                        const gameId = data.data.game_id;
-                        
-                        // Verify the game is not finished by checking game state
-                        // The backend should already filter finished games, but double-check
-                        log("🎮 Found active game: " + gameId);
-                        
-                        // Show active game notice in connection section (if visible)
-                        document.getElementById("activeGameNotice").style.display = "block";
-                        
-                        // Hide search button since we have an active game
-                        const searchBtn = document.getElementById("searchBtn");
-                        if (searchBtn) {
-                            searchBtn.style.display = "none";
-                        }
-                        
-                        // Store game ID but don't show game section yet - wait for user to click rejoin
-                        // The game section will be shown when they click "Rejoin Game"
-                        gameState.gameId = gameId;
-                        
-                        return true;
-                    } else {
-                        // No active game (or game is finished)
-                        gameState.gameId = null;
-                        clearGameSession(); // Clear any stale game ID from localStorage
-                        document.getElementById("activeGameNotice").style.display = "none";
-                        // Show search button since there's no active game
-                        const searchBtn = document.getElementById("searchBtn");
-                        if (searchBtn) {
-                            searchBtn.style.display = "block";
-                        }
-                    }
-                }
-            } catch (error) {
-                log("⚠️ Could not check for active game: " + error.message);
+        function checkAndReconnectToGame() {
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: "get_active_game" }));
+            } else {
+                log("⚠️ Could not connect to verify session");
             }
-            return false;
         }
 
         // Rejoin active game
@@ -579,10 +517,8 @@
                     log("🔄 Rejoining game: " + gameState.gameId);
                     document.getElementById("gameSection").style.display = "block";
                     document.getElementById("gameId").textContent = gameState.gameId;
-                    socket.send(JSON.stringify({
-                        type: "get_game_state",
-                        game_id: gameState.gameId
-                    }));
+
+                    socket.send(JSON.stringify({ type: "get_game_state", game_id: gameState.gameId }));
                 }
             }
         }
@@ -720,37 +656,16 @@
         }
 
         // Load user statistics
-        async function loadUserStats() {
+        function loadUserStats() {
             if (!authToken) {
-                return; // Can't load stats without auth
+                log("⚠️ Could load stats without auth");
+                return;
             }
-            
-            try {
-                const response = await apiCall("/api/me");
-                if (response.ok) {
-                    const data = await response.json();
-                    if (data.status === "ok" && data.data) {
-                        const wins = parseInt(data.data.wins) || 0;
-                        const losses = parseInt(data.data.losses) || 0;
-                        
-                        const winsEl = document.getElementById("userWins");
-                        const lossesEl = document.getElementById("userLosses");
-                        
-                        if (winsEl && lossesEl) {
-                            winsEl.textContent = wins;
-                            lossesEl.textContent = losses;
-                            log(`📊 Statistics updated: ${wins} wins, ${losses} losses`);
-                        }
-                    } else {
-                        log("⚠️ Failed to load user statistics: invalid response");
-                    }
-                } else {
-                    const errorText = await response.text();
-                    log(`⚠️ Failed to load user statistics: ${response.status} ${errorText}`);
-                }
-            } catch (error) {
-                console.error("Error loading user stats:", error);
-                log("❌ Error loading user statistics: " + error.message);
+
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: "get_user_info" }));
+            } else {
+                log("⚠️ Could not connect to verify session");
             }
         }
 
@@ -795,30 +710,16 @@
             socket = new WebSocket(wsUrl);
 
             socket.onopen = () => {
-                log("✅ Connected to server - Searching for game...");
                 updateConnectionStatus(true);
-                
                 // Start connection checker when socket opens
                 startConnectionChecker();
-                
                 // If we have an active game, request game state immediately
-                if (gameState.gameId) {
-                    log("🔄 Reconnecting to active game: " + gameState.gameId);
-                    // Hide notices since we're reconnecting
-                    document.getElementById("activeGameNotice").style.display = "none";
-                    // Show game section
-                    document.getElementById("gameSection").style.display = "block";
-                    document.getElementById("gameId").textContent = gameState.gameId;
-                    socket.send(JSON.stringify({
-                        type: "get_game_state",
-                        game_id: gameState.gameId
-                    }));
-                } else {
-                    // Player is automatically set as ready when they connect (handled by backend)
-                    log("🔍 Searching for players...");
-                    // Check for active game on server side (it will send game_state if found)
-                    // Server will send lobby_update automatically when we connect
-                }
+                socket.send(JSON.stringify({ type: "get_game_state", game_id: gameState.gameId }));
+                // Load user statistics
+                loadUserStats();
+                // Check for active game after authentication
+                checkAndReconnectToGame();
+                log("✅ Connected to server");
             };
 
             socket.onmessage = (event) => {
@@ -835,20 +736,16 @@
             };
 
             socket.onclose = () => {
-                log("❌ Disconnected from server");
                 updateConnectionStatus(false);
-                
                 // Stop connection checker when socket closes
                 stopConnectionChecker();
-                
                 // Reset search button
                 const searchBtn = document.getElementById("searchBtn");
                 searchBtn.textContent = "🔍 Search Game";
                 searchBtn.style.background = "#3b82f6";
-                
                 // Clear search status
                 document.getElementById("searchStatus").textContent = "";
-                
+
                 // If we have an active game, show rejoin option
                 if (gameState.gameId) {
                     document.getElementById("activeGameNotice").style.display = "block";
@@ -865,15 +762,14 @@
                         searchBtn.style.display = "block";
                     }
                 }
+                log("❌ Disconnected from server");
             };
         }
 
         function stopSearch() {
             // Send leave_lobby message to server before closing connection
             if (socket) {
-                socket.send(JSON.stringify({
-                    type: "leave_lobby"
-                }));
+                socket.send(JSON.stringify({ type: "leave_lobby" }));
                 // Wait a bit for message to be sent, then close
                 setTimeout(() => {
                     socket.close();
@@ -931,9 +827,7 @@
                 return;
             }
 
-            socket.send(JSON.stringify({
-                type: "pickup"
-            }));
+            socket.send(JSON.stringify({ type: "pickup" }));
 
             log("📥 Picking up all cards from the board");
         }
@@ -954,9 +848,7 @@
                 return;
             }
 
-            socket.send(JSON.stringify({
-                type: "give_up"
-            }));
+            socket.send(JSON.stringify({ type: "give_up" }));
 
             log("🏳️ You gave up. Game will end...");
             
@@ -988,6 +880,57 @@
                     log(`❌ Error: ${data.message}`);
                     alert(data.message);
                     break;
+                case "user_info":
+                    const wins = data.wins;
+                    const losses = data.losses;
+
+                    const winsEl = document.getElementById("userWins");
+                    const lossesEl = document.getElementById("userLosses");
+
+                    if (winsEl && lossesEl) {
+                        winsEl.textContent = wins;
+                        lossesEl.textContent = losses;
+                        log(`📊 Statistics updated: ${wins} wins, ${losses} losses`);
+                    }
+                    checkAndReconnectToGame();
+                    break;
+                case "active_game":
+                    if (data && data.game_id) {
+                        const gameId = data.game_id;
+                        log("🎮 Found active game: " + gameId);
+
+                        document.getElementById("activeGameNotice").style.display = "block";
+
+                        const searchBtn = document.getElementById("searchBtn");
+                        if (searchBtn) {
+                            searchBtn.style.display = "none";
+                        }
+
+                        gameState.gameId = gameId;
+                        saveSession();
+                    } else {
+                        gameState.gameId = null;
+                        clearGameSession();
+                        document.getElementById("activeGameNotice").style.display = "none";
+
+                        const searchBtn = document.getElementById("searchBtn");
+                        if (searchBtn) {
+                            searchBtn.style.display = "block";
+                        }
+                    }
+                    break;
+                case "lobby":
+                    if (pendingRequests.lobby) {
+                        pendingRequests.lobby(data.data, null);
+                        pendingRequests.lobby = null;
+                    }
+                    break;
+                case "game_created":
+                    if (pendingRequests.game_created) {
+                        pendingRequests.game_created(data.data, null);
+                        pendingRequests.game_created = null;
+                    }
+                    break;
                 default:
                     log(`📥 Unknown message type: ${data.type}`);
             }
@@ -1015,21 +958,6 @@
 
         }
 
-        // Helper function for authenticated API calls
-        async function apiCall(endpoint, options = {}) {
-            const headers = {
-                "Content-Type": "application/json",
-                ...options.headers
-            };
-            if (authToken) {
-                headers["Authorization"] = `Bearer ${authToken}`;
-            }
-            return fetch(endpoint, {
-                ...options,
-                headers
-            });
-        }
-
         function handleNewGame(gameId) {
             log(`🎮 Game found! Starting game: ${gameId}`);
             gameState.gameId = gameId;
@@ -1053,24 +981,6 @@
             // If this is a reconnection, the server will send game_state automatically
             // Only request game state if we don't receive it within a reasonable time
             // The server sends game_state after new_game on reconnect, so we wait for it
-        }
-        
-        // Check if game is finished and clear it from session
-        function checkAndClearFinishedGame(gameData) {
-            if (gameData.finished && gameState.gameId) {
-                log("🏁 Game is finished, clearing from session");
-                gameState.gameId = null;
-                clearGameSession();
-                // Hide game section
-                document.getElementById("gameSection").style.display = "none";
-                // Show search button since game is finished
-                const searchBtn = document.getElementById("searchBtn");
-                if (searchBtn) {
-                    searchBtn.style.display = "block";
-                }
-                // Show that game is finished
-                document.getElementById("searchStatus").textContent = "Game finished. You can search for a new game!";
-            }
         }
 
         function updateGameState(data) {
@@ -1125,7 +1035,7 @@
                 const loserName = loser ? (loser.username || loserId) : (loserId || "Unknown");
                 
                 // Determine finish message - check if it was a give up or normal finish
-                let finishMessage = "";
+                let finishMessage;
                 if (loserId === playerId) {
                     // Current player lost
                     if (data.phase === "finished" && gameState.phase === "finished") {
@@ -1536,7 +1446,7 @@
                     log(`✅ Board visible with ${gameState.pendingAttacks.length} pending attack(s): ${gameState.pendingAttacks.join(", ")}`);
                 }
             } else {
-                // No pending attacks and no committed cards - hide board
+                // No, pending attacks and no committed cards - hide board
                 tableCardsContainer.style.display = "none";
                 if (endTurnBtn) endTurnBtn.style.display = "none";
             }
@@ -1643,10 +1553,7 @@
 
             if (isMyAttackTurn) {
                 // Attacker: select card to add to pending attacks
-                socket.send(JSON.stringify({
-                    type: "play_card",
-                    card: card
-                }));
+                socket.send(JSON.stringify({ type: "play_card", card: card }));
                 log(`🃏 Selected card for attack: ${card}`);
                 // Optimistically add to pending attacks for immediate UI feedback
                 if (!gameState.pendingAttacks) {
@@ -1660,7 +1567,7 @@
                 // Defender: need to specify which attack card to beat
                 // Find an undefended attack card
                 const undefendedCards = Object.entries(gameState.tableCards)
-                    .filter(([attackCard, defendCard]) => !defendCard)
+                    .filter(([_, defendCard]) => !defendCard)
                     .map(([attackCard]) => attackCard);
                 
                 if (undefendedCards.length === 0) {
@@ -1700,9 +1607,7 @@
                 return;
             }
 
-            socket.send(JSON.stringify({
-                type: "end_turn"
-            }));
+            socket.send(JSON.stringify({ type: "end_turn" }));
 
             log(`✅ Ending turn with ${gameState.pendingAttacks.length} card(s)`);
             
@@ -1740,8 +1645,8 @@
             }
 
             const state = socket.readyState;
-            let stateName = "";
-            let isHealthy = false;
+            let stateName;
+            let isHealthy;
 
             switch (state) {
                 case WebSocket.CONNECTING:
@@ -1772,7 +1677,7 @@
             // Update UI status
             updateConnectionStatus(isHealthy);
 
-            // If connection is lost and we have an active game, attempt to reconnect
+            // If connection is lost, and we have an active game, attempt to reconnect
             if (!isHealthy && gameState.gameId && !gameState.finished) {
                 log("⚠️ Connection lost during active game, attempting to reconnect...");
                 // Attempt to reconnect
@@ -1915,10 +1820,7 @@
                     }
                 } else if (socket.readyState === WebSocket.OPEN && gameState.gameId) {
                     // Connection is open, refresh game state
-                    socket.send(JSON.stringify({
-                        type: "get_game_state",
-                        game_id: gameState.gameId
-                    }));
+                    socket.send(JSON.stringify({ type: "get_game_state", game_id: gameState.gameId }));
                 }
             }
         });
