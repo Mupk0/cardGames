@@ -18,14 +18,8 @@ var (
 )
 
 const (
-	// MaxRounds is not enforced, kept for compatibility
-	MaxRounds = 0 // 0 means no limit
 	// MinPlayersToStart is the minimum number of ready players required to start a game
 	MinPlayersToStart = 2
-	// MaxPlayersToStart is the maximum number of players for Durak (can be extended)
-	MaxPlayersToStart = 6
-	// TotalCardsInDeck is the total number of cards in a standard deck
-	TotalCardsInDeck = 52
 	// InitialCardsPerPlayer is the number of cards each player gets at the start
 	InitialCardsPerPlayer = 5
 )
@@ -67,9 +61,8 @@ func TryStartGame() (string, error) {
 	trumpSuit, deck := gm.SelectTrumpSuit(deck)
 
 	// Create game model
-	gmobj := &db.GameModel{
+	gameState := &db.GameModel{
 		ID:           gameID,
-		MaxRounds:    MaxRounds,
 		CurrentRound: 0,
 		TrumpSuit:    trumpSuit,
 		Phase:        "attack",
@@ -92,24 +85,24 @@ func TryStartGame() (string, error) {
 			deckIndex++
 		}
 
-		gmobj.Players = append(gmobj.Players, p)
+		gameState.Players = append(gameState.Players, p)
 	}
 
 	// Store remaining cards in the deck
-	gmobj.Deck = deck[deckIndex:]
+	gameState.Deck = deck[deckIndex:]
 
 	// Set first player as attacker (current player)
-	if len(gmobj.Players) > 0 {
-		gmobj.CurrentPlayerID = gmobj.Players[0].ID
-		gmobj.AttackerID = gmobj.Players[0].ID
+	if len(gameState.Players) > 0 {
+		gameState.CurrentPlayerID = gameState.Players[0].ID
+		gameState.AttackerID = gameState.Players[0].ID
 		// Set second player as defender (if exists)
-		if len(gmobj.Players) > 1 {
-			gmobj.DefenderID = gmobj.Players[1].ID
+		if len(gameState.Players) > 1 {
+			gameState.DefenderID = gameState.Players[1].ID
 		}
 	}
 
 	// Save game to database
-	if err := db.SaveGame(gmobj); err != nil {
+	if err := db.SaveGame(gameState); err != nil {
 		return "", fmt.Errorf("failed to save game: %w", err)
 	}
 

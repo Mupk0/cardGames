@@ -4,6 +4,7 @@ package auth
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -111,7 +112,7 @@ func GetUserByUsername(db *sql.DB, username string) (*User, error) {
 		&user.UpdatedAt,
 	)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("user not found")
 	}
 	if err != nil {
@@ -143,7 +144,7 @@ func GetUserByID(db *sql.DB, userID string) (*User, error) {
 		&user.UpdatedAt,
 	)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("user not found")
 	}
 	if err != nil {

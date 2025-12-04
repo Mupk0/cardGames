@@ -17,7 +17,7 @@ import (
 // - If defender beats, attacker can add more cards (same rank as any on table)
 // - If defender beats all, cards go to discard, turn passes
 // - Win condition: last player with cards loses (durak)
-func handlePlayCardDurak(playerID string, msg wsMsg) {
+func handlePlayCardDurak(playerID string, msg WebSocketMessage) {
 	card, _ := msg["card"].(string)
 	if card == "" {
 		sendErrorToPlayer(playerID, "Invalid card")
@@ -63,7 +63,7 @@ func handlePlayCardDurak(playerID string, msg wsMsg) {
 	gameStates.Lock()
 	gs, exists := gameStates.m[gameID]
 	if !exists {
-		gs = &gameState{
+		gs = &GameState{
 			attackCards:    make(map[string]string),
 			pendingAttacks: make([]string, 0),
 			round:          gmobj.CurrentRound,
@@ -78,7 +78,7 @@ func handlePlayCardDurak(playerID string, msg wsMsg) {
 	// Handle based on game phase
 	switch gmobj.Phase {
 	case "attack":
-		handleAttackPhase(playerID, card, cardIndex, gmobj, gameID, gs)
+		handleAttackPhase(playerID, card, gmobj, gameID, gs)
 	case "defend":
 		handleDefendPhase(playerID, card, cardIndex, gmobj, gameID, gs, msg)
 	case "pickup":
@@ -92,9 +92,9 @@ func handlePlayCardDurak(playerID string, msg wsMsg) {
 
 // handleAttackPhase handles when attacker selects a card to add to pending attacks
 // Cards are not committed to the board until "End Turn" is called
-func handleAttackPhase(playerID, card string, cardIndex int, gmobj *db.GameModel, gameID string, gs *gameState) {
+func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID string, gs *GameState) {
 	// Check if it's attacker's turn
-	if gmobj.AttackerID != playerID {
+	if gameState.AttackerID != playerID {
 		sendErrorToPlayer(playerID, "Not your turn to attack")
 		return
 	}
@@ -135,27 +135,27 @@ func handleAttackPhase(playerID, card string, cardIndex int, gmobj *db.GameModel
 
 	// Add card to pending attacks (don't remove from hand yet)
 	gs.pendingAttacks = append(gs.pendingAttacks, card)
-	
+
 	// Sync pending attacks to database model
-	gmobj.PendingAttacks = make([]string, len(gs.pendingAttacks))
-	copy(gmobj.PendingAttacks, gs.pendingAttacks)
+	gameState.PendingAttacks = make([]string, len(gs.pendingAttacks))
+	copy(gameState.PendingAttacks, gs.pendingAttacks)
 
 	// Save game state (to persist hand changes and pending attacks)
-	if err := db.SaveGame(gmobj); err != nil {
+	if err := db.SaveGame(gameState); err != nil {
 		log.Printf("Error saving game: %v", err)
 		sendErrorToPlayer(playerID, "Error saving game state")
 		return
 	}
 
 	// Broadcast game state to show pending cards
-	for _, p := range gmobj.Players {
+	for _, p := range gameState.Players {
 		broadcastGameState(p.ID, gameID)
 	}
 }
 
 // handleDefendPhase handles when defender selects a card to beat an attack card
 // The attack_card parameter specifies which attack card to beat
-func handleDefendPhase(playerID, card string, cardIndex int, gmobj *db.GameModel, gameID string, gs *gameState, msg wsMsg) {
+func handleDefendPhase(playerID, card string, cardIndex int, gmobj *db.GameModel, gameID string, gs *GameState, msg WebSocketMessage) {
 	// Check if it's defender's turn
 	if gmobj.DefenderID != playerID {
 		sendErrorToPlayer(playerID, "Not your turn to defend")
@@ -188,7 +188,9 @@ func handleDefendPhase(playerID, card string, cardIndex int, gmobj *db.GameModel
 
 	// Remove card from hand
 	player := findPlayerInGame(gmobj, playerID)
-	player.Hand = append(player.Hand[:cardIndex], player.Hand[cardIndex+1:]...)
+	if player != nil {
+		player.Hand = append(player.Hand[:cardIndex], player.Hand[cardIndex+1:]...)
+	}
 
 	// Mark attack card as defended
 	gs.attackCards[attackCard] = card
@@ -212,7 +214,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gmobj *db.GameModel
 	if allDefended {
 		// All cards defended - clear table and pass turn
 		gs.attackCards = make(map[string]string)
-		gs.pendingAttacks = make([]string, 0) // Clear any pending attacks
+		gs.pendingAttacks = make([]string, 0)    // Clear any pending attacks
 		gmobj.PendingAttacks = make([]string, 0) // Sync to database model
 		gmobj.Phase = "attack"
 		gmobj.CurrentRound++
@@ -235,7 +237,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gmobj *db.GameModel
 	}
 
 	// Check win condition
-	if len(player.Hand) == 0 {
+	if player != nil && len(player.Hand) == 0 {
 		checkDurakWinCondition(gmobj, gameID)
 		return
 	}
@@ -284,7 +286,9 @@ func handlePickup(playerID string) {
 	// Add all attack cards to defender's hand
 	defender := findPlayerInGame(gmobj, playerID)
 	for attackCard := range gs.attackCards {
-		defender.Hand = append(defender.Hand, attackCard)
+		if defender != nil {
+			defender.Hand = append(defender.Hand, attackCard)
+		}
 	}
 	// Clear table and pending attacks
 	gs.attackCards = make(map[string]string)
@@ -346,7 +350,7 @@ func checkDurakWinCondition(gmobj *db.GameModel, gameID string) {
 			return
 		}
 
-			// Update statistics: loser gets a loss, others get wins
+		// Update statistics: loser gets a loss, others get wins
 		// Note: In Durak, the "winner" is actually the loser (durak)
 		// So we need to update stats differently
 		for _, p := range gmobj.Players {
@@ -371,4 +375,3 @@ func checkDurakWinCondition(gmobj *db.GameModel, gameID string) {
 		}
 	}
 }
-

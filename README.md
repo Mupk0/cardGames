@@ -8,7 +8,7 @@ A multiplayer card game backend built with Go, featuring WebSocket support for r
 - 🔌 WebSocket support for live updates
 - 📊 PostgreSQL database for game state persistence
 - 🎯 Lobby system with ready status
-- 🃏 Card game mechanics (rounds, scoring, turn management)
+- 🃏 Card game mechanics (scoring, turn management)
 - 🌐 REST API for game management
 
 ## Prerequisites
@@ -124,7 +124,7 @@ All protected endpoints require `Authorization: Bearer <token>` header.
 **WebSocket Messages:**
 
 **Client → Server:**
-- `{"type": "set_ready", "ready": true, "rounds": 50}` - Set ready status in lobby
+- `{"type": "set_ready", "ready": true}` - Set ready status in lobby
 - `{"type": "play_card", "card": "AS"}` - Play a card
 - `{"type": "get_game_state", "game_id": "game_123"}` - Request game state
 

@@ -11,8 +11,6 @@ import (
 const (
 	// CardSuits represents the four suits in a standard deck
 	CardSuits = "SHDC" // Spades, Hearts, Diamonds, Clubs
-	// CardValues represents the card values in ascending order
-	CardValues = "23456789TJQKA" // 2-10, Jack, Queen, King, Ace
 )
 
 var (
@@ -127,50 +125,4 @@ func SelectTrumpSuit(deck []string) (string, []string) {
 	// Remove the trump card from deck (it's not dealt to players)
 	remainingDeck := deck[1:]
 	return trumpSuit, remainingDeck
-}
-
-// EvaluateRound determines the winner of a round based on the cards played.
-// Cards are compared by their numeric value (Ace=14, King=13, ..., 2=2).
-// In case of a tie, the first player with the highest value wins.
-// NOTE: This function is kept for backward compatibility but is not used in Durak.
-//
-// Parameters:
-//   - table: map of playerID -> card string (e.g., "AS", "10H")
-//
-// Returns:
-//   - winner playerID if a valid winner is found
-//   - empty string if table is empty or no valid cards found
-func EvaluateRound(table map[string]string) string {
-	if len(table) == 0 {
-		return ""
-	}
-
-	var winner string
-	maxValue := 0
-
-	for playerID, card := range table {
-		if card == "" {
-			continue
-		}
-
-		// Extract card value (e.g., "10S" -> "10", "AS" -> "A")
-		value := GetCardValue(card)
-		if value == "" {
-			continue
-		}
-
-		// Get numeric value for comparison
-		cardValue, ok := CardValueOrder[value]
-		if !ok {
-			continue // Skip invalid card values
-		}
-
-		// Update winner if this card has a higher value
-		if cardValue > maxValue {
-			maxValue = cardValue
-			winner = playerID
-		}
-	}
-
-	return winner
 }

@@ -1,5 +1,5 @@
 // Package db provides database operations for the card game application.
-// It handles all interactions with PostgreSQL including game state, players, lobby, and rounds.
+// It handles all interactions with PostgresSQL including game state, players, and lobby.
 package db
 
 import (
@@ -60,7 +60,6 @@ type PlayerModel struct {
 type GameModel struct {
 	ID              string         // Unique game identifier
 	Players         []*PlayerModel // All players participating in the game
-	MaxRounds       int            // Maximum number of rounds (not enforced, kept for compatibility)
 	CurrentRound    int            // Current round number (0-indexed)
 	CurrentPlayerID string         // ID of player whose turn it is (attacker)
 	AttackerID      string         // ID of current attacker
@@ -110,10 +109,9 @@ func SaveGame(game *GameModel) error {
 	}
 
 	_, err = tx.Exec(`
-        INSERT INTO games (id, max_rounds, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, winner, finished)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, winner, finished)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
         ON CONFLICT (id) DO UPDATE SET
-          max_rounds = EXCLUDED.max_rounds,
           current_round = EXCLUDED.current_round,
           current_player = EXCLUDED.current_player,
           attacker_id = EXCLUDED.attacker_id,
@@ -125,7 +123,7 @@ func SaveGame(game *GameModel) error {
           winner = EXCLUDED.winner,
           finished = EXCLUDED.finished,
           updated_at = now()
-    `, game.ID, game.MaxRounds, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phase, trumpSuit, deckJSON, pendingAttacksJSON, game.WinnerID, game.Finished)
+    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phase, trumpSuit, deckJSON, pendingAttacksJSON, game.WinnerID, game.Finished)
 	if err != nil {
 		return err
 	}
@@ -167,12 +165,12 @@ func SaveGame(game *GameModel) error {
 func LoadGame(gameID string) (*GameModel, error) {
 	gm := &GameModel{ID: gameID}
 	row := Conn.QueryRow(`
-		SELECT max_rounds, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, winner, finished 
+		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, winner, finished 
 		FROM games WHERE id=$1`, gameID)
-	
+
 	var attackerID, defenderID, phase, trumpSuit sql.NullString
 	var deckJSON, pendingAttacksJSON []byte
-	if err := row.Scan(&gm.MaxRounds, &gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &gm.WinnerID, &gm.Finished); err != nil {
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &gm.WinnerID, &gm.Finished); err != nil {
 		return nil, err
 	}
 
@@ -193,7 +191,7 @@ func LoadGame(gameID string) (*GameModel, error) {
 	} else {
 		gm.PendingAttacks = []string{} // Default to empty pending attacks
 	}
-	
+
 	if attackerID.Valid {
 		gm.AttackerID = attackerID.String
 	} else {
@@ -211,7 +209,12 @@ func LoadGame(gameID string) (*GameModel, error) {
 		gm.TrumpSuit = trumpSuit.String
 	}
 
-	rows, err := Conn.Query(`SELECT player_id, hand, score FROM game_players WHERE game_id=$1`, gameID)
+	// Load players from game_players table and join with players table to get connected status
+	rows, err := Conn.Query(`
+		SELECT gp.player_id, gp.hand, gp.score, COALESCE(p.connected, false) as connected
+		FROM game_players gp
+		LEFT JOIN players p ON gp.player_id = p.id
+		WHERE gp.game_id=$1`, gameID)
 	if err != nil {
 		return nil, fmt.Errorf("query game_players: %w", err)
 	}
@@ -221,7 +224,8 @@ func LoadGame(gameID string) (*GameModel, error) {
 		var pid string
 		var handJSON []byte
 		var score int
-		if err := rows.Scan(&pid, &handJSON, &score); err != nil {
+		var connected bool
+		if err := rows.Scan(&pid, &handJSON, &score, &connected); err != nil {
 			return nil, fmt.Errorf("scan game_player: %w", err)
 		}
 
@@ -230,7 +234,12 @@ func LoadGame(gameID string) (*GameModel, error) {
 			return nil, fmt.Errorf("unmarshal hand for player %s: %w", pid, err)
 		}
 
-		gm.Players = append(gm.Players, &PlayerModel{ID: pid, Hand: hand, Score: score})
+		gm.Players = append(gm.Players, &PlayerModel{
+			ID:        pid,
+			Hand:      hand,
+			Score:     score,
+			Connected: connected,
+		})
 	}
 
 	if err := rows.Err(); err != nil {
@@ -240,49 +249,16 @@ func LoadGame(gameID string) (*GameModel, error) {
 	return gm, nil
 }
 
-// SaveRound saves the result of a completed round to the rounds table.
-// This is used for game history and statistics.
-// Parameters:
-//   - gameID: The game this round belongs to
-//   - round: The round number
-//   - tableCards: Map of playerID -> card played in this round
-//   - winner: The playerID who won this round
-func SaveRound(gameID string, round int, tableCards map[string]string, winner string) error {
-	b, err := json.Marshal(tableCards)
-	if err != nil {
-		return fmt.Errorf("marshal table_cards: %w", err)
-	}
-
-	_, err = Conn.Exec(`INSERT INTO rounds (game_id, round_number, table_cards, winner) VALUES ($1,$2,$3,$4)`, gameID, round, b, winner)
-	if err != nil {
-		return fmt.Errorf("insert round: %w", err)
-	}
-
-	return nil
-}
-
 // LobbyEntry represents a player's status in the lobby.
 type LobbyEntry struct {
 	PlayerID string // Player's unique identifier
 	Ready    bool   // Whether player has marked themselves as ready
-	Rounds   int    // Selected rounds (always 50, kept for backward compatibility)
 }
-
-const (
-	// DefaultRounds is the fixed number of rounds for all games
-	DefaultRounds = 50
-)
 
 // LobbyUpsert adds or updates a player's lobby entry.
 // It first ensures the player exists in the players table, then updates their lobby status.
-// The rounds parameter is kept for backward compatibility but is always set to DefaultRounds.
 // This function sets the player's connected status to true.
-func LobbyUpsert(playerID string, ready bool, rounds int) error {
-	// Ensure rounds is set to default (for backward compatibility)
-	if rounds <= 0 {
-		rounds = DefaultRounds
-	}
-
+func LobbyUpsert(playerID string, ready bool) error {
 	// First ensure the player exists in the players table
 	// Set user_id to the same as id (since player ID = user ID for authenticated users)
 	_, err := Conn.Exec(`
@@ -299,10 +275,10 @@ func LobbyUpsert(playerID string, ready bool, rounds int) error {
 
 	// Now insert/update in lobby
 	_, err = Conn.Exec(`
-        INSERT INTO lobby (player_id, ready, selected_rounds, updated_at)
-        VALUES ($1, $2, $3, now())
-        ON CONFLICT (player_id) DO UPDATE SET ready=$2, selected_rounds=$3, updated_at=now()
-    `, playerID, ready, rounds)
+        INSERT INTO lobby (player_id, ready, updated_at)
+        VALUES ($1, $2, now())
+        ON CONFLICT (player_id) DO UPDATE SET ready=$2, updated_at=now()
+    `, playerID, ready)
 	if err != nil {
 		return fmt.Errorf("upsert lobby: %w", err)
 	}
@@ -313,7 +289,7 @@ func LobbyUpsert(playerID string, ready bool, rounds int) error {
 // LobbyList retrieves all players currently in the lobby with their ready status.
 // Returns a slice of LobbyEntry sorted by database order.
 func LobbyList() ([]LobbyEntry, error) {
-	rows, err := Conn.Query(`SELECT player_id, ready, selected_rounds FROM lobby`)
+	rows, err := Conn.Query(`SELECT player_id, ready FROM lobby`)
 	if err != nil {
 		return nil, fmt.Errorf("query lobby: %w", err)
 	}
@@ -322,7 +298,7 @@ func LobbyList() ([]LobbyEntry, error) {
 	var res []LobbyEntry
 	for rows.Next() {
 		var e LobbyEntry
-		if err := rows.Scan(&e.PlayerID, &e.Ready, &e.Rounds); err != nil {
+		if err := rows.Scan(&e.PlayerID, &e.Ready); err != nil {
 			return nil, fmt.Errorf("scan lobby entry: %w", err)
 		}
 		res = append(res, e)

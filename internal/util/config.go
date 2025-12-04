@@ -9,7 +9,7 @@ import (
 
 // Config holds application configuration loaded from environment variables.
 type Config struct {
-	DatabaseURL string // PostgreSQL connection string
+	DatabaseURL string // PostgresSQL connection string
 	HTTPAddr    string // HTTP server address (host:port)
 }
 

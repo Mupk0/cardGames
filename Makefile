@@ -1,4 +1,4 @@
-.PHONY: help setup build run test clean migrate migrate-up migrate-status dev
+.PHONY: help setup build run test clean clean-db migrate migrate-up migrate-status dev
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -31,10 +31,24 @@ clean: ## Clean build artifacts
 	@rm -f server server.exe
 	@echo "Clean complete"
 
+clean-db: ## Clean database (drops all tables) - WARNING: This will delete all data!
+	@echo "⚠️  WARNING: This will drop all tables in the database!"
+	@echo "Dropping all tables..."
+	@psql -U postgres -d cardgame -c "DROP TABLE IF EXISTS game_players CASCADE;" 2>/dev/null || true
+	@psql -U postgres -d cardgame -c "DROP TABLE IF EXISTS lobby CASCADE;" 2>/dev/null || true
+	@psql -U postgres -d cardgame -c "DROP TABLE IF EXISTS rounds CASCADE;" 2>/dev/null || true
+	@psql -U postgres -d cardgame -c "DROP TABLE IF EXISTS games CASCADE;" 2>/dev/null || true
+	@psql -U postgres -d cardgame -c "DROP TABLE IF EXISTS players CASCADE;" 2>/dev/null || true
+	@psql -U postgres -d cardgame -c "DROP TABLE IF EXISTS users CASCADE;" 2>/dev/null || true
+	@echo "✅ Database cleaned successfully"
+	@echo "Run 'make migrate' to recreate tables"
+
 migrate: ## Run all database migrations
 	@echo "Running database migrations..."
 	@echo "📝 Running init.sql..."
 	@psql -U postgres -d cardgame -f migrations/init.sql || echo "⚠️  init.sql migration failed or already applied"
+	@echo "📝 Running add_game_players.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_game_players.sql || echo "⚠️  add_game_players.sql migration failed or already applied"
 	@echo "📝 Running add_users.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_users.sql || echo "⚠️  add_users.sql migration failed or already applied"
 	@echo "📝 Running add_user_stats.sql..."
@@ -45,6 +59,8 @@ migrate: ## Run all database migrations
 	@psql -U postgres -d cardgame -f migrations/add_deck.sql || echo "⚠️  add_deck.sql migration failed or already applied"
 	@echo "📝 Running add_pending_attacks.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_pending_attacks.sql || echo "⚠️  add_pending_attacks.sql migration failed or already applied"
+	@echo "📝 Running remove_max_rounds.sql..."
+	@psql -U postgres -d cardgame -f migrations/remove_max_rounds.sql || echo "⚠️  remove_max_rounds.sql migration failed or already applied"
 	@echo "✅ All migrations completed"
 
 migrate-up: migrate ## Alias for migrate
