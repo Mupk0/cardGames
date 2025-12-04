@@ -68,6 +68,7 @@ type GameModel struct {
 	TrumpSuit       string         // Trump suit (S, H, D, or C)
 	Deck            []string       // Remaining cards in the deck
 	PendingAttacks  []string       // Cards selected by attacker but not yet committed to the board
+	DiscardedCards  []string       // Cards that have been successfully defended and removed from play
 	WinnerID        string         // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
 	Finished        bool           // Whether the game has ended
 }
@@ -108,9 +109,15 @@ func SaveGame(game *GameModel) error {
 		return fmt.Errorf("marshal pending attacks: %w", err)
 	}
 
+	// Marshal discarded cards to JSON
+	discardedCardsJSON, err := json.Marshal(game.DiscardedCards)
+	if err != nil {
+		return fmt.Errorf("marshal discarded cards: %w", err)
+	}
+
 	_, err = tx.Exec(`
-        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, winner, finished)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
         ON CONFLICT (id) DO UPDATE SET
           current_round = EXCLUDED.current_round,
           current_player = EXCLUDED.current_player,
@@ -120,10 +127,11 @@ func SaveGame(game *GameModel) error {
           trump_suit = EXCLUDED.trump_suit,
           deck = EXCLUDED.deck,
           pending_attacks = EXCLUDED.pending_attacks,
+          discarded_cards = EXCLUDED.discarded_cards,
           winner = EXCLUDED.winner,
           finished = EXCLUDED.finished,
           updated_at = now()
-    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phase, trumpSuit, deckJSON, pendingAttacksJSON, game.WinnerID, game.Finished)
+    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phase, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished)
 	if err != nil {
 		return err
 	}
@@ -165,12 +173,12 @@ func SaveGame(game *GameModel) error {
 func LoadGame(gameID string) (*GameModel, error) {
 	gm := &GameModel{ID: gameID}
 	row := Conn.QueryRow(`
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, winner, finished 
+		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished 
 		FROM games WHERE id=$1`, gameID)
 
 	var attackerID, defenderID, phase, trumpSuit sql.NullString
-	var deckJSON, pendingAttacksJSON []byte
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &gm.WinnerID, &gm.Finished); err != nil {
+	var deckJSON, pendingAttacksJSON, discardedCardsJSON []byte
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished); err != nil {
 		return nil, err
 	}
 
@@ -190,6 +198,15 @@ func LoadGame(gameID string) (*GameModel, error) {
 		}
 	} else {
 		gm.PendingAttacks = []string{} // Default to empty pending attacks
+	}
+
+	// Unmarshal discarded cards
+	if len(discardedCardsJSON) > 0 {
+		if err := json.Unmarshal(discardedCardsJSON, &gm.DiscardedCards); err != nil {
+			return nil, fmt.Errorf("unmarshal discarded cards: %w", err)
+		}
+	} else {
+		gm.DiscardedCards = []string{} // Default to empty discarded cards
 	}
 
 	if attackerID.Valid {

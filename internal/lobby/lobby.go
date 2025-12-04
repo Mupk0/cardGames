@@ -62,11 +62,12 @@ func TryStartGame() (string, error) {
 
 	// Create game model
 	gameState := &db.GameModel{
-		ID:           gameID,
-		CurrentRound: 0,
-		TrumpSuit:    trumpSuit,
-		Phase:        "attack",
-		Deck:         []string{}, // Will be set after dealing initial cards
+		ID:             gameID,
+		CurrentRound:   0,
+		TrumpSuit:      trumpSuit,
+		Phase:          "attack",
+		Deck:           []string{}, // Will be set after dealing initial cards
+		DiscardedCards: []string{}, // Initialize empty discarded cards
 	}
 
 	// Deal initial 5 cards to each player

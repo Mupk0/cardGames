@@ -218,7 +218,23 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 	}
 
 	if allDefended {
-		// All cards defended - clear table and pass turn
+		// All cards defended - add all cards to discarded pile
+		// Collect all attack and defense cards to discard
+		cardsToDiscard := make([]string, 0, len(gs.attackCards)*2)
+		for attackCard, defendCard := range gs.attackCards {
+			cardsToDiscard = append(cardsToDiscard, attackCard)
+			if defendCard != "" {
+				cardsToDiscard = append(cardsToDiscard, defendCard)
+			}
+		}
+
+		// Add to discarded cards (initialize if nil)
+		if gameState.DiscardedCards == nil {
+			gameState.DiscardedCards = make([]string, 0)
+		}
+		gameState.DiscardedCards = append(gameState.DiscardedCards, cardsToDiscard...)
+
+		// Clear table and pass turn
 		gs.attackCards = make(map[string]string)
 		gs.pendingAttacks = make([]string, 0)        // Clear any pending attacks
 		gameState.PendingAttacks = make([]string, 0) // Sync to database model
@@ -236,6 +252,8 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
 		gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
 		gameState.CurrentPlayerID = gameState.AttackerID
+
+		log.Printf("All cards defended - added %d cards to discard pile (total discarded: %d)", len(cardsToDiscard), len(gameState.DiscardedCards))
 	}
 
 	// Unlock before saving and broadcasting (broadcastGameState will lock again)

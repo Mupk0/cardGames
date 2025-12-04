@@ -59,6 +59,8 @@ migrate: ## Run all database migrations
 	@psql -U postgres -d cardgame -f migrations/add_deck.sql || echo "⚠️  add_deck.sql migration failed or already applied"
 	@echo "📝 Running add_pending_attacks.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_pending_attacks.sql || echo "⚠️  add_pending_attacks.sql migration failed or already applied"
+	@echo "📝 Running add_discarded_cards.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_discarded_cards.sql || echo "⚠️  add_discarded_cards.sql migration failed or already applied"
 	@echo "📝 Running remove_max_rounds.sql..."
 	@psql -U postgres -d cardgame -f migrations/remove_max_rounds.sql || echo "⚠️  remove_max_rounds.sql migration failed or already applied"
 	@echo "✅ All migrations completed"

@@ -627,22 +627,38 @@ func CreateNewGameForPlayer(playerID string) (string, error) {
 	// No game could be started (not enough ready players)
 	// Create a single-player game for this player
 	gameID = fmt.Sprintf("game_%d", time.Now().UnixNano())
-	gameState := &db.GameModel{
-		ID:           gameID,
-		CurrentRound: 0,
-	}
 	deck := game.GenerateDeck()
+
+	// Select trump suit (use first card, then remove it from deck)
+	trumpSuit, deck := game.SelectTrumpSuit(deck)
+
+	gameState := &db.GameModel{
+		ID:             gameID,
+		CurrentRound:   0,
+		TrumpSuit:      trumpSuit,
+		Phase:          "attack",
+		Deck:           []string{}, // Will be set after dealing initial cards
+		DiscardedCards: []string{}, // Initialize empty discarded cards
+	}
+
 	p := &db.PlayerModel{
 		ID:        playerID,
 		Hand:      make([]string, 0, 5),
 		Connected: true,
 	}
-	for i := 0; i < 5 && len(deck) > 0; i++ {
-		p.Hand = append(p.Hand, deck[0])
-		deck = deck[1:]
+
+	// Deal initial 5 cards to player
+	deckIndex := 0
+	for i := 0; i < 5 && deckIndex < len(deck); i++ {
+		p.Hand = append(p.Hand, deck[deckIndex])
+		deckIndex++
 	}
+
+	// Store remaining cards in the deck
+	gameState.Deck = deck[deckIndex:]
 	gameState.Players = append(gameState.Players, p)
 	gameState.CurrentPlayerID = playerID
+	gameState.AttackerID = playerID
 
 	if err := db.SaveGame(gameState); err != nil {
 		return "", fmt.Errorf("failed to save game: %w", err)
