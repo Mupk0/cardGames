@@ -1057,23 +1057,107 @@
         }
 
         function updateGameState(data) {
-            // Check if game is finished first
+            // Update finished status
             if (data.finished !== undefined) {
                 gameState.finished = data.finished;
-                if (data.finished) {
-                    // Game is finished - clear session and don't save game ID
-                    gameState.gameId = null;
-                    clearGameSession();
-                    document.getElementById("activeGameNotice").style.display = "none";
-                    checkAndClearFinishedGame(data);
-                    return; // Don't process further if game is finished
+            }
+            
+            // Update game ID if provided
+            if (data.game_id) {
+                gameState.gameId = data.game_id;
+                if (!data.finished) {
+                    saveSession(); // Save game ID when we receive game state (only if not finished)
                 }
             }
             
-            if (data.game_id && !data.finished) {
-                gameState.gameId = data.game_id;
-                saveSession(); // Save game ID when we receive game state (only if not finished)
+            // Update all game state fields
+            if (data.hand) gameState.hand = data.hand;
+            if (data.round !== undefined) gameState.round = data.round;
+            if (data.deck_size !== undefined) gameState.deckSize = data.deck_size;
+            if (data.current_player !== undefined) gameState.currentPlayer = data.current_player;
+            if (data.attacker_id) gameState.attackerId = data.attacker_id;
+            if (data.defender_id) gameState.defenderId = data.defender_id;
+            if (data.phase) gameState.phase = data.phase;
+            if (data.trump_suit) gameState.trumpSuit = data.trump_suit;
+            if (data.table_cards) gameState.tableCards = data.table_cards;
+            if (data.pending_attacks) gameState.pendingAttacks = data.pending_attacks;
+            if (data.scores) gameState.scores = data.scores;
+            if (data.players) gameState.players = data.players;
+            if (data.winner !== undefined) gameState.winner = data.winner;
+
+            // Handle finished game
+            if (data.finished) {
+                // Clear session and don't save game ID for finished games
+                clearGameSession();
+                document.getElementById("activeGameNotice").style.display = "none";
                 
+                // Show game section to display final state
+                document.getElementById("gameSection").style.display = "block";
+                if (gameState.gameId) {
+                    document.getElementById("gameId").textContent = gameState.gameId;
+                }
+                
+                // Render final game state
+                renderGame();
+                
+                log("🏁 Game finished! Updating statistics...");
+                
+                // In Durak, the "winner" field stores the loser (durak) ID
+                const loserId = data.winner;
+                const loser = data.players ? data.players.find(p => p.id === loserId) : null;
+                const loserName = loser ? (loser.username || loserId) : (loserId || "Unknown");
+                
+                // Determine finish message - check if it was a give up or normal finish
+                let finishMessage = "";
+                if (loserId === playerId) {
+                    // Current player lost
+                    if (data.phase === "finished" && gameState.phase === "finished") {
+                        // Check if player gave up (phase would be "finished" immediately)
+                        finishMessage = "😔 You lost the game!";
+                    } else {
+                        finishMessage = "😔 You are the Durak (loser)!";
+                    }
+                } else {
+                    // Current player won
+                    if (data.phase === "finished" && gameState.phase === "finished") {
+                        finishMessage = `🎉 Congratulations! ${loserName} gave up. You won!`;
+                    } else {
+                        finishMessage = `🎉 Congratulations! ${loserName} is the Durak. You won!`;
+                    }
+                }
+                
+                log(finishMessage);
+                
+                // Show alert with finish message
+                alert(finishMessage);
+                
+                // Update user statistics
+                setTimeout(() => {
+                    loadUserStats();
+                }, 500);
+                
+                // Hide game section after showing final state for a few seconds
+                setTimeout(() => {
+                    document.getElementById("gameSection").style.display = "none";
+                    log("✅ Game finished. You can search for a new game!");
+                    // Clear game state
+                    gameState.gameId = null;
+                    gameState.finished = false;
+                    // Reset search button and show it (game is finished)
+                    const searchBtn = document.getElementById("searchBtn");
+                    if (searchBtn) {
+                        searchBtn.textContent = "🔍 Search Game";
+                        searchBtn.style.background = "#3b82f6";
+                        searchBtn.style.display = "block";
+                    }
+                    document.getElementById("searchStatus").textContent = "Game finished. You can search for a new game!";
+                }, 5000); // Hide after 5 seconds
+                
+                return; // Don't process further UI updates for finished games
+            }
+            
+            // Game is not finished - normal update flow
+            if (data.game_id) {
                 // Ensure game section is visible when receiving game state (reconnection scenario)
                 document.getElementById("gameSection").style.display = "block";
                 document.getElementById("gameId").textContent = data.game_id;
@@ -1087,88 +1171,15 @@
                     searchBtn.style.display = "none";
                 }
                 
-                log(`🎮 Reconnected to active game: ${data.game_id}`);
-            }
-            if (data.hand) gameState.hand = data.hand;
-            if (data.round !== undefined) gameState.round = data.round;
-            if (data.deck_size !== undefined) gameState.deckSize = data.deck_size;
-            if (data.current_player !== undefined) {
-                gameState.currentPlayer = data.current_player;
-                log(`👤 Current player: ${data.current_player === playerId ? "You" : (data.current_player || "None")}`);
-            }
-            if (data.attacker_id) gameState.attackerId = data.attacker_id;
-            if (data.defender_id) gameState.defenderId = data.defender_id;
-            if (data.phase) gameState.phase = data.phase;
-            if (data.trump_suit) gameState.trumpSuit = data.trump_suit;
-            if (data.table_cards) gameState.tableCards = data.table_cards;
-            if (data.pending_attacks) gameState.pendingAttacks = data.pending_attacks;
-            if (data.scores) gameState.scores = data.scores;
-            if (data.players) gameState.players = data.players;
-            if (data.winner) gameState.winner = data.winner;
-
-            // When receiving game_state, ensure UI is properly updated (especially on reconnect)
-            if (gameState.gameId && !gameState.finished) {
-                // Hide active game notice since we're now in the game
-                document.getElementById("activeGameNotice").style.display = "none";
-                
-                // Hide search button since we're in an active game
-                const searchBtn = document.getElementById("searchBtn");
-                if (searchBtn) {
-                    searchBtn.style.display = "none";
+                if (data.current_player !== undefined) {
+                    log(`👤 Current player: ${data.current_player === playerId ? "You" : (data.current_player || "None")}`);
                 }
                 
-                // Ensure game section is visible when receiving game state (reconnection scenario)
-                document.getElementById("gameSection").style.display = "block";
-                document.getElementById("gameId").textContent = gameState.gameId;
-                
-                log(`🎮 Active game loaded: ${gameState.gameId}`);
+                log(`🎮 Active game loaded: ${data.game_id}`);
             }
             
-            // Always render game state, even on reconnect (will show finished state if applicable)
+            // Always render game state
             renderGame();
-            
-            // If game finished, show completion message and then hide game section
-            if (data.finished) {
-                log("🏁 Game finished! Updating statistics...");
-                
-                // In Durak, the "winner" field stores the loser (durak) ID
-                const loserId = data.winner;
-                const loser = data.players ? data.players.find(p => p.id === loserId) : null;
-                const loserName = loser ? (loser.username || loserId) : (loserId || "Unknown");
-                
-                // Determine finish message based on whether current player is the loser
-                let finishMessage = "";
-                if (loserId === playerId) {
-                    finishMessage = "😔 You gave up. You lost the game!";
-                } else {
-                    finishMessage = `🎉 Congratulations! ${loserName} gave up. You won!`;
-                }
-                log(finishMessage);
-                
-                // Show alert with finish message
-                alert(finishMessage);
-                
-                // Wait a bit for backend to update statistics, then refresh multiple times to ensure we get the latest
-                setTimeout(loadUserStats, 1000);
-                
-                // Hide game section after showing final state for a few seconds
-                setTimeout(() => {
-                    document.getElementById("gameSection").style.display = "none";
-                    log("✅ Game finished. You can search for a new game!");
-                    // Clear game state
-                    gameState.gameId = null;
-                    gameState.finished = false;
-                    clearGameSession(); // Clear game ID from localStorage
-                    // Reset search button and show it (game is finished)
-                    const searchBtn = document.getElementById("searchBtn");
-                    if (searchBtn) {
-                        searchBtn.textContent = "🔍 Search Game";
-                        searchBtn.style.background = "#3b82f6";
-                        searchBtn.style.display = "block";
-                    }
-                    document.getElementById("searchStatus").textContent = "";
-                }, 5000); // Hide after 5 seconds
-            }
         }
 
         function renderGame() {
