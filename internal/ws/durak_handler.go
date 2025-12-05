@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/game"
 )
@@ -398,22 +397,7 @@ func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 
 		// Update statistics: loser gets a loss, others get wins
 		// Note: In Durak, the "winner" is actually the loser (durak)
-		// So we need to update stats differently
-		for _, p := range gameState.Players {
-			if p.ID == loserID {
-				// Loser gets a loss
-				userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
-				if err == nil {
-					auth.IncrementLoss(db.Conn, userID)
-				}
-			} else {
-				// Others get wins
-				userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
-				if err == nil {
-					auth.IncrementWin(db.Conn, userID)
-				}
-			}
-		}
+		updatePlayerStatistics(gameState, loserID)
 
 		// Broadcast final state
 		for _, p := range gameState.Players {

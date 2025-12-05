@@ -132,31 +132,12 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 			subscribeForWebSocketEvents(conn, playerID)
 
 			// Ensure game state is initialized in memory
-			gameStates.Lock()
-			gs, exists := gameStates.m[activeGameID]
-			if !exists {
-				// Load pending attacks from database
-				pendingAttacksFromDB := make([]string, len(gameState.PendingAttacks))
-				copy(pendingAttacksFromDB, gameState.PendingAttacks)
-				gs = &GameState{
-					attackCards:    make(map[string]string),
-					pendingAttacks: pendingAttacksFromDB,
-					round:          gameState.CurrentRound,
-				}
-				gameStates.m[activeGameID] = gs
-				log.Printf("Initialized game state for game %s on reconnect with %d pending attacks", activeGameID, len(pendingAttacksFromDB))
-			} else {
-				// Game state exists - sync pending attacks from database to ensure consistency
-				gs.Lock()
-				if len(gameState.PendingAttacks) > 0 {
-					// Sync pending attacks from database
-					gs.pendingAttacks = make([]string, len(gameState.PendingAttacks))
-					copy(gs.pendingAttacks, gameState.PendingAttacks)
-					log.Printf("Synced %d pending attacks from database for game %s on reconnect", len(gameState.PendingAttacks), activeGameID)
-				}
-				gs.Unlock()
+			gs, isNew := ensureGameStateInitialized(activeGameID, gameState)
+			if isNew {
+				log.Printf("Initialized game state for game %s on reconnect with %d pending attacks", activeGameID, len(gs.pendingAttacks))
+			} else if len(gameState.PendingAttacks) > 0 {
+				log.Printf("Synced %d pending attacks from database for game %s on reconnect", len(gameState.PendingAttacks), activeGameID)
 			}
-			gameStates.Unlock()
 
 			// Send new_game event first so client knows which game to display
 			// This notifies the frontend that the user has an active game
@@ -524,7 +505,7 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 	var players []map[string]interface{}
 	for _, e := range entries {
 		// Get username and stats for this player
-		username := e.PlayerID // Default to player ID if username not found
+		username := getUsernameForPlayerID(e.PlayerID)
 		wins := 0
 		losses := 0
 
@@ -532,7 +513,6 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 		if err == nil {
 			user, err := auth.GetUserByID(db.Conn, userID)
 			if err == nil {
-				username = user.Username
 				wins = user.Wins
 				losses = user.Losses
 			}
@@ -609,19 +589,10 @@ func handleGiveUp(playerID string) {
 	log.Printf("handleGiveUp: Found game %s for player %s", gameID, playerID)
 
 	// Ensure game state exists
-	gameStates.Lock()
-	_, exists := gameStates.m[gameID]
-	if !exists {
-		pendingAttacksFromDB := make([]string, len(gameState.PendingAttacks))
-		copy(pendingAttacksFromDB, gameState.PendingAttacks)
-		gameStates.m[gameID] = &GameState{
-			attackCards:    make(map[string]string),
-			pendingAttacks: pendingAttacksFromDB,
-			round:          gameState.CurrentRound,
-		}
+	_, isNew := ensureGameStateInitialized(gameID, gameState)
+	if isNew {
 		log.Printf("Initialized game state for game %s in handleGiveUp", gameID)
 	}
-	gameStates.Unlock()
 
 	// Check if already finished
 	if gameState.Finished {
@@ -648,14 +619,8 @@ func handleGiveUp(playerID string) {
 	gameState.Phase = "finished"
 
 	// Clear game state
-	gameStates.Lock()
-	gs, exists := gameStates.m[gameID]
-	if exists && gs != nil {
-		gs.attackCards = make(map[string]string)
-		gs.pendingAttacks = make([]string, 0)
-	}
+	clearGameState(gameID)
 	gameState.PendingAttacks = make([]string, 0)
-	gameStates.Unlock()
 
 	// Save game
 	if err := db.SaveGame(gameState); err != nil {
@@ -665,26 +630,8 @@ func handleGiveUp(playerID string) {
 	}
 
 	// Update statistics
-	for _, p := range gameState.Players {
-		userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
-		if err != nil {
-			log.Printf("Error getting user ID for player %s: %v", p.ID, err)
-			continue
-		}
-		if p.ID == loserID {
-			err := auth.IncrementLoss(db.Conn, userID)
-			if err != nil {
-				log.Printf("Player %s decrement win error: %v", userID, err)
-			}
-			log.Printf("Player %s lost (gave up)", p.ID)
-		} else {
-			err := auth.IncrementWin(db.Conn, userID)
-			if err != nil {
-				log.Printf("Player %s increment win error: %v", userID, err)
-			}
-			log.Printf("Player %s won (opponent gave up)", p.ID)
-		}
-	}
+	updatePlayerStatistics(gameState, loserID)
+	log.Printf("Updated statistics: player %s lost (gave up), others won", loserID)
 
 	// Broadcast to all players with delay to ensure message delivery
 	for _, p := range gameState.Players {
@@ -792,16 +739,7 @@ func broadcastGameState(playerID, gameID string) {
 	// Build players list with usernames
 	players := make([]map[string]interface{}, 0, len(gameState.Players))
 	for _, p := range gameState.Players {
-		// Get username for this player
-		username := p.ID // Default to player ID if username not found
-		userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
-		if err == nil {
-			user, err := auth.GetUserByID(db.Conn, userID)
-			if err == nil {
-				username = user.Username
-			}
-		}
-
+		username := getUsernameForPlayerID(p.ID)
 		players = append(players, map[string]interface{}{
 			"id":       p.ID,
 			"username": username,

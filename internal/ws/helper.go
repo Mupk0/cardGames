@@ -96,14 +96,7 @@ func checkActiveConnections() {
 		}
 
 		// Get username if available
-		username := playerID
-		userID, err := auth.GetUserIDFromPlayerID(db.Conn, playerID)
-		if err == nil {
-			user, err := auth.GetUserByID(db.Conn, userID)
-			if err == nil {
-				username = user.Username
-			}
-		}
+		username := getUsernameForPlayerID(playerID)
 
 		if isHealthy {
 			healthyCount++
@@ -180,6 +173,34 @@ func findPlayerGame(playerID string) (*db.GameModel, string) {
 	return gameState, gameID
 }
 
+// getUsernameForPlayerID retrieves the username for a given player ID.
+// Returns the username if found, otherwise returns the player ID as fallback.
+func getUsernameForPlayerID(playerID string) string {
+	userID, err := auth.GetUserIDFromPlayerID(db.Conn, playerID)
+	if err != nil {
+		return playerID // Fallback to player ID
+	}
+	user, err := auth.GetUserByID(db.Conn, userID)
+	if err != nil {
+		return playerID // Fallback to player ID
+	}
+	return user.Username
+}
+
+// clearGameState clears the in-memory game state for a given game ID.
+// This is used when a game finishes or is reset.
+func clearGameState(gameID string) {
+	gameStates.Lock()
+	defer gameStates.Unlock()
+	gs, exists := gameStates.m[gameID]
+	if exists && gs != nil {
+		gs.Lock()
+		gs.attackCards = make(map[string]string)
+		gs.pendingAttacks = make([]string, 0)
+		gs.Unlock()
+	}
+}
+
 // ensureGameStateInitialized ensures that a GameState exists in memory for the given gameID.
 // If it doesn't exist, it creates one with pending attacks synced from the database.
 // Returns the GameState and whether it was newly created.
@@ -246,4 +267,28 @@ func extractPlayerID(r *http.Request) (string, error) {
 	}
 	log.Printf("WebSocket connection using player_id: %s", playerID)
 	return playerID, nil
+}
+
+// updatePlayerStatistics updates win/loss statistics for all players in a game.
+// loserID is the player who lost (gets a loss), all others get wins.
+func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
+	for _, p := range gameState.Players {
+		userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
+		if err != nil {
+			log.Printf("Error getting user ID for player %s: %v", p.ID, err)
+			continue
+		}
+
+		if p.ID == loserID {
+			// Loser gets a loss
+			if err := auth.IncrementLoss(db.Conn, userID); err != nil {
+				log.Printf("Error incrementing loss for player %s: %v", p.ID, err)
+			}
+		} else {
+			// Others get wins
+			if err := auth.IncrementWin(db.Conn, userID); err != nil {
+				log.Printf("Error incrementing win for player %s: %v", p.ID, err)
+			}
+		}
+	}
 }
