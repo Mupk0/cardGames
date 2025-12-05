@@ -14,9 +14,9 @@ import (
 // updates statistics, and broadcasts the final game state.
 func handleGiveUp(playerID string) {
 	// Verify player is still connected
-	connects.Lock()
-	c := connects.m[playerID]
-	connects.Unlock()
+	connections.Lock()
+	c := connections.connections[playerID]
+	connections.Unlock()
 
 	if c == nil {
 		util.LogWarn("Player not connected in handleGiveUp", "player_id", playerID)

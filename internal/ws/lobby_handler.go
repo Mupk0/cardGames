@@ -44,9 +44,9 @@ func handleSetReady(playerID string, ready bool) {
 func handleLeaveLobby(playerID string) {
 	// Cancel any pending disconnect timer since user explicitly left
 	pendingDisconnects.Lock()
-	if timer, exists := pendingDisconnects.m[playerID]; exists && timer != nil {
+	if timer, exists := pendingDisconnects.timers[playerID]; exists && timer != nil {
 		timer.Stop()
-		delete(pendingDisconnects.m, playerID)
+		delete(pendingDisconnects.timers, playerID)
 		util.LogDebug("Cancelled pending disconnect timer", "player_id", playerID)
 	}
 	pendingDisconnects.Unlock()

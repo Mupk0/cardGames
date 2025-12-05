@@ -317,7 +317,7 @@ func handlePickup(playerID string) {
 
 	// Get game state
 	gameStates.Lock()
-	gs, exists := gameStates.m[gameID]
+	gs, exists := gameStates.states[gameID]
 	gameStates.Unlock()
 
 	if !exists || len(gs.attackCards) == 0 {

@@ -441,6 +441,7 @@ func UpdatePlayerConnected(playerID string, connected bool) error {
 }
 
 // joinStrings joins a slice of strings with a separator.
+// This is a helper function for building SQL VALUES clauses.
 func joinStrings(strs []string, sep string) string {
 	return strings.Join(strs, sep)
 }

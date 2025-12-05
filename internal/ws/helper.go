@@ -56,12 +56,12 @@ func checkActiveConnectionsPeriodically() {
 
 // checkActiveConnections checks the health of all active connections and logs detailed information.
 func checkActiveConnections() {
-	connects.Lock()
-	playerIDs := make([]string, 0, len(connects.m))
-	for playerID := range connects.m {
+	connections.Lock()
+	playerIDs := make([]string, 0, len(connections.connections))
+	for playerID := range connections.connections {
 		playerIDs = append(playerIDs, playerID)
 	}
-	connects.Unlock()
+	connections.Unlock()
 
 	if len(playerIDs) == 0 {
 		util.LogDebug("Connection check: No active connections")
@@ -74,9 +74,9 @@ func checkActiveConnections() {
 	unhealthyCount := 0
 
 	for _, playerID := range playerIDs {
-		connects.Lock()
-		conn := connects.m[playerID]
-		connects.Unlock()
+		connections.Lock()
+		conn := connections.connections[playerID]
+		connections.Unlock()
 
 		if conn == nil {
 			unhealthyCount++
@@ -118,9 +118,9 @@ func checkActiveConnections() {
 // sendToPlayer sends a message to a specific player via WebSocket.
 // Uses optimized JSON marshaling for better performance.
 func sendToPlayer(playerID string, data map[string]interface{}) {
-	connects.Lock()
-	c := connects.m[playerID]
-	connects.Unlock()
+	connections.Lock()
+	c := connections.connections[playerID]
+	connections.Unlock()
 
 	if c == nil {
 		return
@@ -155,9 +155,9 @@ func sendErrorToPlayer(playerID string, message string) {
 // sendGameStateMessage sends a game state message using the optimized structure.
 // This is more efficient than using map[string]interface{}.
 func sendGameStateMessage(playerID string, msg *GameStateMessage) {
-	connects.Lock()
-	c := connects.m[playerID]
-	connects.Unlock()
+	connections.Lock()
+	c := connections.connections[playerID]
+	connections.Unlock()
 
 	if c == nil {
 		return
@@ -224,7 +224,7 @@ func getUsernameForPlayerID(playerID string) string {
 func clearGameState(gameID string) {
 	gameStates.Lock()
 	defer gameStates.Unlock()
-	gs, exists := gameStates.m[gameID]
+	gs, exists := gameStates.states[gameID]
 	if exists && gs != nil {
 		gs.Lock()
 		gs.attackCards = make(map[string]string)
@@ -240,7 +240,7 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 	gameStates.Lock()
 	defer gameStates.Unlock()
 
-	gs, exists := gameStates.m[gameID]
+	gs, exists := gameStates.states[gameID]
 	if !exists {
 		// Load pending attacks from database
 		pendingAttacksFromDB := make([]string, len(gameModel.PendingAttacks))
@@ -250,7 +250,7 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 			pendingAttacks: pendingAttacksFromDB,
 			round:          gameModel.CurrentRound,
 		}
-		gameStates.m[gameID] = gs
+		gameStates.states[gameID] = gs
 		return gs, true
 	}
 

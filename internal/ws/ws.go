@@ -1,5 +1,5 @@
-// Package ws handles WebSocket connects for real-time game communication.
-// It manages player connects, game state synchronization, lobby updates,
+// Package ws handles WebSocket connections for real-time game communication.
+// It manages player connections, game state synchronization, lobby updates,
 // and all game actions (playing cards, giving up, etc.).
 package ws
 
@@ -59,23 +59,24 @@ var upgrader = websocket.Upgrader{
 	WriteBufferSize: 1024,
 }
 
-// active connects: map[playerID]*websocket.Conn
-var connects = struct {
+// connections stores active WebSocket connections: map[playerID]*SafeConnect
+var connections = struct {
 	sync.Mutex
-	m map[string]*SafeConnect
-}{m: make(map[string]*SafeConnect)}
+	connections map[string]*SafeConnect
+}{connections: make(map[string]*SafeConnect)}
 
-// pending disconnections: map[playerID]*time.Timer
+// pendingDisconnects stores timers for pending disconnections: map[playerID]*time.Timer
 // Used to give players 5 seconds to reconnect before removing from lobby
 var pendingDisconnects = struct {
 	sync.Mutex
-	m map[string]*time.Timer
-}{m: make(map[string]*time.Timer)}
+	timers map[string]*time.Timer
+}{timers: make(map[string]*time.Timer)}
 
+// gameStates stores in-memory game state: map[gameID]*GameState
 var gameStates = struct {
 	sync.Mutex
-	m map[string]*GameState
-}{m: make(map[string]*GameState)}
+	states map[string]*GameState
+}{states: make(map[string]*GameState)}
 
 // init starts the connection health checker goroutine.
 func init() {
@@ -83,7 +84,7 @@ func init() {
 }
 
 // WebSocketHandler handles WebSocket connection upgrades and manages the connection lifecycle.
-// It validates JWT tokens, upgrades HTTP connects to WebSocket, and starts
+// It validates JWT tokens, upgrades HTTP connections to WebSocket, and starts
 // goroutines for reading messages and sending pings. The token can be provided
 // either as a query parameter (?token=...) or in the Authorization header.
 func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
@@ -100,22 +101,22 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	connects.Lock()
+	connections.Lock()
 	// Close existing connection if player reconnects (and replace)
-	if oldConn, exists := connects.m[playerID]; exists && oldConn != nil {
+	if oldConn, exists := connections.connections[playerID]; exists && oldConn != nil {
 		_ = oldConn.Conn.Close()
 	}
-	connects.m[playerID] = &SafeConnect{
+	connections.connections[playerID] = &SafeConnect{
 		Conn: conn,
 	}
-	connects.Unlock()
+	connections.Unlock()
 
 	// Cancel any pending disconnect timer if player reconnects
 	wasReconnecting := false
 	pendingDisconnects.Lock()
-	if timer, exists := pendingDisconnects.m[playerID]; exists && timer != nil {
+	if timer, exists := pendingDisconnects.timers[playerID]; exists && timer != nil {
 		timer.Stop()
-		delete(pendingDisconnects.m, playerID)
+		delete(pendingDisconnects.timers, playerID)
 		wasReconnecting = true
 		util.LogInfo("Player reconnected, cancelled pending disconnect", "player_id", playerID)
 	}
@@ -287,9 +288,9 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 		case <-done:
 			return
 		case <-ticker.C:
-			connects.Lock()
-			c := connects.m[playerID]
-			connects.Unlock()
+			connections.Lock()
+			c := connections.connections[playerID]
+			connections.Unlock()
 			if c == nil {
 				return
 			}
@@ -309,9 +310,9 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 func sendNewGameEvent(gameState *db.GameModel, gameID string) {
 	for _, p := range gameState.Players {
 		// Check if player is connected before sending
-		connects.Lock()
-		conn := connects.m[p.ID]
-		connects.Unlock()
+		connections.Lock()
+		conn := connections.connections[p.ID]
+		connections.Unlock()
 
 		if conn != nil {
 			util.LogDebug("Notifying player about new game", "player_id", p.ID, "game_id", gameID)
@@ -354,15 +355,15 @@ func removePlayerFromLobby(playerID string) {
 // It starts a grace period timer (ReconnectGracePeriod) before removing the player
 // from the lobby and marking them as disconnected, allowing time for reconnection.
 func cleanupConnection(playerID string) {
-	connects.Lock()
+	connections.Lock()
 	connExists := false
 	var connToClose *SafeConnect
-	if conn, exists := connects.m[playerID]; exists {
+	if conn, exists := connections.connections[playerID]; exists {
 		connExists = true
 		connToClose = conn
-		delete(connects.m, playerID)
+		delete(connections.connections, playerID)
 	}
-	connects.Unlock()
+	connections.Unlock()
 	// Close connection with mutex protection to avoid race with writes
 	if connToClose != nil {
 		connToClose.Mu.Lock()
@@ -373,7 +374,7 @@ func cleanupConnection(playerID string) {
 	if connExists {
 		// Check for existing timer and cancel it before creating new one
 		pendingDisconnects.Lock()
-		if existingTimer, exists := pendingDisconnects.m[playerID]; exists {
+		if existingTimer, exists := pendingDisconnects.timers[playerID]; exists {
 			existingTimer.Stop()
 			util.LogDebug("Cancelled existing disconnect timer", "player_id", playerID)
 		}
@@ -381,9 +382,9 @@ func cleanupConnection(playerID string) {
 		// Create a timer to remove player after ReconnectGracePeriod
 		timer := time.AfterFunc(ReconnectGracePeriod, func() {
 			// Check if player reconnected
-			connects.Lock()
-			_, stillConnected := connects.m[playerID]
-			connects.Unlock()
+			connections.Lock()
+			_, stillConnected := connections.connections[playerID]
+			connections.Unlock()
 
 			if !stillConnected {
 				// Player didn't reconnect, remove from lobby
@@ -391,11 +392,11 @@ func cleanupConnection(playerID string) {
 			}
 			// Clean up timer entry
 			pendingDisconnects.Lock()
-			delete(pendingDisconnects.m, playerID)
+			delete(pendingDisconnects.timers, playerID)
 			pendingDisconnects.Unlock()
 		})
 		pendingDisconnects.Lock()
-		pendingDisconnects.m[playerID] = timer
+		pendingDisconnects.timers[playerID] = timer
 		pendingDisconnects.Unlock()
 		util.LogInfo("Player disconnected, grace period started", "player_id", playerID, "grace_period", ReconnectGracePeriod)
 	}
@@ -403,9 +404,9 @@ func cleanupConnection(playerID string) {
 
 // notifyNewGame sends a new_game event to a player when they join a game.
 func notifyNewGame(playerID, gameID string) {
-	connects.Lock()
-	c := connects.m[playerID]
-	connects.Unlock()
+	connections.Lock()
+	c := connections.connections[playerID]
+	connections.Unlock()
 	if c == nil {
 		return
 	}
@@ -441,15 +442,15 @@ func broadcastLobby() {
 		return
 	}
 
-	connects.Lock()
+	connections.Lock()
 	// Create a copy of SafeConnect references to avoid holding lock during writes
-	connectsCopy := make(map[string]*SafeConnect, len(connects.m))
-	for k, v := range connects.m {
+	connectsCopy := make(map[string]*SafeConnect, len(connections.connections))
+	for k, v := range connections.connections {
 		connectsCopy[k] = v
 	}
-	connects.Unlock()
+	connections.Unlock()
 
-	// Send to all connects with proper mutex protection
+	// Send to all connections with proper mutex protection
 	for pid, c := range connectsCopy {
 		if c == nil {
 			continue
@@ -534,7 +535,7 @@ func broadcastGameState(playerID, gameID string) {
 
 	// Get table cards for current round (attack/defend pairs) and pending attacks
 	gameStates.Lock()
-	gs, exists := gameStates.m[gameID]
+	gs, exists := gameStates.states[gameID]
 	tableCards := make(map[string]string)
 	pendingAttacks := make([]string, 0)
 	if !exists || gs == nil {
@@ -548,7 +549,7 @@ func broadcastGameState(playerID, gameID string) {
 			pendingAttacks: pendingAttacksFromDB,
 			round:          gameState.CurrentRound,
 		}
-		gameStates.m[gameID] = gs
+		gameStates.states[gameID] = gs
 		util.LogInfo("Initialized game state (reconnect scenario)", "game_id", gameID, "pending_attacks", len(pendingAttacksFromDB))
 	} else {
 		// Game state exists - sync pending attacks from database to ensure consistency
