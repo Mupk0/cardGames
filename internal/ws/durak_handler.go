@@ -5,7 +5,7 @@ import (
 	"log"
 
 	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/game"
+	gameLogic "github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/util"
 )
 
@@ -77,11 +77,11 @@ func handlePlayCardDurak(playerID string, msg WebSocketMessage) {
 	// Note: We don't hold gs.Lock() here because handleAttackPhase and handleDefendPhase
 	// will lock/unlock as needed, and broadcastGameState also needs to lock gs
 	switch gameState.Phase {
-	case "attack":
+	case gameLogic.PhaseAttack:
 		handleAttackPhase(playerID, card, gameState, gameID, gs)
-	case "defend":
+	case gameLogic.PhaseDefend:
 		handleDefendPhase(playerID, card, cardIndex, gameState, gameID, gs, msg)
-	case "pickup":
+	case gameLogic.PhasePickup:
 		sendErrorToPlayer(playerID, "Defender must pick up cards first")
 		return
 	default:
@@ -119,12 +119,12 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 	allAttackCards = append(allAttackCards, gs.pendingAttacks...)
 
 	if len(allAttackCards) > 0 {
-		newCardValue := game.GetCardValue(card)
-		newCardSuit := game.GetCardSuit(card)
+		newCardValue := gameLogic.GetCardValue(card)
+		newCardSuit := gameLogic.GetCardSuit(card)
 		canAdd := false
 		for _, attackCard := range allAttackCards {
-			attackCardValue := game.GetCardValue(attackCard)
-			attackCardSuit := game.GetCardSuit(attackCard)
+			attackCardValue := gameLogic.GetCardValue(attackCard)
+			attackCardSuit := gameLogic.GetCardSuit(attackCard)
 			// Card can be added if it matches suit OR value of any existing attack card
 			if attackCardValue == newCardValue || attackCardSuit == newCardSuit {
 				canAdd = true
@@ -200,7 +200,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 	}
 
 	// Check if defending card can beat attacking card
-	if !game.CanBeat(attackCard, card, gameState.TrumpSuit) {
+	if !gameLogic.CanBeat(attackCard, card, gameState.TrumpSuit) {
 		gs.Unlock()
 		sendErrorToPlayer(playerID, fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
 		return
@@ -245,7 +245,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		gs.attackCards = make(map[string]string)
 		gs.pendingAttacks = make([]string, 0)        // Clear any pending attacks
 		gameState.PendingAttacks = make([]string, 0) // Sync to database model
-		gameState.Phase = "attack"
+		gameState.Phase = gameLogic.PhaseAttack
 		gameState.CurrentRound++
 
 		// Move to next attacker/defender
@@ -310,7 +310,7 @@ func handlePickup(playerID string) {
 	}
 
 	// Defender can pick up cards during defend or pickup phase
-	if gameState.Phase != "defend" && gameState.Phase != "pickup" {
+	if gameState.Phase != gameLogic.PhaseDefend && gameState.Phase != gameLogic.PhasePickup {
 		sendErrorToPlayer(playerID, "Cannot pick up - not in defend or pickup phase")
 		return
 	}
@@ -401,7 +401,7 @@ func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 		gameState.CurrentPlayerID = ""
 		gameState.AttackerID = ""
 		gameState.DefenderID = ""
-		gameState.Phase = "finished"
+		gameState.Phase = gameLogic.PhaseFinished
 
 		if err := db.SaveGame(gameState); err != nil {
 			log.Printf("Error saving finished game: %v", err)

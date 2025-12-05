@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	gameLogic "github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/util"
 	_ "github.com/lib/pq"
 )
@@ -77,7 +78,7 @@ type GameModel struct {
 	CurrentPlayerID string         // ID of player whose turn it is (attacker)
 	AttackerID      string         // ID of current attacker
 	DefenderID      string         // ID of current defender
-	Phase           string         // Game phase: "attack", "defend", "pickup"
+	Phase           gameLogic.GamePhase // Game phase: attack, defend, pickup, or finished
 	TrumpSuit       string         // Trump suit (S, H, D, or C)
 	Deck            []string       // Remaining cards in the deck
 	PendingAttacks  []string       // Cards selected by attacker but not yet committed to the board
@@ -106,8 +107,9 @@ func SaveGame(game *GameModel) error {
 	}
 	phase := game.Phase
 	if phase == "" {
-		phase = "attack"
+		phase = gameLogic.PhaseAttack
 	}
+	phaseStr := phase.String()
 	attackerID := game.AttackerID
 	if attackerID == "" {
 		attackerID = game.CurrentPlayerID
@@ -147,7 +149,7 @@ func SaveGame(game *GameModel) error {
           winner = EXCLUDED.winner,
           finished = EXCLUDED.finished,
           updated_at = now()
-    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phase, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished)
+    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished)
 	if err != nil {
 		return err
 	}
@@ -237,9 +239,9 @@ func LoadGame(gameID string) (*GameModel, error) {
 		gm.DefenderID = defenderID.String
 	}
 	if phase.Valid {
-		gm.Phase = phase.String
+		gm.Phase = gameLogic.ParseGamePhase(phase.String)
 	} else {
-		gm.Phase = "attack"
+		gm.Phase = gameLogic.PhaseAttack
 	}
 	if trumpSuit.Valid {
 		gm.TrumpSuit = trumpSuit.String

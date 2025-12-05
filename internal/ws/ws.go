@@ -11,6 +11,7 @@ import (
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
+	gameLogic "github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/lobby"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/gorilla/websocket"
@@ -619,7 +620,7 @@ func handleGiveUp(playerID string) {
 	gameState.CurrentPlayerID = ""
 	gameState.AttackerID = ""
 	gameState.DefenderID = ""
-	gameState.Phase = "finished"
+	gameState.Phase = gameLogic.PhaseFinished
 
 	// Clear game state
 	clearGameState(gameID)

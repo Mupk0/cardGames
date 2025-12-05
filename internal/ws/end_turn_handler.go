@@ -4,7 +4,7 @@ import (
 	"log"
 
 	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/game"
+	gameLogic "github.com/example/cardgame-backend/internal/game"
 )
 
 // handleEndTurn commits the attacker's pending cards to the board and switches to defend phase
@@ -31,7 +31,7 @@ func handleEndTurn(playerID string) {
 		return
 	}
 
-	if gameState.Phase != "attack" {
+	if gameState.Phase != gameLogic.PhaseAttack {
 		log.Printf("handleEndTurn: Game phase is '%s', not 'attack'", gameState.Phase)
 		sendErrorToPlayer(playerID, "You can only end turn during attack phase")
 		return
@@ -92,7 +92,7 @@ func handleEndTurn(playerID string) {
 	if defender != nil {
 		for attackCard := range gs.attackCards {
 			for _, card := range defender.Hand {
-				if game.CanBeat(attackCard, card, gameState.TrumpSuit) {
+				if gameLogic.CanBeat(attackCard, card, gameState.TrumpSuit) {
 					canDefend = true
 					break
 				}
@@ -107,13 +107,13 @@ func handleEndTurn(playerID string) {
 	gs.Unlock()
 
 	// Switch to defend phase - defender must defend now
-	gameState.Phase = "defend"
+	gameState.Phase = gameLogic.PhaseDefend
 	gameState.CurrentPlayerID = gameState.DefenderID
 	log.Printf("End turn: Switched to defend phase, current player is now defender %s", gameState.DefenderID)
 
 	// If defender can't defend, switch to pickup phase
 	if !canDefend {
-		gameState.Phase = "pickup"
+		gameState.Phase = gameLogic.PhasePickup
 	}
 
 	// Save game state

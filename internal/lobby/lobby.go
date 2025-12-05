@@ -65,7 +65,7 @@ func TryStartGame() (string, error) {
 		ID:             gameID,
 		CurrentRound:   0,
 		TrumpSuit:      trumpSuit,
-		Phase:          "attack",
+		Phase:          gm.PhaseAttack,
 		Deck:           []string{}, // Will be set after dealing initial cards
 		DiscardedCards: []string{}, // Initialize empty discarded cards
 	}
