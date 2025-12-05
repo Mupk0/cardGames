@@ -10,6 +10,11 @@ This document compares all migrations to ensure they work correctly when applied
 4. `add_durak_support.sql` - Durak game features
 5. `add_deck.sql` - Deck storage
 6. `add_pending_attacks.sql` - Pending attacks feature
+7. `add_discarded_cards.sql` - Discarded cards tracking
+8. `add_game_players.sql` - Game players table
+9. `remove_max_rounds.sql` - Remove max rounds feature
+10. `remove_unused_rounds.sql` - Remove unused rounds table
+11. `add_performance_indexes.sql` - Performance indexes for frequently queried columns
 
 ## Final Schema After All Migrations
 
@@ -40,10 +45,10 @@ This document compares all migrations to ensure they work correctly when applied
 
 **Indexes:**
 - `idx_players_user_id` on `user_id`
+- `idx_players_connected` on `connected` WHERE connected = true (partial index)
 
 #### `games`
 - `id` TEXT PRIMARY KEY
-- `max_rounds` INTEGER
 - `current_round` INTEGER DEFAULT 0
 - `current_player` TEXT
 - `attacker_id` TEXT (from add_durak_support.sql)
@@ -52,6 +57,7 @@ This document compares all migrations to ensure they work correctly when applied
 - `trump_suit` TEXT (from add_durak_support.sql)
 - `deck` JSONB DEFAULT '[]'::jsonb (from add_deck.sql)
 - `pending_attacks` JSONB DEFAULT '[]'::jsonb (from add_pending_attacks.sql)
+- `discarded_cards` JSONB DEFAULT '[]'::jsonb (from add_discarded_cards.sql)
 - `winner` TEXT
 - `finished` BOOLEAN DEFAULT false
 - `created_at` TIMESTAMP DEFAULT now()
@@ -62,6 +68,10 @@ This document compares all migrations to ensure they work correctly when applied
 - `idx_games_phase` on `phase`
 - `idx_games_deck` on `deck` (GIN index)
 - `idx_games_pending_attacks` on `pending_attacks` (GIN index)
+- `idx_games_discarded_cards` on `discarded_cards` (GIN index)
+- `idx_games_finished` on `finished` WHERE finished = false (partial index)
+- `idx_games_attacker_id` on `attacker_id` WHERE attacker_id IS NOT NULL (partial index)
+- `idx_games_defender_id` on `defender_id` WHERE defender_id IS NOT NULL (partial index)
 
 #### `game_players`
 - `game_id` TEXT REFERENCES games(id) ON DELETE CASCADE
@@ -70,21 +80,18 @@ This document compares all migrations to ensure they work correctly when applied
 - `score` INTEGER DEFAULT 0
 - PRIMARY KEY (game_id, player_id)
 
+**Indexes:**
+- `idx_game_players_game_id` on `game_id`
+- `idx_game_players_player_id` on `player_id`
+- `idx_game_players_player_game` on `(player_id, game_id)` (composite index)
+
 #### `lobby`
 - `player_id` TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE
 - `ready` BOOLEAN DEFAULT false
-- `selected_rounds` INTEGER DEFAULT 50
 - `updated_at` TIMESTAMP DEFAULT now()
 
-#### `rounds` (UNUSED - can be removed)
-- `id` SERIAL PRIMARY KEY
-- `game_id` TEXT REFERENCES games(id) ON DELETE CASCADE
-- `round_number` INTEGER
-- `table_cards` JSONB
-- `winner` TEXT
-- `created_at` TIMESTAMP DEFAULT now()
-
-**Note:** The `rounds` table is created in `init.sql` but is never used in the codebase. The `SaveRound()` function was removed. This table can be safely removed in a future migration.
+**Indexes:**
+- `idx_lobby_ready` on `ready` WHERE ready = true (partial index)
 
 ## Issues Found
 
@@ -133,3 +140,31 @@ psql -U postgres -d cardgame -c "\d+ game_players"
 psql -U postgres -d cardgame -c "\d+ lobby"
 ```
 
+## Performance Indexes
+
+The `add_performance_indexes.sql` migration adds the following performance indexes:
+
+1. **`idx_games_finished`** - Partial index on `games.finished` WHERE finished = false
+   - Optimizes: `GetActiveGameForPlayer` subquery filtering active games
+   
+2. **`idx_game_players_player_game`** - Composite index on `(player_id, game_id)`
+   - Optimizes: `GetActiveGameForPlayer` and `RemovePlayerFromGame` queries
+   
+3. **`idx_lobby_ready`** - Partial index on `lobby.ready` WHERE ready = true
+   - Optimizes: `TryStartGame` filtering ready players
+   
+4. **`idx_players_connected`** - Partial index on `players.connected` WHERE connected = true
+   - Optimizes: Connection status queries and cleanup operations
+   
+5. **`idx_games_attacker_id`** - Partial index on `games.attacker_id` WHERE attacker_id IS NOT NULL
+   - Optimizes: Game state queries by attacker
+   
+6. **`idx_games_defender_id`** - Partial index on `games.defender_id` WHERE defender_id IS NOT NULL
+   - Optimizes: Game state queries by defender
+
+### Why Partial Indexes?
+
+Partial indexes are used for boolean columns and nullable columns because:
+- They only index rows that match the WHERE condition, reducing index size
+- They improve query performance for the most common queries (e.g., finding active games)
+- They reduce index maintenance overhead
