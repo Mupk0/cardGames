@@ -275,23 +275,61 @@ func extractPlayerID(r *http.Request) (string, error) {
 
 // updatePlayerStatistics updates win/loss statistics for all players in a game.
 // loserID is the player who lost (gets a loss), all others get wins.
+// Uses batched updates for better performance.
 func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
+	// Collect all user ID mappings first
+	userIDMap := make(map[string]string) // playerID -> userID
 	for _, p := range gameState.Players {
 		userID, err := auth.GetUserIDFromPlayerIDCached(db.GetConn(), p.ID)
 		if err != nil {
 			util.LogError("Error getting user ID for player", err, "player_id", p.ID)
 			continue
 		}
+		userIDMap[p.ID] = userID
+	}
+
+	// Build batched update map
+	updates := make(map[string]auth.UserStatUpdate)
+	for _, p := range gameState.Players {
+		userID, exists := userIDMap[p.ID]
+		if !exists {
+			continue
+		}
 
 		if p.ID == loserID {
 			// Loser gets a loss
-			if err := auth.IncrementLoss(db.GetConn(), userID); err != nil {
-				util.LogError("Error incrementing loss", err, "player_id", p.ID, "user_id", userID)
+			updates[userID] = auth.UserStatUpdate{
+				Wins:   0,
+				Losses: 1,
 			}
 		} else {
 			// Others get wins
-			if err := auth.IncrementWin(db.GetConn(), userID); err != nil {
-				util.LogError("Error incrementing win", err, "player_id", p.ID, "user_id", userID)
+			updates[userID] = auth.UserStatUpdate{
+				Wins:   1,
+				Losses: 0,
+			}
+		}
+	}
+
+	// Perform batched update
+	if len(updates) > 0 {
+		if err := auth.BatchUpdateUserStats(db.GetConn(), updates); err != nil {
+			util.LogError("Error in batched stats update", err, "player_count", len(gameState.Players))
+			// Fallback to individual updates if batch fails
+			for _, p := range gameState.Players {
+				userID, exists := userIDMap[p.ID]
+				if !exists {
+					continue
+				}
+				if p.ID == loserID {
+					if err := auth.IncrementLoss(db.GetConn(), userID); err != nil {
+						util.LogError("Error incrementing loss (fallback)", err, "player_id", p.ID, "user_id", userID)
+					}
+				} else {
+					if err := auth.IncrementWin(db.GetConn(), userID); err != nil {
+						util.LogError("Error incrementing win (fallback)", err, "player_id", p.ID, "user_id", userID)
+					}
+				}
 			}
 		}
 	}

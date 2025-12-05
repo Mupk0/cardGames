@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	gameLogic "github.com/example/cardgame-backend/internal/game"
@@ -72,19 +73,19 @@ type PlayerModel struct {
 // GameModel represents the complete state of a Durak game.
 // It includes all players, current round, and game status.
 type GameModel struct {
-	ID              string         // Unique game identifier
-	Players         []*PlayerModel // All players participating in the game
-	CurrentRound    int            // Current round number (0-indexed)
-	CurrentPlayerID string         // ID of player whose turn it is (attacker)
-	AttackerID      string         // ID of current attacker
-	DefenderID      string         // ID of current defender
+	ID              string              // Unique game identifier
+	Players         []*PlayerModel      // All players participating in the game
+	CurrentRound    int                 // Current round number (0-indexed)
+	CurrentPlayerID string              // ID of player whose turn it is (attacker)
+	AttackerID      string              // ID of current attacker
+	DefenderID      string              // ID of current defender
 	Phase           gameLogic.GamePhase // Game phase: attack, defend, pickup, or finished
-	TrumpSuit       string         // Trump suit (S, H, D, or C)
-	Deck            []string       // Remaining cards in the deck
-	PendingAttacks  []string       // Cards selected by attacker but not yet committed to the board
-	DiscardedCards  []string       // Cards that have been successfully defended and removed from play
-	WinnerID        string         // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
-	Finished        bool           // Whether the game has ended
+	TrumpSuit       string              // Trump suit (S, H, D, or C)
+	Deck            []string            // Remaining cards in the deck
+	PendingAttacks  []string            // Cards selected by attacker but not yet committed to the board
+	DiscardedCards  []string            // Cards that have been successfully defended and removed from play
+	WinnerID        string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
+	Finished        bool                // Whether the game has ended
 }
 
 // SaveGame saves or updates the complete game state including all players' hands and scores.
@@ -154,31 +155,73 @@ func SaveGame(game *GameModel) error {
 		return err
 	}
 
+	// Batch insert/update players and game_players for better performance
+	// Prepare data for batch operations
+	type playerData struct {
+		id        string
+		connected bool
+		handJSON  []byte
+		score     int
+	}
+	playerDataList := make([]playerData, 0, len(game.Players))
+
 	for _, p := range game.Players {
 		handJSON, err := json.Marshal(p.Hand)
 		if err != nil {
 			return fmt.Errorf("marshal hand for player %s: %w", p.ID, err)
 		}
+		playerDataList = append(playerDataList, playerData{
+			id:        p.ID,
+			connected: p.Connected,
+			handJSON:  handJSON,
+			score:     p.Score,
+		})
+	}
 
-		// Insert or update player, setting user_id to the same as id (since player ID = user ID for authenticated users)
-		// This ensures the user_id column is set for statistics tracking
-		_, err = tx.ExecContext(ctx, `
-            INSERT INTO players (id, connected, user_id) VALUES ($1,$2,$3)
+	// Batch insert/update players using VALUES clause
+	if len(playerDataList) > 0 {
+		// Build VALUES clause for players
+		playerValues := make([]string, 0, len(playerDataList))
+		playerArgs := make([]interface{}, 0, len(playerDataList)*3)
+		argIndex := 1
+
+		for _, pd := range playerDataList {
+			playerValues = append(playerValues, fmt.Sprintf("($%d, $%d, $%d)", argIndex, argIndex+1, argIndex+2))
+			playerArgs = append(playerArgs, pd.id, pd.connected, pd.id)
+			argIndex += 3
+		}
+
+		playerQuery := fmt.Sprintf(`
+            INSERT INTO players (id, connected, user_id) VALUES %s
             ON CONFLICT (id) DO UPDATE SET 
                 connected = EXCLUDED.connected,
                 user_id = COALESCE(players.user_id, EXCLUDED.user_id)
-        `, p.ID, p.Connected, p.ID)
+        `, joinStrings(playerValues, ", "))
+
+		_, err = tx.ExecContext(ctx, playerQuery, playerArgs...)
 		if err != nil {
-			return fmt.Errorf("insert player %s: %w", p.ID, err)
+			return fmt.Errorf("batch insert players: %w", err)
 		}
 
-		_, err = tx.ExecContext(ctx, `
-            INSERT INTO game_players (game_id, player_id, hand, score)
-            VALUES ($1,$2,$3,$4)
-            ON CONFLICT (game_id, player_id) DO UPDATE SET hand=$3, score=$4
-        `, game.ID, p.ID, handJSON, p.Score)
+		// Build VALUES clause for game_players
+		gpValues := make([]string, 0, len(playerDataList))
+		gpArgs := make([]interface{}, 0, len(playerDataList)*4)
+		argIndex = 1
+
+		for _, pd := range playerDataList {
+			gpValues = append(gpValues, fmt.Sprintf("($%d, $%d, $%d, $%d)", argIndex, argIndex+1, argIndex+2, argIndex+3))
+			gpArgs = append(gpArgs, game.ID, pd.id, pd.handJSON, pd.score)
+			argIndex += 4
+		}
+
+		gpQuery := fmt.Sprintf(`
+            INSERT INTO game_players (game_id, player_id, hand, score) VALUES %s
+            ON CONFLICT (game_id, player_id) DO UPDATE SET hand=EXCLUDED.hand, score=EXCLUDED.score
+        `, joinStrings(gpValues, ", "))
+
+		_, err = tx.ExecContext(ctx, gpQuery, gpArgs...)
 		if err != nil {
-			return fmt.Errorf("insert game_player %s: %w", p.ID, err)
+			return fmt.Errorf("batch insert game_players: %w", err)
 		}
 	}
 
@@ -403,6 +446,11 @@ func UpdatePlayerConnected(playerID string, connected bool) error {
 		return fmt.Errorf("update player connected: %w", err)
 	}
 	return nil
+}
+
+// joinStrings joins a slice of strings with a separator.
+func joinStrings(strs []string, sep string) string {
+	return strings.Join(strs, sep)
 }
 
 // GetActiveGameForPlayer finds an active (non-finished) game for a given player.
