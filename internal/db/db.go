@@ -6,9 +6,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
+	"os"
 	"time"
 
+	"github.com/example/cardgame-backend/internal/util"
 	_ "github.com/lib/pq"
 )
 
@@ -37,7 +38,8 @@ func InitDB(dsn string) {
 	var err error
 	Conn, err = sql.Open("postgres", dsn)
 	if err != nil {
-		log.Fatalf("db open: %v", err)
+		util.LogError("Failed to open database connection", err)
+		os.Exit(1)
 	}
 
 	// Configure connection pool
@@ -47,9 +49,14 @@ func InitDB(dsn string) {
 
 	// Verify connection
 	if err = Conn.Ping(); err != nil {
-		log.Fatalf("db ping: %v", err)
+		util.LogError("Failed to ping database", err)
+		os.Exit(1)
 	}
-	log.Println("Connected to Postgres")
+	util.LogInfo("Database connection established",
+		"max_open_conns", ConnectionPoolMaxOpen,
+		"max_idle_conns", ConnectionPoolMaxIdle,
+		"conn_max_lifetime", ConnectionMaxLifetime,
+	)
 }
 
 // PlayerModel represents a player in a game with their hand, score, and connection status.
@@ -377,7 +384,7 @@ func ResetAllConnections() error {
 		return fmt.Errorf("failed to clear lobby: %w", err)
 	}
 
-	log.Println("✅ Reset all player connections and cleared lobby")
+	util.LogInfo("Reset all player connections and cleared lobby")
 	return nil
 }
 

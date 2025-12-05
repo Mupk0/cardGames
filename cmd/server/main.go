@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,6 +17,9 @@ import (
 )
 
 func main() {
+	// Initialize structured logger first
+	util.InitLogger()
+	
 	cfg := util.LoadConfig()
 	
 	// Initialize JWT with secret from config
@@ -31,11 +33,11 @@ func main() {
 	
 	// Initialize database query timeout
 	db.InitQueryTimeout(cfg.QueryTimeout)
-	log.Printf("📊 Database query timeout: %v", cfg.QueryTimeout)
+	util.LogInfo("Database query timeout configured", "timeout", cfg.QueryTimeout)
 
 	// Reset all connections on server startup
 	if err := db.ResetAllConnections(); err != nil {
-		log.Printf("Warning: Failed to reset connections: %v", err)
+		util.LogWarn("Failed to reset connections", "error", err)
 	}
 
 	// Create rate limiters
@@ -66,7 +68,9 @@ func main() {
 			util.CORSMiddleware(cfg.AllowedOrigins)(mux),
 		),
 	)
-	log.Printf("📦 Max request body size: %d bytes (%.2f MB)", cfg.MaxRequestBodySize, float64(cfg.MaxRequestBodySize)/(1024*1024))
+	util.LogInfo("Max request body size configured", 
+		"max_body_size_bytes", cfg.MaxRequestBodySize,
+		"max_body_size_mb", float64(cfg.MaxRequestBodySize)/(1024*1024))
 
 	// Create HTTP server
 	srv := &http.Server{
@@ -80,23 +84,27 @@ func main() {
 		signal.Notify(sigint, os.Interrupt, syscall.SIGTERM)
 		<-sigint
 
-		log.Println("Shutting down server...")
+		util.LogInfo("Shutting down server...")
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
 		if err := srv.Shutdown(ctx); err != nil {
-			log.Printf("Server shutdown error: %v", err)
+			util.LogError("Server shutdown error", err)
 		}
 	}()
 
-	log.Printf("✅ Server running on %s", cfg.HTTPAddr)
-	log.Printf("📋 Allowed CORS origins: %v", cfg.AllowedOrigins)
+	util.LogInfo("Server starting", 
+		"addr", cfg.HTTPAddr,
+		"allowed_origins", cfg.AllowedOrigins,
+		"max_body_size", cfg.MaxRequestBodySize,
+	)
 	
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("Server failed to start: %v", err)
+		util.LogError("Server failed to start", err)
+		os.Exit(1)
 	}
 	
-	log.Println("Server stopped")
+	util.LogInfo("Server stopped")
 }
 
 // healthCheckHandler provides a health check endpoint for monitoring.

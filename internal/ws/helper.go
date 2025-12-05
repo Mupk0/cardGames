@@ -4,13 +4,13 @@ package ws
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
+	"github.com/example/cardgame-backend/internal/util"
 	"github.com/gorilla/websocket"
 )
 
@@ -65,11 +65,11 @@ func checkActiveConnections() {
 	connects.Unlock()
 
 	if len(playerIDs) == 0 {
-		log.Printf("🔍 [Connection Check] No active connections")
+		util.LogDebug("Connection check: No active connections")
 		return
 	}
 
-	log.Printf("🔍 [Connection Check] Checking %d active connection(s)...", len(playerIDs))
+	util.LogDebug("Connection check started", "total_connections", len(playerIDs))
 
 	healthyCount := 0
 	unhealthyCount := 0
@@ -81,7 +81,7 @@ func checkActiveConnections() {
 
 		if conn == nil {
 			unhealthyCount++
-			log.Printf("  ❌ Player %s: Connection is nil", playerID)
+			util.LogWarn("Connection is nil", "player_id", playerID)
 			continue
 		}
 
@@ -100,17 +100,20 @@ func checkActiveConnections() {
 
 		if isHealthy {
 			healthyCount++
-			log.Printf("  ✅ Player %s (%s): Healthy - %s", playerID, username, gameInfo)
+			util.LogDebug("Connection healthy", "player_id", playerID, "username", username, "game_info", gameInfo)
 		} else {
 			unhealthyCount++
-			log.Printf("  ❌ Player %s (%s): Unhealthy - %s", playerID, username, gameInfo)
+			util.LogWarn("Connection unhealthy", "player_id", playerID, "username", username, "game_info", gameInfo)
 			// Clean up unhealthy connection
-			log.Printf("  🧹 Cleaning up unhealthy connection for player %s", playerID)
+			util.LogInfo("Cleaning up unhealthy connection", "player_id", playerID)
 			cleanupConnection(playerID)
 		}
 	}
 
-	log.Printf("🔍 [Connection Check] Summary: %d healthy, %d unhealthy (total: %d)", healthyCount, unhealthyCount, len(playerIDs))
+	util.LogInfo("Connection check summary", 
+		"healthy", healthyCount, 
+		"unhealthy", unhealthyCount, 
+		"total", len(playerIDs))
 }
 
 // sendToPlayer sends a message to a specific player via WebSocket.
@@ -125,7 +128,7 @@ func sendToPlayer(playerID string, data map[string]interface{}) {
 
 	b, err := json.Marshal(data)
 	if err != nil {
-		log.Printf("Error marshaling message: %v", err)
+		util.LogError("Error marshaling message", err, "player_id", playerID)
 		return
 	}
 
@@ -135,7 +138,7 @@ func sendToPlayer(playerID string, data map[string]interface{}) {
 	c.Mu.Unlock()
 
 	if err != nil {
-		log.Printf("Error writing message to %s: %v", playerID, err)
+		util.LogError("Error writing message", err, "player_id", playerID)
 		// Now safe to call cleanup (no locked mutex)
 		cleanupConnection(playerID)
 	}
@@ -166,7 +169,7 @@ func findPlayerGame(playerID string) (*db.GameModel, string) {
 
 	gameState, err := db.LoadGame(gameID)
 	if err != nil {
-		log.Printf("Error loading game: %v", err)
+		util.LogError("Error loading game", err, "game_id", gameID)
 		return nil, ""
 	}
 
@@ -253,7 +256,7 @@ func extractPlayerID(r *http.Request) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("invalid JWT token: %w", err)
 		}
-		log.Printf("WebSocket connection authenticated for user: %s", claims.Username)
+		util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)
 		return claims.UserID, nil
 	}
 
@@ -265,7 +268,7 @@ func extractPlayerID(r *http.Request) (string, error) {
 	if playerID == "" {
 		return "", fmt.Errorf("invalid player ID")
 	}
-	log.Printf("WebSocket connection using player_id: %s", playerID)
+	util.LogInfo("WebSocket connection using player_id", "player_id", playerID)
 	return playerID, nil
 }
 
@@ -273,21 +276,21 @@ func extractPlayerID(r *http.Request) (string, error) {
 // loserID is the player who lost (gets a loss), all others get wins.
 func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
 	for _, p := range gameState.Players {
-		userID, err := auth.GetUserIDFromPlayerID(db.Conn, p.ID)
+		userID, err := auth.GetUserIDFromPlayerID(db.GetConn(), p.ID)
 		if err != nil {
-			log.Printf("Error getting user ID for player %s: %v", p.ID, err)
+			util.LogError("Error getting user ID for player", err, "player_id", p.ID)
 			continue
 		}
 
 		if p.ID == loserID {
 			// Loser gets a loss
-			if err := auth.IncrementLoss(db.Conn, userID); err != nil {
-				log.Printf("Error incrementing loss for player %s: %v", p.ID, err)
+			if err := auth.IncrementLoss(db.GetConn(), userID); err != nil {
+				util.LogError("Error incrementing loss", err, "player_id", p.ID, "user_id", userID)
 			}
 		} else {
 			// Others get wins
-			if err := auth.IncrementWin(db.Conn, userID); err != nil {
-				log.Printf("Error incrementing win for player %s: %v", p.ID, err)
+			if err := auth.IncrementWin(db.GetConn(), userID); err != nil {
+				util.LogError("Error incrementing win", err, "player_id", p.ID, "user_id", userID)
 			}
 		}
 	}

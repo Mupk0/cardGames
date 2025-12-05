@@ -5,7 +5,6 @@ package ws
 
 import (
 	"encoding/json"
-	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -90,14 +89,14 @@ func init() {
 func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	playerID, err := extractPlayerID(r)
 	if err != nil {
-		log.Printf("Error extracting player ID: %v", err)
+		util.LogError("Error extracting player ID", err)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		log.Printf("WebSocket upgrade error: %v", err)
+		util.LogError("WebSocket upgrade error", err, "player_id", playerID)
 		return
 	}
 
@@ -118,7 +117,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		timer.Stop()
 		delete(pendingDisconnects.m, playerID)
 		wasReconnecting = true
-		log.Printf("Player %s reconnected, cancelled pending disconnect", playerID)
+		util.LogInfo("Player reconnected, cancelled pending disconnect", "player_id", playerID)
 	}
 	pendingDisconnects.Unlock()
 
@@ -139,27 +138,27 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		// Verify the game is not finished (double-check)
 		gameState, err := db.LoadGame(activeGameID)
 		if err != nil {
-			log.Printf("Error loading game %s on reconnect: %v", activeGameID, err)
+			util.LogError("Error loading game on reconnect", err, "player_id", playerID, "game_id", activeGameID)
 			// Fall through to lobby
 		} else if gameState.Finished {
-			log.Printf("Player %s tried to reconnect to finished game %s, ignoring and clearing from session", playerID, activeGameID)
+			util.LogWarn("Player tried to reconnect to finished game", "player_id", playerID, "game_id", activeGameID)
 			// Game is finished, don't reconnect - clear the game from player's session
 			// Remove player from game_players table for this finished game
 			if err := db.RemovePlayerFromGame(playerID, activeGameID); err != nil {
-				log.Printf("Error removing player %s from finished game %s: %v", playerID, activeGameID, err)
+				util.LogError("Error removing player from finished game", err, "player_id", playerID, "game_id", activeGameID)
 			}
 			// Fall through to lobby
 		} else {
 			// Player has an active non-finished game, send game state immediately
-			log.Printf("Player %s reconnected to active game %s (wasReconnecting: %v)", playerID, activeGameID, wasReconnecting)
+			util.LogInfo("Player reconnected to active game", "player_id", playerID, "game_id", activeGameID, "was_reconnecting", wasReconnecting)
 			subscribeForWebSocketEvents(conn, playerID)
 
 			// Ensure game state is initialized in memory
 			gs, isNew := ensureGameStateInitialized(activeGameID, gameState)
 			if isNew {
-				log.Printf("Initialized game state for game %s on reconnect with %d pending attacks", activeGameID, len(gs.pendingAttacks))
+				util.LogInfo("Initialized game state on reconnect", "game_id", activeGameID, "pending_attacks", len(gs.pendingAttacks))
 			} else if len(gameState.PendingAttacks) > 0 {
-				log.Printf("Synced %d pending attacks from database for game %s on reconnect", len(gameState.PendingAttacks), activeGameID)
+				util.LogInfo("Synced pending attacks from database on reconnect", "game_id", activeGameID, "pending_attacks", len(gameState.PendingAttacks))
 			}
 
 			// Send new_game event first so client knows which game to display
@@ -169,7 +168,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 			// Use a small delay to ensure client WebSocket is fully ready to receive messages
 			go func() {
 				time.Sleep(100 * time.Millisecond)
-				log.Printf("Sending game_state to reconnected player %s for game %s", playerID, activeGameID)
+				util.LogDebug("Sending game_state to reconnected player", "player_id", playerID, "game_id", activeGameID)
 				broadcastGameState(playerID, activeGameID)
 			}()
 			// Don't add to lobby if they have an active game
@@ -179,9 +178,9 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 
 	// No active game or game is finished - add to lobby
 	if err := db.LobbyUpsert(playerID, false); err != nil {
-		log.Printf("Error upserting player to lobby: %v", err)
+		util.LogError("Error upserting player to lobby", err, "player_id", playerID)
 	} else {
-		log.Printf("Player %s joined lobby and set as ready", playerID)
+		util.LogInfo("Player joined lobby and set as ready", "player_id", playerID)
 	}
 	// Broadcast lobby update to all connected players
 	broadcastLobby()
@@ -191,12 +190,12 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		// Small delay to ensure both players are fully connected
 		time.Sleep(200 * time.Millisecond)
 		if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
-			log.Printf("Game %s started! Notifying all players...", gameID)
+			util.LogInfo("Game started, notifying all players", "game_id", gameID)
 			// Game started! Notify all players
 			// Load game to get the latest state (with attacker/defender set and pending attacks)
 			gameState, err := db.LoadGame(gameID)
 			if err != nil {
-				log.Printf("Error reloading game: %v", err)
+				util.LogError("Error reloading game", err, "game_id", gameID)
 				return
 			}
 			// Initialize game state (will sync pending attacks from database)
@@ -206,7 +205,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 			// Broadcast lobby update after game starts (players removed from lobby)
 			broadcastLobby()
 		} else if err != nil {
-			log.Printf("Error trying to start game: %v", err)
+			util.LogError("Error trying to start game", err)
 		}
 	}()
 	// Cleanup on exit
@@ -229,23 +228,23 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
 				if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-					log.Printf("WebSocket read error for player %s: %v", playerID, err)
+					util.LogError("WebSocket read error", err, "player_id", playerID)
 				}
 				return
 			}
 
 			var m WebSocketMessage
 			if err := json.Unmarshal(msg, &m); err != nil {
-				log.Printf("Error unmarshaling message: %v", err)
+				util.LogError("Error unmarshaling message", err, "player_id", playerID)
 				continue
 			}
 
 			t, _ := m["type"].(string)
 			if t == "" {
-				log.Printf("Received message without type from player %s: %v", playerID, m)
+				util.LogWarn("Received message without type", "player_id", playerID, "message", m)
 				continue
 			}
-			log.Printf("Received message type '%s' from player %s", t, playerID)
+			util.LogDebug("Received message", "player_id", playerID, "message_type", t)
 			switch t {
 			case "set_ready":
 				// This is still supported for backward compatibility, but players are auto-ready when they connect
@@ -254,7 +253,7 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 			case "play_card":
 				handlePlayCardDurak(playerID, m)
 			case "end_turn":
-				log.Printf("Handling end_turn for player %s", playerID)
+				util.LogDebug("Handling end_turn", "player_id", playerID)
 				handleEndTurn(playerID)
 			case "get_game_state":
 				gameID, _ := m["game_id"].(string)
@@ -276,7 +275,7 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 			case "get_active_game":
 				handleGetActiveGame(playerID)
 			default:
-				log.Printf("Unknown message type '%s' from player %s: %v", t, playerID, m)
+				util.LogWarn("Unknown message type", "player_id", playerID, "message_type", t, "message", m)
 			}
 		}
 	}()
@@ -296,7 +295,7 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 
 			c.Mu.Lock()
 			if err := c.Conn.WriteControl(websocket.PingMessage, []byte{}, time.Now().Add(writeWait)); err != nil {
-				log.Printf("Error sending ping to player %s: %v", playerID, err)
+				util.LogError("Error sending ping", err, "player_id", playerID)
 				c.Mu.Unlock()
 				return
 			}
@@ -307,7 +306,7 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 
 func handleSetReady(playerID string, ready bool) {
 	if err := db.LobbyUpsert(playerID, ready); err != nil {
-		log.Printf("Error updating lobby status: %v", err)
+		util.LogError("Error updating lobby status", err, "player_id", playerID, "ready", ready)
 	}
 	broadcastLobby()
 	// Try to start game if enough players are ready
@@ -316,11 +315,11 @@ func handleSetReady(playerID string, ready bool) {
 		// Small delay to ensure both players are fully connected
 		time.Sleep(200 * time.Millisecond)
 		if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
-			log.Printf("Game %s started from set_ready! Notifying all players...", gameID)
+			util.LogInfo("Game started from set_ready", "game_id", gameID)
 			// Load game to get the latest state (with attacker/defender set)
 			gameState, err := db.LoadGame(gameID)
 			if err != nil {
-				log.Printf("Error reloading game: %v", err)
+				util.LogError("Error reloading game", err, "game_id", gameID)
 				return
 			}
 			// Initialize game state (will sync pending attacks from database)
@@ -343,16 +342,16 @@ func handleGetGameState(playerID string, gameID string) {
 		// Check if game is finished - don't allow reconnection to finished games
 		if gameState != nil && gameState.Finished {
 			sendErrorToPlayer(playerID, "Cannot reconnect to finished game")
-			log.Printf("Player %s tried to get state for finished game %s", playerID, gameID)
+			util.LogWarn("Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
 			// Remove player from game_players table for this finished game
 			if err := db.RemovePlayerFromGame(playerID, gameID); err != nil {
-				log.Printf("Error removing player %s from finished game %s: %v", playerID, gameID, err)
+				util.LogError("Error removing player from finished game", err, "player_id", playerID, "game_id", gameID)
 			}
 		}
 		// Ensure game state is initialized before sending
 		_, isNew := ensureGameStateInitialized(gameID, gameState)
 		if isNew {
-			log.Printf("Initialized game state for game %s on get_game_state request with %d pending attacks", gameID, len(gameState.PendingAttacks))
+			util.LogInfo("Initialized game state on get_game_state request", "game_id", gameID, "pending_attacks", len(gameState.PendingAttacks))
 		}
 		broadcastGameState(playerID, gameID)
 	}
@@ -367,14 +366,14 @@ func sendNewGameEvent(gameState *db.GameModel, gameID string) {
 		connects.Unlock()
 
 		if conn != nil {
-			log.Printf("Notifying player %s about new game %s", p.ID, gameID)
+			util.LogDebug("Notifying player about new game", "player_id", p.ID, "game_id", gameID)
 			notifyNewGame(p.ID, gameID)
 			// Small delay between messages to avoid overwhelming the connection
 			time.Sleep(100 * time.Millisecond)
 			// Send initial game state
 			broadcastGameState(p.ID, gameID)
 		} else {
-			log.Printf("Player %s not connected, skipping notification", p.ID)
+			util.LogDebug("Player not connected, skipping notification", "player_id", p.ID, "game_id", gameID)
 		}
 	}
 }
@@ -382,7 +381,7 @@ func sendNewGameEvent(gameState *db.GameModel, gameID string) {
 // updatePlayerConnected updates the connected status of a player in the database.
 func updatePlayerConnected(playerID string, connected bool) {
 	if err := db.UpdatePlayerConnected(playerID, connected); err != nil {
-		log.Printf("Error updating connected flag for player %s: %v", playerID, err)
+		util.LogError("Error updating connected flag", err, "player_id", playerID, "connected", connected)
 	}
 }
 
@@ -394,13 +393,13 @@ func removePlayerFromLobby(playerID string) {
 
 	// Remove from lobby
 	if err := db.LobbyRemove(playerID); err != nil {
-		log.Printf("Error removing player %s from lobby: %v", playerID, err)
+		util.LogError("Error removing player from lobby", err, "player_id", playerID)
 	}
 
 	// Broadcast lobby update to all remaining connected players
 	broadcastLobby()
 
-	log.Printf("Player %s removed from lobby after disconnect timeout", playerID)
+	util.LogInfo("Player removed from lobby after disconnect timeout", "player_id", playerID)
 }
 
 // cleanupConnection handles cleanup when a WebSocket connection is lost.
@@ -428,7 +427,7 @@ func cleanupConnection(playerID string) {
 		pendingDisconnects.Lock()
 		if existingTimer, exists := pendingDisconnects.m[playerID]; exists {
 			existingTimer.Stop()
-			log.Printf("Cancelled existing disconnect timer for player %s before creating new one", playerID)
+			util.LogDebug("Cancelled existing disconnect timer", "player_id", playerID)
 		}
 		pendingDisconnects.Unlock()
 		// Create a timer to remove player after ReconnectGracePeriod
@@ -450,7 +449,7 @@ func cleanupConnection(playerID string) {
 		pendingDisconnects.Lock()
 		pendingDisconnects.m[playerID] = timer
 		pendingDisconnects.Unlock()
-		log.Printf("Player %s disconnected, will be removed from lobby in %s if not reconnected", playerID, ReconnectGracePeriod)
+		util.LogInfo("Player disconnected, grace period started", "player_id", playerID, "grace_period", ReconnectGracePeriod)
 	}
 }
 
@@ -466,7 +465,7 @@ func notifyNewGame(playerID, gameID string) {
 	ev := map[string]interface{}{"type": "new_game", "game_id": gameID}
 	b, err := json.Marshal(ev)
 	if err != nil {
-		log.Printf("Error marshaling new_game event: %v", err)
+		util.LogError("Error marshaling new_game event", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
 
@@ -476,7 +475,7 @@ func notifyNewGame(playerID, gameID string) {
 	c.Mu.Unlock()
 
 	if err != nil {
-		log.Printf("Error writing new_game message to %s: %v", playerID, err)
+		util.LogError("Error writing new_game message", err, "player_id", playerID, "game_id", gameID)
 		cleanupConnection(playerID)
 	}
 }
@@ -490,7 +489,7 @@ func broadcastLobby() {
 	ev := map[string]interface{}{"type": "lobby_update", "lobby_players": players}
 	b, err := json.Marshal(ev)
 	if err != nil {
-		log.Printf("Error marshaling lobby_update: %v", err)
+		util.LogError("Error marshaling lobby_update", err)
 		return
 	}
 
@@ -512,7 +511,7 @@ func broadcastLobby() {
 		err := c.Conn.WriteMessage(websocket.TextMessage, b)
 		c.Mu.Unlock()
 		if err != nil {
-			log.Printf("Error writing lobby_update to %s: %v", pid, err)
+			util.LogError("Error writing lobby_update", err, "player_id", pid)
 			// Cleanup will handle the disconnect with grace period
 			go cleanupConnection(pid)
 		}
@@ -579,28 +578,28 @@ func handleGiveUp(playerID string) {
 	connects.Unlock()
 
 	if c == nil {
-		log.Printf("handleGiveUp: Player %s is not connected", playerID)
+		util.LogWarn("Player not connected in handleGiveUp", "player_id", playerID)
 		return
 	}
 
 	// Find active game
 	gameState, gameID := findPlayerGame(playerID)
 	if gameState == nil || gameID == "" {
-		log.Printf("handleGiveUp: Player %s not in any active game", playerID)
+		util.LogWarn("Player not in any active game", "player_id", playerID)
 		sendErrorToPlayer(playerID, "No active game found")
 		return
 	}
-	log.Printf("handleGiveUp: Found game %s for player %s", gameID, playerID)
+	util.LogInfo("Processing give up", "player_id", playerID, "game_id", gameID)
 
 	// Ensure game state exists
 	_, isNew := ensureGameStateInitialized(gameID, gameState)
 	if isNew {
-		log.Printf("Initialized game state for game %s in handleGiveUp", gameID)
+		util.LogInfo("Initialized game state in handleGiveUp", "game_id", gameID)
 	}
 
 	// Check if already finished
 	if gameState.Finished {
-		log.Printf("handleGiveUp: Game %s is already finished", gameID)
+		util.LogWarn("Game already finished in handleGiveUp", "game_id", gameID, "player_id", playerID)
 		sendErrorToPlayer(playerID, "Game is already finished")
 		return
 	}
@@ -608,7 +607,7 @@ func handleGiveUp(playerID string) {
 	// Find player in game
 	givingUpPlayer := findPlayerInGame(gameState, playerID)
 	if givingUpPlayer == nil {
-		log.Printf("handleGiveUp: Player %s not found in game %s", playerID, gameID)
+		util.LogWarn("Player not found in game", "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(playerID, "Player not found in game")
 		return
 	}
@@ -628,26 +627,26 @@ func handleGiveUp(playerID string) {
 
 	// Save game
 	if err := db.SaveGame(gameState); err != nil {
-		log.Printf("Error saving game after give up: %v", err)
+		util.LogError("Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
 		sendErrorToPlayer(playerID, "Error processing give up")
 		return
 	}
 
 	// Update statistics
 	updatePlayerStatistics(gameState, loserID)
-	log.Printf("Updated statistics: player %s lost (gave up), others won", loserID)
+	util.LogInfo("Updated statistics after give up", "loser_id", loserID, "game_id", gameID)
 
 	// Broadcast to all players with delay to ensure message delivery
 	for _, p := range gameState.Players {
 		// Small delay between broadcasts
 		time.Sleep(50 * time.Millisecond)
 		broadcastGameState(p.ID, gameID)
-		log.Printf("Broadcasting final state for game: %s, player: %v", gameID, p.ID)
+		util.LogDebug("Broadcasting final state", "game_id", gameID, "player_id", p.ID)
 	}
 	// Broadcast lobby update to all remaining connected players
 	broadcastLobby()
 
-	log.Printf("Give up processed: Player %s gave up in game %s", playerID, gameID)
+	util.LogInfo("Give up processed", "player_id", playerID, "game_id", gameID)
 }
 
 // handleLeaveLobby removes player from lobby immediately
@@ -657,15 +656,15 @@ func handleLeaveLobby(playerID string) {
 	if timer, exists := pendingDisconnects.m[playerID]; exists && timer != nil {
 		timer.Stop()
 		delete(pendingDisconnects.m, playerID)
-		log.Printf("Cancelled pending disconnect timer for player %s", playerID)
+		util.LogDebug("Cancelled pending disconnect timer", "player_id", playerID)
 	}
 	pendingDisconnects.Unlock()
 
 	// Remove from lobby immediately
 	if err := db.LobbyRemove(playerID); err != nil {
-		log.Printf("Error removing player %s from lobby: %v", playerID, err)
+		util.LogError("Error removing player from lobby", err, "player_id", playerID)
 	} else {
-		log.Printf("Player %s left lobby", playerID)
+		util.LogInfo("Player left lobby", "player_id", playerID)
 	}
 
 	// Update connected flag to false
@@ -681,7 +680,7 @@ func handleLeaveLobby(playerID string) {
 func broadcastGameState(playerID, gameID string) {
 	gameState, err := db.LoadGame(gameID)
 	if err != nil {
-		log.Printf("Error loading game for broadcast: %v", err)
+		util.LogError("Error loading game for broadcast", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
 
@@ -708,7 +707,7 @@ func broadcastGameState(playerID, gameID string) {
 			round:          gameState.CurrentRound,
 		}
 		gameStates.m[gameID] = gs
-		log.Printf("Initialized game state for game %s (reconnect scenario) with %d pending attacks", gameID, len(pendingAttacksFromDB))
+		util.LogInfo("Initialized game state (reconnect scenario)", "game_id", gameID, "pending_attacks", len(pendingAttacksFromDB))
 	} else {
 		// Game state exists - sync pending attacks from database to ensure consistency
 		// This is important for reconnection scenarios
@@ -717,7 +716,7 @@ func broadcastGameState(playerID, gameID string) {
 		if len(gameState.PendingAttacks) > 0 {
 			gs.pendingAttacks = make([]string, len(gameState.PendingAttacks))
 			copy(gs.pendingAttacks, gameState.PendingAttacks)
-			log.Printf("Synced %d pending attacks from database for game %s", len(gameState.PendingAttacks), gameID)
+			util.LogDebug("Synced pending attacks from database", "game_id", gameID, "pending_attacks", len(gameState.PendingAttacks))
 		} else if len(gs.pendingAttacks) > 0 {
 			// Memory has pending attacks but database doesn't - this shouldn't happen, but sync to DB
 			gameState.PendingAttacks = make([]string, len(gs.pendingAttacks))
