@@ -63,6 +63,8 @@ migrate: ## Run all database migrations
 	@psql -U postgres -d cardgame -f migrations/add_discarded_cards.sql || echo "⚠️  add_discarded_cards.sql migration failed or already applied"
 	@echo "📝 Running remove_max_rounds.sql..."
 	@psql -U postgres -d cardgame -f migrations/remove_max_rounds.sql || echo "⚠️  remove_max_rounds.sql migration failed or already applied"
+	@echo "📝 Running add_performance_indexes.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_performance_indexes.sql || echo "⚠️  add_performance_indexes.sql migration failed or already applied"
 	@echo "✅ All migrations completed"
 
 migrate-up: migrate ## Alias for migrate
