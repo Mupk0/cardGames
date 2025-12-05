@@ -11,7 +11,6 @@ import (
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
-	gameLogic "github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/lobby"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/gorilla/websocket"
@@ -305,59 +304,6 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 	}
 }
 
-func handleSetReady(playerID string, ready bool) {
-	if err := db.LobbyUpsert(playerID, ready); err != nil {
-		util.LogError("Error updating lobby status", err, "player_id", playerID, "ready", ready)
-	}
-	broadcastLobby()
-	// Try to start game if enough players are ready
-	// Use a goroutine to avoid blocking message handling
-	go func() {
-		// Small delay to ensure both players are fully connected
-		time.Sleep(200 * time.Millisecond)
-		if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
-			util.LogInfo("Game started from set_ready", "game_id", gameID)
-			// Load game to get the latest state (with attacker/defender set)
-			gameState, err := db.LoadGame(gameID)
-			if err != nil {
-				util.LogError("Error reloading game", err, "game_id", gameID)
-				return
-			}
-			// Initialize game state (will sync pending attacks from database)
-			ensureGameStateInitialized(gameID, gameState)
-
-			// send new_game event to each player if connected
-			sendNewGameEvent(gameState, gameID)
-			// Broadcast lobby update after game starts (players removed from lobby)
-			broadcastLobby()
-		}
-	}()
-}
-
-func handleGetGameState(playerID string, gameID string) {
-	if gameID != "" {
-		gameState, err := db.LoadGame(gameID)
-		if err != nil {
-			sendErrorToPlayer(playerID, "Game not found")
-		}
-		// Check if game is finished - don't allow reconnection to finished games
-		if gameState != nil && gameState.Finished {
-			sendErrorToPlayer(playerID, "Cannot reconnect to finished game")
-			util.LogWarn("Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
-			// Remove player from game_players table for this finished game
-			if err := db.RemovePlayerFromGame(playerID, gameID); err != nil {
-				util.LogError("Error removing player from finished game", err, "player_id", playerID, "game_id", gameID)
-			}
-		}
-		// Ensure game state is initialized before sending
-		_, isNew := ensureGameStateInitialized(gameID, gameState)
-		if isNew {
-			util.LogInfo("Initialized game state on get_game_state request", "game_id", gameID, "pending_attacks", len(gameState.PendingAttacks))
-		}
-		broadcastGameState(playerID, gameID)
-	}
-}
-
 // Send new_game event to each player if connected
 func sendNewGameEvent(gameState *db.GameModel, gameID string) {
 	for _, p := range gameState.Players {
@@ -569,112 +515,6 @@ func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
 	return nil
 }
 
-// handleGiveUp processes a player's surrender action.
-// It ends the game, assigns a loss to the surrendering player and a win to the opponent(s),
-// updates statistics, and broadcasts the final game state.
-func handleGiveUp(playerID string) {
-	// Verify player is still connected
-	connects.Lock()
-	c := connects.m[playerID]
-	connects.Unlock()
-
-	if c == nil {
-		util.LogWarn("Player not connected in handleGiveUp", "player_id", playerID)
-		return
-	}
-
-	// Find active game
-	gameState, gameID := findPlayerGame(playerID)
-	if gameState == nil || gameID == "" {
-		util.LogWarn("Player not in any active game", "player_id", playerID)
-		sendErrorToPlayer(playerID, "No active game found")
-		return
-	}
-	util.LogInfo("Processing give up", "player_id", playerID, "game_id", gameID)
-
-	// Ensure game state exists
-	_, isNew := ensureGameStateInitialized(gameID, gameState)
-	if isNew {
-		util.LogInfo("Initialized game state in handleGiveUp", "game_id", gameID)
-	}
-
-	// Check if already finished
-	if gameState.Finished {
-		util.LogWarn("Game already finished in handleGiveUp", "game_id", gameID, "player_id", playerID)
-		sendErrorToPlayer(playerID, "Game is already finished")
-		return
-	}
-
-	// Find player in game
-	givingUpPlayer := findPlayerInGame(gameState, playerID)
-	if givingUpPlayer == nil {
-		util.LogWarn("Player not found in game", "player_id", playerID, "game_id", gameID)
-		sendErrorToPlayer(playerID, "Player not found in game")
-		return
-	}
-
-	// Process give up
-	loserID := playerID
-	gameState.Finished = true
-	gameState.WinnerID = loserID
-	gameState.CurrentPlayerID = ""
-	gameState.AttackerID = ""
-	gameState.DefenderID = ""
-	gameState.Phase = gameLogic.PhaseFinished
-
-	// Clear game state
-	clearGameState(gameID)
-	gameState.PendingAttacks = make([]string, 0)
-
-	// Save game
-	if err := db.SaveGame(gameState); err != nil {
-		util.LogError("Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
-		sendErrorToPlayer(playerID, "Error processing give up")
-		return
-	}
-
-	// Update statistics
-	updatePlayerStatistics(gameState, loserID)
-	util.LogInfo("Updated statistics after give up", "loser_id", loserID, "game_id", gameID)
-
-	// Broadcast to all players with delay to ensure message delivery
-	for _, p := range gameState.Players {
-		// Small delay between broadcasts
-		time.Sleep(50 * time.Millisecond)
-		broadcastGameState(p.ID, gameID)
-		util.LogDebug("Broadcasting final state", "game_id", gameID, "player_id", p.ID)
-	}
-	// Broadcast lobby update to all remaining connected players
-	broadcastLobby()
-
-	util.LogInfo("Give up processed", "player_id", playerID, "game_id", gameID)
-}
-
-// handleLeaveLobby removes player from lobby immediately
-func handleLeaveLobby(playerID string) {
-	// Cancel any pending disconnect timer since user explicitly left
-	pendingDisconnects.Lock()
-	if timer, exists := pendingDisconnects.m[playerID]; exists && timer != nil {
-		timer.Stop()
-		delete(pendingDisconnects.m, playerID)
-		util.LogDebug("Cancelled pending disconnect timer", "player_id", playerID)
-	}
-	pendingDisconnects.Unlock()
-
-	// Remove from lobby immediately
-	if err := db.LobbyRemove(playerID); err != nil {
-		util.LogError("Error removing player from lobby", err, "player_id", playerID)
-	} else {
-		util.LogInfo("Player left lobby", "player_id", playerID)
-	}
-
-	// Update connected flag to false
-	updatePlayerConnected(playerID, false)
-
-	// Broadcast lobby update to all remaining players
-	broadcastLobby()
-}
-
 // broadcastGameState sends the current game state to a specific player.
 // It loads the game from the database and sends all relevant information including
 // players, scores, current round, table cards, and the player's hand.
@@ -771,40 +611,4 @@ func broadcastGameState(playerID, gameID string) {
 	}
 
 	sendToPlayer(playerID, ev)
-}
-
-// handleGetUserInfo sends the current user's information via WebSocket.
-func handleGetUserInfo(playerID string) {
-	user, err := auth.GetUserByID(db.GetConn(), playerID)
-	if err != nil {
-		sendErrorToPlayer(playerID, "User not found")
-		return
-	}
-
-	sendToPlayer(playerID, map[string]interface{}{
-		"type": "user_info",
-		"data": map[string]interface{}{
-			"user_id":  user.ID,
-			"username": user.Username,
-			"email":    user.Email,
-			"wins":     user.Wins,
-			"losses":   user.Losses,
-		},
-	})
-}
-
-// handleGetActiveGame sends the active game ID for the current player via WebSocket.
-func handleGetActiveGame(playerID string) {
-	gameID, err := GetActiveGameForPlayer(playerID)
-	if err != nil {
-		sendErrorToPlayer(playerID, err.Error())
-		return
-	}
-
-	sendToPlayer(playerID, map[string]interface{}{
-		"type": "active_game",
-		"data": map[string]interface{}{
-			"game_id": gameID,
-		},
-	})
 }

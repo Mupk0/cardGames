@@ -1,0 +1,28 @@
+// Package ws handles WebSocket message handlers for user-related operations.
+package ws
+
+import (
+	"github.com/example/cardgame-backend/internal/auth"
+	"github.com/example/cardgame-backend/internal/db"
+)
+
+// handleGetUserInfo sends the current user's information via WebSocket.
+func handleGetUserInfo(playerID string) {
+	user, err := auth.GetUserByID(db.GetConn(), playerID)
+	if err != nil {
+		sendErrorToPlayer(playerID, "User not found")
+		return
+	}
+
+	sendToPlayer(playerID, map[string]interface{}{
+		"type": "user_info",
+		"data": map[string]interface{}{
+			"user_id":  user.ID,
+			"username": user.Username,
+			"email":    user.Email,
+			"wins":     user.Wins,
+			"losses":   user.Losses,
+		},
+	})
+}
+
