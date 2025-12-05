@@ -24,6 +24,12 @@ const (
 // Conn is the global database connection pool
 var Conn *sql.DB
 
+// GetConn returns the global database connection pool.
+// This is a getter function to avoid direct access to the Conn variable from other packages.
+func GetConn() *sql.DB {
+	return Conn
+}
+
 // InitDB initializes the database connection pool with the provided DSN.
 // It sets up connection pool limits and verifies connectivity with a ping.
 // This function will terminate the program if connection fails.
@@ -77,7 +83,10 @@ type GameModel struct {
 // It uses a transaction to ensure atomicity. If the game already exists, it updates it.
 // This function also ensures players exist in the players table and links them to users.
 func SaveGame(game *GameModel) error {
-	tx, err := Conn.Begin()
+	ctx, cancel := WithTimeout()
+	defer cancel()
+
+	tx, err := BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -115,7 +124,7 @@ func SaveGame(game *GameModel) error {
 		return fmt.Errorf("marshal discarded cards: %w", err)
 	}
 
-	_, err = tx.Exec(`
+	_, err = tx.ExecContext(ctx, `
         INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
         ON CONFLICT (id) DO UPDATE SET
@@ -144,7 +153,7 @@ func SaveGame(game *GameModel) error {
 
 		// Insert or update player, setting user_id to the same as id (since player ID = user ID for authenticated users)
 		// This ensures the user_id column is set for statistics tracking
-		_, err = tx.Exec(`
+		_, err = tx.ExecContext(ctx, `
             INSERT INTO players (id, connected, user_id) VALUES ($1,$2,$3)
             ON CONFLICT (id) DO UPDATE SET 
                 connected = EXCLUDED.connected,
@@ -154,7 +163,7 @@ func SaveGame(game *GameModel) error {
 			return fmt.Errorf("insert player %s: %w", p.ID, err)
 		}
 
-		_, err = tx.Exec(`
+		_, err = tx.ExecContext(ctx, `
             INSERT INTO game_players (game_id, player_id, hand, score)
             VALUES ($1,$2,$3,$4)
             ON CONFLICT (game_id, player_id) DO UPDATE SET hand=$3, score=$4
@@ -171,8 +180,11 @@ func SaveGame(game *GameModel) error {
 // It loads the game metadata, all players, their hands, and scores.
 // Returns an error if the game is not found or if there's a database error.
 func LoadGame(gameID string) (*GameModel, error) {
+	ctx, cancel := WithTimeout()
+	defer cancel()
+
 	gm := &GameModel{ID: gameID}
-	row := Conn.QueryRow(`
+	row := QueryRowContext(ctx, `
 		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished 
 		FROM games WHERE id=$1`, gameID)
 
@@ -227,7 +239,7 @@ func LoadGame(gameID string) (*GameModel, error) {
 	}
 
 	// Load players from game_players table and join with players table to get connected status
-	rows, err := Conn.Query(`
+	rows, err := QueryContext(ctx, `
 		SELECT gp.player_id, gp.hand, gp.score, COALESCE(p.connected, false) as connected
 		FROM game_players gp
 		LEFT JOIN players p ON gp.player_id = p.id
@@ -276,9 +288,12 @@ type LobbyEntry struct {
 // It first ensures the player exists in the players table, then updates their lobby status.
 // This function sets the player's connected status to true.
 func LobbyUpsert(playerID string, ready bool) error {
+	ctx, cancel := WithTimeout()
+	defer cancel()
+
 	// First ensure the player exists in the players table
 	// Set user_id to the same as id (since player ID = user ID for authenticated users)
-	_, err := Conn.Exec(`
+	_, err := ExecContext(ctx, `
         INSERT INTO players (id, connected, user_id, updated_at)
         VALUES ($1, true, $2, now())
         ON CONFLICT (id) DO UPDATE SET 
@@ -291,7 +306,7 @@ func LobbyUpsert(playerID string, ready bool) error {
 	}
 
 	// Now insert/update in lobby
-	_, err = Conn.Exec(`
+	_, err = ExecContext(ctx, `
         INSERT INTO lobby (player_id, ready, updated_at)
         VALUES ($1, $2, now())
         ON CONFLICT (player_id) DO UPDATE SET ready=$2, updated_at=now()
@@ -306,7 +321,10 @@ func LobbyUpsert(playerID string, ready bool) error {
 // LobbyList retrieves all players currently in the lobby with their ready status.
 // Returns a slice of LobbyEntry sorted by database order.
 func LobbyList() ([]LobbyEntry, error) {
-	rows, err := Conn.Query(`SELECT player_id, ready FROM lobby`)
+	ctx, cancel := WithTimeout()
+	defer cancel()
+
+	rows, err := QueryContext(ctx, `SELECT player_id, ready FROM lobby`)
 	if err != nil {
 		return nil, fmt.Errorf("query lobby: %w", err)
 	}
@@ -331,7 +349,10 @@ func LobbyList() ([]LobbyEntry, error) {
 // LobbyRemove removes a player from the lobby.
 // This is called when a player leaves the lobby or joins a game.
 func LobbyRemove(playerID string) error {
-	_, err := Conn.Exec(`DELETE FROM lobby WHERE player_id=$1`, playerID)
+	ctx, cancel := WithTimeout()
+	defer cancel()
+
+	_, err := ExecContext(ctx, `DELETE FROM lobby WHERE player_id=$1`, playerID)
 	if err != nil {
 		return fmt.Errorf("remove player from lobby: %w", err)
 	}
@@ -341,18 +362,77 @@ func LobbyRemove(playerID string) error {
 // ResetAllConnections sets all players' connected flag to false and clears the lobby
 // This should be called on server startup to ensure a clean state
 func ResetAllConnections() error {
+	ctx, cancel := WithTimeout()
+	defer cancel()
+
 	// Set all players' connected flag to false
-	_, err := Conn.Exec(`UPDATE players SET connected = false, updated_at = now()`)
+	_, err := ExecContext(ctx, `UPDATE players SET connected = false, updated_at = now()`)
 	if err != nil {
 		return fmt.Errorf("failed to reset connected flags: %w", err)
 	}
 
 	// Clear the lobby
-	_, err = Conn.Exec(`DELETE FROM lobby`)
+	_, err = ExecContext(ctx, `DELETE FROM lobby`)
 	if err != nil {
 		return fmt.Errorf("failed to clear lobby: %w", err)
 	}
 
 	log.Println("✅ Reset all player connections and cleared lobby")
+	return nil
+}
+
+// UpdatePlayerConnected updates the connected status of a player in the database.
+func UpdatePlayerConnected(playerID string, connected bool) error {
+	ctx, cancel := WithTimeout()
+	defer cancel()
+	_, err := ExecContext(ctx, `
+		UPDATE players 
+		SET connected = $1, updated_at = now()
+		WHERE id = $2
+	`, connected, playerID)
+	if err != nil {
+		return fmt.Errorf("update player connected: %w", err)
+	}
+	return nil
+}
+
+// GetActiveGameForPlayer finds an active (non-finished) game for a given player.
+// Returns the game ID if found, empty string if no active game exists.
+func GetActiveGameForPlayer(playerID string) (string, error) {
+	ctx, cancel := WithTimeout()
+	defer cancel()
+	// Query database to find active game for player
+	rows, err := QueryContext(ctx, `
+		SELECT game_id FROM game_players 
+		WHERE player_id = $1 
+		AND game_id IN (SELECT id FROM games WHERE finished = false)
+		LIMIT 1
+	`, playerID)
+	if err != nil {
+		return "", fmt.Errorf("error finding player game: %w", err)
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
+		return "", nil // No active game
+	}
+
+	var gameID string
+	if err := rows.Scan(&gameID); err != nil {
+		return "", fmt.Errorf("error scanning game ID: %w", err)
+	}
+
+	return gameID, nil
+}
+
+// RemovePlayerFromGame removes a player from a specific game in the game_players table.
+// This is typically called when a player disconnects from a finished game.
+func RemovePlayerFromGame(playerID, gameID string) error {
+	ctx, cancel := WithTimeout()
+	defer cancel()
+	_, err := ExecContext(ctx, `DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID)
+	if err != nil {
+		return fmt.Errorf("remove player from game: %w", err)
+	}
 	return nil
 }

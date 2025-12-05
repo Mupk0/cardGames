@@ -3,8 +3,13 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
@@ -14,18 +19,39 @@ import (
 
 func main() {
 	cfg := util.LoadConfig()
+	
+	// Initialize JWT with secret from config
+	auth.InitJWT(cfg.JWTSecret)
+	
+	// Initialize WebSocket upgrader with allowed origins
+	ws.InitWebSocketUpgrader(cfg.AllowedOrigins)
+	
+	// Initialize database
 	db.InitDB(cfg.DatabaseURL)
+	
+	// Initialize database query timeout
+	db.InitQueryTimeout(cfg.QueryTimeout)
+	log.Printf("📊 Database query timeout: %v", cfg.QueryTimeout)
 
 	// Reset all connections on server startup
 	if err := db.ResetAllConnections(); err != nil {
 		log.Printf("Warning: Failed to reset connections: %v", err)
 	}
 
+	// Create rate limiters
+	authRateLimiter := util.NewRateLimiter(5, time.Minute) // 5 requests per minute for auth endpoints
+
 	mux := http.NewServeMux()
 
-	// Public auth endpoints
-	mux.HandleFunc("/api/register", auth.RegisterHandler)
-	mux.HandleFunc("/api/login", auth.LoginHandler)
+	// Health check endpoint
+	mux.HandleFunc("/health", healthCheckHandler)
+
+	// Public auth endpoints with rate limiting
+	authHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(auth.RegisterHandler))
+	mux.Handle("/api/register", authHandler)
+	
+	loginHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(auth.LoginHandler))
+	mux.Handle("/api/login", loginHandler)
 
 	// WebSocket (will check auth in handler)
 	mux.HandleFunc("/ws", ws.WebSocketHandler)
@@ -34,24 +60,53 @@ func main() {
 	fs := http.FileServer(http.Dir("./web"))
 	mux.Handle("/", fs)
 
-	// Apply CORS middleware
-	handler := corsMiddleware(mux)
+	// Apply middleware chain: RequestID -> MaxBodySize -> CORS
+	handler := util.RequestIDMiddleware(
+		util.MaxBodySizeMiddleware(cfg.MaxRequestBodySize)(
+			util.CORSMiddleware(cfg.AllowedOrigins)(mux),
+		),
+	)
+	log.Printf("📦 Max request body size: %d bytes (%.2f MB)", cfg.MaxRequestBodySize, float64(cfg.MaxRequestBodySize)/(1024*1024))
+
+	// Create HTTP server
+	srv := &http.Server{
+		Addr:    cfg.HTTPAddr,
+		Handler: handler,
+	}
+
+	// Graceful shutdown
+	go func() {
+		sigint := make(chan os.Signal, 1)
+		signal.Notify(sigint, os.Interrupt, syscall.SIGTERM)
+		<-sigint
+
+		log.Println("Shutting down server...")
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		if err := srv.Shutdown(ctx); err != nil {
+			log.Printf("Server shutdown error: %v", err)
+		}
+	}()
 
 	log.Printf("✅ Server running on %s", cfg.HTTPAddr)
-	log.Fatal(http.ListenAndServe(cfg.HTTPAddr, handler))
+	log.Printf("📋 Allowed CORS origins: %v", cfg.AllowedOrigins)
+	
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("Server failed to start: %v", err)
+	}
+	
+	log.Println("Server stopped")
 }
 
-// corsMiddleware adds CORS headers to allow cross-origin requests.
-// This is needed for web clients and mobile apps connecting from different origins.
-func corsMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+// healthCheckHandler provides a health check endpoint for monitoring.
+func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
+	// Check database connection
+	if err := db.Conn.Ping(); err != nil {
+		http.Error(w, "unhealthy: database connection failed", http.StatusServiceUnavailable)
+		return
+	}
+	
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("ok"))
 }

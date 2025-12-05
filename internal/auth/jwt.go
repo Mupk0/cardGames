@@ -3,25 +3,27 @@ package auth
 
 import (
 	"errors"
-	"os"
+	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
-	// DefaultJWTSecret is the default secret key used in development (should be changed in production)
-	DefaultJWTSecret = "your-secret-key-change-in-production"
 	// TokenExpiration is how long JWT tokens remain valid (24 hours)
 	TokenExpiration = 24 * time.Hour
 )
 
 var jwtSecret []byte
 
-func init() {
-	secret := os.Getenv("JWT_SECRET")
+// InitJWT initializes the JWT secret from the provided secret string.
+// This should be called during application startup with the secret from config.
+func InitJWT(secret string) {
 	if secret == "" {
-		secret = DefaultJWTSecret
+		panic("JWT secret cannot be empty")
+	}
+	if len(secret) < 32 {
+		panic(fmt.Sprintf("JWT secret must be at least 32 characters (got %d)", len(secret)))
 	}
 	jwtSecret = []byte(secret)
 }

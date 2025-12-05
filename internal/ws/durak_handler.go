@@ -6,6 +6,7 @@ import (
 
 	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/game"
+	"github.com/example/cardgame-backend/internal/util"
 )
 
 const (
@@ -25,6 +26,12 @@ func handlePlayCardDurak(playerID string, msg WebSocketMessage) {
 	card, _ := msg["card"].(string)
 	if card == "" {
 		sendErrorToPlayer(playerID, "Invalid card")
+		return
+	}
+	
+	// Validate card format
+	if err := util.ValidateCard(card); err != nil {
+		sendErrorToPlayer(playerID, err.Error())
 		return
 	}
 
@@ -167,6 +174,12 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 	attackCard, _ := msg["attack_card"].(string)
 	if attackCard == "" {
 		sendErrorToPlayer(playerID, "You must specify which attack card to beat")
+		return
+	}
+	
+	// Validate attack card format
+	if err := util.ValidateCard(attackCard); err != nil {
+		sendErrorToPlayer(playerID, fmt.Sprintf("Invalid attack card: %v", err))
 		return
 	}
 

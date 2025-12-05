@@ -5,7 +5,6 @@ package ws
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
 	"sync"
@@ -14,6 +13,7 @@ import (
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/lobby"
+	"github.com/example/cardgame-backend/internal/util"
 	"github.com/gorilla/websocket"
 )
 
@@ -31,8 +31,31 @@ const (
 	maxMessageSize = 512
 )
 
+// InitWebSocketUpgrader initializes the WebSocket upgrader with allowed origins.
+// This should be called during application startup.
+func InitWebSocketUpgrader(allowedOrigins []string) {
+	originMap := make(map[string]bool)
+	for _, origin := range allowedOrigins {
+		originMap[origin] = true
+	}
+
+	upgrader = websocket.Upgrader{
+		CheckOrigin: func(r *http.Request) bool {
+			origin := r.Header.Get("Origin")
+			if origin == "" {
+				// Allow connections without Origin header (e.g., same-origin, mobile apps)
+				return true
+			}
+			// Check if origin is in allowed list
+			return originMap[origin]
+		},
+		ReadBufferSize:  1024,
+		WriteBufferSize: 1024,
+	}
+}
+
 var upgrader = websocket.Upgrader{
-	CheckOrigin:     func(r *http.Request) bool { return true },
+	CheckOrigin:     func(r *http.Request) bool { return true }, // Default: allow all (will be overridden by InitWebSocketUpgrader)
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
 }
@@ -122,7 +145,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 			log.Printf("Player %s tried to reconnect to finished game %s, ignoring and clearing from session", playerID, activeGameID)
 			// Game is finished, don't reconnect - clear the game from player's session
 			// Remove player from game_players table for this finished game
-			if _, err := db.Conn.Exec(`DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, activeGameID); err != nil {
+			if err := db.RemovePlayerFromGame(playerID, activeGameID); err != nil {
 				log.Printf("Error removing player %s from finished game %s: %v", playerID, activeGameID, err)
 			}
 			// Fall through to lobby
@@ -235,6 +258,12 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 				handleEndTurn(playerID)
 			case "get_game_state":
 				gameID, _ := m["game_id"].(string)
+				if gameID != "" {
+					if err := util.ValidateGameID(gameID); err != nil {
+						sendErrorToPlayer(playerID, err.Error())
+						continue
+					}
+				}
 				handleGetGameState(playerID, gameID)
 			case "give_up":
 				handleGiveUp(playerID)
@@ -316,7 +345,7 @@ func handleGetGameState(playerID string, gameID string) {
 			sendErrorToPlayer(playerID, "Cannot reconnect to finished game")
 			log.Printf("Player %s tried to get state for finished game %s", playerID, gameID)
 			// Remove player from game_players table for this finished game
-			if _, err = db.Conn.Exec(`DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID); err != nil {
+			if err := db.RemovePlayerFromGame(playerID, gameID); err != nil {
 				log.Printf("Error removing player %s from finished game %s: %v", playerID, gameID, err)
 			}
 		}
@@ -352,12 +381,7 @@ func sendNewGameEvent(gameState *db.GameModel, gameID string) {
 
 // updatePlayerConnected updates the connected status of a player in the database.
 func updatePlayerConnected(playerID string, connected bool) {
-	_, err := db.Conn.Exec(`
-		UPDATE players 
-		SET connected = $1, updated_at = now()
-		WHERE id = $2
-	`, connected, playerID)
-	if err != nil {
+	if err := db.UpdatePlayerConnected(playerID, connected); err != nil {
 		log.Printf("Error updating connected flag for player %s: %v", playerID, err)
 	}
 }
@@ -509,9 +533,9 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 		wins := 0
 		losses := 0
 
-		userID, err := auth.GetUserIDFromPlayerID(db.Conn, e.PlayerID)
+		userID, err := auth.GetUserIDFromPlayerID(db.GetConn(), e.PlayerID)
 		if err == nil {
-			user, err := auth.GetUserByID(db.Conn, userID)
+			user, err := auth.GetUserByID(db.GetConn(), userID)
 			if err == nil {
 				wins = user.Wins
 				losses = user.Losses
@@ -531,29 +555,9 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 
 // GetActiveGameForPlayer finds an active (non-finished) game for a given player.
 // Returns the game ID if found, empty string if no active game exists.
+// This is a wrapper around db.GetActiveGameForPlayer for backward compatibility.
 func GetActiveGameForPlayer(playerID string) (string, error) {
-	// Query database to find active game for player
-	rows, err := db.Conn.Query(`
-		SELECT game_id FROM game_players 
-		WHERE player_id = $1 
-		AND game_id IN (SELECT id FROM games WHERE finished = false)
-		LIMIT 1
-	`, playerID)
-	if err != nil {
-		return "", fmt.Errorf("error finding player game: %w", err)
-	}
-	defer rows.Close()
-
-	if !rows.Next() {
-		return "", nil // No active game
-	}
-
-	var gameID string
-	if err := rows.Scan(&gameID); err != nil {
-		return "", fmt.Errorf("error scanning game ID: %w", err)
-	}
-
-	return gameID, nil
+	return db.GetActiveGameForPlayer(playerID)
 }
 
 func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
@@ -771,7 +775,7 @@ func broadcastGameState(playerID, gameID string) {
 
 // handleGetUserInfo sends the current user's information via WebSocket.
 func handleGetUserInfo(playerID string) {
-	user, err := auth.GetUserByID(db.Conn, playerID)
+	user, err := auth.GetUserByID(db.GetConn(), playerID)
 	if err != nil {
 		sendErrorToPlayer(playerID, "User not found")
 		return
