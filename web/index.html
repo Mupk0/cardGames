@@ -779,11 +779,19 @@
             }
         }
 
-        function doStartSearch() {
-            // Update button
+        // Helper function to update search button state
+        function updateSearchButton(text, background, display) {
             const searchBtn = document.getElementById("searchBtn");
-            searchBtn.textContent = "❌ Cancel Search";
-            searchBtn.style.background = "#dc2626";
+            if (searchBtn) {
+                if (text !== undefined) searchBtn.textContent = text;
+                if (background !== undefined) searchBtn.style.background = background;
+                if (display !== undefined) searchBtn.style.display = display;
+            }
+        }
+
+        function doStartSearch() {
+            // Update button to "Cancel Search" state
+            updateSearchButton("❌ Cancel Search", "#dc2626", "block");
 
             // Send set_ready message to join lobby
             if (socket && socket.readyState === WebSocket.OPEN) {
@@ -801,10 +809,8 @@
                 log("❌ Search canceled");
             }
 
-            // Reset button
-            const searchBtn = document.getElementById("searchBtn");
-            searchBtn.textContent = "🔍 Search Game";
-            searchBtn.style.background = "#3b82f6";
+            // Reset button to "Search Game" state
+            updateSearchButton("🔍 Search Game", "#3b82f6", "block");
 
             // Clear search status
             document.getElementById("searchStatus").textContent = "";
@@ -903,18 +909,19 @@
                     alert(data.message);
                     break;
                 case "user_info":
-                    const wins = data.wins;
-                    const losses = data.losses;
+                    if (data.data) {
+                        const wins = parseInt(data.data.wins) || 0;
+                        const losses = parseInt(data.data.losses) || 0;
 
-                    const winsEl = document.getElementById("userWins");
-                    const lossesEl = document.getElementById("userLosses");
+                        const winsEl = document.getElementById("userWins");
+                        const lossesEl = document.getElementById("userLosses");
 
-                    if (winsEl && lossesEl) {
-                        winsEl.textContent = wins;
-                        lossesEl.textContent = losses;
-                        log(`📊 Statistics updated: ${wins} wins, ${losses} losses`);
+                        if (winsEl && lossesEl) {
+                            winsEl.textContent = wins;
+                            lossesEl.textContent = losses;
+                            log(`📊 Statistics updated: ${wins} wins, ${losses} losses`);
+                        }
                     }
-                    getActiveGame();
                     break;
                 case "active_game":
                     if (data.data && data.data.game_id) {
@@ -928,11 +935,7 @@
                         document.getElementById("activeGameNotice").style.display = "block";
 
                         // Hide search button since we have an active game
-                        const searchBtn = document.getElementById("searchBtn");
-                        searchBtn.textContent = "";
-                        if (searchBtn) {
-                            searchBtn.style.display = "none";
-                        }
+                        updateSearchButton("", undefined, "none");
                     } else {
                         // No active game
                         gameState.gameId = null;
@@ -940,12 +943,7 @@
                         document.getElementById("activeGameNotice").style.display = "none";
 
                         // Show search button since there's no active game
-                        const searchBtn = document.getElementById("searchBtn");
-                        searchBtn.textContent = "🔍 Search Game";
-                        searchBtn.style.background = "#3b82f6";
-                        if (searchBtn) {
-                            searchBtn.style.display = "block";
-                        }
+                        updateSearchButton("🔍 Search Game", "#3b82f6", "block");
                     }
                     break;
                 default:
@@ -977,11 +975,7 @@
             document.getElementById("activeGameNotice").style.display = "none";
             
             // Hide search button since we're in an active game
-            const searchBtn = document.getElementById("searchBtn");
-            searchBtn.textContent = "";
-            if (searchBtn) {
-                searchBtn.style.display = "none";
-            }
+            updateSearchButton("", undefined, "none");
             
             // Clear search status
             document.getElementById("searchStatus").textContent = "✅ Game found! Starting...";
@@ -1082,10 +1076,7 @@
                     gameState.gameId = null;
                     gameState.finished = false;
                     // Reset search button and show it (game is finished)
-                    const searchBtn = document.getElementById("searchBtn");
-                    searchBtn.textContent = "🔍 Search Game";
-                    searchBtn.style.background = "#3b82f6";
-                    searchBtn.style.display = "block";
+                    updateSearchButton("🔍 Search Game", "#3b82f6", "block");
                     document.getElementById("searchStatus").textContent = "Game finished. You can search for a new game!";
                 }, 3000); // Hide after 3 seconds
                 
@@ -1102,10 +1093,7 @@
                 document.getElementById("activeGameNotice").style.display = "none";
                 
                 // Hide search button since we're in an active game
-                const searchBtn = document.getElementById("searchBtn");
-                if (searchBtn) {
-                    searchBtn.style.display = "none";
-                }
+                updateSearchButton(undefined, undefined, "none");
                 
                 if (data.current_player !== undefined) {
                     log(`👤 Current player: ${data.current_player === playerId ? "You" : (data.current_player || "None")}`);

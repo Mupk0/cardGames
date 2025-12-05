@@ -65,40 +65,10 @@ func init() {
 // goroutines for reading messages and sending pings. The token can be provided
 // either as a query parameter (?token=...) or in the Authorization header.
 func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
-	// Try to get JWT token from query or header
-	tokenString := r.URL.Query().Get("token")
-	if tokenString == "" {
-		authHeader := r.Header.Get("Authorization")
-		if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-			tokenString = authHeader[7:]
-		}
-	}
-
-	var playerID string
-
-	// If token provided, validate it
-	if tokenString != "" {
-		claims, err := auth.ValidateToken(tokenString)
-		if err != nil {
-			log.Printf("Invalid JWT token: %v", err)
-			http.Error(w, "Invalid token", http.StatusUnauthorized)
-			return
-		}
-		playerID = claims.UserID
-		log.Printf("WebSocket connection authenticated for user: %s", claims.Username)
-	} else {
-		// Fallback to player_id query param for backward compatibility
-		playerID = r.URL.Query().Get("player_id")
-		if playerID == "" {
-			playerID = r.RemoteAddr
-		}
-		log.Printf("WebSocket connection using player_id: %s", playerID)
-	}
-
-	// Validate playerID is not empty
-	if playerID == "" {
-		log.Println("Invalid player ID")
-		http.Error(w, "Invalid player ID", http.StatusBadRequest)
+	playerID, err := extractPlayerID(r)
+	if err != nil {
+		log.Printf("Error extracting player ID: %v", err)
+		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
 
@@ -219,29 +189,14 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
 			log.Printf("Game %s started! Notifying all players...", gameID)
 			// Game started! Notify all players
-			// Initialize game state
-			gameStates.Lock()
-			gameStates.m[gameID] = &GameState{
-				attackCards:    make(map[string]string),
-				pendingAttacks: make([]string, 0),
-				round:          0,
-			}
-			gameStates.Unlock()
 			// Load game to get the latest state (with attacker/defender set and pending attacks)
 			gameState, err := db.LoadGame(gameID)
 			if err != nil {
 				log.Printf("Error reloading game: %v", err)
 				return
 			}
-			// Update pending attacks in game state from database
-			gameStates.Lock()
-			if gs, exists := gameStates.m[gameID]; exists {
-				gs.Lock()
-				gs.pendingAttacks = make([]string, len(gameState.PendingAttacks))
-				copy(gs.pendingAttacks, gameState.PendingAttacks)
-				gs.Unlock()
-			}
-			gameStates.Unlock()
+			// Initialize game state (will sync pending attacks from database)
+			ensureGameStateInitialized(gameID, gameState)
 			// Send new_game event to each player if connected
 			sendNewGameEvent(gameState, gameID)
 			// Broadcast lobby update after game starts (players removed from lobby)
@@ -352,21 +307,14 @@ func handleSetReady(playerID string, ready bool) {
 		time.Sleep(200 * time.Millisecond)
 		if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
 			log.Printf("Game %s started from set_ready! Notifying all players...", gameID)
-			// Initialize game state
-			gameStates.Lock()
-			gameStates.m[gameID] = &GameState{
-				attackCards:    make(map[string]string),
-				pendingAttacks: make([]string, 0),
-				round:          0,
-			}
-			gameStates.Unlock()
-
 			// Load game to get the latest state (with attacker/defender set)
 			gameState, err := db.LoadGame(gameID)
 			if err != nil {
 				log.Printf("Error reloading game: %v", err)
 				return
 			}
+			// Initialize game state (will sync pending attacks from database)
+			ensureGameStateInitialized(gameID, gameState)
 
 			// send new_game event to each player if connected
 			sendNewGameEvent(gameState, gameID)
@@ -392,20 +340,10 @@ func handleGetGameState(playerID string, gameID string) {
 			}
 		}
 		// Ensure game state is initialized before sending
-		gameStates.Lock()
-		_, exists := gameStates.m[gameID]
-		if !exists {
-			// Load pending attacks from database
-			pendingAttacksFromDB := make([]string, len(gameState.PendingAttacks))
-			copy(pendingAttacksFromDB, gameState.PendingAttacks)
-			gameStates.m[gameID] = &GameState{
-				attackCards:    make(map[string]string),
-				pendingAttacks: pendingAttacksFromDB,
-				round:          gameState.CurrentRound,
-			}
-			log.Printf("Initialized game state for game %s on get_game_state request with %d pending attacks", gameID, len(pendingAttacksFromDB))
+		_, isNew := ensureGameStateInitialized(gameID, gameState)
+		if isNew {
+			log.Printf("Initialized game state for game %s on get_game_state request with %d pending attacks", gameID, len(gameState.PendingAttacks))
 		}
-		gameStates.Unlock()
 		broadcastGameState(playerID, gameID)
 	}
 }
@@ -902,12 +840,14 @@ func handleGetUserInfo(playerID string) {
 	}
 
 	sendToPlayer(playerID, map[string]interface{}{
-		"type":     "user_info",
-		"user_id":  user.ID,
-		"username": user.Username,
-		"email":    user.Email,
-		"wins":     user.Wins,
-		"losses":   user.Losses,
+		"type": "user_info",
+		"data": map[string]interface{}{
+			"user_id":  user.ID,
+			"username": user.Username,
+			"email":    user.Email,
+			"wins":     user.Wins,
+			"losses":   user.Losses,
+		},
 	})
 }
 

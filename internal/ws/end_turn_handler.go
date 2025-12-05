@@ -38,29 +38,10 @@ func handleEndTurn(playerID string) {
 	}
 
 	// Get game state - ensure it exists and is properly initialized
-	gameStates.Lock()
-	gs, exists := gameStates.m[gameID]
-	if !exists {
-		// Initialize game state if it doesn't exist (shouldn't happen, but handle gracefully)
-		pendingAttacksFromDB := make([]string, len(gameState.PendingAttacks))
-		copy(pendingAttacksFromDB, gameState.PendingAttacks)
-		gs = &GameState{
-			attackCards:    make(map[string]string),
-			pendingAttacks: pendingAttacksFromDB,
-			round:          gameState.CurrentRound,
-		}
-		gameStates.m[gameID] = gs
+	gs, isNew := ensureGameStateInitialized(gameID, gameState)
+	if isNew {
 		log.Printf("Warning: Game state was missing for game %s, initialized it", gameID)
-	} else {
-		// Sync pending attacks from database to ensure we have the latest state
-		gs.Lock()
-		if len(gameState.PendingAttacks) > 0 {
-			gs.pendingAttacks = make([]string, len(gameState.PendingAttacks))
-			copy(gs.pendingAttacks, gameState.PendingAttacks)
-		}
-		gs.Unlock()
 	}
-	gameStates.Unlock()
 
 	// Lock game state for modifications
 	gs.Lock()

@@ -86,7 +86,7 @@ The server will start on `http://localhost:8080`
 
 ## API Endpoints
 
-### Authentication (Public)
+### Authentication (REST - Public)
 
 - `POST /api/register` - Register a new user
   ```json
@@ -107,16 +107,7 @@ The server will start on `http://localhost:8080`
   ```
   Returns: `{ "status": "ok", "data": { "token": "...", "user_id": "...", "username": "..." } }`
 
-- `GET /api/me` - Get current user info (requires JWT token in Authorization header)
-
-### Protected REST API (Requires JWT Token)
-
-All protected endpoints require `Authorization: Bearer <token>` header.
-
-- `GET /api/new_game` - Create a new game (uses authenticated user ID)
-- `GET /api/lobby` - Get list of players in lobby
-
-### WebSocket
+### WebSocket (All Game Operations)
 
 - `ws://localhost:8080/ws?token=JWT_TOKEN` - Connect to game server (authenticated)
 - `ws://localhost:8080/ws?player_id=YOUR_ID` - Connect to game server (legacy, for backward compatibility)
@@ -124,14 +115,23 @@ All protected endpoints require `Authorization: Bearer <token>` header.
 **WebSocket Messages:**
 
 **Client → Server:**
-- `{"type": "set_ready", "ready": true}` - Set ready status in lobby
-- `{"type": "play_card", "card": "AS"}` - Play a card
+- `{"type": "set_ready", "ready": true}` - Set ready status in lobby (join/leave search)
+- `{"type": "get_user_info"}` - Get current user information (username, wins, losses)
+- `{"type": "get_active_game"}` - Get active game ID if player has an active game
 - `{"type": "get_game_state", "game_id": "game_123"}` - Request game state
+- `{"type": "play_card", "card": "AS", "attack_card": "KH"}` - Play a card (attack_card required for defense)
+- `{"type": "end_turn"}` - End attacker's turn (commit pending attacks)
+- `{"type": "pickup"}` - Defender picks up all cards from board
+- `{"type": "give_up"}` - Player surrenders the game
+- `{"type": "leave_lobby"}` - Leave the lobby
 
 **Server → Client:**
+- `{"type": "user_info", "data": {...}}` - User information response
+- `{"type": "active_game", "data": {"game_id": "..."}}` - Active game response
 - `{"type": "new_game", "game_id": "game_123"}` - New game started
-- `{"type": "lobby_update", "lobby_players": [...]}` - Lobby update
-- `{"type": "game_state", ...}` - Game state update (hand, scores, round, etc.)
+- `{"type": "lobby_update", "lobby_players": [...]}` - Lobby update (players searching)
+- `{"type": "game_state", ...}` - Game state update (hand, scores, round, trump suit, phase, etc.)
+- `{"type": "error", "message": "..."}` - Error message
 
 ## Project Structure
 

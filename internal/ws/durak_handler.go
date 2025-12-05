@@ -65,17 +65,7 @@ func handlePlayCardDurak(playerID string, msg WebSocketMessage) {
 	}
 
 	// Get or create game state
-	gameStates.Lock()
-	gs, exists := gameStates.m[gameID]
-	if !exists {
-		gs = &GameState{
-			attackCards:    make(map[string]string),
-			pendingAttacks: make([]string, 0),
-			round:          gameState.CurrentRound,
-		}
-		gameStates.m[gameID] = gs
-	}
-	gameStates.Unlock()
+	gs, _ := ensureGameStateInitialized(gameID, gameState)
 
 	// Handle based on game phase
 	// Note: We don't hold gs.Lock() here because handleAttackPhase and handleDefendPhase

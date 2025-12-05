@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"sync"
 	"time"
 
@@ -177,4 +178,72 @@ func findPlayerGame(playerID string) (*db.GameModel, string) {
 	}
 
 	return gameState, gameID
+}
+
+// ensureGameStateInitialized ensures that a GameState exists in memory for the given gameID.
+// If it doesn't exist, it creates one with pending attacks synced from the database.
+// Returns the GameState and whether it was newly created.
+func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameState, bool) {
+	gameStates.Lock()
+	defer gameStates.Unlock()
+
+	gs, exists := gameStates.m[gameID]
+	if !exists {
+		// Load pending attacks from database
+		pendingAttacksFromDB := make([]string, len(gameModel.PendingAttacks))
+		copy(pendingAttacksFromDB, gameModel.PendingAttacks)
+		gs = &GameState{
+			attackCards:    make(map[string]string),
+			pendingAttacks: pendingAttacksFromDB,
+			round:          gameModel.CurrentRound,
+		}
+		gameStates.m[gameID] = gs
+		return gs, true
+	}
+
+	// Game state exists - sync pending attacks from database to ensure consistency
+	gs.Lock()
+	if len(gameModel.PendingAttacks) > 0 {
+		gs.pendingAttacks = make([]string, len(gameModel.PendingAttacks))
+		copy(gs.pendingAttacks, gameModel.PendingAttacks)
+	}
+	gs.Unlock()
+
+	return gs, false
+}
+
+// extractPlayerID extracts and validates the player ID from the HTTP request.
+// It tries to get a JWT token from query parameter or Authorization header,
+// validates it, and returns the user ID. Falls back to player_id query param
+// or RemoteAddr for backward compatibility.
+func extractPlayerID(r *http.Request) (string, error) {
+	// Try to get JWT token from query or header
+	tokenString := r.URL.Query().Get("token")
+	if tokenString == "" {
+		authHeader := r.Header.Get("Authorization")
+		if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
+			tokenString = authHeader[7:]
+		}
+	}
+
+	// If token provided, validate it
+	if tokenString != "" {
+		claims, err := auth.ValidateToken(tokenString)
+		if err != nil {
+			return "", fmt.Errorf("invalid JWT token: %w", err)
+		}
+		log.Printf("WebSocket connection authenticated for user: %s", claims.Username)
+		return claims.UserID, nil
+	}
+
+	// Fallback to player_id query param for backward compatibility
+	playerID := r.URL.Query().Get("player_id")
+	if playerID == "" {
+		playerID = r.RemoteAddr
+	}
+	if playerID == "" {
+		return "", fmt.Errorf("invalid player ID")
+	}
+	log.Printf("WebSocket connection using player_id: %s", playerID)
+	return playerID, nil
 }
