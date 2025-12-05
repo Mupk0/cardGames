@@ -2,6 +2,7 @@
 package ws
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"sync"
@@ -116,4 +117,64 @@ func checkActiveConnections() {
 	}
 
 	log.Printf("🔍 [Connection Check] Summary: %d healthy, %d unhealthy (total: %d)", healthyCount, unhealthyCount, len(playerIDs))
+}
+
+// sendToPlayer sends a message to a specific player via WebSocket.
+func sendToPlayer(playerID string, data map[string]interface{}) {
+	connects.Lock()
+	c := connects.m[playerID]
+	connects.Unlock()
+
+	if c == nil {
+		return
+	}
+
+	b, err := json.Marshal(data)
+	if err != nil {
+		log.Printf("Error marshaling message: %v", err)
+		return
+	}
+
+	c.Mu.Lock()
+	_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+	err = c.Conn.WriteMessage(websocket.TextMessage, b)
+	c.Mu.Unlock()
+
+	if err != nil {
+		log.Printf("Error writing message to %s: %v", playerID, err)
+		// Now safe to call cleanup (no locked mutex)
+		cleanupConnection(playerID)
+	}
+}
+
+// sendErrorToPlayer sends an error message to a specific player via WebSocket.
+func sendErrorToPlayer(playerID string, message string) {
+	sendToPlayer(playerID, map[string]interface{}{
+		"type":    "error",
+		"message": message,
+	})
+}
+
+func findPlayerIndex(gm *db.GameModel, playerID string) int {
+	for i, p := range gm.Players {
+		if p.ID == playerID {
+			return i
+		}
+	}
+	return -1
+}
+
+func findPlayerGame(playerID string) (*db.GameModel, string) {
+	gameID, err := GetActiveGameForPlayer(playerID)
+	if err != nil || gameID == "" {
+		return nil, ""
+	}
+
+	gameState, err := db.LoadGame(gameID)
+	if err != nil {
+		log.Printf("Error loading game: %v", err)
+		return nil, ""
+	}
+
+	return gameState, gameID
 }

@@ -13,7 +13,6 @@ import (
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/lobby"
 	"github.com/gorilla/websocket"
 )
@@ -205,8 +204,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// No active game or game is finished - add to lobby
-	// Put player in lobby and automatically set as ready (searching for game)
-	if err := db.LobbyUpsert(playerID, true); err != nil {
+	if err := db.LobbyUpsert(playerID, false); err != nil {
 		log.Printf("Error upserting player to lobby: %v", err)
 	} else {
 		log.Printf("Player %s joined lobby and set as ready", playerID)
@@ -229,7 +227,6 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 				round:          0,
 			}
 			gameStates.Unlock()
-
 			// Load game to get the latest state (with attacker/defender set and pending attacks)
 			gameState, err := db.LoadGame(gameID)
 			if err != nil {
@@ -245,20 +242,17 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 				gs.Unlock()
 			}
 			gameStates.Unlock()
-
 			// Send new_game event to each player if connected
 			sendNewGameEvent(gameState, gameID)
-
 			// Broadcast lobby update after game starts (players removed from lobby)
 			broadcastLobby()
 		} else if err != nil {
 			log.Printf("Error trying to start game: %v", err)
 		}
 	}()
-
 	// Cleanup on exit
 	defer cleanupConnection(playerID)
-
+	// Subscribe for events
 	subscribeForWebSocketEvents(conn, playerID)
 }
 
@@ -266,7 +260,6 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 	// Start ping ticker
 	ticker := time.NewTicker(pingPeriod)
 	defer ticker.Stop()
-
 	// Start reader goroutine
 	done := make(chan struct{})
 	go func() {
@@ -298,40 +291,7 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 			case "set_ready":
 				// This is still supported for backward compatibility, but players are auto-ready when they connect
 				ready, _ := m["ready"].(bool)
-				if err := db.LobbyUpsert(playerID, ready); err != nil {
-					log.Printf("Error updating lobby status: %v", err)
-					continue
-				}
-				broadcastLobby()
-				// Try to start game if enough players are ready
-				// Use a goroutine to avoid blocking message handling
-				go func() {
-					// Small delay to ensure both players are fully connected
-					time.Sleep(200 * time.Millisecond)
-					if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
-						log.Printf("Game %s started from set_ready! Notifying all players...", gameID)
-						// Initialize game state
-						gameStates.Lock()
-						gameStates.m[gameID] = &GameState{
-							attackCards:    make(map[string]string),
-							pendingAttacks: make([]string, 0),
-							round:          0,
-						}
-						gameStates.Unlock()
-
-						// Load game to get the latest state (with attacker/defender set)
-						gameState, err := db.LoadGame(gameID)
-						if err != nil {
-							log.Printf("Error reloading game: %v", err)
-							return
-						}
-
-						// send new_game event to each player if connected
-						sendNewGameEvent(gameState, gameID)
-						// Broadcast lobby update after game starts (players removed from lobby)
-						broadcastLobby()
-					}
-				}()
+				handleSetReady(playerID, ready)
 			case "play_card":
 				handlePlayCardDurak(playerID, m)
 			case "end_turn":
@@ -339,41 +299,7 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 				handleEndTurn(playerID)
 			case "get_game_state":
 				gameID, _ := m["game_id"].(string)
-				if gameID != "" {
-					// Check if game is finished - don't allow reconnection to finished games
-					gameState, err := db.LoadGame(gameID)
-					if err != nil {
-						sendErrorToPlayer(playerID, "Game not found")
-						continue
-					}
-
-					if gameState.Finished {
-						sendErrorToPlayer(playerID, "Cannot reconnect to finished game")
-						log.Printf("Player %s tried to get state for finished game %s", playerID, gameID)
-						// Remove player from game_players table for this finished game
-						if _, err = db.Conn.Exec(`DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID); err != nil {
-							log.Printf("Error removing player %s from finished game %s: %v", playerID, gameID, err)
-						}
-						continue
-					}
-
-					// Ensure game state is initialized before sending
-					gameStates.Lock()
-					_, exists := gameStates.m[gameID]
-					if !exists {
-						// Load pending attacks from database
-						pendingAttacksFromDB := make([]string, len(gameState.PendingAttacks))
-						copy(pendingAttacksFromDB, gameState.PendingAttacks)
-						gameStates.m[gameID] = &GameState{
-							attackCards:    make(map[string]string),
-							pendingAttacks: pendingAttacksFromDB,
-							round:          gameState.CurrentRound,
-						}
-						log.Printf("Initialized game state for game %s on get_game_state request with %d pending attacks", gameID, len(pendingAttacksFromDB))
-					}
-					gameStates.Unlock()
-					broadcastGameState(playerID, gameID)
-				}
+				handleGetGameState(playerID, gameID)
 			case "give_up":
 				handleGiveUp(playerID)
 			case "pickup":
@@ -411,6 +337,76 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 			}
 			c.Mu.Unlock()
 		}
+	}
+}
+
+func handleSetReady(playerID string, ready bool) {
+	if err := db.LobbyUpsert(playerID, ready); err != nil {
+		log.Printf("Error updating lobby status: %v", err)
+	}
+	broadcastLobby()
+	// Try to start game if enough players are ready
+	// Use a goroutine to avoid blocking message handling
+	go func() {
+		// Small delay to ensure both players are fully connected
+		time.Sleep(200 * time.Millisecond)
+		if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
+			log.Printf("Game %s started from set_ready! Notifying all players...", gameID)
+			// Initialize game state
+			gameStates.Lock()
+			gameStates.m[gameID] = &GameState{
+				attackCards:    make(map[string]string),
+				pendingAttacks: make([]string, 0),
+				round:          0,
+			}
+			gameStates.Unlock()
+
+			// Load game to get the latest state (with attacker/defender set)
+			gameState, err := db.LoadGame(gameID)
+			if err != nil {
+				log.Printf("Error reloading game: %v", err)
+				return
+			}
+
+			// send new_game event to each player if connected
+			sendNewGameEvent(gameState, gameID)
+			// Broadcast lobby update after game starts (players removed from lobby)
+			broadcastLobby()
+		}
+	}()
+}
+
+func handleGetGameState(playerID string, gameID string) {
+	if gameID != "" {
+		gameState, err := db.LoadGame(gameID)
+		if err != nil {
+			sendErrorToPlayer(playerID, "Game not found")
+		}
+		// Check if game is finished - don't allow reconnection to finished games
+		if gameState != nil && gameState.Finished {
+			sendErrorToPlayer(playerID, "Cannot reconnect to finished game")
+			log.Printf("Player %s tried to get state for finished game %s", playerID, gameID)
+			// Remove player from game_players table for this finished game
+			if _, err = db.Conn.Exec(`DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID); err != nil {
+				log.Printf("Error removing player %s from finished game %s: %v", playerID, gameID, err)
+			}
+		}
+		// Ensure game state is initialized before sending
+		gameStates.Lock()
+		_, exists := gameStates.m[gameID]
+		if !exists {
+			// Load pending attacks from database
+			pendingAttacksFromDB := make([]string, len(gameState.PendingAttacks))
+			copy(pendingAttacksFromDB, gameState.PendingAttacks)
+			gameStates.m[gameID] = &GameState{
+				attackCards:    make(map[string]string),
+				pendingAttacks: pendingAttacksFromDB,
+				round:          gameState.CurrentRound,
+			}
+			log.Printf("Initialized game state for game %s on get_game_state request with %d pending attacks", gameID, len(pendingAttacksFromDB))
+		}
+		gameStates.Unlock()
+		broadcastGameState(playerID, gameID)
 	}
 }
 
@@ -477,14 +473,12 @@ func cleanupConnection(playerID string) {
 		delete(connects.m, playerID)
 	}
 	connects.Unlock()
-
 	// Close connection with mutex protection to avoid race with writes
 	if connToClose != nil {
 		connToClose.Mu.Lock()
 		_ = connToClose.Conn.Close()
 		connToClose.Mu.Unlock()
 	}
-
 	// Only schedule removal if connection existed
 	if connExists {
 		// Check for existing timer and cancel it before creating new one
@@ -493,7 +487,7 @@ func cleanupConnection(playerID string) {
 			existingTimer.Stop()
 			log.Printf("Cancelled existing disconnect timer for player %s before creating new one", playerID)
 		}
-
+		pendingDisconnects.Unlock()
 		// Create a timer to remove player after ReconnectGracePeriod
 		timer := time.AfterFunc(ReconnectGracePeriod, func() {
 			// Check if player reconnected
@@ -505,16 +499,14 @@ func cleanupConnection(playerID string) {
 				// Player didn't reconnect, remove from lobby
 				removePlayerFromLobby(playerID)
 			}
-
 			// Clean up timer entry
 			pendingDisconnects.Lock()
 			delete(pendingDisconnects.m, playerID)
 			pendingDisconnects.Unlock()
 		})
-
+		pendingDisconnects.Lock()
 		pendingDisconnects.m[playerID] = timer
 		pendingDisconnects.Unlock()
-
 		log.Printf("Player %s disconnected, will be removed from lobby in %s if not reconnected", playerID, ReconnectGracePeriod)
 	}
 }
@@ -584,102 +576,6 @@ func broadcastLobby() {
 	}
 }
 
-// CreateNewGameForPlayer creates a new game for a player or adds them to the lobby.
-// If there are enough ready players in the lobby, it starts a multiplayer game.
-// Otherwise, it creates a single-player game for the requesting player.
-// Returns the game ID or an error if game creation fails.
-func CreateNewGameForPlayer(playerID string) (string, error) {
-	// Ensure player exists in database
-	if err := db.LobbyUpsert(playerID, true); err != nil {
-		return "", fmt.Errorf("failed to add player to lobby: %w", err)
-	}
-
-	// Try to start a game with ready players from database
-	gameID, err := lobby.TryStartGame()
-	if err != nil {
-		return "", fmt.Errorf("failed to start game: %w", err)
-	}
-
-	if gameID != "" {
-		// Game started with multiple players
-		// Initialize game state
-		gameState, err := db.LoadGame(gameID)
-		if err != nil {
-			return "", fmt.Errorf("failed to load game: %w", err)
-		}
-
-		gameStates.Lock()
-		gameStates.m[gameID] = &GameState{
-			attackCards:    make(map[string]string),
-			pendingAttacks: make([]string, 0),
-			round:          0,
-		}
-		// Set first player as current
-		if len(gameState.Players) > 0 {
-			gameState.CurrentPlayerID = gameState.Players[0].ID
-			gameState.CurrentRound = 0
-			if err := db.SaveGame(gameState); err != nil {
-				gameStates.Unlock()
-				return "", fmt.Errorf("failed to save game: %w", err)
-			}
-		}
-		gameStates.Unlock()
-
-		return gameID, nil
-	}
-
-	// No game could be started (not enough ready players)
-	// Create a single-player game for this player
-	gameID = fmt.Sprintf("game_%d", time.Now().UnixNano())
-	deck := game.GenerateDeck()
-
-	// Select trump suit (use first card, then remove it from deck)
-	trumpSuit, deck := game.SelectTrumpSuit(deck)
-
-	gameState := &db.GameModel{
-		ID:             gameID,
-		CurrentRound:   0,
-		TrumpSuit:      trumpSuit,
-		Phase:          "attack",
-		Deck:           []string{}, // Will be set after dealing initial cards
-		DiscardedCards: []string{}, // Initialize empty discarded cards
-	}
-
-	p := &db.PlayerModel{
-		ID:        playerID,
-		Hand:      make([]string, 0, 5),
-		Connected: true,
-	}
-
-	// Deal initial 5 cards to player
-	deckIndex := 0
-	for i := 0; i < 5 && deckIndex < len(deck); i++ {
-		p.Hand = append(p.Hand, deck[deckIndex])
-		deckIndex++
-	}
-
-	// Store remaining cards in the deck
-	gameState.Deck = deck[deckIndex:]
-	gameState.Players = append(gameState.Players, p)
-	gameState.CurrentPlayerID = playerID
-	gameState.AttackerID = playerID
-
-	if err := db.SaveGame(gameState); err != nil {
-		return "", fmt.Errorf("failed to save game: %w", err)
-	}
-
-	// Initialize game state
-	gameStates.Lock()
-	gameStates.m[gameID] = &GameState{
-		attackCards:    make(map[string]string),
-		pendingAttacks: make([]string, 0),
-		round:          0,
-	}
-	gameStates.Unlock()
-
-	return gameID, nil
-}
-
 // GetLobbyPlayers retrieves all players currently in the lobby with their usernames and statistics.
 // Returns a slice of maps containing player information (id, username, ready, wins, losses).
 func GetLobbyPlayers() ([]map[string]interface{}, error) {
@@ -713,29 +609,6 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 		})
 	}
 	return players, nil
-}
-
-// sendErrorToPlayer sends an error message to a specific player via WebSocket.
-func sendErrorToPlayer(playerID string, message string) {
-	sendToPlayer(playerID, map[string]interface{}{
-		"type":    "error",
-		"message": message,
-	})
-}
-
-func findPlayerGame(playerID string) (*db.GameModel, string) {
-	gameID, err := GetActiveGameForPlayer(playerID)
-	if err != nil || gameID == "" {
-		return nil, ""
-	}
-
-	gameState, err := db.LoadGame(gameID)
-	if err != nil {
-		log.Printf("Error loading game: %v", err)
-		return nil, ""
-	}
-
-	return gameState, gameID
 }
 
 // GetActiveGameForPlayer finds an active (non-finished) game for a given player.
@@ -882,6 +755,8 @@ func handleGiveUp(playerID string) {
 		broadcastGameState(p.ID, gameID)
 		log.Printf("Broadcasting final state for game: %s, player: %v", gameID, p.ID)
 	}
+	// Broadcast lobby update to all remaining connected players
+	broadcastLobby()
 
 	log.Printf("Give up processed: Player %s gave up in game %s", playerID, gameID)
 }
@@ -909,15 +784,6 @@ func handleLeaveLobby(playerID string) {
 
 	// Broadcast lobby update to all remaining players
 	broadcastLobby()
-}
-
-func findPlayerIndex(gm *db.GameModel, playerID string) int {
-	for i, p := range gm.Players {
-		if p.ID == playerID {
-			return i
-		}
-	}
-	return -1
 }
 
 // broadcastGameState sends the current game state to a specific player.
@@ -1025,33 +891,6 @@ func broadcastGameState(playerID, gameID string) {
 	}
 
 	sendToPlayer(playerID, ev)
-}
-
-func sendToPlayer(playerID string, data map[string]interface{}) {
-	connects.Lock()
-	c := connects.m[playerID]
-	connects.Unlock()
-
-	if c == nil {
-		return
-	}
-
-	b, err := json.Marshal(data)
-	if err != nil {
-		log.Printf("Error marshaling message: %v", err)
-		return
-	}
-
-	c.Mu.Lock()
-	_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
-	err = c.Conn.WriteMessage(websocket.TextMessage, b)
-	c.Mu.Unlock()
-
-	if err != nil {
-		log.Printf("Error writing message to %s: %v", playerID, err)
-		// Now safe to call cleanup (no locked mutex)
-		cleanupConnection(playerID)
-	}
 }
 
 // handleGetUserInfo sends the current user's information via WebSocket.
