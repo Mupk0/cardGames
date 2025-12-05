@@ -1,10 +1,10 @@
-.PHONY: help setup build run test clean clean-db migrate migrate-up migrate-status dev
+.PHONY: help setup build run test clean clean-db migrate migrate-up migrate-status dev lint fmt vet
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
 	@echo ''
 	@echo 'Available targets:'
-	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 setup: ## Setup database and run migrations
 	@echo "Setting up database..."
@@ -81,5 +81,22 @@ dev: ## Run in development mode with auto-reload (requires air: go install githu
 		echo "Running without auto-reload..."; \
 		go run ./cmd/server; \
 	fi
+
+lint: ## Run linter (requires golangci-lint)
+	@if command -v golangci-lint > /dev/null; then \
+		golangci-lint run; \
+	else \
+		echo "golangci-lint not installed. Install with: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest"; \
+	fi
+
+fmt: ## Format Go code
+	@echo "Formatting Go code..."
+	@gofmt -s -w .
+	@echo "✅ Formatting complete"
+
+vet: ## Run go vet
+	@echo "Running go vet..."
+	@go vet ./...
+	@echo "✅ Vet check complete"
 
 
