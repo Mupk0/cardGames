@@ -166,8 +166,9 @@ func GetUserByID(dbConn *sql.DB, userID string) (*User, error) {
 // AuthenticateUser verifies user credentials and returns the user if authentication succeeds.
 // Returns an error with generic message "invalid credentials" if authentication fails
 // (to prevent username enumeration attacks).
+// Uses cached user lookup to reduce database queries.
 func AuthenticateUser(dbConn *sql.DB, username, password string) (*User, error) {
-	user, err := GetUserByUsername(dbConn, username)
+	user, err := GetUserByUsernameCached(dbConn, username)
 	if err != nil {
 		return nil, fmt.Errorf("invalid credentials")
 	}
@@ -180,7 +181,7 @@ func AuthenticateUser(dbConn *sql.DB, username, password string) (*User, error) 
 }
 
 // IncrementWin increments the win counter for a user by 1.
-// Updates the updated_at timestamp.
+// Updates the updated_at timestamp and invalidates the user cache.
 func IncrementWin(dbConn *sql.DB, userID string) error {
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
@@ -189,11 +190,15 @@ func IncrementWin(dbConn *sql.DB, userID string) error {
 		SET wins = wins + 1, updated_at = now()
 		WHERE id = $1
 	`, userID)
+	if err == nil {
+		// Invalidate cache since user stats changed
+		InvalidateUserCache(userID)
+	}
 	return err
 }
 
 // IncrementLoss increments the loss counter for a user by 1.
-// Updates the updated_at timestamp.
+// Updates the updated_at timestamp and invalidates the user cache.
 func IncrementLoss(dbConn *sql.DB, userID string) error {
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
@@ -202,6 +207,10 @@ func IncrementLoss(dbConn *sql.DB, userID string) error {
 		SET losses = losses + 1, updated_at = now()
 		WHERE id = $1
 	`, userID)
+	if err == nil {
+		// Invalidate cache since user stats changed
+		InvalidateUserCache(userID)
+	}
 	return err
 }
 

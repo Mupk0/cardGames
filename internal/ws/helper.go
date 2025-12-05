@@ -178,12 +178,13 @@ func findPlayerGame(playerID string) (*db.GameModel, string) {
 
 // getUsernameForPlayerID retrieves the username for a given player ID.
 // Returns the username if found, otherwise returns the player ID as fallback.
+// Uses cached lookups to reduce database queries.
 func getUsernameForPlayerID(playerID string) string {
-	userID, err := auth.GetUserIDFromPlayerID(db.Conn, playerID)
+	userID, err := auth.GetUserIDFromPlayerIDCached(db.GetConn(), playerID)
 	if err != nil {
 		return playerID // Fallback to player ID
 	}
-	user, err := auth.GetUserByID(db.Conn, userID)
+	user, err := auth.GetUserByIDCached(db.GetConn(), userID)
 	if err != nil {
 		return playerID // Fallback to player ID
 	}
@@ -276,7 +277,7 @@ func extractPlayerID(r *http.Request) (string, error) {
 // loserID is the player who lost (gets a loss), all others get wins.
 func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
 	for _, p := range gameState.Players {
-		userID, err := auth.GetUserIDFromPlayerID(db.GetConn(), p.ID)
+		userID, err := auth.GetUserIDFromPlayerIDCached(db.GetConn(), p.ID)
 		if err != nil {
 			util.LogError("Error getting user ID for player", err, "player_id", p.ID)
 			continue

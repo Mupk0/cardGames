@@ -7,8 +7,9 @@ import (
 )
 
 // handleGetUserInfo sends the current user's information via WebSocket.
+// Uses cached user lookup to reduce database queries.
 func handleGetUserInfo(playerID string) {
-	user, err := auth.GetUserByID(db.GetConn(), playerID)
+	user, err := auth.GetUserByIDCached(db.GetConn(), playerID)
 	if err != nil {
 		sendErrorToPlayer(playerID, "User not found")
 		return

@@ -479,9 +479,9 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 		wins := 0
 		losses := 0
 
-		userID, err := auth.GetUserIDFromPlayerID(db.GetConn(), e.PlayerID)
+		userID, err := auth.GetUserIDFromPlayerIDCached(db.GetConn(), e.PlayerID)
 		if err == nil {
-			user, err := auth.GetUserByID(db.GetConn(), userID)
+			user, err := auth.GetUserByIDCached(db.GetConn(), userID)
 			if err == nil {
 				wins = user.Wins
 				losses = user.Losses
