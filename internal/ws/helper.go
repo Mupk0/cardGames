@@ -2,7 +2,6 @@
 package ws
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
@@ -117,6 +116,7 @@ func checkActiveConnections() {
 }
 
 // sendToPlayer sends a message to a specific player via WebSocket.
+// Uses optimized JSON marshaling for better performance.
 func sendToPlayer(playerID string, data map[string]interface{}) {
 	connects.Lock()
 	c := connects.m[playerID]
@@ -126,7 +126,7 @@ func sendToPlayer(playerID string, data map[string]interface{}) {
 		return
 	}
 
-	b, err := json.Marshal(data)
+	b, err := util.MarshalJSON(data)
 	if err != nil {
 		util.LogError("Error marshaling message", err, "player_id", playerID)
 		return
@@ -150,6 +150,34 @@ func sendErrorToPlayer(playerID string, message string) {
 		"type":    "error",
 		"message": message,
 	})
+}
+
+// sendGameStateMessage sends a game state message using the optimized structure.
+// This is more efficient than using map[string]interface{}.
+func sendGameStateMessage(playerID string, msg *GameStateMessage) {
+	connects.Lock()
+	c := connects.m[playerID]
+	connects.Unlock()
+
+	if c == nil {
+		return
+	}
+
+	b, err := util.MarshalJSON(msg)
+	if err != nil {
+		util.LogError("Error marshaling game state message", err, "player_id", playerID)
+		return
+	}
+
+	c.Mu.Lock()
+	_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+	err = c.Conn.WriteMessage(websocket.TextMessage, b)
+	c.Mu.Unlock()
+
+	if err != nil {
+		util.LogError("Error writing game state message", err, "player_id", playerID)
+		cleanupConnection(playerID)
+	}
 }
 
 func findPlayerIndex(gm *db.GameModel, playerID string) int {

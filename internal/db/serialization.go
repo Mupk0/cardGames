@@ -1,0 +1,59 @@
+// Package db provides optimized serialization utilities for game state.
+package db
+
+import (
+	"encoding/json"
+)
+
+// marshalSliceToStrings efficiently marshals a string slice to JSON.
+// Optimized for []string which is the most common type we serialize.
+func marshalSliceToStrings(slice []string) ([]byte, error) {
+	if len(slice) == 0 {
+		return []byte("[]"), nil
+	}
+	// For string slices, we can optimize by pre-allocating buffer
+	// Estimate: 4 bytes per card (e.g., "AS,") + 2 for brackets
+	estimatedSize := len(slice)*4 + 2
+	buf := make([]byte, 0, estimatedSize)
+	buf = append(buf, '[')
+	for i, s := range slice {
+		if i > 0 {
+			buf = append(buf, ',')
+		}
+		encoded, err := json.Marshal(s)
+		if err != nil {
+			return nil, err
+		}
+		buf = append(buf, encoded...)
+	}
+	buf = append(buf, ']')
+	return buf, nil
+}
+
+// marshalGameArrays efficiently marshals game arrays (deck, pending attacks, discarded cards).
+// Uses optimized marshaling for string slices.
+func marshalGameArrays(deck, pendingAttacks, discardedCards []string) (deckJSON, pendingAttacksJSON, discardedCardsJSON []byte, err error) {
+	// Use optimized marshaling for string slices
+	deckJSON, err = marshalSliceToStrings(deck)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	pendingAttacksJSON, err = marshalSliceToStrings(pendingAttacks)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	discardedCardsJSON, err = marshalSliceToStrings(discardedCards)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	return deckJSON, pendingAttacksJSON, discardedCardsJSON, nil
+}
+
+// marshalHand efficiently marshals a player's hand to JSON.
+func marshalHand(hand []string) ([]byte, error) {
+	return marshalSliceToStrings(hand)
+}
+

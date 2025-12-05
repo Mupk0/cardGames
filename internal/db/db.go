@@ -116,22 +116,14 @@ func SaveGame(game *GameModel) error {
 		attackerID = game.CurrentPlayerID
 	}
 
-	// Marshal deck to JSON
-	deckJSON, err := json.Marshal(game.Deck)
+	// Marshal game arrays to JSON using optimized serialization
+	deckJSON, pendingAttacksJSON, discardedCardsJSON, err := marshalGameArrays(
+		game.Deck,
+		game.PendingAttacks,
+		game.DiscardedCards,
+	)
 	if err != nil {
-		return fmt.Errorf("marshal deck: %w", err)
-	}
-
-	// Marshal pending attacks to JSON
-	pendingAttacksJSON, err := json.Marshal(game.PendingAttacks)
-	if err != nil {
-		return fmt.Errorf("marshal pending attacks: %w", err)
-	}
-
-	// Marshal discarded cards to JSON
-	discardedCardsJSON, err := json.Marshal(game.DiscardedCards)
-	if err != nil {
-		return fmt.Errorf("marshal discarded cards: %w", err)
+		return fmt.Errorf("marshal game arrays: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -166,7 +158,7 @@ func SaveGame(game *GameModel) error {
 	playerDataList := make([]playerData, 0, len(game.Players))
 
 	for _, p := range game.Players {
-		handJSON, err := json.Marshal(p.Hand)
+		handJSON, err := marshalHand(p.Hand)
 		if err != nil {
 			return fmt.Errorf("marshal hand for player %s: %w", p.ID, err)
 		}

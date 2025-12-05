@@ -234,6 +234,7 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 			}
 
 			var m WebSocketMessage
+			// Use standard json.Unmarshal for incoming messages (less frequent than outgoing)
 			if err := json.Unmarshal(msg, &m); err != nil {
 				util.LogError("Error unmarshaling message", err, "player_id", playerID)
 				continue
@@ -410,7 +411,7 @@ func notifyNewGame(playerID, gameID string) {
 	}
 
 	ev := map[string]interface{}{"type": "new_game", "game_id": gameID}
-	b, err := json.Marshal(ev)
+	b, err := util.MarshalJSON(ev)
 	if err != nil {
 		util.LogError("Error marshaling new_game event", err, "player_id", playerID, "game_id", gameID)
 		return
@@ -434,7 +435,7 @@ func broadcastLobby() {
 	players, _ := GetLobbyPlayers()
 
 	ev := map[string]interface{}{"type": "lobby_update", "lobby_players": players}
-	b, err := json.Marshal(ev)
+	b, err := util.MarshalJSON(ev)
 	if err != nil {
 		util.LogError("Error marshaling lobby_update", err)
 		return
@@ -574,41 +575,27 @@ func broadcastGameState(playerID, gameID string) {
 	gs.Unlock()
 	gameStates.Unlock()
 
-	// Build scores
-	scores := make(map[string]int)
-	for _, p := range gameState.Players {
-		scores[p.ID] = p.Score
-	}
-
-	// Build players list with usernames
-	players := make([]map[string]interface{}, 0, len(gameState.Players))
+	// Build players list with usernames (using optimized structure)
+	players := make([]PlayerInfo, 0, len(gameState.Players))
 	for _, p := range gameState.Players {
 		username := getUsernameForPlayerID(p.ID)
-		players = append(players, map[string]interface{}{
-			"id":       p.ID,
-			"username": username,
-			"score":    p.Score,
+		players = append(players, PlayerInfo{
+			ID:       p.ID,
+			Username: username,
+			Score:    p.Score,
 		})
 	}
 
-	ev := map[string]interface{}{
-		"type":            "game_state",
-		"game_id":         gameID,
-		"hand":            player.Hand,
-		"round":           gameState.CurrentRound,
-		"current_player":  gameState.CurrentPlayerID,
-		"attacker_id":     gameState.AttackerID,
-		"defender_id":     gameState.DefenderID,
-		"phase":           gameState.Phase,
-		"trump_suit":      gameState.TrumpSuit,
-		"deck_size":       len(gameState.Deck),
-		"table_cards":     tableCards,
-		"pending_attacks": pendingAttacks,
-		"scores":          scores,
-		"players":         players,
-		"finished":        gameState.Finished,
-		"winner":          gameState.WinnerID,
-	}
+	// Build optimized game state message
+	msg := buildGameStateMessage(
+		gameID,
+		player.Hand,
+		gameState,
+		tableCards,
+		pendingAttacks,
+		players,
+	)
 
-	sendToPlayer(playerID, ev)
+	// Send using optimized message structure
+	sendGameStateMessage(playerID, msg)
 }
