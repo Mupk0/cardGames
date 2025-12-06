@@ -242,6 +242,24 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		}
 		gameState.DiscardedCards = append(gameState.DiscardedCards, cardsToDiscard...)
 
+		// Check for draw condition: deck is empty, one player has no cards, all cards defended
+		// Rule: If during the last attack (deck empty) one player has given up cards and other successfully covered, it's a draw
+		deckEmpty := len(gameState.Deck) == 0
+		defenderHasNoCards := player != nil && len(player.Hand) == 0
+		
+		if deckEmpty && defenderHasNoCards {
+			// Check if attacker also has no cards (both players have no cards = draw)
+			attacker := findPlayerInGame(gameState, gameState.AttackerID)
+			attackerHasNoCards := attacker != nil && len(attacker.Hand) == 0
+			
+			if attackerHasNoCards {
+				// Both players have no cards - draw
+				gs.Unlock()
+				declareDraw(gameState, gameID)
+				return
+			}
+		}
+
 		// Clear table and pass turn
 		gs.attackCards = make(map[string]string)
 		gs.pendingAttacks = make([]string, 0)        // Clear any pending attacks
@@ -381,6 +399,32 @@ func handlePickup(playerID string) {
 	for _, p := range gameState.Players {
 		broadcastGameState(p.ID, gameID)
 	}
+}
+
+// declareDraw declares a draw when deck is empty, one player has no cards, and all attacks are covered
+func declareDraw(gameState *db.GameModel, gameID string) {
+	util.LogInfo("Draw declared: deck empty, one player has no cards, all attacks covered", "game_id", gameID)
+	
+	gameState.Finished = true
+	gameState.WinnerID = "" // Empty winner ID indicates a draw
+	gameState.CurrentPlayerID = ""
+	gameState.AttackerID = ""
+	gameState.DefenderID = ""
+	gameState.Phase = gameLogic.PhaseFinished
+
+	if err := db.SaveGame(gameState); err != nil {
+		util.LogError("Error saving draw game", err, "game_id", gameID)
+		return
+	}
+
+	// No statistics update for draws (no wins or losses)
+
+	// Broadcast final state
+	for _, p := range gameState.Players {
+		broadcastGameState(p.ID, gameID)
+	}
+	
+	util.LogInfo("Draw game finished", "game_id", gameID)
 }
 
 // checkDurakWinCondition checks if game should end (only one player has cards left)

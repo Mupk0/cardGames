@@ -676,6 +676,18 @@ function updateGameState(data) {
         
         log("🏁 Game finished! Updating statistics...");
         
+        // Check if it's a draw (empty winner ID)
+        if (!data.winner || data.winner === "") {
+            const finishMessage = "🤝 Draw! Both players successfully finished with no cards remaining.";
+            log(finishMessage);
+            alert(finishMessage);
+            // Update user statistics (no change for draws)
+            setTimeout(() => {
+                loadUserStats();
+            }, 500);
+            return;
+        }
+        
         // In Durak, the "winner" field stores the loser (durak) ID
         const loserId = data.winner;
         const loser = data.players ? data.players.find(p => p.id === loserId) : null;
