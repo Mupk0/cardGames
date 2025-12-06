@@ -10,15 +10,14 @@ import (
 
 // handleEndTurn commits the attacker's pending cards to the board and switches to defend phase
 func handleEndTurn(playerID string) {
-	log.Printf("handleEndTurn called for player %s", playerID)
 	// Find which game this player is in
 	gameState, gameID := findPlayerGame(playerID)
 	if gameState == nil {
-		log.Printf("handleEndTurn: Player %s not in any active game", playerID)
+		log.Printf("Player %s not in any active game", playerID)
 		sendErrorToPlayer(playerID, "You are not in any active game")
 		return
 	}
-	log.Printf("handleEndTurn: Found game %s for player %s", gameID, playerID)
+	log.Printf("Found game %s for player %s", gameID, playerID)
 
 	if gameState.Finished {
 		sendErrorToPlayer(playerID, "Game is finished")
@@ -27,13 +26,13 @@ func handleEndTurn(playerID string) {
 
 	// Check if it's attacker's turn
 	if gameState.AttackerID != playerID {
-		log.Printf("handleEndTurn: Player %s is not the attacker (attacker is %s)", playerID, gameState.AttackerID)
+		log.Printf("Player %s is not the attacker (attacker is %s)", playerID, gameState.AttackerID)
 		sendErrorToPlayer(playerID, "Not your turn to end")
 		return
 	}
 
 	if gameState.Phase != gameLogic.PhaseAttack {
-		log.Printf("handleEndTurn: Game phase is '%s', not 'attack'", gameState.Phase)
+		log.Printf("Game phase is '%s', not 'attack'", gameState.Phase)
 		sendErrorToPlayer(playerID, "You can only end turn during attack phase")
 		return
 	}
@@ -50,11 +49,11 @@ func handleEndTurn(playerID string) {
 	// Check if there are pending attacks
 	if len(gs.pendingAttacks) == 0 {
 		gs.Unlock()
-		log.Printf("handleEndTurn: No pending attacks for player %s", playerID)
+		log.Printf("No pending attacks for player %s", playerID)
 		sendErrorToPlayer(playerID, "No cards selected to attack with")
 		return
 	}
-	log.Printf("handleEndTurn: Player %s has %d pending attack(s)", playerID, len(gs.pendingAttacks))
+	log.Printf("Player %s has %d pending attack(s)", playerID, len(gs.pendingAttacks))
 
 	// Verify player has all pending cards in hand
 	player := findPlayerInGame(gameState, playerID)
@@ -134,9 +133,9 @@ func handleEndTurn(playerID string) {
 	}
 
 	// Broadcast game state
-	log.Printf("handleEndTurn: Broadcasting game state to all players in game %s", gameID)
+	log.Printf("Broadcasting game state to all players in game %s", gameID)
 	for _, p := range gameState.Players {
 		broadcastGameState(p.ID, gameID)
 	}
-	log.Printf("handleEndTurn: Successfully completed for player %s", playerID)
+	log.Printf("Successfully completed for player %s", playerID)
 }

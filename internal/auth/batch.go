@@ -37,20 +37,21 @@ func BatchUpdateUserStats(dbConn *sql.DB, updates map[string]UserStatUpdate) err
 	argIndex := 1
 
 	for userID, update := range updates {
-		values = append(values, fmt.Sprintf("($%d, $%d, $%d)", argIndex, argIndex+1, argIndex+2))
+		// Cast values explicitly in VALUES clause to avoid type inference issues
+		values = append(values, fmt.Sprintf("($%d::TEXT, $%d::INTEGER, $%d::INTEGER)", argIndex, argIndex+1, argIndex+2))
 		args = append(args, userID, update.Wins, update.Losses)
 		argIndex += 3
 	}
 
 	// Use PostgresSQL's UPDATE ... FROM VALUES approach for efficient batch updates
-	// Cast wins and losses to INTEGER to ensure type compatibility
+	// Cast values explicitly in VALUES clause to ensure correct types
 	query := fmt.Sprintf(`
 		UPDATE users 
 		SET 
-			wins = users.wins + v.wins::INTEGER,
-			losses = users.losses + v.losses::INTEGER,
+			wins = users.wins + v.wins,
+			losses = users.losses + v.losses,
 			updated_at = now()
-		FROM (VALUES %s) AS v(user_id TEXT, wins INTEGER, losses INTEGER)
+		FROM (VALUES %s) AS v(user_id, wins, losses)
 		WHERE users.id = v.user_id
 	`, joinStrings(values, ", "))
 
