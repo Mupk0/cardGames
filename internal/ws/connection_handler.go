@@ -50,11 +50,6 @@ var pendingDisconnects = struct {
 	timers map[string]*time.Timer
 }{timers: make(map[string]*time.Timer)}
 
-// init starts the connection health checker goroutine.
-func init() {
-	go checkActiveConnectionsPeriodically()
-}
-
 // InitWebSocketUpgrader initializes the WebSocket upgrader with allowed origins.
 // This should be called during application startup.
 func InitWebSocketUpgrader(allowedOrigins []string) {
