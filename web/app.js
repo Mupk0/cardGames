@@ -1109,7 +1109,7 @@ function renderGame() {
             // Check if card can be selected based on attack rules
             let canSelect = false;
             if (isMyAttackTurn) {
-                // Attacker can select cards of same suit OR same value as existing attack cards
+                // Attacker can select only cards with the same value (rank) as existing attack cards
                 const allAttackCards = [
                     ...(gameState.pendingAttacks || []),
                     ...Object.keys(gameState.tableCards || {})
@@ -1119,14 +1119,13 @@ function renderGame() {
                     // First card can always be selected
                     canSelect = true;
                 } else {
-                    // Check if card matches suit OR value of any existing attack card
+                    // Check if card matches value (rank) of any existing attack card
                     const cardValue = parseCard(card).value;
-                    const cardSuit = parseCard(card).suit;
                     
                     canSelect = allAttackCards.some(attackCard => {
                         const attackValue = parseCard(attackCard).value;
-                        const attackSuit = parseCard(attackCard).suit;
-                        return attackValue === cardValue || attackSuit === cardSuit;
+                        // Same value (rank) - only allowed option
+                        return attackValue === cardValue;
                     });
                 }
                 
@@ -1154,7 +1153,7 @@ function renderGame() {
                 if ((isMyAttackTurn || isMyDefendTurn) && !gameState.finished && canSelect) {
                     playCard(card);
                 } else if (isMyAttackTurn && !canSelect) {
-                    alert("You can only select cards of the same suit or same value as existing attack cards");
+                    alert("You can only select cards with the same value (rank) as existing attack cards");
                 }
             };
             handEl.appendChild(cardDiv);

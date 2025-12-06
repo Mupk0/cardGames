@@ -111,7 +111,8 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 		}
 	}
 
-	// If there are already pending or committed attack cards, check if new card matches suit OR value
+	// If there are already pending or committed attack cards, check if new card matches value
+	// Rule: User can select only cards with the same value (rank) as existing attack cards
 	allAttackCards := make([]string, 0)
 	for ac := range gs.attackCards {
 		allAttackCards = append(allAttackCards, ac)
@@ -120,20 +121,20 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 
 	if len(allAttackCards) > 0 {
 		newCardValue := gameLogic.GetCardValue(card)
-		newCardSuit := gameLogic.GetCardSuit(card)
 		canAdd := false
+		
 		for _, attackCard := range allAttackCards {
 			attackCardValue := gameLogic.GetCardValue(attackCard)
-			attackCardSuit := gameLogic.GetCardSuit(attackCard)
-			// Card can be added if it matches suit OR value of any existing attack card
-			if attackCardValue == newCardValue || attackCardSuit == newCardSuit {
+			
+			// Card can be added only if it has the same value (rank) as any existing attack card
+			if attackCardValue == newCardValue {
 				canAdd = true
 				break
 			}
 		}
 		if !canAdd {
 			gs.Unlock()
-			sendErrorToPlayer(playerID, "You can only add cards of the same suit or same value as existing attack cards")
+			sendErrorToPlayer(playerID, "You can only select cards with the same value (rank) as existing attack cards")
 			return
 		}
 	}
