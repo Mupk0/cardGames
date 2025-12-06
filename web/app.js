@@ -1,5 +1,4 @@
 let socket = null;
-let connectionCheckerInterval = null;
 let sessionExpired = false; // Flag to track if session expired (prevents reconnection)
 let gameState = {
     gameId: null,
@@ -1390,48 +1389,6 @@ function updateConnectionStatus(connected) {
         statusEl.textContent = "Disconnected";
         statusEl.className = "status-badge waiting";
     }
-}
-
-// Check WebSocket connection health every 2 seconds
-function checkSocketConnection() {
-    if (!socket) {
-        log("🔍 [Connection Check] No socket connection");
-        updateConnectionStatus(false);
-        return;
-    }
-
-    const state = socket.readyState;
-    let stateName;
-    let isHealthy;
-
-    switch (state) {
-        case WebSocket.CONNECTING:
-            stateName = "Connecting";
-            isHealthy = false;
-            break;
-        case WebSocket.OPEN:
-            stateName = "Open";
-            isHealthy = true;
-            break;
-        case WebSocket.CLOSING:
-            stateName = "Closing";
-            isHealthy = false;
-            break;
-        case WebSocket.CLOSED:
-            stateName = "Closed";
-            isHealthy = false;
-            break;
-        default:
-            stateName = "Unknown";
-            isHealthy = false;
-    }
-
-    // Log connection status
-    const timestamp = new Date().toLocaleTimeString();
-    log(`🔍 [Connection Check ${timestamp}] Socket state: ${stateName} (${state})`);
-
-    // Update UI status
-    updateConnectionStatus(isHealthy);
 }
 
 // Card utility functions
