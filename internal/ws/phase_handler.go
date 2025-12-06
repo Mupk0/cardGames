@@ -14,7 +14,7 @@ const (
 	MinHandSize = 6
 )
 
-// handlePlayCardDurak processes a card play action in Durak game.
+// handlePlayCard processes a card play action in Durak game.
 // Durak rules:
 // - Attacker plays a card
 // - Defender must beat it (higher same suit OR any trump)
@@ -22,13 +22,13 @@ const (
 // - If defender beats, attacker can add more cards (same rank as any on table)
 // - If defender beats all, cards go to discard, turn passes
 // - Win condition: last player with cards loses (durak)
-func handlePlayCardDurak(playerID string, msg WebSocketMessage) {
+func handlePlayCard(playerID string, msg WebSocketMessage) {
 	card, _ := msg["card"].(string)
 	if card == "" {
 		sendErrorToPlayer(playerID, "Invalid card")
 		return
 	}
-	
+
 	// Validate card format
 	if err := util.ValidateCard(card); err != nil {
 		sendErrorToPlayer(playerID, err.Error())
@@ -176,7 +176,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		sendErrorToPlayer(playerID, "You must specify which attack card to beat")
 		return
 	}
-	
+
 	// Validate attack card format
 	if err := util.ValidateCard(attackCard); err != nil {
 		sendErrorToPlayer(playerID, fmt.Sprintf("Invalid attack card: %v", err))

@@ -43,7 +43,7 @@ func (rl *RateLimiter) Allow(key string) bool {
 	}
 
 	// Remove requests outside the time window
-	validRequests := []time.Time{}
+	var validRequests []time.Time
 	for _, reqTime := range requests {
 		if reqTime.After(cutoff) {
 			validRequests = append(validRequests, reqTime)
@@ -70,7 +70,7 @@ func (rl *RateLimiter) cleanup() {
 		rl.mu.Lock()
 		cutoff := time.Now().Add(-rl.window)
 		for key, requests := range rl.requests {
-			validRequests := []time.Time{}
+			var validRequests []time.Time
 			for _, reqTime := range requests {
 				if reqTime.After(cutoff) {
 					validRequests = append(validRequests, reqTime)
@@ -85,4 +85,3 @@ func (rl *RateLimiter) cleanup() {
 		rl.mu.Unlock()
 	}
 }
-

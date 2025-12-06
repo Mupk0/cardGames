@@ -27,7 +27,7 @@ func handleGetGameState(playerID string, gameID string) {
 		}
 		// Ensure game state is initialized before sending
 		_, isNew := ensureGameStateInitialized(gameID, gameState)
-		if isNew {
+		if isNew && gameState != nil {
 			util.LogInfo("Initialized game state on get_game_state request", "game_id", gameID, "pending_attacks", len(gameState.PendingAttacks))
 		}
 		broadcastGameState(playerID, gameID)
@@ -49,4 +49,3 @@ func handleGetActiveGame(playerID string) {
 		},
 	})
 }
-

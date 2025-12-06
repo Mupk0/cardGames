@@ -1,9 +1,7 @@
-// Package ws helper functions for connection management and health checking.
+// Package ws helper functions for game state management and message sending.
 package ws
 
 import (
-	"fmt"
-	"net/http"
 	"sync"
 	"time"
 
@@ -44,76 +42,6 @@ func (sc *SafeConnect) IsHealthy() bool {
 	return err == nil
 }
 
-// checkActiveConnectionsPeriodically runs a health check on all active connections every 2 seconds.
-func checkActiveConnectionsPeriodically() {
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-
-	for range ticker.C {
-		checkActiveConnections()
-	}
-}
-
-// checkActiveConnections checks the health of all active connections and logs detailed information.
-func checkActiveConnections() {
-	connections.Lock()
-	playerIDs := make([]string, 0, len(connections.connections))
-	for playerID := range connections.connections {
-		playerIDs = append(playerIDs, playerID)
-	}
-	connections.Unlock()
-
-	if len(playerIDs) == 0 {
-		util.LogDebug("Connection check: No active connections")
-		return
-	}
-
-	util.LogDebug("Connection check started", "total_connections", len(playerIDs))
-
-	healthyCount := 0
-	unhealthyCount := 0
-
-	for _, playerID := range playerIDs {
-		connections.Lock()
-		conn := connections.connections[playerID]
-		connections.Unlock()
-
-		if conn == nil {
-			unhealthyCount++
-			util.LogWarn("Connection is nil", "player_id", playerID)
-			continue
-		}
-
-		// Check connection health
-		isHealthy := conn.IsHealthy()
-
-		// Get game information for this player
-		gameID, err := GetActiveGameForPlayer(playerID)
-		gameInfo := "No active game"
-		if err == nil && gameID != "" {
-			gameInfo = fmt.Sprintf("Game: %s", gameID)
-		}
-
-		// Get username if available
-		username := getUsernameForPlayerID(playerID)
-
-		if isHealthy {
-			healthyCount++
-			util.LogDebug("Connection healthy", "player_id", playerID, "username", username, "game_info", gameInfo)
-		} else {
-			unhealthyCount++
-			util.LogWarn("Connection unhealthy", "player_id", playerID, "username", username, "game_info", gameInfo)
-			// Clean up unhealthy connection
-			util.LogInfo("Cleaning up unhealthy connection", "player_id", playerID)
-			cleanupConnection(playerID)
-		}
-	}
-
-	util.LogInfo("Connection check summary", 
-		"healthy", healthyCount, 
-		"unhealthy", unhealthyCount, 
-		"total", len(playerIDs))
-}
 
 // sendToPlayer sends a message to a specific player via WebSocket.
 // Uses optimized JSON marshaling for better performance.
@@ -265,41 +193,6 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 	return gs, false
 }
 
-// extractPlayerID extracts and validates the player ID from the HTTP request.
-// It tries to get a JWT token from query parameter or Authorization header,
-// validates it, and returns the user ID. Falls back to player_id query param
-// or RemoteAddr for backward compatibility.
-func extractPlayerID(r *http.Request) (string, error) {
-	// Try to get JWT token from query or header
-	tokenString := r.URL.Query().Get("token")
-	if tokenString == "" {
-		authHeader := r.Header.Get("Authorization")
-		if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-			tokenString = authHeader[7:]
-		}
-	}
-
-	// If token provided, validate it
-	if tokenString != "" {
-		claims, err := auth.ValidateToken(tokenString)
-		if err != nil {
-			return "", fmt.Errorf("invalid JWT token: %w", err)
-		}
-		util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)
-		return claims.UserID, nil
-	}
-
-	// Fallback to player_id query param for backward compatibility
-	playerID := r.URL.Query().Get("player_id")
-	if playerID == "" {
-		playerID = r.RemoteAddr
-	}
-	if playerID == "" {
-		return "", fmt.Errorf("invalid player ID")
-	}
-	util.LogInfo("WebSocket connection using player_id", "player_id", playerID)
-	return playerID, nil
-}
 
 // updatePlayerStatistics updates win/loss statistics for all players in a game.
 // loserID is the player who lost (gets a loss), all others get wins.

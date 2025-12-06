@@ -47,7 +47,7 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Create user
-	user, err := CreateUser(db.Conn, req.Username, req.Email, req.Password)
+	user, err := CreateUser(req.Username, req.Email, req.Password)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(JSONResponse{

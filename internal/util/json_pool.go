@@ -46,12 +46,3 @@ func MarshalJSON(v interface{}) ([]byte, error) {
 	copy(output, result)
 	return output, nil
 }
-
-// MarshalJSONFast marshals data to JSON with minimal allocations.
-// For simple types, this can be faster than MarshalJSON.
-func MarshalJSONFast(v interface{}) ([]byte, error) {
-	// For simple cases, use standard json.Marshal
-	// For complex cases with high frequency, use MarshalJSON
-	return json.Marshal(v)
-}
-

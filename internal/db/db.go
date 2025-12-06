@@ -55,8 +55,8 @@ func InitDB(dsn string) {
 		os.Exit(1)
 	}
 	util.LogInfo("Database connection established",
-		"max_open_conns", ConnectionPoolMaxOpen,
-		"max_idle_conns", ConnectionPoolMaxIdle,
+		"max_open_connections", ConnectionPoolMaxOpen,
+		"max_idle_connections", ConnectionPoolMaxIdle,
 		"conn_max_lifetime", ConnectionMaxLifetime,
 	)
 }
@@ -187,7 +187,8 @@ func SaveGame(game *GameModel) error {
             INSERT INTO players (id, connected, user_id) VALUES %s
             ON CONFLICT (id) DO UPDATE SET 
                 connected = EXCLUDED.connected,
-                user_id = COALESCE(players.user_id, EXCLUDED.user_id)
+                user_id = COALESCE(players.user_id, EXCLUDED.user_id),
+                updated_at = now()
         `, joinStrings(playerValues, ", "))
 
 		_, err = tx.ExecContext(ctx, playerQuery, playerArgs...)
@@ -442,8 +443,8 @@ func UpdatePlayerConnected(playerID string, connected bool) error {
 
 // joinStrings joins a slice of strings with a separator.
 // This is a helper function for building SQL VALUES clauses.
-func joinStrings(strs []string, sep string) string {
-	return strings.Join(strs, sep)
+func joinStrings(inputStrings []string, sep string) string {
+	return strings.Join(inputStrings, sep)
 }
 
 // GetActiveGameForPlayer finds an active (non-finished) game for a given player.

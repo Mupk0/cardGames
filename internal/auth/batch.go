@@ -9,7 +9,7 @@ import (
 	"github.com/example/cardgame-backend/internal/util"
 )
 
-// BatchUpdateUserStats updates win/loss statistics for multiple users in a single database operation.
+// UserStatUpdate updates win/loss statistics for multiple users in a single database operation.
 // This is more efficient than calling IncrementWin/IncrementLoss individually for each user.
 // The updates map should contain userID -> update struct with wins and losses to add.
 type UserStatUpdate struct {
@@ -29,19 +29,19 @@ func BatchUpdateUserStats(dbConn *sql.DB, updates map[string]UserStatUpdate) err
 
 	// Build the SQL query using VALUES clause for efficient batch updates
 	// This is more efficient than multiple individual UPDATE statements
-	// We'll use PostgreSQL's UPDATE ... FROM VALUES approach
-	
+	// We'll use PostgresSQL's UPDATE ... FROM VALUES approach
+
 	// Build VALUES clause for the update
 	var values []string
 	var args []interface{}
 	argIndex := 1
-	
+
 	for userID, update := range updates {
 		values = append(values, fmt.Sprintf("($%d, $%d, $%d)", argIndex, argIndex+1, argIndex+2))
 		args = append(args, userID, update.Wins, update.Losses)
 		argIndex += 3
 	}
-	
+
 	// Use PostgreSQL's UPDATE ... FROM VALUES approach for efficient batch updates
 	query := fmt.Sprintf(`
 		UPDATE users 
@@ -80,4 +80,3 @@ func joinStrings(strs []string, sep string) string {
 	}
 	return result
 }
-

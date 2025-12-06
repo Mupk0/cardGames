@@ -84,13 +84,3 @@ func ValidatePassword(password string) error {
 	}
 	return nil
 }
-
-// SanitizeString removes leading/trailing whitespace and limits length.
-func SanitizeString(s string, maxLen int) string {
-	s = strings.TrimSpace(s)
-	if len(s) > maxLen {
-		s = s[:maxLen]
-	}
-	return s
-}
-

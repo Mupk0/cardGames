@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"os/signal"
@@ -19,18 +20,18 @@ import (
 func main() {
 	// Initialize structured logger first
 	util.InitLogger()
-	
+
 	cfg := util.LoadConfig()
-	
+
 	// Initialize JWT with secret from config
 	auth.InitJWT(cfg.JWTSecret)
-	
+
 	// Initialize WebSocket upgrader with allowed origins
 	ws.InitWebSocketUpgrader(cfg.AllowedOrigins)
-	
+
 	// Initialize database
 	db.InitDB(cfg.DatabaseURL)
-	
+
 	// Initialize database query timeout
 	db.InitQueryTimeout(cfg.QueryTimeout)
 	util.LogInfo("Database query timeout configured", "timeout", cfg.QueryTimeout)
@@ -51,7 +52,7 @@ func main() {
 	// Public auth endpoints with rate limiting
 	authHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(auth.RegisterHandler))
 	mux.Handle("/api/register", authHandler)
-	
+
 	loginHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(auth.LoginHandler))
 	mux.Handle("/api/login", loginHandler)
 
@@ -68,7 +69,7 @@ func main() {
 			util.CORSMiddleware(cfg.AllowedOrigins)(mux),
 		),
 	)
-	util.LogInfo("Max request body size configured", 
+	util.LogInfo("Max request body size configured",
 		"max_body_size_bytes", cfg.MaxRequestBodySize,
 		"max_body_size_mb", float64(cfg.MaxRequestBodySize)/(1024*1024))
 
@@ -93,28 +94,32 @@ func main() {
 		}
 	}()
 
-	util.LogInfo("Server starting", 
+	util.LogInfo("Server starting",
 		"addr", cfg.HTTPAddr,
 		"allowed_origins", cfg.AllowedOrigins,
 		"max_body_size", cfg.MaxRequestBodySize,
 	)
-	
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		util.LogError("Server failed to start", err)
 		os.Exit(1)
 	}
-	
+
 	util.LogInfo("Server stopped")
 }
 
 // healthCheckHandler provides a health check endpoint for monitoring.
-func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
+func healthCheckHandler(w http.ResponseWriter, _ *http.Request) {
 	// Check database connection
 	if err := db.Conn.Ping(); err != nil {
 		http.Error(w, "unhealthy: database connection failed", http.StatusServiceUnavailable)
 		return
 	}
-	
+
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte("ok"))
+	_, err := w.Write([]byte("ok"))
+	if err != nil {
+		util.LogError("Server failed to write", err)
+		return
+	}
 }

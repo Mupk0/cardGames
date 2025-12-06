@@ -77,13 +77,28 @@ func IsTrump(card, trumpSuit string) bool {
 //   - Within the same category (trump or non-trump), higher value wins
 //   - If both are non-trump, they must be the same suit
 //   - If both are trump, higher value wins
+//   - Equal values cannot beat (defending card must be strictly higher)
 //
 // Returns true if defendingCard can beat attackingCard.
+// Returns false if cards are invalid or cannot be compared.
 func CanBeat(attackingCard, defendingCard, trumpSuit string) bool {
+	// Validate that we can extract suit and value from both cards
 	attackingSuit := GetCardSuit(attackingCard)
 	defendingSuit := GetCardSuit(defendingCard)
 	attackingValue := GetCardValue(attackingCard)
 	defendingValue := GetCardValue(defendingCard)
+
+	// If we can't extract valid suit or value, return false
+	if attackingSuit == "" || defendingSuit == "" || attackingValue == "" || defendingValue == "" {
+		return false
+	}
+
+	// Validate that card values exist in CardValueOrder
+	attackingVal, attackingValOk := CardValueOrder[attackingValue]
+	defendingVal, defendingValOk := CardValueOrder[defendingValue]
+	if !attackingValOk || !defendingValOk {
+		return false
+	}
 
 	attackingIsTrump := IsTrump(attackingCard, trumpSuit)
 	defendingIsTrump := IsTrump(defendingCard, trumpSuit)
@@ -98,9 +113,7 @@ func CanBeat(attackingCard, defendingCard, trumpSuit string) bool {
 
 	// Both are trump or both are non-trump
 	if attackingIsTrump && defendingIsTrump {
-		// Both trump: higher value wins
-		attackingVal := CardValueOrder[attackingValue]
-		defendingVal := CardValueOrder[defendingValue]
+		// Both trump: higher value wins (strictly greater)
 		return defendingVal > attackingVal
 	}
 
@@ -109,8 +122,7 @@ func CanBeat(attackingCard, defendingCard, trumpSuit string) bool {
 		return false
 	}
 
-	attackingVal := CardValueOrder[attackingValue]
-	defendingVal := CardValueOrder[defendingValue]
+	// Same suit, non-trump: defending card must have strictly higher value
 	return defendingVal > attackingVal
 }
 

@@ -26,11 +26,6 @@ func WithTimeout() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), timeout)
 }
 
-// WithCustomTimeout creates a context with a custom timeout.
-func WithCustomTimeout(duration time.Duration) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), duration)
-}
-
 // ExecContext executes a query with context and timeout.
 func ExecContext(ctx context.Context, query string, args ...interface{}) (sql.Result, error) {
 	return Conn.ExecContext(ctx, query, args...)
@@ -50,4 +45,3 @@ func QueryRowContext(ctx context.Context, query string, args ...interface{}) *sq
 func BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error) {
 	return Conn.BeginTx(ctx, opts)
 }
-

@@ -2,13 +2,12 @@
 package util
 
 import (
-	"context"
 	"log/slog"
 	"os"
 )
 
 var (
-	// Logger is the global structured logger instance
+	// Logger is the global-structured logger instance
 	Logger *slog.Logger
 )
 
@@ -28,27 +27,6 @@ func InitLogger() {
 		// Use JSON handler for production (better for log aggregation)
 		Logger = slog.New(slog.NewJSONHandler(os.Stdout, opts))
 	}
-}
-
-// WithContext creates a logger with context fields.
-func WithContext(ctx context.Context) *slog.Logger {
-	if Logger == nil {
-		InitLogger()
-	}
-	
-	// Extract request ID from context if available
-	if requestID := GetRequestID(ctx); requestID != "" {
-		return Logger.With("request_id", requestID)
-	}
-	return Logger
-}
-
-// WithFields creates a logger with additional fields.
-func WithFields(fields ...any) *slog.Logger {
-	if Logger == nil {
-		InitLogger()
-	}
-	return Logger.With(fields...)
 }
 
 // LogError logs an error with context.
@@ -83,4 +61,3 @@ func LogDebug(msg string, fields ...any) {
 	}
 	Logger.Debug(msg, fields...)
 }
-

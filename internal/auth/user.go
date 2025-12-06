@@ -15,8 +15,18 @@ import (
 )
 
 const (
-	// MinPasswordLength is the minimum required password length
-	MinPasswordLength = 6
+	// SQL query to select all user fields
+	selectUserFields = `SELECT id, username, email, password_hash, wins, losses, created_at, updated_at FROM users`
+	// SQL query to insert a new user
+	insertUserQuery = `
+		INSERT INTO users (id, username, email, password_hash, wins, losses, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, 0, 0, now(), now())
+		RETURNING created_at, updated_at
+	`
+	// SQL query to increment wins
+	incrementWinQuery = `UPDATE users SET wins = wins + 1, updated_at = now() WHERE id = $1`
+	// SQL query to increment losses
+	incrementLossQuery = `UPDATE users SET losses = losses + 1, updated_at = now() WHERE id = $1`
 )
 
 // User represents a user account in the system with authentication and statistics.
@@ -48,7 +58,7 @@ func CheckPasswordHash(password, hash string) bool {
 // CreateUser creates a new user account with the provided credentials.
 // Validates input, hashes the password, and stores the user in the database.
 // Returns the created User or an error if validation or database operation fails.
-func CreateUser(dbConn *sql.DB, username, email, password string) (*User, error) {
+func CreateUser(username, email, password string) (*User, error) {
 	// Validate input using validation utilities
 	if err := util.ValidateUsername(username); err != nil {
 		return nil, err
@@ -72,12 +82,6 @@ func CreateUser(dbConn *sql.DB, username, email, password string) (*User, error)
 	}
 
 	// Insert user
-	query := `
-		INSERT INTO users (id, username, email, password_hash, wins, losses, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, 0, 0, now(), now())
-		RETURNING created_at, updated_at
-	`
-
 	user := &User{
 		ID:           userID,
 		Username:     username,
@@ -87,9 +91,40 @@ func CreateUser(dbConn *sql.DB, username, email, password string) (*User, error)
 
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
-	err = db.QueryRowContext(ctx, query, userID, username, emailPtr, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
+	err = db.QueryRowContext(ctx, insertUserQuery, userID, username, emailPtr, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create user: %w", err)
+	}
+
+	return user, nil
+}
+
+// scanUserFromRow scans a user from a database row, handling nullable email field.
+func scanUserFromRow(row *sql.Row) (*User, error) {
+	user := &User{}
+	var email sql.NullString
+
+	err := row.Scan(
+		&user.ID,
+		&user.Username,
+		&email,
+		&user.PasswordHash,
+		&user.Wins,
+		&user.Losses,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("user not found")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user: %w", err)
+	}
+
+	// Handle nullable email
+	if email.Valid {
+		user.Email = &email.String
 	}
 
 	return user, nil
@@ -98,69 +133,23 @@ func CreateUser(dbConn *sql.DB, username, email, password string) (*User, error)
 // GetUserByUsername retrieves a user from the database by username.
 // Returns the User or an error if the user is not found or database operation fails.
 func GetUserByUsername(dbConn *sql.DB, username string) (*User, error) {
-	user := &User{}
-	var email sql.NullString
-
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
-	query := `SELECT id, username, email, password_hash, wins, losses, created_at, updated_at FROM users WHERE username = $1`
-	err := dbConn.QueryRowContext(ctx, query, username).Scan(
-		&user.ID,
-		&user.Username,
-		&email,
-		&user.PasswordHash,
-		&user.Wins,
-		&user.Losses,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
 
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("user not found")
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user: %w", err)
-	}
-
-	if email.Valid {
-		user.Email = &email.String
-	}
-
-	return user, nil
+	query := selectUserFields + ` WHERE username = $1`
+	row := dbConn.QueryRowContext(ctx, query, username)
+	return scanUserFromRow(row)
 }
 
 // GetUserByID retrieves a user from the database by user ID.
 // Returns the User or an error if the user is not found or database operation fails.
 func GetUserByID(dbConn *sql.DB, userID string) (*User, error) {
-	user := &User{}
-	var email sql.NullString
-
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
-	query := `SELECT id, username, email, password_hash, wins, losses, created_at, updated_at FROM users WHERE id = $1`
-	err := dbConn.QueryRowContext(ctx, query, userID).Scan(
-		&user.ID,
-		&user.Username,
-		&email,
-		&user.PasswordHash,
-		&user.Wins,
-		&user.Losses,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
 
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("user not found")
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user: %w", err)
-	}
-
-	if email.Valid {
-		user.Email = &email.String
-	}
-
-	return user, nil
+	query := selectUserFields + ` WHERE id = $1`
+	row := dbConn.QueryRowContext(ctx, query, userID)
+	return scanUserFromRow(row)
 }
 
 // AuthenticateUser verifies user credentials and returns the user if authentication succeeds.
@@ -180,16 +169,12 @@ func AuthenticateUser(dbConn *sql.DB, username, password string) (*User, error) 
 	return user, nil
 }
 
-// IncrementWin increments the win counter for a user by 1.
-// Updates the updated_at timestamp and invalidates the user cache.
-func IncrementWin(dbConn *sql.DB, userID string) error {
+// incrementUserStat increments a user statistic and invalidates the cache.
+func incrementUserStat(dbConn *sql.DB, userID string, query string) error {
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
-	_, err := dbConn.ExecContext(ctx, `
-		UPDATE users 
-		SET wins = wins + 1, updated_at = now()
-		WHERE id = $1
-	`, userID)
+
+	_, err := dbConn.ExecContext(ctx, query, userID)
 	if err == nil {
 		// Invalidate cache since user stats changed
 		InvalidateUserCache(userID)
@@ -197,21 +182,16 @@ func IncrementWin(dbConn *sql.DB, userID string) error {
 	return err
 }
 
+// IncrementWin increments the win counter for a user by 1.
+// Updates the updated_at timestamp and invalidates the user cache.
+func IncrementWin(dbConn *sql.DB, userID string) error {
+	return incrementUserStat(dbConn, userID, incrementWinQuery)
+}
+
 // IncrementLoss increments the loss counter for a user by 1.
 // Updates the updated_at timestamp and invalidates the user cache.
 func IncrementLoss(dbConn *sql.DB, userID string) error {
-	ctx, cancel := db.WithTimeout()
-	defer cancel()
-	_, err := dbConn.ExecContext(ctx, `
-		UPDATE users 
-		SET losses = losses + 1, updated_at = now()
-		WHERE id = $1
-	`, userID)
-	if err == nil {
-		// Invalidate cache since user stats changed
-		InvalidateUserCache(userID)
-	}
-	return err
+	return incrementUserStat(dbConn, userID, incrementLossQuery)
 }
 
 // GetUserIDFromPlayerID retrieves the user_id associated with a player_id.
@@ -220,13 +200,19 @@ func IncrementLoss(dbConn *sql.DB, userID string) error {
 func GetUserIDFromPlayerID(dbConn *sql.DB, playerID string) (string, error) {
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
+
 	var userID sql.NullString
 	err := dbConn.QueryRowContext(ctx, `SELECT user_id FROM players WHERE id = $1`, playerID).Scan(&userID)
 	if err != nil {
-		return "", err
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", fmt.Errorf("player %s not found", playerID)
+		}
+		return "", fmt.Errorf("failed to get user ID from player ID: %w", err)
 	}
+
 	if !userID.Valid {
 		return "", fmt.Errorf("player %s has no associated user", playerID)
 	}
+
 	return userID.String, nil
 }
