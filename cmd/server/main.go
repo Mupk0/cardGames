@@ -41,6 +41,9 @@ func main() {
 		util.LogWarn("Failed to reset connections", "error", err)
 	}
 
+	// Start turn timeout checker
+	ws.StartTurnTimeoutChecker()
+
 	// Create rate limiters
 	authRateLimiter := util.NewRateLimiter(5, time.Minute) // 5 requests per minute for auth endpoints
 

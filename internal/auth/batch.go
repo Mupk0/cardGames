@@ -42,14 +42,15 @@ func BatchUpdateUserStats(dbConn *sql.DB, updates map[string]UserStatUpdate) err
 		argIndex += 3
 	}
 
-	// Use PostgreSQL's UPDATE ... FROM VALUES approach for efficient batch updates
+	// Use PostgresSQL's UPDATE ... FROM VALUES approach for efficient batch updates
+	// Cast wins and losses to INTEGER to ensure type compatibility
 	query := fmt.Sprintf(`
 		UPDATE users 
 		SET 
-			wins = users.wins + v.wins,
-			losses = users.losses + v.losses,
+			wins = users.wins + v.wins::INTEGER,
+			losses = users.losses + v.losses::INTEGER,
 			updated_at = now()
-		FROM (VALUES %s) AS v(user_id, wins, losses)
+		FROM (VALUES %s) AS v(user_id TEXT, wins INTEGER, losses INTEGER)
 		WHERE users.id = v.user_id
 	`, joinStrings(values, ", "))
 

@@ -510,6 +510,35 @@ func GetActiveGameForPlayer(playerID string) (string, error) {
 	return gameID, nil
 }
 
+// GetActiveGames returns all active (non-finished) game IDs from the database.
+func GetActiveGames() ([]string, error) {
+	ctx, cancel := WithTimeout()
+	defer cancel()
+
+	rows, err := QueryContext(ctx, `
+		SELECT id FROM games WHERE finished = false
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("get active games: query: %w", err)
+	}
+	defer rows.Close()
+
+	var gameIDs []string
+	for rows.Next() {
+		var gameID string
+		if err := rows.Scan(&gameID); err != nil {
+			return nil, fmt.Errorf("get active games: scan game ID: %w", err)
+		}
+		gameIDs = append(gameIDs, gameID)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get active games: rows error: %w", err)
+	}
+
+	return gameIDs, nil
+}
+
 // RemovePlayerFromGame removes a player from a specific game in the game_players table.
 // This is typically called when a player disconnects from a finished game.
 func RemovePlayerFromGame(playerID, gameID string) error {

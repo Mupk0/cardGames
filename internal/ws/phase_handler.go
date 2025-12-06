@@ -12,7 +12,7 @@ import (
 
 const (
 	// MinHandSize is the minimum number of cards each player should have after drawing from deck
-	MinHandSize = 6
+	MinHandSize = 5
 )
 
 // handlePlayCard processes a card play action in Durak game.
@@ -123,10 +123,10 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 	if len(allAttackCards) > 0 {
 		newCardValue := gameLogic.GetCardValue(card)
 		canAdd := false
-		
+
 		for _, attackCard := range allAttackCards {
 			attackCardValue := gameLogic.GetCardValue(attackCard)
-			
+
 			// Card can be added only if it has the same value (rank) as any existing attack card
 			if attackCardValue == newCardValue {
 				canAdd = true
@@ -247,12 +247,12 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		// Rule: If during the last attack (deck empty) one player has given up cards and other successfully covered, it's a draw
 		deckEmpty := len(gameState.Deck) == 0
 		defenderHasNoCards := player != nil && len(player.Hand) == 0
-		
+
 		if deckEmpty && defenderHasNoCards {
 			// Check if attacker also has no cards (both players have no cards = draw)
 			attacker := findPlayerInGame(gameState, gameState.AttackerID)
 			attackerHasNoCards := attacker != nil && len(attacker.Hand) == 0
-			
+
 			if attackerHasNoCards {
 				// Both players have no cards - draw
 				gs.Unlock()
@@ -407,7 +407,7 @@ func handlePickup(playerID string) {
 // declareDraw declares a draw when deck is empty, one player has no cards, and all attacks are covered
 func declareDraw(gameState *db.GameModel, gameID string) {
 	util.LogInfo("Draw declared: deck empty, one player has no cards, all attacks covered", "game_id", gameID)
-	
+
 	gameState.Finished = true
 	gameState.WinnerID = "" // Empty winner ID indicates a draw
 	gameState.CurrentPlayerID = ""
@@ -426,7 +426,7 @@ func declareDraw(gameState *db.GameModel, gameID string) {
 	for _, p := range gameState.Players {
 		broadcastGameState(p.ID, gameID)
 	}
-	
+
 	util.LogInfo("Draw game finished", "game_id", gameID)
 }
 
