@@ -158,7 +158,7 @@ func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
 
 // broadcastGameState sends the current game state to a specific player.
 // It loads the game from the database and sends all relevant information including
-// players, scores, current round, table cards, and the player's hand.
+// players, current round, table cards, and the player's hand.
 func broadcastGameState(playerID, gameID string) {
 	gameState, err := db.LoadGame(gameID)
 	if err != nil {
@@ -222,7 +222,6 @@ func broadcastGameState(playerID, gameID string) {
 		players = append(players, PlayerInfo{
 			ID:       p.ID,
 			Username: username,
-			Score:    p.Score,
 		})
 	}
 

@@ -61,12 +61,11 @@ func InitDB(dsn string) {
 	)
 }
 
-// PlayerModel represents a player in a game with their hand, score, and connection status.
+// PlayerModel represents a player in a game with their hand and connection status.
 // This model is used for game state persistence and is separate from the users table.
 type PlayerModel struct {
 	ID        string   // Player ID (same as user ID for authenticated users)
 	Hand      []string // Cards currently in player's hand (e.g., ["AS", "10H", "KD"])
-	Score     int      // Current score (number of rounds won)
 	Connected bool     // Whether player is currently connected via WebSocket
 }
 
@@ -88,7 +87,7 @@ type GameModel struct {
 	Finished        bool                // Whether the game has ended
 }
 
-// SaveGame saves or updates the complete game state including all players' hands and scores.
+// SaveGame saves or updates the complete game state including all players' hands.
 // It uses a transaction to ensure atomicity. If the game already exists, it updates it.
 // This function also ensures players exist in the players table and links them to users.
 func SaveGame(game *GameModel) error {
@@ -153,7 +152,6 @@ func SaveGame(game *GameModel) error {
 		id        string
 		connected bool
 		handJSON  []byte
-		score     int
 	}
 	playerDataList := make([]playerData, 0, len(game.Players))
 
@@ -166,7 +164,6 @@ func SaveGame(game *GameModel) error {
 			id:        p.ID,
 			connected: p.Connected,
 			handJSON:  handJSON,
-			score:     p.Score,
 		})
 	}
 
@@ -198,18 +195,18 @@ func SaveGame(game *GameModel) error {
 
 		// Build VALUES clause for game_players
 		gpValues := make([]string, 0, len(playerDataList))
-		gpArgs := make([]interface{}, 0, len(playerDataList)*4)
+		gpArgs := make([]interface{}, 0, len(playerDataList)*3)
 		argIndex = 1
 
 		for _, pd := range playerDataList {
-			gpValues = append(gpValues, fmt.Sprintf("($%d, $%d, $%d, $%d)", argIndex, argIndex+1, argIndex+2, argIndex+3))
-			gpArgs = append(gpArgs, game.ID, pd.id, pd.handJSON, pd.score)
-			argIndex += 4
+			gpValues = append(gpValues, fmt.Sprintf("($%d, $%d, $%d)", argIndex, argIndex+1, argIndex+2))
+			gpArgs = append(gpArgs, game.ID, pd.id, pd.handJSON)
+			argIndex += 3
 		}
 
 		gpQuery := fmt.Sprintf(`
-            INSERT INTO game_players (game_id, player_id, hand, score) VALUES %s
-            ON CONFLICT (game_id, player_id) DO UPDATE SET hand=EXCLUDED.hand, score=EXCLUDED.score
+            INSERT INTO game_players (game_id, player_id, hand) VALUES %s
+            ON CONFLICT (game_id, player_id) DO UPDATE SET hand=EXCLUDED.hand
         `, joinStrings(gpValues, ", "))
 
 		_, err = tx.ExecContext(ctx, gpQuery, gpArgs...)
@@ -222,7 +219,7 @@ func SaveGame(game *GameModel) error {
 }
 
 // LoadGame retrieves a complete game state from the database by game ID.
-// It loads the game metadata, all players, their hands, and scores.
+// It loads the game metadata, all players, and their hands.
 // Returns an error if the game is not found or if there's a database error.
 func LoadGame(gameID string) (*GameModel, error) {
 	ctx, cancel := WithTimeout()
@@ -285,7 +282,7 @@ func LoadGame(gameID string) (*GameModel, error) {
 
 	// Load players from game_players table and join with players table to get connected status
 	rows, err := QueryContext(ctx, `
-		SELECT gp.player_id, gp.hand, gp.score, COALESCE(p.connected, false) as connected
+		SELECT gp.player_id, gp.hand, COALESCE(p.connected, false) as connected
 		FROM game_players gp
 		LEFT JOIN players p ON gp.player_id = p.id
 		WHERE gp.game_id=$1`, gameID)
@@ -297,9 +294,8 @@ func LoadGame(gameID string) (*GameModel, error) {
 	for rows.Next() {
 		var pid string
 		var handJSON []byte
-		var score int
 		var connected bool
-		if err := rows.Scan(&pid, &handJSON, &score, &connected); err != nil {
+		if err := rows.Scan(&pid, &handJSON, &connected); err != nil {
 			return nil, fmt.Errorf("load game: scan game_player (gameID=%s, playerID=%s): %w", gameID, pid, err)
 		}
 
@@ -311,7 +307,6 @@ func LoadGame(gameID string) (*GameModel, error) {
 		gm.Players = append(gm.Players, &PlayerModel{
 			ID:        pid,
 			Hand:      hand,
-			Score:     score,
 			Connected: connected,
 		})
 	}

@@ -130,21 +130,6 @@ button:disabled {
     font-size: 18px;
     font-weight: bold;
 }
-.scores {
-    display: flex;
-    gap: 15px;
-    flex-wrap: wrap;
-    margin: 15px 0;
-}
-.score-item {
-    background: #0f172a;
-    padding: 10px 15px;
-    border-radius: 6px;
-    min-width: 120px;
-}
-.score-item.current {
-    border: 2px solid #10b981;
-}
 .table-cards {
     display: flex;
     gap: 15px;

@@ -882,26 +882,6 @@ function renderGame() {
         }
     }
 
-    // Update scores
-    const scoresContainer = document.getElementById("scoresContainer");
-    scoresContainer.innerHTML = "";
-    if (gameState.players && gameState.players.length > 0) {
-        gameState.players.forEach(p => {
-            const scoreEl = document.createElement("div");
-            scoreEl.className = "score-item";
-            if (p.id === playerId) {
-                scoreEl.classList.add("current");
-            }
-            if (p.id === gameState.currentPlayer && !gameState.finished) {
-                scoreEl.style.border = "2px solid #10b981";
-            }
-            scoreEl.innerHTML = `
-                <div style="font-weight: bold;">${p.id === playerId ? "You" : (p.username || p.id)}</div>
-                <div style="font-size: 24px; color: #60a5fa;">${p.score || 0}</div>
-            `;
-            scoresContainer.appendChild(scoreEl);
-        });
-    }
 
     // Update board: Show both pending attacks and committed cards together
     const tableCardsContainer = document.getElementById("tableCardsContainer");

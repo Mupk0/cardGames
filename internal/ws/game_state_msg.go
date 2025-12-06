@@ -21,7 +21,6 @@ type GameStateMessage struct {
 	DeckSize       int                    `json:"deck_size"`
 	TableCards     map[string]string      `json:"table_cards"`
 	PendingAttacks []string               `json:"pending_attacks"`
-	Scores         map[string]int         `json:"scores"`
 	Players        []PlayerInfo           `json:"players"`
 	Finished       bool                   `json:"finished"`
 	Winner         string                 `json:"winner"`
@@ -31,7 +30,6 @@ type GameStateMessage struct {
 type PlayerInfo struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
-	Score    int    `json:"score"`
 }
 
 // buildGameStateMessage efficiently builds a game state message structure.
@@ -44,12 +42,6 @@ func buildGameStateMessage(
 	pendingAttacks []string,
 	players []PlayerInfo,
 ) *GameStateMessage {
-	// Build scores map
-	scores := make(map[string]int, len(gameState.Players))
-	for _, p := range gameState.Players {
-		scores[p.ID] = p.Score
-	}
-
 	return &GameStateMessage{
 		Type:           "game_state",
 		GameID:         gameID,
@@ -63,7 +55,6 @@ func buildGameStateMessage(
 		DeckSize:       len(gameState.Deck),
 		TableCards:     tableCards,
 		PendingAttacks: pendingAttacks,
-		Scores:         scores,
 		Players:        players,
 		Finished:       gameState.Finished,
 		Winner:         gameState.WinnerID,

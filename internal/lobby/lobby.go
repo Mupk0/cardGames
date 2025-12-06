@@ -76,7 +76,6 @@ func TryStartGame() (string, error) {
 		p := &db.PlayerModel{
 			ID:        r.PlayerID,
 			Hand:      make([]string, 0, InitialCardsPerPlayer),
-			Score:     0,
 			Connected: true,
 		}
 
