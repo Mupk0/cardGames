@@ -52,7 +52,7 @@ func TryStartGame() (string, error) {
 	}
 
 	// Generate game ID
-	gameID := fmt.Sprintf("game_%d", time.Now().UnixNano())
+	gameID := fmt.Sprintf("%d", time.Now().UnixNano())
 
 	// Generate and shuffle deck
 	deck := gm.GenerateDeck()
