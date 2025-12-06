@@ -4,6 +4,7 @@
 package ws
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
@@ -110,7 +111,7 @@ func broadcastLobby() {
 func GetLobbyPlayers() ([]map[string]interface{}, error) {
 	entries, err := db.LobbyList()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get lobby players: %w", err)
 	}
 	var players []map[string]interface{}
 	for _, e := range entries {

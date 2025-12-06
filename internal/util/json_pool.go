@@ -4,6 +4,7 @@ package util
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"sync"
 )
 
@@ -32,7 +33,7 @@ func MarshalJSON(v interface{}) ([]byte, error) {
 
 	// Encode to buffer
 	if err := enc.Encode(v); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("marshal JSON: encode: %w", err)
 	}
 
 	// Copy buffer contents (encoder adds newline, so we trim it)

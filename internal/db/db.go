@@ -123,7 +123,7 @@ func SaveGame(game *GameModel) error {
 		game.DiscardedCards,
 	)
 	if err != nil {
-		return fmt.Errorf("marshal game arrays: %w", err)
+		return fmt.Errorf("save game: marshal game arrays (gameID=%s): %w", game.ID, err)
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -144,7 +144,7 @@ func SaveGame(game *GameModel) error {
           updated_at = now()
     `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished)
 	if err != nil {
-		return err
+		return fmt.Errorf("save game: insert/update game (gameID=%s): %w", game.ID, err)
 	}
 
 	// Batch insert/update players and game_players for better performance
@@ -160,7 +160,7 @@ func SaveGame(game *GameModel) error {
 	for _, p := range game.Players {
 		handJSON, err := marshalHand(p.Hand)
 		if err != nil {
-			return fmt.Errorf("marshal hand for player %s: %w", p.ID, err)
+			return fmt.Errorf("save game: marshal hand (gameID=%s, playerID=%s): %w", game.ID, p.ID, err)
 		}
 		playerDataList = append(playerDataList, playerData{
 			id:        p.ID,
@@ -193,7 +193,7 @@ func SaveGame(game *GameModel) error {
 
 		_, err = tx.ExecContext(ctx, playerQuery, playerArgs...)
 		if err != nil {
-			return fmt.Errorf("batch insert players: %w", err)
+			return fmt.Errorf("save game: batch insert players (gameID=%s): %w", game.ID, err)
 		}
 
 		// Build VALUES clause for game_players
@@ -214,7 +214,7 @@ func SaveGame(game *GameModel) error {
 
 		_, err = tx.ExecContext(ctx, gpQuery, gpArgs...)
 		if err != nil {
-			return fmt.Errorf("batch insert game_players: %w", err)
+			return fmt.Errorf("save game: batch insert game_players (gameID=%s): %w", game.ID, err)
 		}
 	}
 
@@ -236,13 +236,13 @@ func LoadGame(gameID string) (*GameModel, error) {
 	var attackerID, defenderID, phase, trumpSuit sql.NullString
 	var deckJSON, pendingAttacksJSON, discardedCardsJSON []byte
 	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
 
 	// Unmarshal deck
 	if len(deckJSON) > 0 {
 		if err := json.Unmarshal(deckJSON, &gm.Deck); err != nil {
-			return nil, fmt.Errorf("unmarshal deck: %w", err)
+			return nil, fmt.Errorf("load game: unmarshal deck (gameID=%s): %w", gameID, err)
 		}
 	} else {
 		gm.Deck = []string{} // Default to empty deck
@@ -251,7 +251,7 @@ func LoadGame(gameID string) (*GameModel, error) {
 	// Unmarshal pending attacks
 	if len(pendingAttacksJSON) > 0 {
 		if err := json.Unmarshal(pendingAttacksJSON, &gm.PendingAttacks); err != nil {
-			return nil, fmt.Errorf("unmarshal pending attacks: %w", err)
+			return nil, fmt.Errorf("load game: unmarshal pending attacks (gameID=%s): %w", gameID, err)
 		}
 	} else {
 		gm.PendingAttacks = []string{} // Default to empty pending attacks
@@ -260,7 +260,7 @@ func LoadGame(gameID string) (*GameModel, error) {
 	// Unmarshal discarded cards
 	if len(discardedCardsJSON) > 0 {
 		if err := json.Unmarshal(discardedCardsJSON, &gm.DiscardedCards); err != nil {
-			return nil, fmt.Errorf("unmarshal discarded cards: %w", err)
+			return nil, fmt.Errorf("load game: unmarshal discarded cards (gameID=%s): %w", gameID, err)
 		}
 	} else {
 		gm.DiscardedCards = []string{} // Default to empty discarded cards
@@ -290,7 +290,7 @@ func LoadGame(gameID string) (*GameModel, error) {
 		LEFT JOIN players p ON gp.player_id = p.id
 		WHERE gp.game_id=$1`, gameID)
 	if err != nil {
-		return nil, fmt.Errorf("query game_players: %w", err)
+		return nil, fmt.Errorf("load game: query game_players (gameID=%s): %w", gameID, err)
 	}
 	defer rows.Close()
 
@@ -300,12 +300,12 @@ func LoadGame(gameID string) (*GameModel, error) {
 		var score int
 		var connected bool
 		if err := rows.Scan(&pid, &handJSON, &score, &connected); err != nil {
-			return nil, fmt.Errorf("scan game_player: %w", err)
+			return nil, fmt.Errorf("load game: scan game_player (gameID=%s, playerID=%s): %w", gameID, pid, err)
 		}
 
 		var hand []string
 		if err := json.Unmarshal(handJSON, &hand); err != nil {
-			return nil, fmt.Errorf("unmarshal hand for player %s: %w", pid, err)
+			return nil, fmt.Errorf("load game: unmarshal hand (gameID=%s, playerID=%s): %w", gameID, pid, err)
 		}
 
 		gm.Players = append(gm.Players, &PlayerModel{
@@ -317,7 +317,7 @@ func LoadGame(gameID string) (*GameModel, error) {
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("rows error: %w", err)
+		return nil, fmt.Errorf("load game: rows error (gameID=%s): %w", gameID, err)
 	}
 
 	return gm, nil
@@ -347,7 +347,7 @@ func LobbyUpsert(playerID string, ready bool) error {
             updated_at = now()
     `, playerID, playerID)
 	if err != nil {
-		return fmt.Errorf("ensure player exists: %w", err)
+		return fmt.Errorf("lobby upsert: ensure player exists (playerID=%s): %w", playerID, err)
 	}
 
 	// Now insert/update in lobby
@@ -357,7 +357,7 @@ func LobbyUpsert(playerID string, ready bool) error {
         ON CONFLICT (player_id) DO UPDATE SET ready=$2, updated_at=now()
     `, playerID, ready)
 	if err != nil {
-		return fmt.Errorf("upsert lobby: %w", err)
+		return fmt.Errorf("lobby upsert: upsert lobby entry (playerID=%s, ready=%v): %w", playerID, ready, err)
 	}
 
 	return nil
@@ -371,7 +371,7 @@ func LobbyList() ([]LobbyEntry, error) {
 
 	rows, err := QueryContext(ctx, `SELECT player_id, ready FROM lobby`)
 	if err != nil {
-		return nil, fmt.Errorf("query lobby: %w", err)
+		return nil, fmt.Errorf("lobby list: query lobby: %w", err)
 	}
 	defer rows.Close()
 
@@ -379,13 +379,13 @@ func LobbyList() ([]LobbyEntry, error) {
 	for rows.Next() {
 		var e LobbyEntry
 		if err := rows.Scan(&e.PlayerID, &e.Ready); err != nil {
-			return nil, fmt.Errorf("scan lobby entry: %w", err)
+			return nil, fmt.Errorf("lobby list: scan lobby entry: %w", err)
 		}
 		res = append(res, e)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("rows error: %w", err)
+		return nil, fmt.Errorf("lobby list: rows error: %w", err)
 	}
 
 	return res, nil
@@ -399,7 +399,7 @@ func LobbyRemove(playerID string) error {
 
 	_, err := ExecContext(ctx, `DELETE FROM lobby WHERE player_id=$1`, playerID)
 	if err != nil {
-		return fmt.Errorf("remove player from lobby: %w", err)
+		return fmt.Errorf("lobby remove: remove player from lobby (playerID=%s): %w", playerID, err)
 	}
 	return nil
 }
@@ -413,13 +413,13 @@ func ResetAllConnections() error {
 	// Set all players' connected flag to false
 	_, err := ExecContext(ctx, `UPDATE players SET connected = false, updated_at = now()`)
 	if err != nil {
-		return fmt.Errorf("failed to reset connected flags: %w", err)
+		return fmt.Errorf("reset all connections: reset connected flags: %w", err)
 	}
 
 	// Clear the lobby
 	_, err = ExecContext(ctx, `DELETE FROM lobby`)
 	if err != nil {
-		return fmt.Errorf("failed to clear lobby: %w", err)
+		return fmt.Errorf("reset all connections: clear lobby: %w", err)
 	}
 
 	util.LogInfo("Reset all player connections and cleared lobby")
@@ -436,7 +436,7 @@ func UpdatePlayerConnected(playerID string, connected bool) error {
 		WHERE id = $2
 	`, connected, playerID)
 	if err != nil {
-		return fmt.Errorf("update player connected: %w", err)
+		return fmt.Errorf("update player connected (playerID=%s, connected=%v): %w", playerID, connected, err)
 	}
 	return nil
 }
@@ -460,7 +460,7 @@ func GetActiveGameForPlayer(playerID string) (string, error) {
 		LIMIT 1
 	`, playerID)
 	if err != nil {
-		return "", fmt.Errorf("error finding player game: %w", err)
+		return "", fmt.Errorf("get active game for player: query (playerID=%s): %w", playerID, err)
 	}
 	defer rows.Close()
 
@@ -470,7 +470,7 @@ func GetActiveGameForPlayer(playerID string) (string, error) {
 
 	var gameID string
 	if err := rows.Scan(&gameID); err != nil {
-		return "", fmt.Errorf("error scanning game ID: %w", err)
+		return "", fmt.Errorf("get active game for player: scan game ID (playerID=%s): %w", playerID, err)
 	}
 
 	return gameID, nil
@@ -483,7 +483,7 @@ func RemovePlayerFromGame(playerID, gameID string) error {
 	defer cancel()
 	_, err := ExecContext(ctx, `DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID)
 	if err != nil {
-		return fmt.Errorf("remove player from game: %w", err)
+		return fmt.Errorf("remove player from game (playerID=%s, gameID=%s): %w", playerID, gameID, err)
 	}
 	return nil
 }

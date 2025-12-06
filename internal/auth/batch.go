@@ -57,7 +57,7 @@ func BatchUpdateUserStats(dbConn *sql.DB, updates map[string]UserStatUpdate) err
 	_, err := dbConn.ExecContext(ctx, query, args...)
 	if err != nil {
 		util.LogError("Error in batch update user stats", err, "user_count", len(updates))
-		return fmt.Errorf("batch update user stats: %w", err)
+		return fmt.Errorf("batch update user stats (user_count=%d): %w", len(updates), err)
 	}
 
 	// Invalidate cache for all updated users

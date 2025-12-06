@@ -120,12 +120,12 @@ func GetUserByIDCached(dbConn interface{}, userID string) (*User, error) {
 	// Cache miss or expired - query database
 	db, err := getDBConnection(dbConn)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get user by ID cached: %w", err)
 	}
 
 	user, err := GetUserByID(db, userID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get user by ID cached (userID=%s): %w", userID, err)
 	}
 
 	// Cache the result
@@ -162,12 +162,12 @@ func GetUserByUsernameCached(dbConn interface{}, username string) (*User, error)
 	// Cache miss or expired - query database
 	db, err := getDBConnection(dbConn)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get user by username cached: %w", err)
 	}
 
 	user, err := GetUserByUsername(db, username)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get user by username cached (username=%s): %w", username, err)
 	}
 
 	// Cache the result (by both ID and username)
@@ -213,12 +213,12 @@ func GetUserIDFromPlayerIDCached(dbConn interface{}, playerID string) (string, e
 	// Cache miss or expired - query database
 	db, err := getDBConnection(dbConn)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("get user ID from player ID cached: %w", err)
 	}
 
 	userID, err := GetUserIDFromPlayerID(db, playerID)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("get user ID from player ID cached (playerID=%s): %w", playerID, err)
 	}
 
 	// Cache the result
