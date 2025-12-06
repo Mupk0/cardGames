@@ -27,6 +27,8 @@ const (
 	pingPeriod = (pongWait * 9) / 10
 	// Maximum message size allowed from peer
 	maxMessageSize = 512
+	// CloseCodeTokenExpired is the WebSocket close code for token expiration (4000-4999 range for application-specific codes)
+	CloseCodeTokenExpired = 4001
 )
 
 var upgrader = websocket.Upgrader{
@@ -80,8 +82,10 @@ func InitWebSocketUpgrader(allowedOrigins []string) {
 // It validates JWT tokens, upgrades HTTP connections to WebSocket, and starts
 // goroutines for reading messages and sending pings. The token can be provided
 // either as a query parameter (?token=...) or in the Authorization header.
+// JWT token is required - no backward compatibility with player_id.
 func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
-	playerID, err := extractPlayerID(r)
+	playerID, tokenString, err := extractPlayerID(r)
+
 	if err != nil {
 		util.LogError("Error extracting player ID", err)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
@@ -100,7 +104,8 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		_ = oldConn.Conn.Close()
 	}
 	connections.connections[playerID] = &SafeConnect{
-		Conn: conn,
+		Conn:  conn,
+		Token: tokenString, // Store token for expiration checks
 	}
 	connections.Unlock()
 
@@ -208,6 +213,61 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	subscribeForWebSocketEvents(conn, playerID)
 }
 
+// checkTokenExpiration validates the JWT token for a connection and returns true if expired.
+// Returns false if token is valid. JWT token is required for all connections.
+func checkTokenExpiration(playerID string) bool {
+	connections.Lock()
+	conn := connections.connections[playerID]
+	connections.Unlock()
+
+	if conn == nil {
+		util.LogWarn("Connection not found for token expiration check", "player_id", playerID)
+		return false
+	}
+
+	if conn.Token == "" {
+		util.LogWarn("JWT token missing for connection", "player_id", playerID)
+		return true
+	}
+
+	// Validate token - this will return an error if expired
+	_, err := auth.ValidateToken(conn.Token)
+	if err != nil {
+		util.LogWarn("JWT token expired or invalid", "player_id", playerID, "error", err)
+		return true
+	}
+
+	return false
+}
+
+// disconnectExpiredUser disconnects a user whose JWT token has expired.
+// It closes the WebSocket connection with a specific close code that the frontend can detect.
+func disconnectExpiredUser(playerID string) {
+	util.LogInfo("Disconnecting user due to expired JWT token", "player_id", playerID)
+
+	connections.Lock()
+	conn := connections.connections[playerID]
+	connections.Unlock()
+
+	if conn == nil {
+		return
+	}
+
+	// Send error message to client before disconnecting (if possible)
+	sendErrorToPlayer(playerID, "Your session has expired. Please log in again.")
+
+	// Close connection with specific close code for token expiration
+	// This allows the frontend to detect the reason for disconnection
+	conn.Mu.Lock()
+	closeMsg := websocket.FormatCloseMessage(CloseCodeTokenExpired, "Token expired")
+	_ = conn.Conn.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(writeWait))
+	_ = conn.Conn.Close()
+	conn.Mu.Unlock()
+
+	// Cleanup connection (remove from map, etc.)
+	cleanupConnectionWithoutClose(playerID)
+}
+
 // subscribeForWebSocketEvents subscribes to WebSocket events and handles message routing.
 func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 	// Start ping ticker
@@ -241,9 +301,16 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 				continue
 			}
 			util.LogDebug("Received message", "player_id", playerID, "message_type", t)
+
+			// Check if token is expired before processing message
+			if checkTokenExpiration(playerID) {
+				disconnectExpiredUser(playerID)
+				return
+			}
+
 			switch t {
 			case "set_ready":
-				// This is still supported for backward compatibility, but players are auto-ready when they connect
+				// Players are auto-ready when they connect, but this message is still supported
 				ready, _ := m["ready"].(bool)
 				handleSetReady(playerID, ready)
 			case "play_card":
@@ -282,6 +349,12 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 		case <-done:
 			return
 		case <-ticker.C:
+			// Check token expiration periodically during ping
+			if checkTokenExpiration(playerID) {
+				disconnectExpiredUser(playerID)
+				return
+			}
+
 			connections.Lock()
 			c := connections.connections[playerID]
 			connections.Unlock()
@@ -345,41 +418,63 @@ func cleanupConnection(playerID string) {
 	}
 	// Only schedule removal if connection existed
 	if connExists {
-		// Check for existing timer and cancel it before creating new one
-		pendingDisconnects.Lock()
-		if existingTimer, exists := pendingDisconnects.timers[playerID]; exists {
-			existingTimer.Stop()
-			util.LogDebug("Cancelled existing disconnect timer", "player_id", playerID)
-		}
-		pendingDisconnects.Unlock()
-		// Create a timer to remove player after ReconnectGracePeriod
-		timer := time.AfterFunc(ReconnectGracePeriod, func() {
-			// Check if player reconnected
-			connections.Lock()
-			_, stillConnected := connections.connections[playerID]
-			connections.Unlock()
-
-			if !stillConnected {
-				// Player didn't reconnect, remove from lobby
-				removePlayerFromLobby(playerID)
-			}
-			// Clean up timer entry
-			pendingDisconnects.Lock()
-			delete(pendingDisconnects.timers, playerID)
-			pendingDisconnects.Unlock()
-		})
-		pendingDisconnects.Lock()
-		pendingDisconnects.timers[playerID] = timer
-		pendingDisconnects.Unlock()
-		util.LogInfo("Player disconnected, grace period started", "player_id", playerID, "grace_period", ReconnectGracePeriod)
+		scheduleLobbyRemoval(playerID)
 	}
 }
 
+// cleanupConnectionWithoutClose removes a player's connection from the connections map
+// without closing it (useful when connection is already closed with a specific close code).
+func cleanupConnectionWithoutClose(playerID string) {
+	connections.Lock()
+	connExists := false
+	if _, exists := connections.connections[playerID]; exists {
+		connExists = true
+		delete(connections.connections, playerID)
+	}
+	connections.Unlock()
+	// Only schedule removal if connection existed
+	if connExists {
+		scheduleLobbyRemoval(playerID)
+	}
+}
+
+// scheduleLobbyRemoval schedules removal of the player from the lobby after ReconnectGracePeriod.
+func scheduleLobbyRemoval(playerID string) {
+	// Check for existing timer and cancel it before creating new one
+	pendingDisconnects.Lock()
+	if existingTimer, exists := pendingDisconnects.timers[playerID]; exists {
+		existingTimer.Stop()
+		util.LogDebug("Cancelled existing disconnect timer", "player_id", playerID)
+	}
+	pendingDisconnects.Unlock()
+	// Create a timer to remove player after ReconnectGracePeriod
+	timer := time.AfterFunc(ReconnectGracePeriod, func() {
+		// Check if player reconnected
+		connections.Lock()
+		_, stillConnected := connections.connections[playerID]
+		connections.Unlock()
+
+		if !stillConnected {
+			// Player didn't reconnect, remove from lobby
+			removePlayerFromLobby(playerID)
+		}
+		// Clean up timer entry
+		pendingDisconnects.Lock()
+		delete(pendingDisconnects.timers, playerID)
+		pendingDisconnects.Unlock()
+	})
+	pendingDisconnects.Lock()
+	pendingDisconnects.timers[playerID] = timer
+	pendingDisconnects.Unlock()
+	util.LogInfo("Player disconnected, grace period started", "player_id", playerID, "grace_period", ReconnectGracePeriod)
+}
+
 // extractPlayerID extracts and validates the player ID from the HTTP request.
-// It tries to get a JWT token from query parameter or Authorization header,
-// validates it, and returns the user ID. Falls back to player_id query param
-// or RemoteAddr for backward compatibility.
-func extractPlayerID(r *http.Request) (string, error) {
+// It requires a JWT token from query parameter or Authorization header,
+// validates it, and returns the user ID and token.
+// JWT token is required - no backward compatibility with player_id.
+// Returns: (playerID, tokenString, error)
+func extractPlayerID(r *http.Request) (string, string, error) {
 	// Try to get JWT token from query or header
 	tokenString := r.URL.Query().Get("token")
 	if tokenString == "" {
@@ -389,26 +484,25 @@ func extractPlayerID(r *http.Request) (string, error) {
 		}
 	}
 
-	// If token provided, validate it
-	if tokenString != "" {
-		claims, err := auth.ValidateToken(tokenString)
-		if err != nil {
-			return "", fmt.Errorf("invalid JWT token: %w", err)
-		}
-		util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)
-		return claims.UserID, nil
+	// JWT token is required
+	if tokenString == "" {
+		return "", "", fmt.Errorf("JWT token required: provide token as query parameter (?token=...) or Authorization header (Bearer ...)")
 	}
 
-	// Fallback to player_id query param for backward compatibility
-	playerID := r.URL.Query().Get("player_id")
-	if playerID == "" {
-		playerID = r.RemoteAddr
+	// Validate token
+	claims, err := auth.ValidateToken(tokenString)
+	if err != nil && claims != nil {
+		// Token was parsed but invalid (expired, etc.)
+		return claims.UserID, "", fmt.Errorf("invalid JWT token: %w", err)
 	}
-	if playerID == "" {
-		return "", fmt.Errorf("invalid player ID")
+
+	if err != nil {
+		// Token couldn't be parsed at all
+		return "", "", fmt.Errorf("invalid JWT token: %w", err)
 	}
-	util.LogInfo("WebSocket connection using player_id", "player_id", playerID)
-	return playerID, nil
+
+	util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)
+	return claims.UserID, tokenString, nil
 }
 
 // checkActiveConnectionsPeriodically runs a health check on all active connections every 5 seconds.

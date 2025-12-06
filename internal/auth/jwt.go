@@ -72,12 +72,11 @@ func ValidateToken(tokenString string) (*Claims, error) {
 		return jwtSecret, nil
 	})
 
+	if !token.Valid {
+		return claims, errors.New("invalid token")
+	}
 	if err != nil {
 		return nil, err
-	}
-
-	if !token.Valid {
-		return nil, errors.New("invalid token")
 	}
 
 	return claims, nil

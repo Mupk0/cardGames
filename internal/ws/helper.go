@@ -25,8 +25,9 @@ type GameState struct {
 
 // SafeConnect wraps a WebSocket connection with thread-safe access.
 type SafeConnect struct {
-	Conn *websocket.Conn
-	Mu   sync.Mutex
+	Conn  *websocket.Conn
+	Mu    sync.Mutex
+	Token string // JWT token for this connection (required for all connections)
 }
 
 // IsHealthy checks if the connection is still active by attempting to send a ping.

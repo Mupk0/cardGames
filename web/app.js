@@ -1,5 +1,6 @@
 let socket = null;
 let connectionCheckerInterval = null;
+let sessionExpired = false; // Flag to track if session expired (prevents reconnection)
 let gameState = {
     gameId: null,
     hand: [],
@@ -67,6 +68,7 @@ function clearGameSession() {
 async function restoreSession() {
     if (loadSession()) {
         log("🔄 Restoring session...");
+        sessionExpired = false; // Reset expired flag on page load
         updateAuthUI(true);
         // Connect WebSocket for session management
         connectWebSocket();
@@ -97,12 +99,17 @@ function connectWebSocket() {
     log("🔌 Connecting to server for session management...");
     const wsUrl = `ws://${location.host}/ws?token=${encodeURIComponent(authToken)}`;
     socket = new WebSocket(wsUrl);
+    
+    // Track if connection opened successfully
+    let connectionOpened = false;
+    let connectionErrorOccurred = false;
 
     socket.onopen = () => {
+        connectionOpened = true;
         log("✅ Connected to server");
         updateConnectionStatus(true);
         // Start connection checker when socket opens
-        startConnectionChecker();
+        // startConnectionChecker();
         // Load user statistics
         loadUserStats();
         // Check for active game
@@ -119,18 +126,42 @@ function connectWebSocket() {
     };
 
     socket.onerror = (error) => {
+        connectionErrorOccurred = true;
         log(`❌ WebSocket error: ${error}`);
+        // If error occurs before connection opens, it might be unauthorized
+        // We'll check in onclose if connection never opened
     };
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
+        log(`code: ${event.code} type: ${event.type} reason: ${event.reason}`);
         log("❌ Disconnected from server");
         updateConnectionStatus(false);
-        // Stop connection checker when socket closes
-        stopConnectionChecker();
-        // Try to reconnect after a delay if still authenticated
-        if (authToken) {
+        
+        // Check if close code indicates token expiration (4001)
+        // WebSocket close codes 4000-4999 are reserved for application-specific use
+        if (event.code === 4001) {
+            log("🔒 Session expired - token expired (close code: 4001)");
+            sessionExpired = true; // Set flag to prevent reconnection
+            logout(true); // Logout user due to token expiration
+            return; // Don't attempt reconnection
+        }
+        
+        // Check if connection failed to open (likely unauthorized)
+        // Close code 1006 = Abnormal closure (no close frame received)
+        // This often happens when HTTP 401 is returned before WebSocket upgrade
+        // Also check if connection never opened and error occurred
+        if ((event.code === 1006 || event.code === 1002) && !connectionOpened && connectionErrorOccurred) {
+            log("🔒 Connection failed - likely unauthorized (invalid or missing token)");
+            sessionExpired = true; // Set flag to prevent reconnection
+            logout(true); // Logout user due to unauthorized access
+            alert("Authentication failed. Please log in again.");
+            return; // Don't attempt reconnection
+        }
+        
+        // Try to reconnect after a delay if still authenticated and session not expired
+        if (authToken && !sessionExpired) {
             setTimeout(() => {
-                if (authToken && (!socket || socket.readyState === WebSocket.CLOSED)) {
+                if (authToken && !sessionExpired && (!socket || socket.readyState === WebSocket.CLOSED)) {
                     log("🔄 Attempting to reconnect...");
                     connectWebSocket();
                 }
@@ -217,6 +248,7 @@ async function register() {
 
         const data = await response.json();
         if (data.status === "ok") {
+            sessionExpired = false; // Reset expired flag on successful registration
             authToken = data.data.token;
             playerId = data.data.user_id;
             username = data.data.username;
@@ -252,6 +284,7 @@ async function login() {
 
         const data = await response.json();
         if (data.status === "ok") {
+            sessionExpired = false; // Reset expired flag on successful login
             authToken = data.data.token;
             playerId = data.data.user_id;
             username = data.data.username;
@@ -269,15 +302,18 @@ async function login() {
     }
 }
 
-function logout() {
-    // Send leave_lobby message to server
-    if (socket && socket.readyState === WebSocket.OPEN) {
+function logout(isExpired = false) {
+    // Set session expired flag to prevent reconnection
+    sessionExpired = true;
+    
+    // Send leave_lobby message to server (only if not expired, as connection may be closed)
+    if (!isExpired && socket && socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: "leave_lobby" }));
+    } else if (isExpired) {
+        log("⚠️ Session expired - skipping leave_lobby message");
     } else {
         log("⚠️ Could not connect to verify session");
     }
-    // Stop connection checker on logout
-    stopConnectionChecker();
     
     authToken = '';
     playerId = '';
@@ -291,6 +327,11 @@ function logout() {
     clearSession();
     updateAuthUI(false);
     log("🚪 Logged out");
+    
+    // Show appropriate message based on logout reason
+    if (isExpired) {
+        alert("Your session has expired. Please log in again.");
+    }
 }
 
 function updateAuthUI(isLoggedIn) {
@@ -499,7 +540,16 @@ function handleMessage(data) {
             break;
         case "error":
             log(`❌ Error: ${data.message}`);
-            alert(data.message);
+            // Check if error is due to session expiration
+            if (data.message && (data.message.includes("session has expired") || 
+                                data.message.includes("expired") || 
+                                data.message.includes("Please log in again"))) {
+                log("🔒 Session expired - logging out...");
+                sessionExpired = true; // Set flag to prevent reconnection
+                logout(true); // Pass true to indicate it's due to expiration
+            } else {
+                alert(data.message);
+            }
             break;
         case "user_info":
             if (data.data) {
@@ -1265,26 +1315,6 @@ function checkSocketConnection() {
 
     // Update UI status
     updateConnectionStatus(isHealthy);
-}
-
-// Start connection checker interval
-function startConnectionChecker() {
-    // Clear existing interval if any
-    if (connectionCheckerInterval) {
-        clearInterval(connectionCheckerInterval);
-    }
-    // Check every 2 seconds
-    connectionCheckerInterval = setInterval(checkSocketConnection, 5000);
-    log("✅ Connection checker started (checking every 2 seconds)");
-}
-
-// Stop connection checker interval
-function stopConnectionChecker() {
-    if (connectionCheckerInterval) {
-        clearInterval(connectionCheckerInterval);
-        connectionCheckerInterval = null;
-        log("⏹️ Connection checker stopped");
-    }
 }
 
 // Card utility functions
