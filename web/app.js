@@ -703,29 +703,59 @@ function updateTurnTimeDisplay() {
     const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
     if (!turnTimeEl) return;
     
-    // Only show turn time if it's the current player's turn (logged-in user's turn)
+    const TURN_TIMEOUT_SECONDS = 30; // Match backend TurnTimeoutDuration
+    
+    // Only show turn countdown if it's the logged-in user's turn
     const isMyTurn = gameState.currentPlayer === playerId;
     
     if (!gameState.finished && gameState.currentPlayer && isMyTurn) {
-        // It's the logged-in user's turn - show turn time
+        // Show turn time for current player (only if it's your turn)
         if (turnTimeContainer) {
             turnTimeContainer.style.display = '';
         }
         
-        // Use backend value as source of truth, with client-side interpolation for smooth updates
+        // Calculate elapsed time
+        let elapsed = 0;
         if (gameState.lastTurnElapsedTimeUpdate && gameState.lastTurnElapsedTime !== undefined) {
             // Calculate elapsed time from last backend value + time since last update
             const timeSinceLastUpdate = Math.floor((Date.now() - gameState.lastTurnElapsedTimeUpdate) / 1000);
-            const elapsed = gameState.lastTurnElapsedTime + timeSinceLastUpdate;
-            turnTimeEl.textContent = formatGameTime(elapsed);
+            elapsed = gameState.lastTurnElapsedTime + timeSinceLastUpdate;
         } else if (gameState.turnElapsedTime !== undefined && gameState.turnElapsedTime >= 0) {
             // Use server-provided turn elapsed time directly
-            turnTimeEl.textContent = formatGameTime(gameState.turnElapsedTime);
+            elapsed = gameState.turnElapsedTime;
+        }
+        
+        // Calculate remaining time (countdown)
+        const remaining = Math.max(0, TURN_TIMEOUT_SECONDS - elapsed);
+        
+        // Format as MM:SS or SS
+        if (remaining >= 60) {
+            const minutes = Math.floor(remaining / 60);
+            const seconds = remaining % 60;
+            turnTimeEl.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
         } else {
-            turnTimeEl.textContent = "00:00";
+            turnTimeEl.textContent = `${remaining}s`;
+        }
+        
+        // Visual feedback: change color based on remaining time
+        if (remaining <= 5) {
+            // Critical: less than 5 seconds - red and pulse
+            turnTimeEl.style.color = "#ef4444";
+            turnTimeEl.style.fontWeight = "bold";
+            turnTimeEl.style.animation = "pulse 1s infinite";
+        } else if (remaining <= 10) {
+            // Warning: less than 10 seconds - orange
+            turnTimeEl.style.color = "#f59e0b";
+            turnTimeEl.style.fontWeight = "bold";
+            turnTimeEl.style.animation = "";
+        } else {
+            // Normal: more than 10 seconds - blue
+            turnTimeEl.style.color = "#3b82f6";
+            turnTimeEl.style.fontWeight = "bold";
+            turnTimeEl.style.animation = "";
         }
     } else {
-        // Not the logged-in user's turn, no current player, or game finished - hide turn time
+        // Not your turn, no current player, or game finished - hide turn time
         if (turnTimeContainer) {
             turnTimeContainer.style.display = 'none';
         }
@@ -745,7 +775,7 @@ function startGameTimer() {
             if (gameState.gameStartTime) {
                 updateGameTimeDisplay();
             }
-            // Only update turn time if it's the logged-in user's turn
+            // Update turn countdown only if it's the logged-in user's turn
             if (gameState.currentPlayer === playerId) {
                 updateTurnTimeDisplay();
             }
@@ -838,19 +868,16 @@ function updateGameState(data) {
         gameState.lastTurnElapsedTime = data.turn_elapsed_time;
         gameState.lastTurnElapsedTimeUpdate = Date.now();
         
-        // Only update display if it's the logged-in user's turn
+        // Update turn time display only if it's the logged-in user's turn
         if (data.current_player === playerId) {
             updateTurnTimeDisplay();
         } else {
-            // Not the logged-in user's turn or no current player - hide turn time
+            // Not the logged-in user's turn - hide turn time
             const turnTimeEl = document.getElementById("turnTime");
             const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
             if (turnTimeContainer) {
                 turnTimeContainer.style.display = 'none';
             }
-            // Reset turn time tracking when not user's turn
-            gameState.lastTurnElapsedTime = 0;
-            gameState.lastTurnElapsedTimeUpdate = null;
         }
     }
 
@@ -967,6 +994,9 @@ function updateGameState(data) {
     
     // Always render game state
     renderGame();
+    
+    // Render opponents' hands
+    renderOpponentsHands();
 }
 
 function renderGame() {
@@ -1111,12 +1141,151 @@ function renderGame() {
     hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
     hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
     
-    // Board should be visible if there are pending attacks, committed cards, or if it's defender's turn
-    const shouldShowBoard = hasPendingAttacks || hasCommittedCards || isMyDefendTurn;
+    // Always show board (it now includes deck and trump card)
+    tableCardsContainer.style.display = "block";
     
-    // Always show board if there are pending attacks, committed cards, or if it's defender's turn
-    if (shouldShowBoard) {
-        tableCardsContainer.style.display = "block";
+    // Create deck and trump card section at the top of the board
+    const deckTrumpSection = document.createElement("div");
+    deckTrumpSection.style.display = "flex";
+    deckTrumpSection.style.justifyContent = "center";
+    deckTrumpSection.style.alignItems = "center";
+    deckTrumpSection.style.gap = "30px";
+    deckTrumpSection.style.marginBottom = "20px";
+    deckTrumpSection.style.padding = "15px";
+    deckTrumpSection.style.background = "#1e293b";
+    deckTrumpSection.style.borderRadius = "8px";
+    deckTrumpSection.style.border = "1px solid #334155";
+    
+    // Deck visualization (face-down card stack)
+    const deckContainer = document.createElement("div");
+    deckContainer.style.display = "flex";
+    deckContainer.style.flexDirection = "column";
+    deckContainer.style.alignItems = "center";
+    deckContainer.style.gap = "8px";
+    
+    const deckLabel = document.createElement("div");
+    deckLabel.textContent = "Deck";
+    deckLabel.style.color = "#94a3b8";
+    deckLabel.style.fontSize = "12px";
+    deckLabel.style.fontWeight = "bold";
+    deckContainer.appendChild(deckLabel);
+    
+    const deckCardStack = document.createElement("div");
+    deckCardStack.style.position = "relative";
+    deckCardStack.style.width = "70px";
+    deckCardStack.style.height = "100px";
+    
+    // Create stacked face-down cards effect
+    const deckSize = gameState.deckSize || 0;
+    if (deckSize > 0) {
+        // Show up to 3 stacked cards for visual effect
+        const cardsToShow = Math.min(3, deckSize);
+        for (let i = 0; i < cardsToShow; i++) {
+            const faceDownCard = createFaceDownCardElement();
+            faceDownCard.style.position = i === 0 ? "relative" : "absolute";
+            faceDownCard.style.top = i === 0 ? "0" : `${i * 2}px`;
+            faceDownCard.style.left = i === 0 ? "0" : `${i * 2}px`;
+            faceDownCard.style.width = "70px";
+            faceDownCard.style.height = "100px";
+            faceDownCard.style.zIndex = cardsToShow - i;
+            deckCardStack.appendChild(faceDownCard);
+        }
+        
+        // Show deck size
+        const deckSizeLabel = document.createElement("div");
+        deckSizeLabel.textContent = `${deckSize}`;
+        deckSizeLabel.style.position = "absolute";
+        deckSizeLabel.style.top = "50%";
+        deckSizeLabel.style.left = "50%";
+        deckSizeLabel.style.transform = "translate(-50%, -50%)";
+        deckSizeLabel.style.color = "#e2e8f0";
+        deckSizeLabel.style.fontSize = "18px";
+        deckSizeLabel.style.fontWeight = "bold";
+        deckSizeLabel.style.zIndex = "10";
+        deckSizeLabel.style.textShadow = "0 0 4px rgba(0, 0, 0, 0.8)";
+        deckCardStack.appendChild(deckSizeLabel);
+    } else {
+        // Empty deck - show empty placeholder
+        const emptyDeck = document.createElement("div");
+        emptyDeck.style.width = "70px";
+        emptyDeck.style.height = "100px";
+        emptyDeck.style.border = "2px dashed #475569";
+        emptyDeck.style.borderRadius = "8px";
+        emptyDeck.style.display = "flex";
+        emptyDeck.style.alignItems = "center";
+        emptyDeck.style.justifyContent = "center";
+        emptyDeck.style.color = "#64748b";
+        emptyDeck.style.fontSize = "12px";
+        emptyDeck.textContent = "Empty";
+        deckCardStack.appendChild(emptyDeck);
+    }
+    
+    deckContainer.appendChild(deckCardStack);
+    deckTrumpSection.appendChild(deckContainer);
+    
+    // Trump card visualization
+    if (gameState.trumpSuit) {
+        const trumpContainer = document.createElement("div");
+        trumpContainer.style.display = "flex";
+        trumpContainer.style.flexDirection = "column";
+        trumpContainer.style.alignItems = "center";
+        trumpContainer.style.gap = "8px";
+        
+        const trumpLabel = document.createElement("div");
+        trumpLabel.textContent = "Trump";
+        trumpLabel.style.color = "#fbbf24";
+        trumpLabel.style.fontSize = "12px";
+        trumpLabel.style.fontWeight = "bold";
+        trumpContainer.appendChild(trumpLabel);
+        
+        // Create a trump card (showing the suit, with a placeholder value)
+        const trumpCard = document.createElement("div");
+        trumpCard.className = "card trump";
+        trumpCard.style.width = "70px";
+        trumpCard.style.height = "100px";
+        trumpCard.style.padding = "8px 6px";
+        trumpCard.style.cursor = "default";
+        trumpCard.style.pointerEvents = "none";
+        trumpCard.style.border = "3px solid #fbbf24";
+        trumpCard.style.boxShadow = "0 0 15px rgba(251, 191, 36, 0.6)";
+        
+        // Create card content
+        const trumpValue = document.createElement("div");
+        trumpValue.className = "card-value";
+        trumpValue.textContent = "★";
+        trumpValue.style.fontSize = "24px";
+        trumpValue.style.color = "#fbbf24";
+        
+        const trumpSuitEl = document.createElement("div");
+        trumpSuitEl.className = "card-suit";
+        trumpSuitEl.textContent = getSuitSymbol(gameState.trumpSuit);
+        trumpSuitEl.style.fontSize = "32px";
+        const suitColor = getSuitColor(gameState.trumpSuit);
+        trumpSuitEl.style.color = suitColor === 'red' ? '#dc2626' : '#1e293b';
+        
+        trumpCard.appendChild(trumpValue);
+        trumpCard.appendChild(trumpSuitEl);
+        
+        // Add trump badge
+        const trumpBadge = document.createElement("div");
+        trumpBadge.textContent = "★";
+        trumpBadge.style.position = "absolute";
+        trumpBadge.style.top = "2px";
+        trumpBadge.style.right = "4px";
+        trumpBadge.style.fontSize = "14px";
+        trumpBadge.style.color = "#fbbf24";
+        trumpCard.appendChild(trumpBadge);
+        
+        trumpContainer.appendChild(trumpCard);
+        deckTrumpSection.appendChild(trumpContainer);
+    }
+    
+    tableCardsEl.appendChild(deckTrumpSection);
+    
+    // Show game cards section if there are pending attacks, committed cards, or if it's defender's turn
+    const shouldShowGameCards = hasPendingAttacks || hasCommittedCards || isMyDefendTurn;
+    
+    if (shouldShowGameCards) {
         if (isMyDefendTurn && hasCommittedCards) {
             log(`🛡️ Defender turn: Showing ${Object.keys(gameState.tableCards).length} attack card(s) on board`);
         }
@@ -1149,7 +1318,7 @@ function renderGame() {
             gameState.pendingAttacks.forEach(card => {
                 const cardEl = createCardElement(card, gameState.trumpSuit);
                 cardEl.style.width = "70px";
-                cardEl.style.height = "95px";
+                cardEl.style.height = "100px";
                 cardEl.style.padding = "8px 6px";
                 cardEl.style.cursor = "default";
                 cardEl.style.pointerEvents = "none";
@@ -1206,16 +1375,16 @@ function renderGame() {
             attackLabel.style.fontWeight = "bold";
             
             const attackCardEl = createCardElement(attackCard, gameState.trumpSuit);
-            attackCardEl.style.width = "60px";
-            attackCardEl.style.height = "85px";
-            attackCardEl.style.padding = "6px 5px";
+            attackCardEl.style.width = "70px";
+            attackCardEl.style.height = "100px";
+            attackCardEl.style.padding = "8px 6px";
             attackCardEl.style.cursor = "default";
             attackCardEl.style.pointerEvents = "none";
             
             const attackValueEl = attackCardEl.querySelector(".card-value");
             const attackSuitEl = attackCardEl.querySelector(".card-suit");
-            if (attackValueEl) attackValueEl.style.fontSize = "16px";
-            if (attackSuitEl) attackSuitEl.style.fontSize = "20px";
+            if (attackValueEl) attackValueEl.style.fontSize = "18px";
+            if (attackSuitEl) attackSuitEl.style.fontSize = "24px";
             
             attackWrapper.appendChild(attackLabel);
             attackWrapper.appendChild(attackCardEl);
@@ -1237,23 +1406,23 @@ function renderGame() {
             
             if (defendCard) {
                 const defendCardEl = createCardElement(defendCard, gameState.trumpSuit);
-                defendCardEl.style.width = "60px";
-                defendCardEl.style.height = "85px";
-                defendCardEl.style.padding = "6px 5px";
+                defendCardEl.style.width = "70px";
+                defendCardEl.style.height = "100px";
+                defendCardEl.style.padding = "8px 6px";
                 defendCardEl.style.cursor = "default";
                 defendCardEl.style.pointerEvents = "none";
                 
                 const defendValueEl = defendCardEl.querySelector(".card-value");
                 const defendSuitEl = defendCardEl.querySelector(".card-suit");
-                if (defendValueEl) defendValueEl.style.fontSize = "16px";
-                if (defendSuitEl) defendSuitEl.style.fontSize = "20px";
+                if (defendValueEl) defendValueEl.style.fontSize = "18px";
+                if (defendSuitEl) defendSuitEl.style.fontSize = "24px";
                 
                 defendWrapper.appendChild(defendLabel);
                 defendWrapper.appendChild(defendCardEl);
             } else {
                 const placeholder = document.createElement("div");
-                placeholder.style.width = "60px";
-                placeholder.style.height = "85px";
+                placeholder.style.width = "70px";
+                placeholder.style.height = "100px";
                 placeholder.style.border = "2px dashed #f59e0b";
                 placeholder.style.borderRadius = "8px";
                 placeholder.style.display = "flex";
@@ -1288,11 +1457,8 @@ function renderGame() {
         if (hasPendingAttacks) {
             log(`✅ Board visible with ${gameState.pendingAttacks.length} pending attack(s): ${gameState.pendingAttacks.join(", ")}`);
         }
-    } else {
-        // No, pending attacks and no committed cards - hide board
-        tableCardsContainer.style.display = "none";
-        if (endTurnBtn) endTurnBtn.style.display = "none";
     }
+    // Board is always visible now (shows deck and trump card even when no game cards)
 
     // Update hand
     const handEl = document.getElementById("hand");
@@ -1636,6 +1802,134 @@ function createCardElement(cardString, trumpSuit = null) {
     }
 
     return cardDiv;
+}
+
+function createFaceDownCardElement() {
+    const cardDiv = document.createElement("div");
+    cardDiv.className = "card face-down";
+    cardDiv.style.background = "linear-gradient(135deg, #1e40af 0%, #3b82f6 50%, #1e40af 100%)";
+    cardDiv.style.border = "2px solid #1e3a8a";
+    cardDiv.style.position = "relative";
+    cardDiv.style.overflow = "hidden";
+    
+    // Create card back pattern
+    const pattern = document.createElement("div");
+    pattern.style.position = "absolute";
+    pattern.style.width = "100%";
+    pattern.style.height = "100%";
+    pattern.style.backgroundImage = "repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.1) 10px, rgba(255,255,255,0.1) 20px)";
+    cardDiv.appendChild(pattern);
+    
+    // Add card back symbol/design
+    const backSymbol = document.createElement("div");
+    backSymbol.textContent = "🂠";
+    backSymbol.style.position = "absolute";
+    backSymbol.style.top = "50%";
+    backSymbol.style.left = "50%";
+    backSymbol.style.transform = "translate(-50%, -50%)";
+    backSymbol.style.fontSize = "32px";
+    backSymbol.style.opacity = "0.8";
+    cardDiv.appendChild(backSymbol);
+    
+    return cardDiv;
+}
+
+function renderOpponentsHands() {
+    const opponentsContainer = document.getElementById("opponentsContainer");
+    if (!opponentsContainer) return;
+    
+    opponentsContainer.innerHTML = "";
+    
+    if (!gameState.players || gameState.players.length === 0) {
+        return;
+    }
+    
+    // Filter out the current player
+    const opponents = gameState.players.filter(p => p.id !== playerId);
+    
+    if (opponents.length === 0) {
+        opponentsContainer.style.display = "none";
+        return;
+    }
+    
+    opponentsContainer.style.display = "block";
+    
+    opponents.forEach(opponent => {
+        const opponentDiv = document.createElement("div");
+        opponentDiv.style.marginBottom = "20px";
+        opponentDiv.style.padding = "15px";
+        opponentDiv.style.background = "#0f172a";
+        opponentDiv.style.borderRadius = "8px";
+        opponentDiv.style.border = "1px solid #334155";
+        opponentDiv.style.textAlign = "center";
+        
+        // Opponent name and card count (centered)
+        const opponentHeader = document.createElement("div");
+        opponentHeader.style.display = "flex";
+        opponentHeader.style.justifyContent = "center";
+        opponentHeader.style.alignItems = "center";
+        opponentHeader.style.gap = "10px";
+        opponentHeader.style.marginBottom = "10px";
+        
+        const opponentName = document.createElement("div");
+        opponentName.style.fontWeight = "bold";
+        opponentName.style.color = "#e2e8f0";
+        const displayName = opponent.username || opponent.id;
+        opponentName.textContent = displayName;
+        
+        const cardCount = document.createElement("div");
+        cardCount.style.color = "#94a3b8";
+        cardCount.style.fontSize = "14px";
+        let handSize = opponent.hand_size !== undefined ? opponent.hand_size : 0;
+        
+        // If this opponent is the attacker and has pending attacks, subtract those from displayed hand size
+        // Cards in pending attacks are still in hand but will be removed when they end turn
+        if (gameState.attackerId === opponent.id && gameState.pendingAttacks && gameState.pendingAttacks.length > 0) {
+            handSize = Math.max(0, handSize - gameState.pendingAttacks.length);
+        }
+        
+        cardCount.textContent = `(${handSize} card${handSize !== 1 ? 's' : ''})`;
+        
+        opponentHeader.appendChild(opponentName);
+        opponentHeader.appendChild(cardCount);
+        opponentDiv.appendChild(opponentHeader);
+        
+        // Face-down cards
+        const cardsContainer = document.createElement("div");
+        cardsContainer.className = "hand-container";
+        cardsContainer.style.display = "flex";
+        cardsContainer.style.flexWrap = "wrap";
+        cardsContainer.style.gap = "8px";
+        cardsContainer.style.justifyContent = "center";
+        
+        // Create face-down cards for each card in opponent's hand
+        // Use same size as regular cards (70px x 100px from CSS)
+        // Subtract pending attacks from display if this opponent is the attacker
+        const displayedHandSize = handSize;
+        for (let i = 0; i < displayedHandSize; i++) {
+            const faceDownCard = createFaceDownCardElement();
+            faceDownCard.style.width = "70px";
+            faceDownCard.style.height = "100px";
+            faceDownCard.style.cursor = "default";
+            faceDownCard.style.pointerEvents = "none";
+            cardsContainer.appendChild(faceDownCard);
+        }
+        
+        opponentDiv.appendChild(cardsContainer);
+        opponentsContainer.appendChild(opponentDiv);
+    });
+}
+
+// Toggle game info container visibility
+function toggleGameInfo() {
+    const gameInfoContainer = document.getElementById("gameInfoContainer");
+    const toggleBtn = document.getElementById("toggleGameInfoBtn");
+    
+    if (gameInfoContainer && toggleBtn) {
+        const isVisible = gameInfoContainer.style.display !== "none";
+        gameInfoContainer.style.display = isVisible ? "none" : "";
+        toggleBtn.textContent = isVisible ? "Show Info" : "Hide Info";
+    }
 }
 
 // Allow Enter key in login/register forms

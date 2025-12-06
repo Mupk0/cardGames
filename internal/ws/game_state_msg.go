@@ -34,6 +34,7 @@ type GameStateMessage struct {
 type PlayerInfo struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
+	HandSize int    `json:"hand_size"` // Number of cards in player's hand (for displaying face-down cards)
 }
 
 // buildGameStateMessage efficiently builds a game state message structure.

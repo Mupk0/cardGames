@@ -215,13 +215,14 @@ func broadcastGameState(playerID, gameID string) {
 	gs.Unlock()
 	gameStates.Unlock()
 
-	// Build players list with usernames (using optimized structure)
+	// Build players list with usernames and hand sizes (using optimized structure)
 	players := make([]PlayerInfo, 0, len(gameState.Players))
 	for _, p := range gameState.Players {
 		username := getUsernameForPlayerID(p.ID)
 		players = append(players, PlayerInfo{
 			ID:       p.ID,
 			Username: username,
+			HandSize: len(p.Hand), // Include hand size for displaying face-down cards
 		})
 	}
 

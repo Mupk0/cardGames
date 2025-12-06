@@ -9,73 +9,81 @@
     <div class="container">
 <h1>🂡 Card Game — Web Client</h1>
 
-        <!-- Auth Section -->
-        <div class="section" id="authSection">
-            <h3>Authentication</h3>
-            <div id="loginForm">
-                <div style="margin-bottom: 10px;">
-                    <label>Username:</label>
-                    <input id="loginUsername" type="text" placeholder="Enter username">
-                </div>
-                <div style="margin-bottom: 10px;">
-                    <label>Password:</label>
-                    <input id="loginPassword" type="password" placeholder="Enter password">
-                </div>
-                <button onclick="login()">🔐 Login</button>
-                <button onclick="showRegister()">📝 Register</button>
-            </div>
-            <div id="registerForm" style="display: none;">
-                <div style="margin-bottom: 10px;">
-                    <label>Username:</label>
-                    <input id="regUsername" type="text" placeholder="Choose username">
-                </div>
-                <div style="margin-bottom: 10px;">
-                    <label>Email (optional):</label>
-                    <input id="regEmail" type="email" placeholder="your@email.com">
-                </div>
-                <div style="margin-bottom: 10px;">
-                    <label>Password:</label>
-                    <input id="regPassword" type="password" placeholder="Min 6 characters">
-                </div>
-                <button onclick="register()">✅ Register</button>
-                <button onclick="showLogin()">← Back to Login</button>
-            </div>
-            <div id="userInfo" style="display: none; margin-top: 15px; padding: 10px; background: #0f172a; border-radius: 6px;">
-                <div>Logged in as: <strong id="currentUsername"></strong></div>
-                <div id="userStats" style="margin-top: 10px; font-size: 14px; color: #94a3b8;">
-                    <span>Wins: <strong id="userWins" style="color: #10b981;">0</strong></span>
-                    <span style="margin-left: 15px;">Losses: <strong id="userLosses" style="color: #ef4444;">0</strong></span>
-                </div>
-                <button onclick="logout()" style="margin-top: 10px;">🚪 Logout</button>
-            </div>
-        </div>
-
-        <!-- Connection Section -->
-        <div class="section" id="connectionSection" style="display: none;">
-            <h3>Connection</h3>
-            <div id="activeGameNotice" style="display: none; margin-bottom: 15px; padding: 15px; background: #065f46; border-radius: 8px; border: 2px solid #10b981;">
-                <div style="display: flex; align-items: center; justify-content: space-between;">
-                    <div>
-                        <strong>🎮 Active Game Found!</strong>
-                        <div style="font-size: 14px; margin-top: 5px; color: #d1fae5;">
-                            You have an active game. Click "Rejoin Game" to continue playing.
-                        </div>
+        <!-- Top Section: Auth and Connection side by side -->
+        <div style="display: flex; gap: 20px; margin-bottom: 20px; flex-wrap: wrap;">
+            <!-- Auth Section -->
+            <div class="section" id="authSection" style="flex: 1; min-width: 300px;">
+                <h3>Authentication</h3>
+                <div id="loginForm">
+                    <div style="margin-bottom: 10px;">
+                        <label>Username:</label>
+                        <input id="loginUsername" type="text" placeholder="Enter username">
                     </div>
-                    <button onclick="rejoinGame()" style="background: #10b981; padding: 8px 16px;">🔄 Rejoin Game</button>
+                    <div style="margin-bottom: 10px;">
+                        <label>Password:</label>
+                        <input id="loginPassword" type="password" placeholder="Enter password">
+                    </div>
+                    <button onclick="login()">🔐 Login</button>
+                    <button onclick="showRegister()">📝 Register</button>
+                </div>
+                <div id="registerForm" style="display: none;">
+                    <div style="margin-bottom: 10px;">
+                        <label>Username:</label>
+                        <input id="regUsername" type="text" placeholder="Choose username">
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label>Email (optional):</label>
+                        <input id="regEmail" type="email" placeholder="your@email.com">
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label>Password:</label>
+                        <input id="regPassword" type="password" placeholder="Min 6 characters">
+                    </div>
+                    <button onclick="register()">✅ Register</button>
+                    <button onclick="showLogin()">← Back to Login</button>
+                </div>
+                <div id="userInfo" style="display: none; margin-top: 15px; padding: 10px; background: #0f172a; border-radius: 6px;">
+                    <div>Logged in as: <strong id="currentUsername"></strong></div>
+                    <div id="userStats" style="margin-top: 10px; font-size: 14px; color: #94a3b8;">
+                        <span>Wins: <strong id="userWins" style="color: #10b981;">0</strong></span>
+                        <span style="margin-left: 15px;">Losses: <strong id="userLosses" style="color: #ef4444;">0</strong></span>
+                    </div>
+                    <button onclick="logout()" style="margin-top: 10px;">🚪 Logout</button>
                 </div>
             </div>
-<div>
-                <button onclick="toggleSearch()" id="searchBtn">🔍 Search Game</button>
-                <span id="connectionStatus" class="status-badge waiting">Disconnected</span>
+
+            <!-- Connection Section -->
+            <div class="section" id="connectionSection" style="display: none; flex: 1; min-width: 300px;">
+                <h3>Connection</h3>
+                <div id="activeGameNotice" style="display: none; margin-bottom: 15px; padding: 15px; background: #065f46; border-radius: 8px; border: 2px solid #10b981;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <div>
+                            <strong>🎮 Active Game Found!</strong>
+                            <div style="font-size: 14px; margin-top: 5px; color: #d1fae5;">
+                                You have an active game. Click "Rejoin Game" to continue playing.
+                            </div>
+                        </div>
+                        <button onclick="rejoinGame()" style="background: #10b981; padding: 8px 16px;">🔄 Rejoin Game</button>
+                    </div>
+                </div>
+                <div>
+                    <button onclick="toggleSearch()" id="searchBtn">🔍 Search Game</button>
+                    <span id="connectionStatus" class="status-badge waiting">Disconnected</span>
+                </div>
+                <div id="searchStatus" style="margin-top: 10px; color: #94a3b8; font-size: 14px;"></div>
             </div>
-            <div id="searchStatus" style="margin-top: 10px; color: #94a3b8; font-size: 14px;"></div>
         </div>
 
 
         <!-- Game Section -->
         <div class="section" id="gameSection" style="display: none;">
-            <h3>Game</h3>
-            <div class="game-info">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <h3 style="margin: 0;">Game</h3>
+                <button onclick="toggleGameInfo()" id="toggleGameInfoBtn" style="background: #475569; color: white; padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: bold;">
+                    Hide Info
+                </button>
+            </div>
+            <div class="game-info" id="gameInfoContainer">
                 <div class="info-item">
                     <div class="info-label">Game ID</div>
                     <div class="info-value" id="gameId" style="font-size: 14px;">-</div>
@@ -89,8 +97,8 @@
                     <div class="info-value" id="gameTime" style="font-size: 16px; font-weight: bold; color: #10b981;">00:00</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Turn Time</div>
-                    <div class="info-value" id="turnTime" style="font-size: 16px; font-weight: bold; color: #3b82f6;">00:00</div>
+                    <div class="info-label">Turn Countdown</div>
+                    <div class="info-value" id="turnTime" style="font-size: 18px; font-weight: bold; color: #3b82f6;">30s</div>
                 </div>
                 <div class="info-item">
                     <div class="info-label">Deck</div>
@@ -120,9 +128,15 @@
                     <div class="info-label">Defender</div>
                     <div class="info-value" id="defender" style="font-size: 14px;">-</div>
                 </div>
-</div>
+            </div>
             
-            <!-- Board Area: Shows both pending attacks and committed cards -->
+            <!-- Opponents Hands (at the top) -->
+            <div id="opponentsHands" style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #334155;">
+                <h4>Opponents:</h4>
+                <div id="opponentsContainer" style="display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 20px;"></div>
+            </div>
+            
+            <!-- Board Area: Shows both pending attacks and committed cards (in the middle) -->
             <div id="tableCardsContainer" style="display: none; margin: 20px 0; padding: 15px; background: #0f172a; border-radius: 8px; border: 2px solid #334155;">
                 <h4 style="color: #e2e8f0; margin-bottom: 15px; font-size: 16px;">Board</h4>
                 <div id="tableCards" class="table-cards"></div>
@@ -131,7 +145,8 @@
                 </button>
             </div>
 
-            <div>
+            <!-- Your Hand (at the bottom) -->
+            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #334155;">
                 <h4>Your Hand:</h4>
                 <div id="hand" class="hand-container"></div>
             </div>
