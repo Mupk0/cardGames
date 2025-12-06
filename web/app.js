@@ -15,8 +15,11 @@ let gameState = {
     pendingAttacks: [], // cards selected by attacker but not yet committed
     players: [],
     finished: false,
-    winner: null
+    winner: null,
+    elapsedTime: 0, // Elapsed time in seconds
+    gameStartTime: null // Timestamp when game started (for client-side timer)
 };
+let gameTimeInterval = null; // Interval for updating game time display
 let playerId = '';
 let username = '';
 let authToken = '';
@@ -62,6 +65,10 @@ function clearGameSession() {
     // Clear only game-related data, keep auth session
     localStorage.removeItem('gameId');
     gameState.gameId = null;
+    // Stop game timer
+    stopGameTimer();
+    gameState.gameStartTime = null;
+    gameState.elapsedTime = 0;
 }
 
 // Restore session on page load
@@ -319,6 +326,10 @@ function logout(isExpired = false) {
     playerId = '';
     username = '';
     gameState.gameId = null;
+    // Stop game timer on logout
+    stopGameTimer();
+    gameState.gameStartTime = null;
+    gameState.elapsedTime = 0;
     // Close WebSocket connection on logout
     if (socket) {
         socket.close();
@@ -614,6 +625,11 @@ function handleNewGame(gameId) {
     gameState.gameId = gameId;
     saveSession(); // Save game ID to localStorage
     
+    // Initialize game time
+    gameState.gameStartTime = Date.now();
+    gameState.elapsedTime = 0;
+    startGameTimer();
+    
     // Hide active game notice (we're already in the game)
     document.getElementById("activeGameNotice").style.display = "none";
     
@@ -629,6 +645,59 @@ function handleNewGame(gameId) {
     // If this is a reconnection, the server will send game_state automatically
     // Only request game state if we don't receive it within a reasonable time
     // The server sends game_state after new_game on reconnect, so we wait for it
+}
+
+// Format time in seconds to HH:MM:SS or MM:SS format
+function formatGameTime(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    
+    if (hours > 0) {
+        return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    } else {
+        return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+}
+
+// Update game time display
+function updateGameTimeDisplay() {
+    const gameTimeEl = document.getElementById("gameTime");
+    if (!gameTimeEl) return;
+    
+    if (gameState.gameStartTime && !gameState.finished) {
+        // Calculate elapsed time from start time
+        const elapsed = Math.floor((Date.now() - gameState.gameStartTime) / 1000);
+        gameTimeEl.textContent = formatGameTime(elapsed);
+    } else if (gameState.elapsedTime !== undefined && gameState.elapsedTime > 0) {
+        // Use server-provided elapsed time (for finished games or initial load)
+        gameTimeEl.textContent = formatGameTime(gameState.elapsedTime);
+    } else {
+        gameTimeEl.textContent = "00:00";
+    }
+}
+
+// Start the game timer interval
+function startGameTimer() {
+    // Clear any existing timer
+    if (gameTimeInterval) {
+        clearInterval(gameTimeInterval);
+    }
+    
+    // Update every second
+    gameTimeInterval = setInterval(() => {
+        if (!gameState.finished && gameState.gameStartTime) {
+            updateGameTimeDisplay();
+        }
+    }, 1000);
+}
+
+// Stop the game timer
+function stopGameTimer() {
+    if (gameTimeInterval) {
+        clearInterval(gameTimeInterval);
+        gameTimeInterval = null;
+    }
 }
 
 function updateGameState(data) {
@@ -658,9 +727,31 @@ function updateGameState(data) {
     if (data.pending_attacks) gameState.pendingAttacks = data.pending_attacks;
     if (data.players) gameState.players = data.players;
     if (data.winner !== undefined) gameState.winner = data.winner;
+    
+    // Update elapsed time and set game start time for client-side timer
+    if (data.elapsed_time !== undefined) {
+        gameState.elapsedTime = data.elapsed_time;
+        // Set game start time based on elapsed time (calculate backwards from now)
+        if (gameState.gameStartTime === null && data.elapsed_time > 0) {
+            gameState.gameStartTime = Date.now() - (data.elapsed_time * 1000);
+        } else if (gameState.gameStartTime === null && data.elapsed_time === 0) {
+            // Game just started
+            gameState.gameStartTime = Date.now();
+        }
+        updateGameTimeDisplay();
+    }
 
     // Handle finished game
     if (data.finished) {
+        // Stop the game timer
+        stopGameTimer();
+        
+        // Update final elapsed time
+        if (data.elapsed_time !== undefined) {
+            gameState.elapsedTime = data.elapsed_time;
+            updateGameTimeDisplay();
+        }
+        
         // Clear session and don't save game ID for finished games
         clearGameSession();
         document.getElementById("activeGameNotice").style.display = "none";
@@ -742,6 +833,11 @@ function updateGameState(data) {
         // Ensure game section is visible when receiving game state (reconnection scenario)
         document.getElementById("gameSection").style.display = "block";
         document.getElementById("gameId").textContent = data.game_id;
+        
+        // Start timer if not already running (for reconnection scenarios)
+        if (!gameTimeInterval && !gameState.finished) {
+            startGameTimer();
+        }
         
         // Hide active game notice since we're now in the game
         document.getElementById("activeGameNotice").style.display = "none";
@@ -835,6 +931,9 @@ function renderGame() {
     } else {
         defenderEl.textContent = "-";
     }
+    
+    // Update game time
+    updateGameTimeDisplay();
 
     // Show/hide Pick Up button
     // Defender can pick up cards during defend or pickup phase when there are cards on the board

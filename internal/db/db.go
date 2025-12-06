@@ -85,6 +85,7 @@ type GameModel struct {
 	DiscardedCards  []string            // Cards that have been successfully defended and removed from play
 	WinnerID        string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
 	Finished        bool                // Whether the game has ended
+	StartTime       time.Time           // When the game started (from created_at)
 }
 
 // SaveGame saves or updates the complete game state including all players' hands.
@@ -227,13 +228,22 @@ func LoadGame(gameID string) (*GameModel, error) {
 
 	gm := &GameModel{ID: gameID}
 	row := QueryRowContext(ctx, `
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished 
+		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished, created_at 
 		FROM games WHERE id=$1`, gameID)
 
 	var attackerID, defenderID, phase, trumpSuit sql.NullString
 	var deckJSON, pendingAttacksJSON, discardedCardsJSON []byte
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished); err != nil {
+	var startTime sql.NullTime
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished, &startTime); err != nil {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
+	}
+
+	// Set start time from created_at
+	if startTime.Valid {
+		gm.StartTime = startTime.Time
+	} else {
+		// Fallback to current time if created_at is not available (shouldn't happen)
+		gm.StartTime = time.Now()
 	}
 
 	// Unmarshal deck

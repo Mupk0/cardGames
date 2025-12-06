@@ -2,6 +2,8 @@
 package ws
 
 import (
+	"time"
+
 	"github.com/example/cardgame-backend/internal/db"
 )
 
@@ -24,6 +26,7 @@ type GameStateMessage struct {
 	Players        []PlayerInfo           `json:"players"`
 	Finished       bool                   `json:"finished"`
 	Winner         string                 `json:"winner"`
+	ElapsedTime    int                    `json:"elapsed_time"` // Elapsed time in seconds since game started
 }
 
 // PlayerInfo represents player information in game state messages.
@@ -42,6 +45,12 @@ func buildGameStateMessage(
 	pendingAttacks []string,
 	players []PlayerInfo,
 ) *GameStateMessage {
+	// Calculate elapsed time in seconds
+	elapsedTime := int(time.Since(gameState.StartTime).Seconds())
+	if elapsedTime < 0 {
+		elapsedTime = 0 // Ensure non-negative
+	}
+
 	return &GameStateMessage{
 		Type:           "game_state",
 		GameID:         gameID,
@@ -58,6 +67,7 @@ func buildGameStateMessage(
 		Players:        players,
 		Finished:       gameState.Finished,
 		Winner:         gameState.WinnerID,
+		ElapsedTime:    elapsedTime,
 	}
 }
 
