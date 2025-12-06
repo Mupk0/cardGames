@@ -11,22 +11,22 @@ import (
 // Using a struct instead of map[string]interface{} provides better performance
 // and type safety during JSON serialization.
 type GameStateMessage struct {
-	Type           string                 `json:"type"`
-	GameID         string                 `json:"game_id"`
-	Hand           []string               `json:"hand"`
-	Round          int                    `json:"round"`
-	CurrentPlayer  string                 `json:"current_player"`
-	AttackerID     string                 `json:"attacker_id"`
-	DefenderID     string                 `json:"defender_id"`
-	Phase          string                 `json:"phase"` // Serialized as string for JSON
-	TrumpSuit      string                 `json:"trump_suit"`
-	DeckSize       int                    `json:"deck_size"`
-	TableCards     map[string]string      `json:"table_cards"`
-	PendingAttacks []string               `json:"pending_attacks"`
-	Players        []PlayerInfo           `json:"players"`
-	Finished       bool                   `json:"finished"`
-	Winner         string                 `json:"winner"`
-	ElapsedTime    int                    `json:"elapsed_time"` // Elapsed time in seconds since game started
+	Type           string            `json:"type"`
+	GameID         string            `json:"game_id"`
+	Hand           []string          `json:"hand"`
+	Round          int               `json:"round"`
+	CurrentPlayer  string            `json:"current_player"`
+	AttackerID     string            `json:"attacker_id"`
+	DefenderID     string            `json:"defender_id"`
+	Phase          string            `json:"phase"` // Serialized as string for JSON
+	TrumpSuit      string            `json:"trump_suit"`
+	DeckSize       int               `json:"deck_size"`
+	TableCards     map[string]string `json:"table_cards"`
+	PendingAttacks []string          `json:"pending_attacks"`
+	Players        []PlayerInfo      `json:"players"`
+	Finished       bool              `json:"finished"`
+	Winner         string            `json:"winner"`
+	ElapsedTime    int               `json:"elapsed_time"` // Elapsed time in seconds since game started
 }
 
 // PlayerInfo represents player information in game state messages.
@@ -46,9 +46,22 @@ func buildGameStateMessage(
 	players []PlayerInfo,
 ) *GameStateMessage {
 	// Calculate elapsed time in seconds
-	elapsedTime := int(time.Since(gameState.StartTime).Seconds())
-	if elapsedTime < 0 {
-		elapsedTime = 0 // Ensure non-negative
+	// Ensure both times are in UTC to avoid timezone issues
+	var elapsedTime int
+	if gameState.StartTime.IsZero() {
+		// StartTime not set, elapsed time is 0
+		elapsedTime = 0
+	} else {
+		// Convert both times to UTC for accurate comparison
+		nowUTC := time.Now().UTC()
+		startTimeUTC := gameState.StartTime.UTC()
+		duration := nowUTC.Sub(startTimeUTC)
+		elapsedTime = int(duration.Seconds())
+
+		// Ensure non-negative (shouldn't happen, but safety check)
+		if elapsedTime < 0 {
+			elapsedTime = 0
+		}
 	}
 
 	return &GameStateMessage{
@@ -70,4 +83,3 @@ func buildGameStateMessage(
 		ElapsedTime:    elapsedTime,
 	}
 }
-

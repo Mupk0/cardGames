@@ -126,9 +126,17 @@ func SaveGame(game *GameModel) error {
 		return fmt.Errorf("save game: marshal game arrays (gameID=%s): %w", game.ID, err)
 	}
 
+	// Use StartTime if set, otherwise use current UTC time for created_at
+	var createdAtTime time.Time
+	if !game.StartTime.IsZero() {
+		createdAtTime = game.StartTime.UTC()
+	} else {
+		createdAtTime = time.Now().UTC()
+	}
+
 	_, err = tx.ExecContext(ctx, `
-        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished, created_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
         ON CONFLICT (id) DO UPDATE SET
           current_round = EXCLUDED.current_round,
           current_player = EXCLUDED.current_player,
@@ -142,7 +150,7 @@ func SaveGame(game *GameModel) error {
           winner = EXCLUDED.winner,
           finished = EXCLUDED.finished,
           updated_at = now()
-    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished)
+    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished, createdAtTime)
 	if err != nil {
 		return fmt.Errorf("save game: insert/update game (gameID=%s): %w", game.ID, err)
 	}
@@ -238,12 +246,12 @@ func LoadGame(gameID string) (*GameModel, error) {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
 
-	// Set start time from created_at
+	// Set start time from created_at (ensure UTC timezone)
 	if startTime.Valid {
-		gm.StartTime = startTime.Time
+		gm.StartTime = startTime.Time.UTC()
 	} else {
-		// Fallback to current time if created_at is not available (shouldn't happen)
-		gm.StartTime = time.Now()
+		// Fallback to current UTC time if created_at is not available (shouldn't happen)
+		gm.StartTime = time.Now().UTC()
 	}
 
 	// Unmarshal deck

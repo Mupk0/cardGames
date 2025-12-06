@@ -61,6 +61,7 @@ func TryStartGame() (string, error) {
 	trumpSuit, deck := gm.SelectTrumpSuit(deck)
 
 	// Create game model
+	// Set StartTime to current UTC time for accurate elapsed time calculation
 	gameState := &db.GameModel{
 		ID:             gameID,
 		CurrentRound:   0,
@@ -68,6 +69,7 @@ func TryStartGame() (string, error) {
 		Phase:          gm.PhaseAttack,
 		Deck:           []string{}, // Will be set after dealing initial cards
 		DiscardedCards: []string{}, // Initialize empty discarded cards
+		StartTime:      time.Now().UTC(), // Set creation time in UTC
 	}
 
 	// Deal initial 5 cards to each player
