@@ -1129,12 +1129,37 @@ function renderGame() {
                 }
             } else if (isMyDefendTurn) {
                 // Defender can select any card (validation happens on server)
-                canSelect = true;
+                // But darken cards that cannot beat any attack card
+                const undefendedAttackCards = Object.entries(gameState.tableCards || {})
+                    .filter(([_, defendCard]) => !defendCard)
+                    .map(([attackCard]) => attackCard);
+                
+                if (undefendedAttackCards.length > 0) {
+                    const canBeatAny = canBeatAnyAttackCard(card, undefendedAttackCards, gameState.trumpSuit);
+                    if (canBeatAny) {
+                        // Card can beat at least one attack card - allow selection
+                        canSelect = true;
+                    } else {
+                        // Card cannot beat any attack card - darken it
+                        canSelect = false;
+                        cardDiv.style.opacity = "0.3";
+                        cardDiv.style.filter = "grayscale(70%)";
+                        cardDiv.style.cursor = "not-allowed";
+                    }
+                } else {
+                    // No undefended attack cards - allow selection (shouldn't happen, but handle gracefully)
+                    canSelect = true;
+                }
             }
             
             if (!canSelect && (isMyAttackTurn || isMyDefendTurn)) {
-                cardDiv.style.opacity = "0.5";
-                cardDiv.style.cursor = "not-allowed";
+                if (!cardDiv.style.opacity || cardDiv.style.opacity === "1") {
+                    // Only set opacity if not already set (defender cards may have different opacity)
+                    cardDiv.style.opacity = "0.5";
+                }
+                if (!cardDiv.style.cursor || cardDiv.style.cursor !== "not-allowed") {
+                    cardDiv.style.cursor = "not-allowed";
+                }
             }
             
             if (!isMyAttackTurn && !isMyDefendTurn || gameState.finished) {
@@ -1146,6 +1171,8 @@ function renderGame() {
                     playCard(card);
                 } else if (isMyAttackTurn && !canSelect) {
                     alert("You can only select cards with the same value (rank) as existing attack cards");
+                } else if (isMyDefendTurn && !canSelect) {
+                    alert("This card cannot beat any of the attack cards");
                 }
             };
             handEl.appendChild(cardDiv);
@@ -1314,6 +1341,66 @@ function parseCard(cardString) {
     const suit = cardString.slice(-1); // Last character
     const value = cardString.slice(0, -1); // Everything except last character
     return { value, suit };
+}
+
+// CardValueOrder maps card values to their numeric order for comparison (matches backend)
+const CardValueOrder = {
+    "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9,
+    "10": 10, "J": 11, "Q": 12, "K": 13, "A": 14
+};
+
+// canBeat checks if a defending card can beat an attacking card (matches backend logic)
+function canBeat(attackingCard, defendingCard, trumpSuit) {
+    const attackParsed = parseCard(attackingCard);
+    const defendParsed = parseCard(defendingCard);
+    
+    // Validate cards
+    if (!attackParsed.suit || !defendParsed.suit || !attackParsed.value || !defendParsed.value) {
+        return false;
+    }
+    
+    // Validate card values exist
+    const attackVal = CardValueOrder[attackParsed.value];
+    const defendVal = CardValueOrder[defendParsed.value];
+    if (attackVal === undefined || defendVal === undefined) {
+        return false;
+    }
+    
+    const attackingIsTrump = attackParsed.suit === trumpSuit;
+    const defendingIsTrump = defendParsed.suit === trumpSuit;
+    
+    // Trump beats non-trump
+    if (defendingIsTrump && !attackingIsTrump) {
+        return true;
+    }
+    if (!defendingIsTrump && attackingIsTrump) {
+        return false;
+    }
+    
+    // Both are trump or both are non-trump
+    if (attackingIsTrump && defendingIsTrump) {
+        // Both trump: higher value wins (strictly greater)
+        return defendVal > attackVal;
+    }
+    
+    // Both non-trump: must be same suit and higher value
+    if (attackParsed.suit !== defendParsed.suit) {
+        return false;
+    }
+    
+    // Same suit, non-trump: defending card must have strictly higher value
+    return defendVal > attackVal;
+}
+
+// canBeatAnyAttackCard checks if a card can beat any of the undefended attack cards
+function canBeatAnyAttackCard(card, undefendedAttackCards, trumpSuit) {
+    if (!undefendedAttackCards || undefendedAttackCards.length === 0) {
+        return false;
+    }
+    
+    return undefendedAttackCards.some(attackCard => {
+        return canBeat(attackCard, card, trumpSuit);
+    });
 }
 
 function getSuitSymbol(suit) {
