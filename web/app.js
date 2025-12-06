@@ -9,7 +9,8 @@ let gameState = {
     attackerId: null,
     defenderId: null,
     phase: "attack", // "attack", "defend", "pickup"
-    trumpSuit: null, // "S", "H", "D", "C"
+    trumpCard: null, // The actual trump card (e.g., "AS") - suit can be derived from this
+    trumpSuit: null, // "S", "H", "D", "C" - derived from trumpCard
     tableCards: {}, // Map of attack card -> defend card (empty string if not defended) - committed cards on board
     pendingAttacks: [], // cards selected by attacker but not yet committed
     players: [],
@@ -813,8 +814,14 @@ function updateGameState(data) {
         const previousCurrentPlayer = gameState.currentPlayer;
         gameState.currentPlayer = data.current_player;
         
-        // If current player changed, reset turn time tracking
+        // If current player changed, reset turn time tracking and hide End Turn button
         if (data.current_player !== previousCurrentPlayer) {
+            // Hide End Turn button immediately when turn changes
+            const endTurnBtn = document.getElementById("endTurnBtn");
+            if (endTurnBtn) {
+                endTurnBtn.style.display = "none";
+            }
+            
             if (data.current_player) {
                 // New current player - reset turn time tracking
                 gameState.lastTurnElapsedTime = 0;
@@ -831,18 +838,37 @@ function updateGameState(data) {
         if (data.current_player === playerId) {
             updateTurnTimeDisplay();
         } else {
-            // Not the logged-in user's turn - hide turn time
+            // Not the logged-in user's turn - hide turn time and End Turn button
             const turnTimeEl = document.getElementById("turnTime");
             const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
             if (turnTimeContainer) {
                 turnTimeContainer.style.display = 'none';
             }
+            const endTurnBtn = document.getElementById("endTurnBtn");
+            if (endTurnBtn) {
+                endTurnBtn.style.display = "none";
+            }
         }
     }
     if (data.attacker_id) gameState.attackerId = data.attacker_id;
     if (data.defender_id) gameState.defenderId = data.defender_id;
-    if (data.phase) gameState.phase = data.phase;
-    if (data.trump_suit) gameState.trumpSuit = data.trump_suit;
+    if (data.phase) {
+        const previousPhase = gameState.phase;
+        gameState.phase = data.phase;
+        // Hide End Turn button immediately when phase changes (attack -> defend, etc.)
+        if (previousPhase !== data.phase && previousPhase === "attack") {
+            const endTurnBtn = document.getElementById("endTurnBtn");
+            if (endTurnBtn) {
+                endTurnBtn.style.display = "none";
+            }
+        }
+    }
+    if (data.trump_card) {
+        gameState.trumpCard = data.trump_card;
+        // Derive trump suit from trump card
+        const parsed = parseCard(gameState.trumpCard);
+        gameState.trumpSuit = parsed.suit;
+    }
     if (data.table_cards) gameState.tableCards = data.table_cards;
     if (data.pending_attacks) gameState.pendingAttacks = data.pending_attacks;
     if (data.players) gameState.players = data.players;
@@ -1223,8 +1249,8 @@ function renderGame() {
     deckContainer.appendChild(deckCardStack);
     deckTrumpSection.appendChild(deckContainer);
     
-    // Trump card visualization
-    if (gameState.trumpSuit) {
+    // Trump card visualization - show the actual trump card with value
+    if (gameState.trumpCard) {
         const trumpContainer = document.createElement("div");
         trumpContainer.style.display = "flex";
         trumpContainer.style.flexDirection = "column";
@@ -1238,18 +1264,43 @@ function renderGame() {
         trumpLabel.style.fontWeight = "bold";
         trumpContainer.appendChild(trumpLabel);
         
-        // Create a trump card (showing the suit, with a placeholder value)
-        const trumpCard = document.createElement("div");
-        trumpCard.className = "card trump";
-        trumpCard.style.width = "70px";
-        trumpCard.style.height = "100px";
-        trumpCard.style.padding = "8px 6px";
-        trumpCard.style.cursor = "default";
-        trumpCard.style.pointerEvents = "none";
-        trumpCard.style.border = "3px solid #fbbf24";
-        trumpCard.style.boxShadow = "0 0 15px rgba(251, 191, 36, 0.6)";
+        // Create the actual trump card element with value and suit
+        const trumpCardEl = createCardElement(gameState.trumpCard, gameState.trumpSuit);
+        trumpCardEl.style.width = "70px";
+        trumpCardEl.style.height = "100px";
+        trumpCardEl.style.padding = "8px 6px";
+        trumpCardEl.style.cursor = "default";
+        trumpCardEl.style.pointerEvents = "none";
+        trumpCardEl.style.border = "3px solid #fbbf24";
+        trumpCardEl.style.boxShadow = "0 0 15px rgba(251, 191, 36, 0.6)";
         
-        // Create card content
+        trumpContainer.appendChild(trumpCardEl);
+        deckTrumpSection.appendChild(trumpContainer);
+    } else if (gameState.trumpSuit) {
+        // Fallback: show placeholder if trump card not available but suit is known
+        const trumpContainer = document.createElement("div");
+        trumpContainer.style.display = "flex";
+        trumpContainer.style.flexDirection = "column";
+        trumpContainer.style.alignItems = "center";
+        trumpContainer.style.gap = "8px";
+        
+        const trumpLabel = document.createElement("div");
+        trumpLabel.textContent = "Trump";
+        trumpLabel.style.color = "#fbbf24";
+        trumpLabel.style.fontSize = "12px";
+        trumpLabel.style.fontWeight = "bold";
+        trumpContainer.appendChild(trumpLabel);
+        
+        const trumpCardEl = document.createElement("div");
+        trumpCardEl.className = "card trump";
+        trumpCardEl.style.width = "70px";
+        trumpCardEl.style.height = "100px";
+        trumpCardEl.style.padding = "8px 6px";
+        trumpCardEl.style.cursor = "default";
+        trumpCardEl.style.pointerEvents = "none";
+        trumpCardEl.style.border = "3px solid #fbbf24";
+        trumpCardEl.style.boxShadow = "0 0 15px rgba(251, 191, 36, 0.6)";
+        
         const trumpValue = document.createElement("div");
         trumpValue.className = "card-value";
         trumpValue.textContent = "★";
@@ -1263,20 +1314,9 @@ function renderGame() {
         const suitColor = getSuitColor(gameState.trumpSuit);
         trumpSuitEl.style.color = suitColor === 'red' ? '#dc2626' : '#1e293b';
         
-        trumpCard.appendChild(trumpValue);
-        trumpCard.appendChild(trumpSuitEl);
-        
-        // Add trump badge
-        const trumpBadge = document.createElement("div");
-        trumpBadge.textContent = "★";
-        trumpBadge.style.position = "absolute";
-        trumpBadge.style.top = "2px";
-        trumpBadge.style.right = "4px";
-        trumpBadge.style.fontSize = "14px";
-        trumpBadge.style.color = "#fbbf24";
-        trumpCard.appendChild(trumpBadge);
-        
-        trumpContainer.appendChild(trumpCard);
+        trumpCardEl.appendChild(trumpValue);
+        trumpCardEl.appendChild(trumpSuitEl);
+        trumpContainer.appendChild(trumpCardEl);
         deckTrumpSection.appendChild(trumpContainer);
     }
     
@@ -1445,8 +1485,9 @@ function renderGame() {
             tableCardsEl.appendChild(committedSection);
         }
         
-        // Show End Turn button if attacker has pending cards (always at the bottom of board)
-        if (isMyAttackTurn && hasPendingAttacks && !gameState.finished) {
+        // Show End Turn button only if it's your turn to attack, you have pending cards, and it's still your turn
+        // Hide button if turn is over (not current player, phase changed, or game finished)
+        if (isMyAttackTurn && hasPendingAttacks && !gameState.finished && isCurrentPlayer) {
             endTurnBtn.style.display = "block";
             endTurnBtn.style.marginTop = "20px";
         } else {
@@ -1645,6 +1686,12 @@ function endTurn() {
     socket.send(JSON.stringify({ type: "end_turn" }));
 
     log(`✅ Ending turn with ${gameState.pendingAttacks.length} card(s)`);
+    
+    // Hide End Turn button immediately
+    const endTurnBtn = document.getElementById("endTurnBtn");
+    if (endTurnBtn) {
+        endTurnBtn.style.display = "none";
+    }
     
     // Optimistically move pending attacks to table cards for immediate UI feedback
     if (gameState.pendingAttacks && gameState.pendingAttacks.length > 0) {

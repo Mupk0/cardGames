@@ -202,7 +202,9 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 	}
 
 	// Check if defending card can beat attacking card
-	if !gameLogic.CanBeat(attackCard, card, gameState.TrumpSuit) {
+	// Derive trump suit from trump card
+	trumpSuit := gameLogic.GetCardSuit(gameState.TrumpCard)
+	if !gameLogic.CanBeat(attackCard, card, trumpSuit) {
 		gs.Unlock()
 		sendErrorToPlayer(playerID, fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
 		return
@@ -470,9 +472,18 @@ func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 // dealCardsToPlayers deals cards from the deck to all players until each has at least MinHandSize cards.
 // This is called after a turn ends (when all cards are defended or when defender picks up).
 // Only deals cards if the deck has cards available.
+// The last card in the deck is the trump card and should not be dealt.
 func dealCardsToPlayers(gameState *db.GameModel) {
 	if len(gameState.Deck) == 0 {
 		log.Printf("Deck is empty, cannot deal cards to players")
+		return
+	}
+
+	// The last card in the deck is the trump card - don't deal it
+	// Calculate available cards (all except the last one)
+	availableCards := len(gameState.Deck) - 1
+	if availableCards <= 0 {
+		log.Printf("No cards available to deal (only trump card remains in deck)")
 		return
 	}
 
@@ -488,9 +499,9 @@ func dealCardsToPlayers(gameState *db.GameModel) {
 			continue
 		}
 
-		// Deal cards from deck (only if deck has cards)
+		// Deal cards from deck (only if deck has cards, excluding the last card which is the trump card)
 		cardsDealtToPlayer := 0
-		for i := 0; i < cardsNeeded && deckIndex < len(gameState.Deck); i++ {
+		for i := 0; i < cardsNeeded && deckIndex < availableCards; i++ {
 			player.Hand = append(player.Hand, gameState.Deck[deckIndex])
 			deckIndex++
 			totalDealt++
@@ -502,9 +513,10 @@ func dealCardsToPlayers(gameState *db.GameModel) {
 		}
 	}
 
-	// Update deck - remove dealt cards
+	// Update deck - remove dealt cards (but keep the last card which is the trump card)
 	if deckIndex > 0 {
+		// Keep the last card (trump card) in the deck
 		gameState.Deck = gameState.Deck[deckIndex:]
-		log.Printf("Dealt %d total cards to players. Remaining in deck: %d", totalDealt, len(gameState.Deck))
+		log.Printf("Dealt %d total cards to players. Remaining in deck: %d (including trump card)", totalDealt, len(gameState.Deck))
 	}
 }

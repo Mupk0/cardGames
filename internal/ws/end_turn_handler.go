@@ -93,7 +93,9 @@ func handleEndTurn(playerID string) {
 	if defender != nil {
 		for attackCard := range gs.attackCards {
 			for _, card := range defender.Hand {
-				if gameLogic.CanBeat(attackCard, card, gameState.TrumpSuit) {
+				// Derive trump suit from trump card
+				trumpSuit := gameLogic.GetCardSuit(gameState.TrumpCard)
+				if gameLogic.CanBeat(attackCard, card, trumpSuit) {
 					canDefend = true
 					break
 				}

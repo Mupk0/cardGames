@@ -79,8 +79,8 @@ type GameModel struct {
 	AttackerID      string              // ID of current attacker
 	DefenderID      string              // ID of current defender
 	Phase           gameLogic.GamePhase // Game phase: attack, defend, pickup, or finished
-	TrumpSuit       string              // Trump suit (S, H, D, or C)
-	Deck            []string            // Remaining cards in the deck
+	TrumpCard       string              // Trump card (the last card in the deck, e.g., "AS") - suit can be derived from this
+	Deck            []string            // Remaining cards in the deck (includes trump card as last card)
 	PendingAttacks  []string            // Cards selected by attacker but not yet committed to the board
 	DiscardedCards  []string            // Cards that have been successfully defended and removed from play
 	WinnerID        string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
@@ -102,11 +102,7 @@ func SaveGame(game *GameModel) error {
 	}
 	defer tx.Rollback()
 
-	// Set defaults for Durak fields if not set
-	trumpSuit := game.TrumpSuit
-	if trumpSuit == "" {
-		trumpSuit = "S" // Default, will be set during game creation
-	}
+	// Trump suit is no longer stored - only trump_card is stored
 	phase := game.Phase
 	if phase == "" {
 		phase = gameLogic.PhaseAttack
@@ -147,8 +143,14 @@ func SaveGame(game *GameModel) error {
 		turnStartTime = sql.NullTime{Valid: false}
 	}
 
+	trumpCard := game.TrumpCard
+	if trumpCard == "" && len(game.Deck) > 0 {
+		// If trump card is not set but deck exists, use last card as trump
+		trumpCard = game.Deck[len(game.Deck)-1]
+	}
+
 	_, err = tx.ExecContext(ctx, `
-        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time)
+        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
         ON CONFLICT (id) DO UPDATE SET
           current_round = EXCLUDED.current_round,
@@ -156,7 +158,7 @@ func SaveGame(game *GameModel) error {
           attacker_id = EXCLUDED.attacker_id,
           defender_id = EXCLUDED.defender_id,
           phase = EXCLUDED.phase,
-          trump_suit = EXCLUDED.trump_suit,
+          trump_card = EXCLUDED.trump_card,
           deck = EXCLUDED.deck,
           pending_attacks = EXCLUDED.pending_attacks,
           discarded_cards = EXCLUDED.discarded_cards,
@@ -164,7 +166,7 @@ func SaveGame(game *GameModel) error {
           finished = EXCLUDED.finished,
           turn_start_time = EXCLUDED.turn_start_time,
           updated_at = now()
-    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished, createdAtTime, turnStartTime)
+    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpCard, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished, createdAtTime, turnStartTime)
 	if err != nil {
 		return fmt.Errorf("save game: insert/update game (gameID=%s): %w", game.ID, err)
 	}
@@ -250,13 +252,13 @@ func LoadGame(gameID string) (*GameModel, error) {
 
 	gm := &GameModel{ID: gameID}
 	row := QueryRowContext(ctx, `
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time
+		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time
 		FROM games WHERE id=$1`, gameID)
 
-	var attackerID, defenderID, phase, trumpSuit sql.NullString
+	var attackerID, defenderID, phase, trumpCard sql.NullString
 	var deckJSON, pendingAttacksJSON, discardedCardsJSON []byte
 	var startTime, turnStartTime sql.NullTime
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished, &startTime, &turnStartTime); err != nil {
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished, &startTime, &turnStartTime); err != nil {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
 
@@ -315,9 +317,13 @@ func LoadGame(gameID string) (*GameModel, error) {
 	} else {
 		gm.Phase = gameLogic.PhaseAttack
 	}
-	if trumpSuit.Valid {
-		gm.TrumpSuit = trumpSuit.String
+	if trumpCard.Valid {
+		gm.TrumpCard = trumpCard.String
+	} else if len(gm.Deck) > 0 {
+		// Fallback: use last card in deck as trump card if not set in database
+		gm.TrumpCard = gm.Deck[len(gm.Deck)-1]
 	}
+	// TrumpSuit is no longer stored - derive from TrumpCard when needed
 
 	// Load players from game_players table and join with players table to get connected status
 	rows, err := QueryContext(ctx, `

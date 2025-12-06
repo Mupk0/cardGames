@@ -57,8 +57,8 @@ func TryStartGame() (string, error) {
 	// Generate and shuffle deck
 	deck := gm.GenerateDeck()
 
-	// Select trump suit (use first card, then remove it from deck)
-	trumpSuit, deck := gm.SelectTrumpSuit(deck)
+	// Select trump card (use last card in deck as trump card, keep it in deck)
+	trumpCard, deck := gm.SelectTrumpCard(deck)
 
 	// Create game model
 	// Set StartTime to current UTC time for accurate elapsed time calculation
@@ -66,7 +66,7 @@ func TryStartGame() (string, error) {
 	gameState := &db.GameModel{
 		ID:             gameID,
 		CurrentRound:   0,
-		TrumpSuit:      trumpSuit,
+		TrumpCard:      trumpCard,
 		Phase:          gm.PhaseAttack,
 		Deck:           []string{}, // Will be set after dealing initial cards
 		DiscardedCards: []string{}, // Initialize empty discarded cards
@@ -75,6 +75,8 @@ func TryStartGame() (string, error) {
 	}
 
 	// Deal initial 5 cards to each player
+	// The last card in the deck is the trump card - don't deal it
+	availableCards := len(deck) - 1
 	deckIndex := 0
 	for _, r := range ready {
 		p := &db.PlayerModel{
@@ -83,8 +85,8 @@ func TryStartGame() (string, error) {
 			Connected: true,
 		}
 
-		// Deal 5 cards to this player
-		for j := 0; j < InitialCardsPerPlayer && deckIndex < len(deck); j++ {
+		// Deal 5 cards to this player (but not the last card which is the trump card)
+		for j := 0; j < InitialCardsPerPlayer && deckIndex < availableCards; j++ {
 			p.Hand = append(p.Hand, deck[deckIndex])
 			deckIndex++
 		}
@@ -92,7 +94,7 @@ func TryStartGame() (string, error) {
 		gameState.Players = append(gameState.Players, p)
 	}
 
-	// Store remaining cards in the deck
+	// Store remaining cards in the deck (including the trump card as the last card)
 	gameState.Deck = deck[deckIndex:]
 
 	// Set first player as attacker (current player)

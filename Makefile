@@ -67,6 +67,8 @@ migrate: ## Run all database migrations
 	@psql -U postgres -d cardgame -f migrations/add_performance_indexes.sql || echo "⚠️  add_performance_indexes.sql migration failed or already applied"
 	@echo "📝 Running add_turn_start_time.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_turn_start_time.sql || echo "⚠️  add_turn_start_time.sql migration failed or already applied"
+	@echo "📝 Running add_trump_card.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_trump_card.sql || echo "⚠️  add_trump_card.sql migration failed or already applied"
 	@echo "✅ All migrations completed"
 
 migrate-up: migrate ## Alias for migrate

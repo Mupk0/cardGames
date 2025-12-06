@@ -19,7 +19,7 @@ type GameStateMessage struct {
 	AttackerID     string            `json:"attacker_id"`
 	DefenderID     string            `json:"defender_id"`
 	Phase          string            `json:"phase"` // Serialized as string for JSON
-	TrumpSuit      string            `json:"trump_suit"`
+	TrumpCard      string            `json:"trump_card"` // The actual trump card (last card in deck)
 	DeckSize       int               `json:"deck_size"`
 	TableCards     map[string]string `json:"table_cards"`
 	PendingAttacks []string          `json:"pending_attacks"`
@@ -93,7 +93,7 @@ func buildGameStateMessage(
 		AttackerID:     gameState.AttackerID,
 		DefenderID:     gameState.DefenderID,
 		Phase:          gameState.Phase.String(), // Convert to string for JSON
-		TrumpSuit:      gameState.TrumpSuit,
+		TrumpCard:      gameState.TrumpCard,
 		DeckSize:       len(gameState.Deck),
 		TableCards:     tableCards,
 		PendingAttacks: pendingAttacks,

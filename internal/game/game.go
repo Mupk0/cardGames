@@ -126,15 +126,16 @@ func CanBeat(attackingCard, defendingCard, trumpSuit string) bool {
 	return defendingVal > attackingVal
 }
 
-// SelectTrumpSuit selects a random card from the deck to determine the trump suit.
-// Returns the trump suit (S, H, D, or C) and the remaining deck.
-func SelectTrumpSuit(deck []string) (string, []string) {
+// SelectTrumpCard selects the last card from the deck as the trump card.
+// The trump card remains visible on the board (not removed from deck).
+// Returns the trump card and the deck (unchanged).
+// The trump suit can be derived from the trump card using GetCardSuit.
+func SelectTrumpCard(deck []string) (string, []string) {
 	if len(deck) == 0 {
-		return "S", deck // Default to Spades if deck is empty
+		return "", deck // Empty deck, no trump card
 	}
-	trumpCard := deck[0]
-	trumpSuit := GetCardSuit(trumpCard)
-	// Remove the trump card from deck (it's not dealt to players)
-	remainingDeck := deck[1:]
-	return trumpSuit, remainingDeck
+	// Use the last card in the deck as the trump card
+	trumpCard := deck[len(deck)-1]
+	// Keep the trump card in the deck (it will be visible on the board)
+	return trumpCard, deck
 }
