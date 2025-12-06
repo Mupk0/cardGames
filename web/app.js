@@ -550,14 +550,27 @@ function handleMessage(data) {
             break;
         case "error":
             log(`❌ Error: ${data.message}`);
+            const errorMsg = data.message ? data.message.toLowerCase() : "";
+            
             // Check if error is due to session expiration
-            if (data.message && (data.message.includes("session has expired") || 
-                                data.message.includes("expired") || 
-                                data.message.includes("Please log in again"))) {
+            if (errorMsg.includes("session has expired") || 
+                errorMsg.includes("expired") || 
+                errorMsg.includes("please log in again")) {
                 log("🔒 Session expired - logging out...");
                 sessionExpired = true; // Set flag to prevent reconnection
                 logout(true); // Pass true to indicate it's due to expiration
-            } else {
+            } 
+            // Check if error is due to user not found
+            else if (errorMsg.includes("user not found") || 
+                     errorMsg.includes("user_not_found") ||
+                     errorMsg.includes("player not found") ||
+                     errorMsg.includes("player_not_found")) {
+                log("🔒 User not found - logging out...");
+                sessionExpired = true; // Set flag to prevent reconnection
+                logout(true); // Pass true to indicate it's due to user not found
+                alert("Your account was not found. Please log in again.");
+            } 
+            else {
                 alert(data.message);
             }
             break;
