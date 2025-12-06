@@ -2,6 +2,7 @@ package ws
 
 import (
 	"log"
+	"time"
 
 	"github.com/example/cardgame-backend/internal/db"
 	gameLogic "github.com/example/cardgame-backend/internal/game"
@@ -109,6 +110,7 @@ func handleEndTurn(playerID string) {
 	// Switch to defend phase - defender must defend now
 	gameState.Phase = gameLogic.PhaseDefend
 	gameState.CurrentPlayerID = gameState.DefenderID
+	gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for defender
 	log.Printf("End turn: Switched to defend phase, current player is now defender %s", gameState.DefenderID)
 
 	// If defender can't defend, switch to pickup phase

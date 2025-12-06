@@ -86,6 +86,7 @@ type GameModel struct {
 	WinnerID        string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
 	Finished        bool                // Whether the game has ended
 	StartTime       time.Time           // When the game started (from created_at)
+	TurnStartTime   time.Time           // When the current player's turn started (UTC)
 }
 
 // SaveGame saves or updates the complete game state including all players' hands.
@@ -134,9 +135,21 @@ func SaveGame(game *GameModel) error {
 		createdAtTime = time.Now().UTC()
 	}
 
+	// Handle turn_start_time (can be zero time)
+	// Use sql.NullTime for proper NULL handling in database
+	var turnStartTime sql.NullTime
+	if !game.TurnStartTime.IsZero() {
+		turnStartTime = sql.NullTime{
+			Time:  game.TurnStartTime.UTC(),
+			Valid: true,
+		}
+	} else {
+		turnStartTime = sql.NullTime{Valid: false}
+	}
+
 	_, err = tx.ExecContext(ctx, `
-        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished, created_at)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
         ON CONFLICT (id) DO UPDATE SET
           current_round = EXCLUDED.current_round,
           current_player = EXCLUDED.current_player,
@@ -149,8 +162,9 @@ func SaveGame(game *GameModel) error {
           discarded_cards = EXCLUDED.discarded_cards,
           winner = EXCLUDED.winner,
           finished = EXCLUDED.finished,
+          turn_start_time = EXCLUDED.turn_start_time,
           updated_at = now()
-    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished, createdAtTime)
+    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpSuit, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished, createdAtTime, turnStartTime)
 	if err != nil {
 		return fmt.Errorf("save game: insert/update game (gameID=%s): %w", game.ID, err)
 	}
@@ -236,13 +250,13 @@ func LoadGame(gameID string) (*GameModel, error) {
 
 	gm := &GameModel{ID: gameID}
 	row := QueryRowContext(ctx, `
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished, created_at 
+		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_suit, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time
 		FROM games WHERE id=$1`, gameID)
 
 	var attackerID, defenderID, phase, trumpSuit sql.NullString
 	var deckJSON, pendingAttacksJSON, discardedCardsJSON []byte
-	var startTime sql.NullTime
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished, &startTime); err != nil {
+	var startTime, turnStartTime sql.NullTime
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpSuit, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished, &startTime, &turnStartTime); err != nil {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
 
@@ -252,6 +266,13 @@ func LoadGame(gameID string) (*GameModel, error) {
 	} else {
 		// Fallback to current UTC time if created_at is not available (shouldn't happen)
 		gm.StartTime = time.Now().UTC()
+	}
+
+	// Set turn start time from turn_start_time (ensure UTC timezone)
+	if turnStartTime.Valid {
+		gm.TurnStartTime = turnStartTime.Time.UTC()
+	} else {
+		gm.TurnStartTime = time.Time{} // Zero time if not set
 	}
 
 	// Unmarshal deck

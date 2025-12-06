@@ -16,7 +16,10 @@ let gameState = {
     finished: false,
     winner: null,
     elapsedTime: 0, // Elapsed time in seconds
-    gameStartTime: null // Timestamp when game started (for client-side timer)
+    gameStartTime: null, // Timestamp when game started (for client-side timer)
+    turnElapsedTime: 0, // Elapsed time in seconds for current player's turn (from backend)
+    lastTurnElapsedTime: 0, // Last turn elapsed time value from backend (for interpolation)
+    lastTurnElapsedTimeUpdate: null // Timestamp when last turn elapsed time was received from backend
 };
 let gameTimeInterval = null; // Interval for updating game time display
 let playerId = '';
@@ -68,6 +71,9 @@ function clearGameSession() {
     stopGameTimer();
     gameState.gameStartTime = null;
     gameState.elapsedTime = 0;
+    gameState.turnElapsedTime = 0;
+    gameState.lastTurnElapsedTime = 0;
+    gameState.lastTurnElapsedTimeUpdate = null;
 }
 
 // Restore session on page load
@@ -640,6 +646,9 @@ function handleNewGame(gameId) {
     // Initialize game time
     gameState.gameStartTime = Date.now();
     gameState.elapsedTime = 0;
+    gameState.turnElapsedTime = 0;
+    gameState.lastTurnElapsedTime = 0;
+    gameState.lastTurnElapsedTimeUpdate = null;
     startGameTimer();
     
     // Hide active game notice (we're already in the game)
@@ -689,6 +698,40 @@ function updateGameTimeDisplay() {
     }
 }
 
+function updateTurnTimeDisplay() {
+    const turnTimeEl = document.getElementById("turnTime");
+    const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
+    if (!turnTimeEl) return;
+    
+    // Only show turn time if it's the current player's turn (logged-in user's turn)
+    const isMyTurn = gameState.currentPlayer === playerId;
+    
+    if (!gameState.finished && gameState.currentPlayer && isMyTurn) {
+        // It's the logged-in user's turn - show turn time
+        if (turnTimeContainer) {
+            turnTimeContainer.style.display = '';
+        }
+        
+        // Use backend value as source of truth, with client-side interpolation for smooth updates
+        if (gameState.lastTurnElapsedTimeUpdate && gameState.lastTurnElapsedTime !== undefined) {
+            // Calculate elapsed time from last backend value + time since last update
+            const timeSinceLastUpdate = Math.floor((Date.now() - gameState.lastTurnElapsedTimeUpdate) / 1000);
+            const elapsed = gameState.lastTurnElapsedTime + timeSinceLastUpdate;
+            turnTimeEl.textContent = formatGameTime(elapsed);
+        } else if (gameState.turnElapsedTime !== undefined && gameState.turnElapsedTime >= 0) {
+            // Use server-provided turn elapsed time directly
+            turnTimeEl.textContent = formatGameTime(gameState.turnElapsedTime);
+        } else {
+            turnTimeEl.textContent = "00:00";
+        }
+    } else {
+        // Not the logged-in user's turn, no current player, or game finished - hide turn time
+        if (turnTimeContainer) {
+            turnTimeContainer.style.display = 'none';
+        }
+    }
+}
+
 // Start the game timer interval
 function startGameTimer() {
     // Clear any existing timer
@@ -698,8 +741,14 @@ function startGameTimer() {
     
     // Update every second
     gameTimeInterval = setInterval(() => {
-        if (!gameState.finished && gameState.gameStartTime) {
-            updateGameTimeDisplay();
+        if (!gameState.finished) {
+            if (gameState.gameStartTime) {
+                updateGameTimeDisplay();
+            }
+            // Only update turn time if it's the logged-in user's turn
+            if (gameState.currentPlayer === playerId) {
+                updateTurnTimeDisplay();
+            }
         }
     }, 1000);
 }
@@ -730,7 +779,36 @@ function updateGameState(data) {
     if (data.hand) gameState.hand = data.hand;
     if (data.round !== undefined) gameState.round = data.round;
     if (data.deck_size !== undefined) gameState.deckSize = data.deck_size;
-    if (data.current_player !== undefined) gameState.currentPlayer = data.current_player;
+    if (data.current_player !== undefined) {
+        const previousCurrentPlayer = gameState.currentPlayer;
+        gameState.currentPlayer = data.current_player;
+        
+        // If current player changed, reset turn time tracking
+        if (data.current_player !== previousCurrentPlayer) {
+            if (data.current_player) {
+                // New current player - reset turn time tracking
+                gameState.lastTurnElapsedTime = 0;
+                gameState.lastTurnElapsedTimeUpdate = null;
+            } else {
+                // No current player - clear turn time tracking
+                gameState.turnElapsedTime = 0;
+                gameState.lastTurnElapsedTime = 0;
+                gameState.lastTurnElapsedTimeUpdate = null;
+            }
+        }
+        
+        // Update turn time display only if it's the logged-in user's turn
+        if (data.current_player === playerId) {
+            updateTurnTimeDisplay();
+        } else {
+            // Not the logged-in user's turn - hide turn time
+            const turnTimeEl = document.getElementById("turnTime");
+            const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
+            if (turnTimeContainer) {
+                turnTimeContainer.style.display = 'none';
+            }
+        }
+    }
     if (data.attacker_id) gameState.attackerId = data.attacker_id;
     if (data.defender_id) gameState.defenderId = data.defender_id;
     if (data.phase) gameState.phase = data.phase;
@@ -751,6 +829,29 @@ function updateGameState(data) {
             gameState.gameStartTime = Date.now();
         }
         updateGameTimeDisplay();
+    }
+    
+    // Update turn elapsed time from backend (source of truth)
+    if (data.turn_elapsed_time !== undefined) {
+        // Store backend value as source of truth
+        gameState.turnElapsedTime = data.turn_elapsed_time;
+        gameState.lastTurnElapsedTime = data.turn_elapsed_time;
+        gameState.lastTurnElapsedTimeUpdate = Date.now();
+        
+        // Only update display if it's the logged-in user's turn
+        if (data.current_player === playerId) {
+            updateTurnTimeDisplay();
+        } else {
+            // Not the logged-in user's turn or no current player - hide turn time
+            const turnTimeEl = document.getElementById("turnTime");
+            const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
+            if (turnTimeContainer) {
+                turnTimeContainer.style.display = 'none';
+            }
+            // Reset turn time tracking when not user's turn
+            gameState.lastTurnElapsedTime = 0;
+            gameState.lastTurnElapsedTimeUpdate = null;
+        }
     }
 
     // Handle finished game

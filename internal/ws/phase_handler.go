@@ -3,6 +3,7 @@ package ws
 import (
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/example/cardgame-backend/internal/db"
 	gameLogic "github.com/example/cardgame-backend/internal/game"
@@ -278,6 +279,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
 		gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
 		gameState.CurrentPlayerID = gameState.AttackerID
+		gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for new attacker
 
 		log.Printf("All cards defended - added %d cards to discard pile (total discarded: %d)", len(cardsToDiscard), len(gameState.DiscardedCards))
 	}
@@ -383,6 +385,7 @@ func handlePickup(playerID string) {
 	gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
 	gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
 	gameState.CurrentPlayerID = gameState.AttackerID
+	gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for new attacker
 
 	// Deal cards from deck to players after turn ends
 	dealCardsToPlayers(gameState)

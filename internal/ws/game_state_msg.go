@@ -26,7 +26,8 @@ type GameStateMessage struct {
 	Players        []PlayerInfo      `json:"players"`
 	Finished       bool              `json:"finished"`
 	Winner         string            `json:"winner"`
-	ElapsedTime    int               `json:"elapsed_time"` // Elapsed time in seconds since game started
+	ElapsedTime    int               `json:"elapsed_time"`    // Elapsed time in seconds since game started
+	TurnElapsedTime int              `json:"turn_elapsed_time"` // Elapsed time in seconds for current player's turn
 }
 
 // PlayerInfo represents player information in game state messages.
@@ -64,6 +65,24 @@ func buildGameStateMessage(
 		}
 	}
 
+	// Calculate turn elapsed time in seconds
+	var turnElapsedTime int
+	if gameState.TurnStartTime.IsZero() || gameState.CurrentPlayerID == "" {
+		// TurnStartTime not set or no current player, turn elapsed time is 0
+		turnElapsedTime = 0
+	} else {
+		// Convert both times to UTC for accurate comparison
+		nowUTC := time.Now().UTC()
+		turnStartTimeUTC := gameState.TurnStartTime.UTC()
+		duration := nowUTC.Sub(turnStartTimeUTC)
+		turnElapsedTime = int(duration.Seconds())
+
+		// Ensure non-negative (shouldn't happen, but safety check)
+		if turnElapsedTime < 0 {
+			turnElapsedTime = 0
+		}
+	}
+
 	return &GameStateMessage{
 		Type:           "game_state",
 		GameID:         gameID,
@@ -77,9 +96,10 @@ func buildGameStateMessage(
 		DeckSize:       len(gameState.Deck),
 		TableCards:     tableCards,
 		PendingAttacks: pendingAttacks,
-		Players:        players,
-		Finished:       gameState.Finished,
-		Winner:         gameState.WinnerID,
-		ElapsedTime:    elapsedTime,
+		Players:         players,
+		Finished:        gameState.Finished,
+		Winner:          gameState.WinnerID,
+		ElapsedTime:     elapsedTime,
+		TurnElapsedTime: turnElapsedTime,
 	}
 }
