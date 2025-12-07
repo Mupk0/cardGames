@@ -31,20 +31,6 @@ type SafeConnect struct {
 	Token string // JWT token for this connection (required for all connections)
 }
 
-// IsHealthy checks if the connection is still active by attempting to send a ping.
-func (sc *SafeConnect) IsHealthy() bool {
-	if sc == nil || sc.Conn == nil {
-		return false
-	}
-	sc.Mu.Lock()
-	defer sc.Mu.Unlock()
-
-	// Try to write a ping to check connection health
-	err := sc.Conn.WriteControl(websocket.PingMessage, []byte{}, time.Now().Add(wsConfig.WriteWait))
-	return err == nil
-}
-
-
 // sendToPlayer sends a message to a specific player via WebSocket.
 // Uses optimized JSON marshaling for better performance.
 func sendToPlayer(ctx context.Context, playerID string, data map[string]interface{}) {

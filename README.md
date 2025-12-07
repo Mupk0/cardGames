@@ -309,6 +309,11 @@ The project includes several performance optimizations:
 - `ENV` or `ENVIRONMENT` - Set to `production` to enforce security requirements
 - `DB_QUERY_TIMEOUT` - Database query timeout in seconds (default: `10`)
 - `MAX_REQUEST_BODY_SIZE` - Maximum request body size in bytes (default: `1048576` = 1MB)
+- `WS_RECONNECT_GRACE_PERIOD` - Time allowed for reconnection before removing from lobby in seconds (default: `5`)
+- `WS_WRITE_WAIT` - Time allowed to write a message to peer in seconds (default: `10`)
+- `WS_PONG_WAIT` - Time allowed to read next pong message in seconds (default: `60`)
+- `WS_MAX_MESSAGE_SIZE` - Maximum WebSocket message size in bytes (default: `512`)
+- `TURN_TIMEOUT_DURATION` - Maximum time a player has for their turn in seconds (default: `30`)
 
 **Example `.env` file:**
 ```bash
@@ -319,6 +324,11 @@ ALLOWED_ORIGINS=http://localhost:8080,https://yourdomain.com
 ENV=production
 DB_QUERY_TIMEOUT=10
 MAX_REQUEST_BODY_SIZE=1048576
+WS_RECONNECT_GRACE_PERIOD=5
+WS_WRITE_WAIT=10
+WS_PONG_WAIT=60
+WS_MAX_MESSAGE_SIZE=512
+TURN_TIMEOUT_DURATION=30
 ```
 
 ## Game Rules (Durak)

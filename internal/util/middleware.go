@@ -27,15 +27,6 @@ func RequestIDMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// GetRequestID retrieves the request ID from the context.
-// Returns empty string if not found.
-func GetRequestID(ctx context.Context) string {
-	if id, ok := ctx.Value(requestIDKey).(string); ok {
-		return id
-	}
-	return ""
-}
-
 // CORSMiddleware adds CORS headers based on allowed origins from config.
 func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	// Create a map for faster lookup

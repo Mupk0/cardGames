@@ -8,20 +8,6 @@ import (
 	"github.com/example/cardgame-backend/internal/util"
 )
 
-// ValidatePlayerID validates that a player ID is in the correct format.
-// Player IDs should be non-empty strings (typically UUIDs).
-func ValidatePlayerID(playerID string) error {
-	if playerID == "" {
-		return fmt.Errorf("player ID cannot be empty")
-	}
-	if len(playerID) > 100 {
-		return fmt.Errorf("player ID too long: max 100 characters")
-	}
-	// Player IDs are typically UUIDs, but we'll allow alphanumeric with common separators
-	// This is more permissive than strict UUID validation
-	return nil
-}
-
 // ValidateSetReadyMessage validates a "set_ready" message.
 func ValidateSetReadyMessage(msg WebSocketMessage) error {
 	ready, ok := msg["ready"].(bool)

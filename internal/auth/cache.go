@@ -289,16 +289,3 @@ func (c *userCache) cleanupExpired() {
 	}
 }
 
-// GetCacheStats returns statistics about the cache (for monitoring/debugging).
-func GetCacheStats() map[string]interface{} {
-	cache := getCache()
-	cache.mu.RLock()
-	defer cache.mu.RUnlock()
-
-	return map[string]interface{}{
-		"users_by_id_count":       len(cache.usersByID),
-		"users_by_username_count": len(cache.usersByUsername),
-		"player_to_userid_count":  len(cache.playerToUserID),
-		"default_ttl_seconds":     cache.defaultTTL.Seconds(),
-	}
-}
