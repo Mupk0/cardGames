@@ -76,7 +76,7 @@ const updateGameStateInternal = (data) => {
         state.gameState.trumpSuit = parsed.suit;
     }
     if (data.last_defended_pair !== undefined) {
-        state.gameState.lastDefendedPair = { [data.last_defended_pair.defend_card]: data.last_defended_pair.attack_card };
+        state.gameState.lastDefendedPair = { [data.last_defended_pair.attack_card]: data.last_defended_pair.defend_card };
     }
     // Handle table cards with delay for showing beaten cards
     if (data.table_cards !== undefined) {
