@@ -1,16 +1,16 @@
 // Game logic module
 // Handles game state updates and game actions
 
-import { state, session } from './state.js';
-import { log } from './utils.js';
-import { sendMessage } from './websocket.js';
-import { parseCard } from './cards.js';
-import { updateGameTimeDisplay, updateTurnTimeDisplay, startGameTimer, stopGameTimer } from './timers.js';
-import { renderGame, renderOpponentsHands } from './render.js';
-import { loadUserStats, updateSearchButton } from './lobby.js';
-import { showError, showSuccess, showWarning, showInfo } from './notifications.js';
-import { ErrorCategory, withErrorHandling } from './errorHandler.js';
-import { preventDoubleSubmission, buttonStateManager } from './loading.js';
+import {session, state} from './state.js';
+import {log} from './utils.js';
+import {sendMessage} from './websocket.js';
+import {parseCard} from './cards.js';
+import {startGameTimer, stopGameTimer, updateGameTimeDisplay, updateTurnTimeDisplay} from './timers.js';
+import {renderGame, renderOpponentsHands} from './render.js';
+import {loadUserStats, updateSearchButton} from './lobby.js';
+import {showError, showInfo, showSuccess, showWarning} from './notifications.js';
+import {ErrorCategory, withErrorHandling} from './errorHandler.js';
+import {buttonStateManager, preventDoubleSubmission} from './loading.js';
 
 const updateGameStateInternal = (data) => {
     // Update finished status
@@ -75,20 +75,35 @@ const updateGameStateInternal = (data) => {
         const parsed = parseCard(state.gameState.trumpCard);
         state.gameState.trumpSuit = parsed.suit;
     }
+    if (data.last_defended_pair !== undefined) {
+        state.gameState.lastDefendedPair = { [data.last_defended_pair.defend_card]: data.last_defended_pair.attack_card };
+    }
     // Handle table cards with delay for showing beaten cards
     if (data.table_cards !== undefined) {
         const previousTableCards = state.gameState.tableCards || {};
         const newTableCards = data.table_cards;
+
+        // Table is being cleared after all cards were defended - delay the clear to show beaten cards
+        // This handles the case where server sends clear immediately after all cards are defended
+        // Store a snapshot of the beaten cards BEFORE clearing, including last defended pair info
+        const snapshot = JSON.parse(JSON.stringify(previousTableCards));
+        const beatenCardsSnapshot = {...snapshot, ...state.gameState.lastDefendedPair}
         
         // Check if all cards were just defended (transition from some undefended to all defended)
         const previousHasCards = Object.keys(previousTableCards).length > 0;
         const newHasCards = Object.keys(newTableCards).length > 0;
-        const previousAllDefended = previousHasCards && !newHasCards;
+        
+        // Check if previous cards were all defended (all have non-empty defendCard values)
+        const previousAllDefended = previousHasCards &&
+            Object.values(beatenCardsSnapshot).every(defendCard => defendCard !== "" && defendCard !== null && defendCard !== undefined);
         
         // Check if table is being cleared (transition from cards to empty)
         const tableBeingCleared = previousHasCards && !newHasCards;
         
-        log(`🃏 Table cards update - previous: ${Object.keys(previousTableCards).length} cards, new: ${Object.keys(newTableCards).length} cards, previousAllDefended: ${previousAllDefended}, tableBeingCleared: ${tableBeingCleared}, showBeatenCards: ${state.gameState.showBeatenCards}`);
+        // Check if cards were picked up (cleared but not all were defended)
+        const cardsPickedUp = tableBeingCleared && !previousAllDefended;
+        
+        log(`🃏 Table cards update - previous: ${Object.keys(previousTableCards).length} cards, new: ${Object.keys(newTableCards).length} cards, previousAllDefended: ${previousAllDefended}, tableBeingCleared: ${tableBeingCleared}, cardsPickedUp: ${cardsPickedUp}, showBeatenCards: ${state.gameState.showBeatenCards}`);
         
         // If we're currently showing beaten cards, ignore ALL table_cards updates until delay expires
         if (state.gameState.showBeatenCards) {
@@ -101,12 +116,18 @@ const updateGameStateInternal = (data) => {
             }
             // Don't update tableCards - keep showing the beaten cards snapshot
             // Skip the rest of the table_cards handling, but continue with other updates
+        } else if (cardsPickedUp) {
+            // Cards were picked up (not beaten) - hide them immediately, no delay
+            state.gameState.tableCards = {};
+            state.gameState.pendingTableClear = false;
+            state.gameState.beatenCardsSnapshot = null;
+            state.gameState.lastDefendedPair = null;
+            log(`📥 Cards picked up - hiding immediately`);
+            // Don't render here - will be rendered at the end of updateGameStateInternal
         } else if (tableBeingCleared && previousAllDefended) {
-            // Table is being cleared after all cards were defended - delay the clear to show beaten cards
-            // This handles the case where server sends clear immediately after all cards are defended
-            // Store a snapshot of the beaten cards BEFORE clearing
-            const snapshot = JSON.parse(JSON.stringify(previousTableCards));
-            state.gameState.beatenCardsSnapshot = snapshot;
+            state.gameState.beatenCardsSnapshot = beatenCardsSnapshot;
+
+            // Store last defended pair info with the snapshot so we can highlight it
             state.gameState.showBeatenCards = true;
             state.gameState.pendingTableClear = true;
             
@@ -119,6 +140,7 @@ const updateGameStateInternal = (data) => {
                 state.gameState.tableCards = {};
                 state.gameState.showBeatenCards = false;
                 state.gameState.beatenCardsSnapshot = null;
+                state.gameState.lastDefendedPair = null;
                 state.gameState.pendingTableClear = false;
                 log(`✅ Delay expired - clearing table`);
                 renderGame();
@@ -126,6 +148,7 @@ const updateGameStateInternal = (data) => {
         } else {
             // Normal update (not all defended, or no change in defense status)
             state.gameState.tableCards = newTableCards;
+            state.gameState.beatenCardsSnapshot = null;
             state.gameState.pendingTableClear = false;
             // Don't render here - will be rendered at the end of updateGameStateInternal
         }

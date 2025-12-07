@@ -11,23 +11,30 @@ import (
 // Using a struct instead of map[string]interface{} provides better performance
 // and type safety during JSON serialization.
 type GameStateMessage struct {
-	Type           string            `json:"type"`
-	GameID         string            `json:"game_id"`
-	Hand           []string          `json:"hand"`
-	Round          int               `json:"round"`
-	CurrentPlayer  string            `json:"current_player"`
-	AttackerID     string            `json:"attacker_id"`
-	DefenderID     string            `json:"defender_id"`
-	Phase          string            `json:"phase"` // Serialized as string for JSON
-	TrumpCard      string            `json:"trump_card"` // The actual trump card (last card in deck)
-	DeckSize       int               `json:"deck_size"`
-	TableCards     map[string]string `json:"table_cards"`
-	PendingAttacks []string          `json:"pending_attacks"`
-	Players        []PlayerInfo      `json:"players"`
-	Finished       bool              `json:"finished"`
-	Winner         string            `json:"winner"`
-	ElapsedTime    int               `json:"elapsed_time"`    // Elapsed time in seconds since game started
-	TurnElapsedTime int              `json:"turn_elapsed_time"` // Elapsed time in seconds for current player's turn
+	Type             string            `json:"type"`
+	GameID           string            `json:"game_id"`
+	Hand             []string          `json:"hand"`
+	Round            int               `json:"round"`
+	CurrentPlayer    string            `json:"current_player"`
+	AttackerID       string            `json:"attacker_id"`
+	DefenderID       string            `json:"defender_id"`
+	Phase            string            `json:"phase"`      // Serialized as string for JSON
+	TrumpCard        string            `json:"trump_card"` // The actual trump card (last card in deck)
+	DeckSize         int               `json:"deck_size"`
+	TableCards       map[string]string `json:"table_cards"`
+	PendingAttacks   []string          `json:"pending_attacks"`
+	Players          []PlayerInfo      `json:"players"`
+	Finished         bool              `json:"finished"`
+	Winner           string            `json:"winner"`
+	ElapsedTime      int               `json:"elapsed_time"`                 // Elapsed time in seconds since game started
+	TurnElapsedTime  int               `json:"turn_elapsed_time"`            // Elapsed time in seconds for current player's turn
+	LastDefendedPair *LastDefendedPair `json:"last_defended_pair,omitempty"` // Last attack/defend card pair
+}
+
+// LastDefendedPair represents the last attack card that was defended and the card used to defend it
+type LastDefendedPair struct {
+	AttackCard string `json:"attack_card"`
+	DefendCard string `json:"defend_card"`
 }
 
 // PlayerInfo represents player information in game state messages.
@@ -39,6 +46,7 @@ type PlayerInfo struct {
 
 // buildGameStateMessage efficiently builds a game state message structure.
 // This is more efficient than building a map[string]interface{}.
+// gs should be locked when calling this function if accessing gs fields
 func buildGameStateMessage(
 	gameID string,
 	playerHand []string,
@@ -46,6 +54,7 @@ func buildGameStateMessage(
 	tableCards map[string]string,
 	pendingAttacks []string,
 	players []PlayerInfo,
+	gs *GameState,
 ) *GameStateMessage {
 	// Calculate elapsed time in seconds
 	// Ensure both times are in UTC to avoid timezone issues
@@ -84,23 +93,33 @@ func buildGameStateMessage(
 		}
 	}
 
+	// Build last defended pair if available
+	var lastDefendedPair *LastDefendedPair
+	if gs != nil && gs.lastDefendAttack != "" && gs.lastDefendCard != "" {
+		lastDefendedPair = &LastDefendedPair{
+			AttackCard: gs.lastDefendAttack,
+			DefendCard: gs.lastDefendCard,
+		}
+	}
+
 	return &GameStateMessage{
-		Type:           "game_state",
-		GameID:         gameID,
-		Hand:           playerHand,
-		Round:          gameState.CurrentRound,
-		CurrentPlayer:  gameState.CurrentPlayerID,
-		AttackerID:     gameState.AttackerID,
-		DefenderID:     gameState.DefenderID,
-		Phase:          gameState.Phase.String(), // Convert to string for JSON
-		TrumpCard:      gameState.TrumpCard,
-		DeckSize:       len(gameState.Deck),
-		TableCards:     tableCards,
-		PendingAttacks: pendingAttacks,
-		Players:         players,
-		Finished:        gameState.Finished,
-		Winner:          gameState.WinnerID,
-		ElapsedTime:     elapsedTime,
-		TurnElapsedTime: turnElapsedTime,
+		Type:             "game_state",
+		GameID:           gameID,
+		Hand:             playerHand,
+		Round:            gameState.CurrentRound,
+		CurrentPlayer:    gameState.CurrentPlayerID,
+		AttackerID:       gameState.AttackerID,
+		DefenderID:       gameState.DefenderID,
+		Phase:            gameState.Phase.String(), // Convert to string for JSON
+		TrumpCard:        gameState.TrumpCard,
+		DeckSize:         len(gameState.Deck),
+		TableCards:       tableCards,
+		PendingAttacks:   pendingAttacks,
+		Players:          players,
+		Finished:         gameState.Finished,
+		Winner:           gameState.WinnerID,
+		ElapsedTime:      elapsedTime,
+		TurnElapsedTime:  turnElapsedTime,
+		LastDefendedPair: lastDefendedPair,
 	}
 }

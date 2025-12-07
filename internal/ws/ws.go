@@ -204,9 +204,11 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 		copy(pendingAttacksFromDB, gameState.PendingAttacks)
 
 		gs = &GameState{
-			attackCards:    make(map[string]string),
-			pendingAttacks: pendingAttacksFromDB,
-			round:          gameState.CurrentRound,
+			attackCards:      make(map[string]string),
+			pendingAttacks:   pendingAttacksFromDB,
+			round:            gameState.CurrentRound,
+			lastDefendAttack: "",
+			lastDefendCard:   "",
 		}
 		gameStates.states[gameID] = gs
 		util.LogInfo("Initialized game state (reconnect scenario)", "game_id", gameID, "pending_attacks", len(pendingAttacksFromDB))
@@ -247,6 +249,8 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 	}
 
 	// Build optimized game state message
+	// Note: gs is already unlocked, but we need to lock it again to read lastDefend fields
+	gs.Lock()
 	msg := buildGameStateMessage(
 		gameID,
 		player.Hand,
@@ -254,7 +258,9 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 		tableCards,
 		pendingAttacks,
 		players,
+		gs,
 	)
+	gs.Unlock()
 
 	// Send using optimized message structure
 	sendGameStateMessage(playerID, msg)

@@ -179,6 +179,8 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	gs.Lock()
 	gs.attackCards = make(map[string]string)
 	gs.pendingAttacks = make([]string, 0)
+	gs.lastDefendCard = ""   // Clear last defend card
+	gs.lastDefendAttack = "" // Clear last defend attack
 	gs.Unlock()
 
 	gameState.PendingAttacks = make([]string, 0)
@@ -249,6 +251,8 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	// Clear any attack cards on the board (attacker's turn is skipped)
 	gs.Lock()
 	gs.attackCards = make(map[string]string)
+	gs.lastDefendCard = ""   // Clear last defend card
+	gs.lastDefendAttack = "" // Clear last defend attack
 	gs.Unlock()
 
 	// Switch attacker/defender - defender becomes attacker

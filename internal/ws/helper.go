@@ -19,9 +19,11 @@ type WebSocketMessage map[string]interface{}
 
 type GameState struct {
 	sync.Mutex
-	attackCards    map[string]string // attacker card -> defender card (empty if not defended) - committed cards on board
-	pendingAttacks []string          // cards selected by attacker but not yet committed (not on board yet)
-	round          int
+	attackCards      map[string]string // attacker card -> defender card (empty if not defended) - committed cards on board
+	pendingAttacks   []string          // cards selected by attacker but not yet committed (not on board yet)
+	round            int
+	lastDefendAttack string // Last attack card that was defended
+	lastDefendCard   string // Last card used to defend
 }
 
 // SafeConnect wraps a WebSocket connection with thread-safe access.
@@ -175,7 +177,6 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 
 	return gs, false
 }
-
 
 // updatePlayerStatistics updates win/loss statistics for all players in a game.
 // loserID is the player who lost (gets a loss), all others get wins.

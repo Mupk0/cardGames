@@ -35,10 +35,11 @@ const _state = {
             turnElapsedTime: 0,
             lastTurnElapsedTime: 0,
             lastTurnElapsedTimeUpdate: null,
-            showBeatenCards: false,
-            pendingTableClear: false,
-            beatenCardsSnapshot: null
-        },
+        showBeatenCards: false,
+        pendingTableClear: false,
+        beatenCardsSnapshot: null,
+        lastDefendedPair: null // { "attackCard": "defendCard" }
+    },
     gameTimeInterval: null,
     playerId: '',
     username: '',
@@ -326,7 +327,8 @@ export const stateManager = {
             lastTurnElapsedTimeUpdate: null,
             showBeatenCards: false,
             pendingTableClear: false,
-            beatenCardsSnapshot: null
+            beatenCardsSnapshot: null,
+            lastDefendedPair: null
         };
         _state.gameTimeInterval = null;
         _state.playerId = '';

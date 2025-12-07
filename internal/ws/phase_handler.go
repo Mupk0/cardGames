@@ -232,6 +232,9 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 			if defendCard != "" {
 				cardsToDiscard = append(cardsToDiscard, defendCard)
 			}
+			// Track the last defending card played
+			gs.lastDefendCard = defendCard
+			gs.lastDefendAttack = attackCard
 		}
 
 		// Add to discarded cards (initialize if nil)
@@ -362,6 +365,8 @@ func handlePickup(ctx context.Context, playerID string) {
 	// Clear table and pending attacks
 	gs.attackCards = make(map[string]string)
 	gs.pendingAttacks = make([]string, 0)
+	gs.lastDefendCard = ""   // Clear last defend card
+	gs.lastDefendAttack = "" // Clear last defend attack
 	gs.Unlock()
 	gameState.PendingAttacks = make([]string, 0) // Sync to database model
 
