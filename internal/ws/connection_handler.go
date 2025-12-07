@@ -117,8 +117,10 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	connections.Lock()
-	// Close existing connection if player reconnects (and replace)
+	// Check if player had an existing connection (indicates reconnection)
+	hadExistingConnection := false
 	if oldConn, exists := connections.connections[playerID]; exists && oldConn != nil {
+		hadExistingConnection = true
 		_ = oldConn.Conn.Close()
 	}
 	connections.connections[playerID] = &SafeConnect{
@@ -137,6 +139,13 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		util.LogInfo("Player reconnected, cancelled pending disconnect", "player_id", playerID)
 	}
 	pendingDisconnects.Unlock()
+	
+	// If player had an existing connection, treat it as a reconnection
+	// This handles the case where reconnection happens before the disconnect timer is set
+	if hadExistingConnection && !wasReconnecting {
+		wasReconnecting = true
+		util.LogDebug("Detected reconnection from existing connection", "player_id", playerID)
+	}
 
 	// Update connected flag in database
 	updatePlayerConnected(ctx, playerID, true)
@@ -178,9 +187,17 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 				util.LogInfo("Synced pending attacks from database on reconnect", "game_id", activeGameID, "pending_attacks", len(gameState.PendingAttacks))
 			}
 
-			// Send new_game event first so client knows which game to display
-			// This notifies the frontend that the user has an active game
-			notifyNewGame(ctx, playerID, activeGameID)
+			// Only send new_game event if this is NOT a reconnection (wasReconnecting is false)
+			// If wasReconnecting is true, the player was already in the game and just reconnected,
+			// so we should only send the game state, not the new_game event
+			if !wasReconnecting {
+				// Send new_game event first so client knows which game to display
+				// This notifies the frontend that the user has an active game
+				util.LogDebug("Sending new_game event to player connecting to active game", "player_id", playerID, "game_id", activeGameID)
+				notifyNewGame(ctx, playerID, activeGameID)
+			} else {
+				util.LogDebug("Skipping new_game event for reconnecting player", "player_id", playerID, "game_id", activeGameID)
+			}
 			// Send full game state immediately after reconnect
 			// Use a small delay to ensure client WebSocket is fully ready to receive messages
 			go func() {
