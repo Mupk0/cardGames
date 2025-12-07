@@ -9,6 +9,7 @@ import { playCard, endTurn, pickUp, giveUp, updateGameState } from './js/game.js
 import { toggleGameInfo, updateAuthUI } from './js/ui.js';
 import { setupGlobalErrorHandlers } from './js/errorHandler.js';
 import { initUIStateObservers } from './js/uiStateObservers.js';
+import { initDragAndDrop } from './js/dragDrop.js';
 
 // Make functions available globally for HTML onclick handlers
 window.register = register;
@@ -48,6 +49,9 @@ window.addEventListener("load", () => {
     
     // Initialize form validation
     initFormValidation();
+    
+    // Initialize drag-and-drop functionality
+    initDragAndDrop();
     
     // Initialize auth UI (show login form if not logged in)
     // This ensures the auth container is visible on page load

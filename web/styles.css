@@ -521,6 +521,26 @@ button:disabled {
     filter: grayscale(0.3);
 }
 
+/* Draggable card styles */
+.card.draggable-card {
+    cursor: grab;
+    user-select: none;
+}
+
+.card.draggable-card:active {
+    cursor: grabbing;
+}
+
+.card.draggable-card:hover:not(.disabled) {
+    transform: translateY(-8px) scale(1.08);
+    box-shadow: 0 6px 12px rgba(96, 165, 250, 0.5);
+    z-index: 20;
+}
+
+body.card-dragging .card.draggable-card:not(:active) {
+    cursor: grabbing;
+}
+
 .card-value {
     font-size: var(--font-lg);
     font-weight: bold;
@@ -962,6 +982,33 @@ button:disabled {
     gap: var(--spacing-lg);
     flex-wrap: wrap;
     margin: var(--spacing-lg) 0;
+    min-height: 120px;
+    transition: all var(--transition-fast);
+}
+
+/* Drag and drop zone styles */
+.table-cards.drag-over {
+    background: rgba(59, 130, 246, 0.1);
+    border: 2px dashed var(--color-info);
+    border-radius: var(--radius-lg);
+    position: relative;
+}
+
+.table-cards.drag-over::before {
+    content: "Drop card here to play";
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    color: var(--color-info);
+    font-size: var(--font-lg);
+    font-weight: bold;
+    padding: var(--spacing-lg);
+    opacity: 0.9;
+    z-index: 1;
+    pointer-events: none;
 }
 
 /* Error Fallback */

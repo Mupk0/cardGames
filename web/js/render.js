@@ -15,6 +15,7 @@ import { updateGameTimeDisplay } from './timers.js';
 import { playCard } from './game.js';
 import { showWarning } from './notifications.js';
 import { withErrorBoundary } from './errorHandler.js';
+import { makeCardDraggable, reinitDropZone } from './dragDrop.js';
 
 // Helper function to calculate player role and turn status
 function getPlayerTurnStatus() {
@@ -242,6 +243,8 @@ const renderGameInternal = () => {
     const tableCardsEl = document.getElementById("tableCards");
     if (tableCardsEl) {
         tableCardsEl.innerHTML = "";
+        // Ensure drop zone is set up after clearing (element still exists, just children cleared)
+        reinitDropZone();
     }
     
     // Always show board (it now includes deck and trump card)
@@ -505,6 +508,11 @@ const renderGameInternal = () => {
     } else {
         // Use the already calculated turn status from the top of the function
         state.gameState.hand.forEach(card => {
+            // Skip cards that are already in pending attacks
+            if (state.gameState.pendingAttacks && state.gameState.pendingAttacks.includes(card)) {
+                return; // Don't render cards that are already pending
+            }
+            
             const cardDiv = createCardElement(card, state.gameState.trumpSuit);
             
             // Check if card can be selected based on attack rules
@@ -523,12 +531,6 @@ const renderGameInternal = () => {
                         const attackValue = parseCard(attackCard).value;
                         return attackValue === cardValue;
                     });
-                }
-                
-                if (state.gameState.pendingAttacks && state.gameState.pendingAttacks.includes(card)) {
-                    canSelect = false;
-                    cardDiv.style.opacity = "0.5";
-                    cardDiv.style.border = "2px solid #3b82f6";
                 }
                 } else if (isMyDefendTurn) {
                     const undefendedAttackCards = Object.entries(tableCardsToRender || {})
@@ -562,6 +564,9 @@ const renderGameInternal = () => {
             if (!isMyAttackTurn && !isMyDefendTurn || state.gameState.finished) {
                 cardDiv.classList.add("disabled");
             }
+            
+            // Make card draggable if it can be selected
+            makeCardDraggable(cardDiv, card, canSelect, isMyAttackTurn, isMyDefendTurn);
             
             cardDiv.onclick = () => {
                 if ((isMyAttackTurn || isMyDefendTurn) && !state.gameState.finished && canSelect) {
