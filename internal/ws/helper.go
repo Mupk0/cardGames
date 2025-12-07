@@ -149,18 +149,13 @@ func getUsernameForPlayerID(playerID string) string {
 	return user.Username
 }
 
-// clearGameState clears the in-memory game state for a given game ID.
+// clearGameState clears and removes the in-memory game state for a given game ID.
 // This is used when a game finishes or is reset.
 func clearGameState(gameID string) {
 	gameStates.Lock()
 	defer gameStates.Unlock()
-	gs, exists := gameStates.states[gameID]
-	if exists && gs != nil {
-		gs.Lock()
-		gs.attackCards = make(map[string]string)
-		gs.pendingAttacks = make([]string, 0)
-		gs.Unlock()
-	}
+	delete(gameStates.states, gameID)
+	util.LogDebug("Cleared game state from memory", "game_id", gameID)
 }
 
 // ensureGameStateInitialized ensures that a GameState exists in memory for the given gameID.

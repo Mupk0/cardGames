@@ -424,6 +424,9 @@ func declareDraw(ctx context.Context, gameState *db.GameModel, gameID string) {
 
 	// No statistics update for draws (no wins or losses)
 
+	// Clear game state from memory since game is finished
+	clearGameState(gameID)
+
 	// Broadcast final state
 	for _, p := range gameState.Players {
 		broadcastGameState(ctx, p.ID, gameID)
@@ -461,6 +464,9 @@ func checkDurakWinCondition(ctx context.Context, gameState *db.GameModel, gameID
 		// Update statistics: loser gets a loss, others get wins
 		// Note: In Durak, the "winner" is actually the loser (durak)
 		updatePlayerStatistics(gameState, loserID)
+
+		// Clear game state from memory since game is finished
+		clearGameState(gameID)
 
 		// Broadcast final state
 		for _, p := range gameState.Players {

@@ -60,6 +60,9 @@ func main() {
 	// Start turn timeout checker
 	ws.StartTurnTimeoutChecker()
 
+	// Start game state cleanup goroutine
+	ws.StartGameStateCleanup()
+
 	// Create rate limiters
 	authRateLimiter := util.NewRateLimiter(5, time.Minute) // 5 requests per minute for auth endpoints
 
