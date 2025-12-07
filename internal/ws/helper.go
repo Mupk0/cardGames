@@ -126,7 +126,7 @@ func findPlayerGame(playerID string) (*db.GameModel, string) {
 
 	gameState, err := db.LoadGame(gameID)
 	if err != nil {
-		util.LogError("Error loading game", err, "game_id", gameID)
+		util.LogError("Error loading game in findPlayerGame", err, "player_id", playerID, "game_id", gameID)
 		return nil, ""
 	}
 

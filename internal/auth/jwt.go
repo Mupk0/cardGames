@@ -54,7 +54,7 @@ func GenerateToken(userID, username string) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	tokenString, err := token.SignedString(jwtSecret)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("generate token: sign token (userID=%s, username=%s): %w", userID, username, err)
 	}
 
 	return tokenString, nil
@@ -73,10 +73,10 @@ func ValidateToken(tokenString string) (*Claims, error) {
 	})
 
 	if !token.Valid {
-		return claims, errors.New("invalid token")
+		return claims, fmt.Errorf("validate token: token is not valid")
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("validate token: parse token: %w", err)
 	}
 
 	return claims, nil

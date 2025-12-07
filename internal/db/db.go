@@ -98,7 +98,7 @@ func SaveGame(game *GameModel) error {
 
 	tx, err := BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("save game: begin transaction (gameID=%s): %w", game.ID, err)
 	}
 	defer tx.Rollback()
 

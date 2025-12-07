@@ -215,9 +215,9 @@ func GetUserIDFromPlayerID(dbConn *sql.DB, playerID string) (string, error) {
 	err := dbConn.QueryRowContext(ctx, `SELECT user_id FROM players WHERE id = $1`, playerID).Scan(&userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return "", fmt.Errorf("player %s not found", playerID)
+			return "", fmt.Errorf("get user ID from player ID: player %s not found", playerID)
 		}
-		return "", fmt.Errorf("failed to get user ID from player ID: %w", err)
+		return "", fmt.Errorf("get user ID from player ID (playerID=%s): %w", playerID, err)
 	}
 
 	if !userID.Valid {

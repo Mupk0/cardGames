@@ -3,6 +3,7 @@ package db
 
 import (
 	"encoding/json"
+	"fmt"
 )
 
 // marshalSliceToStrings efficiently marshals a string slice to JSON.
@@ -22,7 +23,7 @@ func marshalSliceToStrings(slice []string) ([]byte, error) {
 		}
 		encoded, err := json.Marshal(s)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("marshal slice to strings: marshal string element: %w", err)
 		}
 		buf = append(buf, encoded...)
 	}
@@ -36,17 +37,17 @@ func marshalGameArrays(deck, pendingAttacks, discardedCards []string) (deckJSON,
 	// Use optimized marshaling for string slices
 	deckJSON, err = marshalSliceToStrings(deck)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, fmt.Errorf("marshal game arrays: marshal deck: %w", err)
 	}
 
 	pendingAttacksJSON, err = marshalSliceToStrings(pendingAttacks)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, fmt.Errorf("marshal game arrays: marshal pending attacks: %w", err)
 	}
 
 	discardedCardsJSON, err = marshalSliceToStrings(discardedCards)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, fmt.Errorf("marshal game arrays: marshal discarded cards: %w", err)
 	}
 
 	return deckJSON, pendingAttacksJSON, discardedCardsJSON, nil
