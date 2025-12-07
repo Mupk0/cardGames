@@ -369,20 +369,12 @@ func handlePickup(ctx context.Context, playerID string) {
 		util.LogInfo("Defender picked up cards", "player_id", playerID, "game_id", gameID, "cards_picked_up", cardsPickedUp, "hand_size", len(defender.Hand))
 	}
 
-	// Move to next attacker/defender
+	// When defender picks up cards, roles don't change - defender stays as defender, attacker stays as attacker
 	gameState.Phase = "attack"
 	gameState.CurrentRound++
-
-	nextAttackerIdx := findPlayerIndex(gameState, gameState.DefenderID)
-	if nextAttackerIdx == -1 {
-		util.LogWarn("Defender not found in players list", "game_id", gameID, "defender_id", gameState.DefenderID)
-		return
-	}
-	nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
-	gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
-	gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
+	// Keep the same attacker and defender - don't swap roles
 	gameState.CurrentPlayerID = gameState.AttackerID
-	gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for new attacker
+	gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for attacker
 
 	// Deal cards from deck to players after turn ends
 	dealCardsToPlayers(gameState)
