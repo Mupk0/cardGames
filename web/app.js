@@ -1105,15 +1105,22 @@ function renderGame() {
     updateGameTimeDisplay();
 
     // Show/hide Pick Up button
-    // Defender can pick up cards during defend or pickup phase when there are cards on the board
+    // Defender can pick up cards during defend or pickup phase when there are committed cards on the board
+    // Only show if player is the defender AND it's their turn to defend AND there are committed cards (not just pending attacks)
     const pickUpBtn = document.getElementById("pickUpBtn");
     const pickUpHint = document.getElementById("pickUpHint");
-    let isDefender = gameState.defenderId === playerId;
-    let hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
-    let hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
-    const hasCardsOnBoard = hasCommittedCards || hasPendingAttacks;
+    const isDefender = gameState.defenderId === playerId;
+    const isCurrentPlayer = gameState.currentPlayer === playerId;
+    const isMyDefendTurn = isDefender && isCurrentPlayer;
+    // Only check for committed cards on the board (not pending attacks)
+    // Pending attacks are not yet on the board, so defender can't pick them up
+    const hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
     
-    if (isDefender && hasCardsOnBoard && !gameState.finished) {
+    // Show button only when:
+    // 1. It's the defender's turn to defend
+    // 2. There are committed cards on the board (attacker has ended their turn)
+    // 3. Game is not finished
+    if (isMyDefendTurn && hasCommittedCards && !gameState.finished) {
         pickUpBtn.style.display = "inline-block";
         pickUpHint.style.display = "block";
         if (gameState.phase === "pickup") {
@@ -1158,14 +1165,10 @@ function renderGame() {
     tableCardsEl.innerHTML = "";
     
     const isAttacker = gameState.attackerId === playerId;
-    isDefender = gameState.defenderId === playerId;
-    const isCurrentPlayer = gameState.currentPlayer === playerId;
     const isMyAttackTurn = gameState.phase === "attack" && isAttacker && isCurrentPlayer;
-    const isMyDefendTurn = gameState.phase === "defend" && isDefender && isCurrentPlayer;
     
     // Show pending attacks on the board (selected but not committed)
-    hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
-    hasCommittedCards = gameState.tableCards && Object.keys(gameState.tableCards).length > 0;
+    const hasPendingAttacks = gameState.pendingAttacks && gameState.pendingAttacks.length > 0;
     
     // Always show board (it now includes deck and trump card)
     tableCardsContainer.style.display = "block";
@@ -1921,8 +1924,7 @@ function renderOpponentsHands() {
         const opponentName = document.createElement("div");
         opponentName.style.fontWeight = "bold";
         opponentName.style.color = "#e2e8f0";
-        const displayName = opponent.username || opponent.id;
-        opponentName.textContent = displayName;
+        opponentName.textContent = opponent.username || opponent.id;
         
         const cardCount = document.createElement("div");
         cardCount.style.color = "#94a3b8";
