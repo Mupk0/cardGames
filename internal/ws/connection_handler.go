@@ -268,7 +268,7 @@ func checkTokenExpiration(playerID string) bool {
 
 // disconnectExpiredUser disconnects a user whose JWT token has expired.
 // It closes the WebSocket connection with a specific close code that the frontend can detect.
-func disconnectExpiredUser(playerID string) {
+func disconnectExpiredUser(ctx context.Context, playerID string) {
 	util.LogInfo("Disconnecting user due to expired JWT token", "player_id", playerID)
 
 	connections.Lock()
@@ -280,7 +280,7 @@ func disconnectExpiredUser(playerID string) {
 	}
 
 	// Send error message to client before disconnecting (if possible)
-	sendErrorToPlayer(playerID, "Your session has expired. Please log in again.")
+	sendErrorToPlayer(ctx, playerID, "Your session has expired. Please log in again.")
 
 	// Close connection with specific close code for token expiration
 	// This allows the frontend to detect the reason for disconnection
@@ -326,26 +326,39 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 			// Use standard json.Unmarshal for incoming messages (less frequent than outgoing)
 			if err := json.Unmarshal(msg, &m); err != nil {
 				util.LogError("Error unmarshalling message", err, "player_id", playerID)
+				sendErrorToPlayer(ctx, playerID, "Invalid message format: failed to parse JSON")
 				continue
 			}
 
-			t, _ := m["type"].(string)
-			if t == "" {
-				util.LogWarn("Received message without type", "player_id", playerID, "message", m)
+			// Validate message structure and fields
+			if err := ValidateWebSocketMessage(m); err != nil {
+				util.LogWarn("Invalid message received", "player_id", playerID, "error", err, "message", m)
+				sendErrorToPlayer(ctx, playerID, fmt.Sprintf("Invalid message: %s", err.Error()))
 				continue
 			}
+
+			t := m["type"].(string)
 			util.LogDebug("Received message", "player_id", playerID, "message_type", t)
 
 			// Check if token is expired before processing message
 			if checkTokenExpiration(playerID) {
-				disconnectExpiredUser(playerID)
+				disconnectExpiredUser(ctx, playerID)
 				return
 			}
 
 			switch t {
 			case "set_ready":
 				// Players are auto-ready when they connect, but this message is still supported
-				ready, _ := m["ready"].(bool)
+				ready, ok := m["ready"].(bool)
+				if !ok {
+					// Try to parse as string "true"/"false"
+					if readyStr, ok := m["ready"].(string); ok {
+						ready = (readyStr == "true")
+					} else {
+						sendErrorToPlayer(ctx, playerID, "Invalid 'ready' field: must be a boolean")
+						continue
+					}
+				}
 				handleSetReady(ctx, playerID, ready)
 			case "play_card":
 				handlePlayCard(ctx, playerID, m)
@@ -353,13 +366,8 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 				util.LogDebug("Handling end_turn", "player_id", playerID)
 				handleEndTurn(ctx, playerID)
 			case "get_game_state":
+				// Validation already done in ValidateWebSocketMessage
 				gameID, _ := m["game_id"].(string)
-				if gameID != "" {
-					if err := util.ValidateGameID(gameID); err != nil {
-						sendErrorToPlayer(playerID, err.Error())
-						continue
-					}
-				}
 				handleGetGameState(ctx, playerID, gameID)
 			case "give_up":
 				handleGiveUp(ctx, playerID)
@@ -388,7 +396,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 		case <-ticker.C:
 			// Check token expiration periodically during ping
 			if checkTokenExpiration(playerID) {
-				disconnectExpiredUser(playerID)
+				disconnectExpiredUser(ctx, playerID)
 				return
 			}
 

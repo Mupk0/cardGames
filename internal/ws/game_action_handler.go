@@ -28,7 +28,7 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	gameState, gameID := findPlayerGame(ctx, playerID)
 	if gameState == nil || gameID == "" {
 		util.LogWarn("Player not in any active game", "player_id", playerID)
-		sendErrorToPlayer(playerID, "No active game found")
+		sendErrorToPlayer(ctx, playerID, "No active game found")
 		return
 	}
 	util.LogInfo("Processing give up", "player_id", playerID, "game_id", gameID)
@@ -42,7 +42,7 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	// Check if already finished
 	if gameState.Finished {
 		util.LogWarn("Game already finished in handleGiveUp", "game_id", gameID, "player_id", playerID)
-		sendErrorToPlayer(playerID, "Game is already finished")
+		sendErrorToPlayer(ctx, playerID, "Game is already finished")
 		return
 	}
 
@@ -50,7 +50,7 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	givingUpPlayer := findPlayerInGame(gameState, playerID)
 	if givingUpPlayer == nil {
 		util.LogWarn("Player not found in game", "player_id", playerID, "game_id", gameID)
-		sendErrorToPlayer(playerID, "Player not found in game")
+		sendErrorToPlayer(ctx, playerID, "Player not found in game")
 		return
 	}
 
@@ -70,7 +70,7 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	// Save game
 	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
-		sendErrorToPlayer(playerID, "Error processing give up")
+		sendErrorToPlayer(ctx, playerID, "Error processing give up")
 		return
 	}
 

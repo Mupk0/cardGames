@@ -14,12 +14,12 @@ func handleGetGameState(ctx context.Context, playerID string, gameID string) {
 	if gameID != "" {
 		gameState, err := db.LoadGame(ctx, gameID)
 		if err != nil {
-			sendErrorToPlayer(playerID, "Game not found")
+			sendErrorToPlayer(ctx, playerID, "Game not found")
 			return
 		}
 		// Check if game is finished - don't allow reconnection to finished games
 		if gameState != nil && gameState.Finished {
-			sendErrorToPlayer(playerID, "Cannot reconnect to finished game")
+			sendErrorToPlayer(ctx, playerID, "Cannot reconnect to finished game")
 			util.LogWarn("Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
 			// Remove player from game_players table for this finished game
 			if err := db.RemovePlayerFromGame(ctx, playerID, gameID); err != nil {
@@ -40,11 +40,11 @@ func handleGetGameState(ctx context.Context, playerID string, gameID string) {
 func handleGetActiveGame(ctx context.Context, playerID string) {
 	gameID, err := GetActiveGameForPlayer(ctx, playerID)
 	if err != nil {
-		sendErrorToPlayer(playerID, err.Error())
+		sendErrorToPlayer(ctx, playerID, err.Error())
 		return
 	}
 
-	sendToPlayer(playerID, map[string]interface{}{
+		sendToPlayer(ctx, playerID, map[string]interface{}{
 		"type": "active_game",
 		"data": map[string]interface{}{
 			"game_id": gameID,

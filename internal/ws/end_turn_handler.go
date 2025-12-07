@@ -15,26 +15,26 @@ func handleEndTurn(ctx context.Context, playerID string) {
 	gameState, gameID := findPlayerGame(ctx, playerID)
 	if gameState == nil {
 		util.LogWarn("Player not in any active game", "player_id", playerID)
-		sendErrorToPlayer(playerID, "You are not in any active game")
+		sendErrorToPlayer(ctx, playerID, "You are not in any active game")
 		return
 	}
 	util.LogInfo("Found game for player", "player_id", playerID, "game_id", gameID)
 
 	if gameState.Finished {
-		sendErrorToPlayer(playerID, "Game is finished")
+		sendErrorToPlayer(ctx, playerID, "Game is finished")
 		return
 	}
 
 	// Check if it's attacker's turn
 	if gameState.AttackerID != playerID {
 		util.LogWarn("Player is not the attacker", "player_id", playerID, "attacker_id", gameState.AttackerID)
-		sendErrorToPlayer(playerID, "Not your turn to end")
+		sendErrorToPlayer(ctx, playerID, "Not your turn to end")
 		return
 	}
 
 	if gameState.Phase != gameLogic.PhaseAttack {
 		util.LogWarn("Game phase is not attack", "player_id", playerID, "game_id", gameID, "phase", gameState.Phase)
-		sendErrorToPlayer(playerID, "You can only end turn during attack phase")
+		sendErrorToPlayer(ctx, playerID, "You can only end turn during attack phase")
 		return
 	}
 
@@ -51,7 +51,7 @@ func handleEndTurn(ctx context.Context, playerID string) {
 	if len(gs.pendingAttacks) == 0 {
 		gs.Unlock()
 		util.LogWarn("No pending attacks for player", "player_id", playerID, "game_id", gameID)
-		sendErrorToPlayer(playerID, "No cards selected to attack with")
+		sendErrorToPlayer(ctx, playerID, "No cards selected to attack with")
 		return
 	}
 	util.LogInfo("Player has pending attacks", "player_id", playerID, "game_id", gameID, "pending_attacks", len(gs.pendingAttacks))
@@ -60,7 +60,7 @@ func handleEndTurn(ctx context.Context, playerID string) {
 	player := findPlayerInGame(gameState, playerID)
 	if player == nil {
 		gs.Unlock()
-		sendErrorToPlayer(playerID, "Player not found in game")
+		sendErrorToPlayer(ctx, playerID, "Player not found in game")
 		return
 	}
 
@@ -123,7 +123,7 @@ func handleEndTurn(ctx context.Context, playerID string) {
 	// Save game state
 	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after end turn", err, "player_id", playerID, "game_id", gameID)
-		sendErrorToPlayer(playerID, "Error saving game state")
+		sendErrorToPlayer(ctx, playerID, "Error saving game state")
 		return
 	}
 

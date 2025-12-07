@@ -13,11 +13,11 @@ import (
 func handleGetUserInfo(ctx context.Context, playerID string) {
 	user, err := auth.GetUserByIDCached(db.GetConn(), playerID)
 	if err != nil {
-		sendErrorToPlayer(playerID, "User not found")
+		sendErrorToPlayer(ctx, playerID, "User not found")
 		return
 	}
 
-	sendToPlayer(playerID, map[string]interface{}{
+		sendToPlayer(ctx, playerID, map[string]interface{}{
 		"type": "user_info",
 		"data": map[string]interface{}{
 			"user_id":  user.ID,

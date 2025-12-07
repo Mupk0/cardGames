@@ -47,7 +47,7 @@ func (sc *SafeConnect) IsHealthy() bool {
 
 // sendToPlayer sends a message to a specific player via WebSocket.
 // Uses optimized JSON marshaling for better performance.
-func sendToPlayer(playerID string, data map[string]interface{}) {
+func sendToPlayer(ctx context.Context, playerID string, data map[string]interface{}) {
 	connections.Lock()
 	c := connections.connections[playerID]
 	connections.Unlock()
@@ -75,8 +75,8 @@ func sendToPlayer(playerID string, data map[string]interface{}) {
 }
 
 // sendErrorToPlayer sends an error message to a specific player via WebSocket.
-func sendErrorToPlayer(playerID string, message string) {
-	sendToPlayer(playerID, map[string]interface{}{
+func sendErrorToPlayer(ctx context.Context, playerID string, message string) {
+	sendToPlayer(ctx, playerID, map[string]interface{}{
 		"type":    "error",
 		"message": message,
 	})

@@ -24,34 +24,29 @@ const (
 // - If defender beats all, cards go to discard, turn passes
 // - Win condition: last player with cards loses (durak)
 func handlePlayCard(ctx context.Context, playerID string, msg WebSocketMessage) {
+	// Validation already done in ValidateWebSocketMessage, but extract values safely
 	card, _ := msg["card"].(string)
 	if card == "" {
-		sendErrorToPlayer(playerID, "Invalid card")
-		return
-	}
-
-	// Validate card format
-	if err := util.ValidateCard(card); err != nil {
-		sendErrorToPlayer(playerID, err.Error())
+		sendErrorToPlayer(ctx, playerID, "Invalid card: card field is required")
 		return
 	}
 
 	// Find which game this player is in
 	gameState, gameID := findPlayerGame(ctx, playerID)
 	if gameState == nil {
-		sendErrorToPlayer(playerID, "You are not in any active game")
+		sendErrorToPlayer(ctx, playerID, "You are not in any active game")
 		return
 	}
 
 	if gameState.Finished {
-		sendErrorToPlayer(playerID, "Game is finished")
+		sendErrorToPlayer(ctx, playerID, "Game is finished")
 		return
 	}
 
 	// Verify player has the card
 	player := findPlayerInGame(gameState, playerID)
 	if player == nil {
-		sendErrorToPlayer(playerID, "Player not found in game")
+		sendErrorToPlayer(ctx, playerID, "Player not found in game")
 		return
 	}
 
@@ -67,7 +62,7 @@ func handlePlayCard(ctx context.Context, playerID string, msg WebSocketMessage) 
 	}
 
 	if !hasCard {
-		sendErrorToPlayer(playerID, fmt.Sprintf("You don't have card %s", card))
+		sendErrorToPlayer(ctx, playerID, fmt.Sprintf("You don't have card %s", card))
 		return
 	}
 
@@ -83,10 +78,10 @@ func handlePlayCard(ctx context.Context, playerID string, msg WebSocketMessage) 
 	case gameLogic.PhaseDefend:
 		handleDefendPhase(ctx, playerID, card, cardIndex, gameState, gameID, gs, msg)
 	case gameLogic.PhasePickup:
-		sendErrorToPlayer(playerID, "Defender must pick up cards first")
+		sendErrorToPlayer(ctx, playerID, "Defender must pick up cards first")
 		return
 	default:
-		sendErrorToPlayer(playerID, "Invalid game phase")
+		sendErrorToPlayer(ctx, playerID, "Invalid game phase")
 		return
 	}
 }
@@ -96,7 +91,7 @@ func handlePlayCard(ctx context.Context, playerID string, msg WebSocketMessage) 
 func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db.GameModel, gameID string, gs *GameState) {
 	// Check if it's attacker's turn
 	if gameState.AttackerID != playerID {
-		sendErrorToPlayer(playerID, "Not your turn to attack")
+		sendErrorToPlayer(ctx, playerID, "Not your turn to attack")
 		return
 	}
 
@@ -107,7 +102,7 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 	for _, pendingCard := range gs.pendingAttacks {
 		if pendingCard == card {
 			gs.Unlock()
-			sendErrorToPlayer(playerID, "Card already selected")
+			sendErrorToPlayer(ctx, playerID, "Card already selected")
 			return
 		}
 	}
@@ -135,7 +130,7 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 		}
 		if !canAdd {
 			gs.Unlock()
-			sendErrorToPlayer(playerID, "You can only select cards with the same value (rank) as existing attack cards")
+			sendErrorToPlayer(ctx, playerID, "You can only select cards with the same value (rank) as existing attack cards")
 			return
 		}
 	}
@@ -153,7 +148,7 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 	// Save game state (to persist hand changes and pending attacks)
 	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after attack phase", err, "player_id", playerID, "game_id", gameID)
-		sendErrorToPlayer(playerID, "Error saving game state")
+		sendErrorToPlayer(ctx, playerID, "Error saving game state")
 		return
 	}
 
@@ -168,20 +163,20 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int, gameState *db.GameModel, gameID string, gs *GameState, msg WebSocketMessage) {
 	// Check if it's defender's turn
 	if gameState.DefenderID != playerID {
-		sendErrorToPlayer(playerID, "Not your turn to defend")
+		sendErrorToPlayer(ctx, playerID, "Not your turn to defend")
 		return
 	}
 
 	// Get attack card from message
 	attackCard, _ := msg["attack_card"].(string)
 	if attackCard == "" {
-		sendErrorToPlayer(playerID, "You must specify which attack card to beat")
+		sendErrorToPlayer(ctx, playerID, "You must specify which attack card to beat")
 		return
 	}
 
 	// Validate attack card format
 	if err := util.ValidateCard(attackCard); err != nil {
-		sendErrorToPlayer(playerID, fmt.Sprintf("Invalid attack card: %v", err))
+		sendErrorToPlayer(ctx, playerID, fmt.Sprintf("Invalid attack card: %v", err))
 		return
 	}
 
@@ -192,12 +187,12 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 	defendCard, exists := gs.attackCards[attackCard]
 	if !exists {
 		gs.Unlock()
-		sendErrorToPlayer(playerID, "Invalid attack card")
+		sendErrorToPlayer(ctx, playerID, "Invalid attack card")
 		return
 	}
 	if defendCard != "" {
 		gs.Unlock()
-		sendErrorToPlayer(playerID, "This attack card is already defended")
+		sendErrorToPlayer(ctx, playerID, "This attack card is already defended")
 		return
 	}
 
@@ -206,7 +201,7 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 	trumpSuit := gameLogic.GetCardSuit(gameState.TrumpCard)
 	if !gameLogic.CanBeat(attackCard, card, trumpSuit) {
 		gs.Unlock()
-		sendErrorToPlayer(playerID, fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
+		sendErrorToPlayer(ctx, playerID, fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
 		return
 	}
 
@@ -297,7 +292,7 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 	// Save game state
 	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after defend phase", err, "player_id", playerID, "game_id", gameID)
-		sendErrorToPlayer(playerID, "Error saving game state")
+		sendErrorToPlayer(ctx, playerID, "Error saving game state")
 		return
 	}
 
@@ -317,24 +312,24 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 func handlePickup(ctx context.Context, playerID string) {
 	gameState, gameID := findPlayerGame(ctx, playerID)
 	if gameState == nil {
-		sendErrorToPlayer(playerID, "You are not in any active game")
+		sendErrorToPlayer(ctx, playerID, "You are not in any active game")
 		return
 	}
 
 	if gameState.Finished {
-		sendErrorToPlayer(playerID, "Game is finished")
+		sendErrorToPlayer(ctx, playerID, "Game is finished")
 		return
 	}
 
 	// Check if it's defender's turn
 	if gameState.DefenderID != playerID {
-		sendErrorToPlayer(playerID, "Only defender can pick up cards")
+		sendErrorToPlayer(ctx, playerID, "Only defender can pick up cards")
 		return
 	}
 
 	// Defender can pick up cards during defend or pickup phase
 	if gameState.Phase != gameLogic.PhaseDefend && gameState.Phase != gameLogic.PhasePickup {
-		sendErrorToPlayer(playerID, "Cannot pick up - not in defend or pickup phase")
+		sendErrorToPlayer(ctx, playerID, "Cannot pick up - not in defend or pickup phase")
 		return
 	}
 
@@ -344,7 +339,7 @@ func handlePickup(ctx context.Context, playerID string) {
 	gameStates.Unlock()
 
 	if !exists || len(gs.attackCards) == 0 {
-		sendErrorToPlayer(playerID, "No cards to pick up")
+		sendErrorToPlayer(ctx, playerID, "No cards to pick up")
 		return
 	}
 
