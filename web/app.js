@@ -2,7 +2,7 @@
 // Imports and initializes all modules
 
 import { state, session } from './js/state.js';
-import { register, login, logout, showRegister, showLogin, restoreSession } from './js/auth.js';
+import { register, login, logout, showRegister, showLogin, restoreSession, initFormValidation } from './js/auth.js';
 import { connectWebSocket, sendMessage } from './js/websocket.js';
 import { toggleSearch, rejoinGame } from './js/lobby.js';
 import { playCard, endTurn, pickUp, giveUp, updateGameState } from './js/game.js';
@@ -45,6 +45,9 @@ window.addEventListener("load", () => {
     
     // Initialize UI state observers
     initUIStateObservers();
+    
+    // Initialize form validation
+    initFormValidation();
     
     // Initialize auth UI (show login form if not logged in)
     // This ensures the auth container is visible on page load

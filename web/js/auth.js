@@ -7,20 +7,41 @@ import { connectWebSocket } from './websocket.js';
 import { updateAuthUI } from './ui.js';
 import { showError, showSuccess, showWarning } from './notifications.js';
 import { handleError, ErrorCategory, ErrorSeverity } from './errorHandler.js';
+import { 
+    validateLoginForm, 
+    validateRegisterForm, 
+    clearValidationErrors,
+    debounce,
+    validateUsername,
+    validateEmail,
+    validatePassword,
+    showFieldError,
+    updatePasswordStrength
+} from './validation.js';
 
+// Debounced register function to prevent multiple submissions
+let registerDebounceTimer = null;
 export async function register() {
+    // Clear any existing debounce timer
+    if (registerDebounceTimer) {
+        clearTimeout(registerDebounceTimer);
+    }
+    
+    // Validate form before submission
+    const validation = validateRegisterForm();
+    if (!validation.isValid) {
+        return; // Validation errors are already shown inline
+    }
+    
     const regUsername = document.getElementById("regUsername").value.trim();
     const regEmail = document.getElementById("regEmail").value.trim();
     const regPassword = document.getElementById("regPassword").value;
-
-    if (!regUsername || !regPassword) {
-        showError("Username and password are required");
-        return;
-    }
-
-    if (regPassword.length < 6) {
-        showError("Password must be at least 6 characters");
-        return;
+    
+    // Disable button to prevent double submission
+    const registerBtn = document.getElementById("registerBtn");
+    if (registerBtn) {
+        registerBtn.disabled = true;
+        registerBtn.textContent = "⏳ Registering...";
     }
 
     try {
@@ -52,16 +73,38 @@ export async function register() {
             { action: 'register', username: regUsername },
             true
         );
+    } finally {
+        // Re-enable button
+        const registerBtn = document.getElementById("registerBtn");
+        if (registerBtn) {
+            registerBtn.disabled = false;
+            registerBtn.textContent = "✅ Register";
+        }
     }
 }
 
+// Debounced login function to prevent multiple submissions
+let loginDebounceTimer = null;
 export async function login() {
+    // Clear any existing debounce timer
+    if (loginDebounceTimer) {
+        clearTimeout(loginDebounceTimer);
+    }
+    
+    // Validate form before submission
+    const validation = validateLoginForm();
+    if (!validation.isValid) {
+        return; // Validation errors are already shown inline
+    }
+    
     const loginUsername = document.getElementById("loginUsername").value.trim();
     const loginPassword = document.getElementById("loginPassword").value;
-
-    if (!loginUsername || !loginPassword) {
-        showError("Username and password are required");
-        return;
+    
+    // Disable button to prevent double submission
+    const loginBtn = document.getElementById("loginBtn");
+    if (loginBtn) {
+        loginBtn.disabled = true;
+        loginBtn.textContent = "⏳ Logging in...";
     }
 
     try {
@@ -93,6 +136,13 @@ export async function login() {
             { action: 'login', username: loginUsername },
             true
         );
+    } finally {
+        // Re-enable button
+        const loginBtn = document.getElementById("loginBtn");
+        if (loginBtn) {
+            loginBtn.disabled = false;
+            loginBtn.textContent = "🔐 Login";
+        }
     }
 }
 
@@ -133,6 +183,9 @@ export function showRegister() {
     const registerForm = document.getElementById("registerForm");
     if (loginForm) loginForm.classList.add("hidden");
     if (registerForm) registerForm.classList.remove("hidden");
+    
+    // Clear validation errors when switching forms
+    clearValidationErrors();
 }
 
 export function showLogin() {
@@ -140,6 +193,100 @@ export function showLogin() {
     const loginForm = document.getElementById("loginForm");
     if (registerForm) registerForm.classList.add("hidden");
     if (loginForm) loginForm.classList.remove("hidden");
+    
+    // Clear validation errors when switching forms
+    clearValidationErrors();
+}
+
+/**
+ * Initialize real-time validation for form inputs
+ */
+export function initFormValidation() {
+    // Login form validation
+    const loginUsername = document.getElementById("loginUsername");
+    const loginPassword = document.getElementById("loginPassword");
+    
+    if (loginUsername) {
+        const debouncedValidate = debounce(() => {
+            const value = loginUsername.value.trim();
+            const validation = validateUsername(value);
+            showFieldError('loginUsername', validation.message);
+        }, 300);
+        
+        loginUsername.addEventListener('input', debouncedValidate);
+        loginUsername.addEventListener('blur', () => {
+            const value = loginUsername.value.trim();
+            const validation = validateUsername(value);
+            showFieldError('loginUsername', validation.message);
+        });
+    }
+    
+    if (loginPassword) {
+        const debouncedValidate = debounce(() => {
+            const value = loginPassword.value;
+            const validation = validatePassword(value);
+            showFieldError('loginPassword', validation.message);
+        }, 300);
+        
+        loginPassword.addEventListener('input', debouncedValidate);
+        loginPassword.addEventListener('blur', () => {
+            const value = loginPassword.value;
+            const validation = validatePassword(value);
+            showFieldError('loginPassword', validation.message);
+        });
+    }
+    
+    // Register form validation
+    const regUsername = document.getElementById("regUsername");
+    const regEmail = document.getElementById("regEmail");
+    const regPassword = document.getElementById("regPassword");
+    
+    if (regUsername) {
+        const debouncedValidate = debounce(() => {
+            const value = regUsername.value.trim();
+            const validation = validateUsername(value);
+            showFieldError('regUsername', validation.message);
+        }, 300);
+        
+        regUsername.addEventListener('input', debouncedValidate);
+        regUsername.addEventListener('blur', () => {
+            const value = regUsername.value.trim();
+            const validation = validateUsername(value);
+            showFieldError('regUsername', validation.message);
+        });
+    }
+    
+    if (regEmail) {
+        const debouncedValidate = debounce(() => {
+            const value = regEmail.value.trim();
+            const validation = validateEmail(value);
+            showFieldError('regEmail', validation.message);
+        }, 300);
+        
+        regEmail.addEventListener('input', debouncedValidate);
+        regEmail.addEventListener('blur', () => {
+            const value = regEmail.value.trim();
+            const validation = validateEmail(value);
+            showFieldError('regEmail', validation.message);
+        });
+    }
+    
+    if (regPassword) {
+        const debouncedValidate = debounce(() => {
+            const value = regPassword.value;
+            const validation = validatePassword(value);
+            showFieldError('regPassword', validation.message);
+            updatePasswordStrength('regPassword', validation.strength);
+        }, 300);
+        
+        regPassword.addEventListener('input', debouncedValidate);
+        regPassword.addEventListener('blur', () => {
+            const value = regPassword.value;
+            const validation = validatePassword(value);
+            showFieldError('regPassword', validation.message);
+            updatePasswordStrength('regPassword', validation.strength);
+        });
+    }
 }
 
 export async function restoreSession() {

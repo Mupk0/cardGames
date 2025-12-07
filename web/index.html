@@ -15,31 +15,42 @@
             <div class="section" id="authSection" style="flex: 1; min-width: 300px;">
                 <h3>Authentication</h3>
                 <div id="loginForm">
-                    <div style="margin-bottom: 10px;">
-                        <label>Username:</label>
-                        <input id="loginUsername" type="text" placeholder="Enter username">
+                    <div class="form-field">
+                        <label for="loginUsername">Username:</label>
+                        <input id="loginUsername" type="text" placeholder="Enter username" autocomplete="username">
+                        <div id="loginUsernameError" class="field-error hidden"></div>
                     </div>
-                    <div style="margin-bottom: 10px;">
-                        <label>Password:</label>
-                        <input id="loginPassword" type="password" placeholder="Enter password">
+                    <div class="form-field">
+                        <label for="loginPassword">Password:</label>
+                        <input id="loginPassword" type="password" placeholder="Enter password" autocomplete="current-password">
+                        <div id="loginPasswordError" class="field-error hidden"></div>
                     </div>
-                    <button onclick="login()">🔐 Login</button>
+                    <button onclick="login()" id="loginBtn">🔐 Login</button>
                     <button onclick="showRegister()">📝 Register</button>
                 </div>
                 <div id="registerForm" class="hidden">
-                    <div style="margin-bottom: 10px;">
-                        <label>Username:</label>
-                        <input id="regUsername" type="text" placeholder="Choose username">
+                    <div class="form-field">
+                        <label for="regUsername">Username:</label>
+                        <input id="regUsername" type="text" placeholder="Choose username" autocomplete="username">
+                        <div id="regUsernameError" class="field-error hidden"></div>
                     </div>
-                    <div style="margin-bottom: 10px;">
-                        <label>Email (optional):</label>
-                        <input id="regEmail" type="email" placeholder="your@email.com">
+                    <div class="form-field">
+                        <label for="regEmail">Email (optional):</label>
+                        <input id="regEmail" type="email" placeholder="your@email.com" autocomplete="email">
+                        <div id="regEmailError" class="field-error hidden"></div>
                     </div>
-                    <div style="margin-bottom: 10px;">
-                        <label>Password:</label>
-                        <input id="regPassword" type="password" placeholder="Min 6 characters">
+                    <div class="form-field">
+                        <label for="regPassword">Password:</label>
+                        <input id="regPassword" type="password" placeholder="Min 6 characters" autocomplete="new-password">
+                        <div id="regPasswordStrength" class="password-strength hidden">
+                            <div class="strength-bar">
+                                <div class="strength-bar-fill"></div>
+                            </div>
+                            <div class="strength-label"></div>
+                        </div>
+                        <div id="regPasswordError" class="field-error hidden"></div>
                     </div>
-                    <button onclick="register()">✅ Register</button>
+                    <button onclick="register()" id="registerBtn">✅ Register</button>
                     <button onclick="showLogin()">← Back to Login</button>
                 </div>
                 <div id="userInfo" class="hidden mt-lg p-md bg-primary rounded-md">
