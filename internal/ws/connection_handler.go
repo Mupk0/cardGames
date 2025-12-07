@@ -101,7 +101,7 @@ func InitWebSocketUpgrader(allowedOrigins []string) {
 func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	// Extract context from request for cancellation and timeouts
 	ctx := r.Context()
-	
+
 	playerID, tokenString, err := extractPlayerID(r)
 
 	if err != nil {
@@ -139,7 +139,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		util.LogInfo("Player reconnected, cancelled pending disconnect", "player_id", playerID)
 	}
 	pendingDisconnects.Unlock()
-	
+
 	// If player had an existing connection, treat it as a reconnection
 	// This handles the case where reconnection happens before the disconnect timer is set
 	if hadExistingConnection && !wasReconnecting {
@@ -303,7 +303,7 @@ func disconnectExpiredUser(ctx context.Context, playerID string) {
 	// This allows the frontend to detect the reason for disconnection
 	conn.Mu.Lock()
 	closeMsg := websocket.FormatCloseMessage(CloseCodeTokenExpired, "Token expired")
-		_ = conn.Conn.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(wsConfig.WriteWait))
+	_ = conn.Conn.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(wsConfig.WriteWait))
 	_ = conn.Conn.Close()
 	conn.Mu.Unlock()
 
@@ -330,7 +330,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 				return
 			default:
 			}
-			
+
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
 				if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
@@ -442,26 +442,21 @@ func updatePlayerConnected(ctx context.Context, playerID string, connected bool)
 	}
 }
 
-// removePlayerFromLobby removes a player from the lobby and marks them as disconnected.
-// This is called after the reconnection grace period expires.
+// removePlayerFromLobby marks the player as disconnected after the grace period.
+// Note: The player is already removed from the lobby immediately on disconnect.
+// This function is called after the reconnection grace period expires to finalize the disconnect.
 func removePlayerFromLobby(playerID string) {
 	// Update connected flag to false
 	updatePlayerConnected(context.Background(), playerID, false)
 
-	// Remove from lobby
-	if err := db.LobbyRemove(context.Background(), playerID); err != nil {
-		util.LogError("Error removing player from lobby", err, "player_id", playerID)
-	}
-
-	// Broadcast lobby update to all remaining connected players
-	broadcastLobby(context.Background())
-
-	util.LogInfo("Player removed from lobby after disconnect timeout", "player_id", playerID)
+	// Player was already removed from lobby on disconnect, so we just log the final cleanup
+	util.LogInfo("Player disconnect finalized after grace period", "player_id", playerID)
 }
 
 // cleanupConnection handles cleanup when a WebSocket connection is lost.
-// It starts a grace period timer (ReconnectGracePeriod) before removing the player
-// from the lobby and marking them as disconnected, allowing time for reconnection.
+// It immediately removes the player from the lobby (stops game search) and
+// starts a grace period timer (ReconnectGracePeriod) before marking them as disconnected,
+// allowing time for reconnection to active games.
 func cleanupConnection(playerID string) {
 	connections.Lock()
 	connExists := false
@@ -478,14 +473,26 @@ func cleanupConnection(playerID string) {
 		_ = connToClose.Conn.Close()
 		connToClose.Mu.Unlock()
 	}
-	// Only schedule removal if connection existed
+	// Only process cleanup if connection existed
 	if connExists {
+		// Immediately remove from lobby to stop game search
+		// This prevents the player from being matched while disconnected
+		ctx := context.Background()
+		if err := db.LobbyRemove(ctx, playerID); err != nil {
+			util.LogError("Error removing player from lobby on disconnect", err, "player_id", playerID)
+		} else {
+			util.LogInfo("Player removed from lobby immediately on disconnect", "player_id", playerID)
+			// Broadcast lobby update so other players see the change
+			broadcastLobby(ctx)
+		}
+		// Schedule final cleanup after grace period (for marking as disconnected, etc.)
 		scheduleLobbyRemoval(playerID)
 	}
 }
 
 // cleanupConnectionWithoutClose removes a player's connection from the connections map
 // without closing it (useful when connection is already closed with a specific close code).
+// It immediately removes the player from the lobby (stops game search).
 func cleanupConnectionWithoutClose(playerID string) {
 	connections.Lock()
 	connExists := false
@@ -494,8 +501,19 @@ func cleanupConnectionWithoutClose(playerID string) {
 		delete(connections.connections, playerID)
 	}
 	connections.Unlock()
-	// Only schedule removal if connection existed
+	// Only process cleanup if connection existed
 	if connExists {
+		// Immediately remove from lobby to stop game search
+		// This prevents the player from being matched while disconnected
+		ctx := context.Background()
+		if err := db.LobbyRemove(ctx, playerID); err != nil {
+			util.LogError("Error removing player from lobby on disconnect", err, "player_id", playerID)
+		} else {
+			util.LogInfo("Player removed from lobby immediately on disconnect", "player_id", playerID)
+			// Broadcast lobby update so other players see the change
+			broadcastLobby(ctx)
+		}
+		// Schedule final cleanup after grace period (for marking as disconnected, etc.)
 		scheduleLobbyRemoval(playerID)
 	}
 }
@@ -566,4 +584,3 @@ func extractPlayerID(r *http.Request) (string, string, error) {
 	util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)
 	return claims.UserID, tokenString, nil
 }
-
