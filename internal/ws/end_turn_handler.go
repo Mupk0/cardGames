@@ -1,11 +1,11 @@
 package ws
 
 import (
-	"log"
 	"time"
 
 	"github.com/example/cardgame-backend/internal/db"
 	gameLogic "github.com/example/cardgame-backend/internal/game"
+	"github.com/example/cardgame-backend/internal/util"
 )
 
 // handleEndTurn commits the attacker's pending cards to the board and switches to defend phase
@@ -13,11 +13,11 @@ func handleEndTurn(playerID string) {
 	// Find which game this player is in
 	gameState, gameID := findPlayerGame(playerID)
 	if gameState == nil {
-		log.Printf("Player %s not in any active game", playerID)
+		util.LogWarn("Player not in any active game", "player_id", playerID)
 		sendErrorToPlayer(playerID, "You are not in any active game")
 		return
 	}
-	log.Printf("Found game %s for player %s", gameID, playerID)
+	util.LogInfo("Found game for player", "player_id", playerID, "game_id", gameID)
 
 	if gameState.Finished {
 		sendErrorToPlayer(playerID, "Game is finished")
@@ -26,13 +26,13 @@ func handleEndTurn(playerID string) {
 
 	// Check if it's attacker's turn
 	if gameState.AttackerID != playerID {
-		log.Printf("Player %s is not the attacker (attacker is %s)", playerID, gameState.AttackerID)
+		util.LogWarn("Player is not the attacker", "player_id", playerID, "attacker_id", gameState.AttackerID)
 		sendErrorToPlayer(playerID, "Not your turn to end")
 		return
 	}
 
 	if gameState.Phase != gameLogic.PhaseAttack {
-		log.Printf("Game phase is '%s', not 'attack'", gameState.Phase)
+		util.LogWarn("Game phase is not attack", "player_id", playerID, "game_id", gameID, "phase", gameState.Phase)
 		sendErrorToPlayer(playerID, "You can only end turn during attack phase")
 		return
 	}
@@ -40,7 +40,7 @@ func handleEndTurn(playerID string) {
 	// Get game state - ensure it exists and is properly initialized
 	gs, isNew := ensureGameStateInitialized(gameID, gameState)
 	if isNew {
-		log.Printf("Warning: Game state was missing for game %s, initialized it", gameID)
+		util.LogWarn("Game state was missing, initialized it", "game_id", gameID)
 	}
 
 	// Lock game state for modifications
@@ -49,11 +49,11 @@ func handleEndTurn(playerID string) {
 	// Check if there are pending attacks
 	if len(gs.pendingAttacks) == 0 {
 		gs.Unlock()
-		log.Printf("No pending attacks for player %s", playerID)
+		util.LogWarn("No pending attacks for player", "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(playerID, "No cards selected to attack with")
 		return
 	}
-	log.Printf("Player %s has %d pending attack(s)", playerID, len(gs.pendingAttacks))
+	util.LogInfo("Player has pending attacks", "player_id", playerID, "game_id", gameID, "pending_attacks", len(gs.pendingAttacks))
 
 	// Verify player has all pending cards in hand
 	player := findPlayerInGame(gameState, playerID)
@@ -74,7 +74,7 @@ func handleEndTurn(playerID string) {
 			}
 		}
 		if cardIndex == -1 {
-			log.Printf("Warning: Player %s doesn't have card %s in hand", playerID, card)
+			util.LogWarn("Player doesn't have card in hand", "player_id", playerID, "game_id", gameID, "card", card)
 			continue
 		}
 		player.Hand = append(player.Hand[:cardIndex], player.Hand[cardIndex+1:]...)
@@ -112,7 +112,7 @@ func handleEndTurn(playerID string) {
 	gameState.Phase = gameLogic.PhaseDefend
 	gameState.CurrentPlayerID = gameState.DefenderID
 	gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for defender
-	log.Printf("End turn: Switched to defend phase, current player is now defender %s", gameState.DefenderID)
+	util.LogInfo("End turn: Switched to defend phase", "game_id", gameID, "defender_id", gameState.DefenderID)
 
 	// If defender can't defend, switch to pickup phase
 	if !canDefend {
@@ -121,7 +121,7 @@ func handleEndTurn(playerID string) {
 
 	// Save game state
 	if err := db.SaveGame(gameState); err != nil {
-		log.Printf("Error saving game: %v", err)
+		util.LogError("Error saving game after end turn", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(playerID, "Error saving game state")
 		return
 	}
@@ -133,9 +133,9 @@ func handleEndTurn(playerID string) {
 	}
 
 	// Broadcast game state
-	log.Printf("Broadcasting game state to all players in game %s", gameID)
+	util.LogDebug("Broadcasting game state to all players", "game_id", gameID)
 	for _, p := range gameState.Players {
 		broadcastGameState(p.ID, gameID)
 	}
-	log.Printf("Successfully completed for player %s", playerID)
+	util.LogInfo("End turn completed successfully", "player_id", playerID, "game_id", gameID)
 }

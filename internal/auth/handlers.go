@@ -3,10 +3,10 @@ package auth
 
 import (
 	"encoding/json"
-	"log"
 	"net/http"
 
 	"github.com/example/cardgame-backend/internal/db"
+	"github.com/example/cardgame-backend/internal/util"
 )
 
 // JSONResponse is a standard JSON response structure for API endpoints.
@@ -60,7 +60,7 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	// Generate JWT token
 	token, err := GenerateToken(user.ID, user.Username)
 	if err != nil {
-		log.Printf("Error generating token: %v", err)
+		util.LogError("Error generating token during registration", err, "user_id", user.ID, "username", user.Username)
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(JSONResponse{
 			Status:  "error",
@@ -123,7 +123,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	// Generate JWT token
 	token, err := GenerateToken(user.ID, user.Username)
 	if err != nil {
-		log.Printf("Error generating token: %v", err)
+		util.LogError("Error generating token during login", err, "user_id", user.ID, "username", user.Username)
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(JSONResponse{
 			Status:  "error",

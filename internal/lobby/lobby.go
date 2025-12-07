@@ -116,6 +116,8 @@ func TryStartGame() (string, error) {
 	for _, r := range ready {
 		if err := db.LobbyRemove(r.PlayerID); err != nil {
 			// Log error but continue - game is already created
+			// Note: Using fmt.Printf here because util package would create circular dependency
+			// This is acceptable for a warning that doesn't affect game creation
 			fmt.Printf("Warning: failed to remove player %s from lobby: %v\n", r.PlayerID, err)
 		}
 	}

@@ -2,7 +2,6 @@ package ws
 
 import (
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/example/cardgame-backend/internal/db"
@@ -152,7 +151,7 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 
 	// Save game state (to persist hand changes and pending attacks)
 	if err := db.SaveGame(gameState); err != nil {
-		log.Printf("Error saving game: %v", err)
+		util.LogError("Error saving game after attack phase", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(playerID, "Error saving game state")
 		return
 	}
@@ -274,7 +273,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		nextAttackerIdx := findPlayerIndex(gameState, gameState.DefenderID)
 		if nextAttackerIdx == -1 {
 			gs.Unlock()
-			log.Printf("Defender not found in players list")
+			util.LogWarn("Defender not found in players list", "game_id", gameID, "defender_id", gameState.DefenderID)
 			return
 		}
 		nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
@@ -283,7 +282,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 		gameState.CurrentPlayerID = gameState.AttackerID
 		gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for new attacker
 
-		log.Printf("All cards defended - added %d cards to discard pile (total discarded: %d)", len(cardsToDiscard), len(gameState.DiscardedCards))
+		util.LogInfo("All cards defended", "game_id", gameID, "cards_discarded", len(cardsToDiscard), "total_discarded", len(gameState.DiscardedCards))
 	}
 
 	// Unlock before dealing cards and saving (dealCardsToPlayers modifies gameState, not gs)
@@ -296,7 +295,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 
 	// Save game state
 	if err := db.SaveGame(gameState); err != nil {
-		log.Printf("Error saving game: %v", err)
+		util.LogError("Error saving game after defend phase", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(playerID, "Error saving game state")
 		return
 	}
@@ -371,7 +370,7 @@ func handlePickup(playerID string) {
 	gameState.PendingAttacks = make([]string, 0) // Sync to database model
 
 	if defender != nil {
-		log.Printf("Defender %s picked up %d cards from the board (now has %d cards)", playerID, cardsPickedUp, len(defender.Hand))
+		util.LogInfo("Defender picked up cards", "player_id", playerID, "game_id", gameID, "cards_picked_up", cardsPickedUp, "hand_size", len(defender.Hand))
 	}
 
 	// Move to next attacker/defender
@@ -380,7 +379,7 @@ func handlePickup(playerID string) {
 
 	nextAttackerIdx := findPlayerIndex(gameState, gameState.DefenderID)
 	if nextAttackerIdx == -1 {
-		log.Printf("Defender not found in players list")
+		util.LogWarn("Defender not found in players list", "game_id", gameID, "defender_id", gameState.DefenderID)
 		return
 	}
 	nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
@@ -393,7 +392,7 @@ func handlePickup(playerID string) {
 	dealCardsToPlayers(gameState)
 
 	if err := db.SaveGame(gameState); err != nil {
-		log.Printf("Error saving game after pickup: %v", err)
+		util.LogError("Error saving game after pickup", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
 
@@ -454,7 +453,7 @@ func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 		gameState.Phase = gameLogic.PhaseFinished
 
 		if err := db.SaveGame(gameState); err != nil {
-			log.Printf("Error saving finished game: %v", err)
+			util.LogError("Error saving finished game", err, "game_id", gameID, "loser_id", loserID)
 			return
 		}
 
@@ -475,7 +474,7 @@ func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 // The last card in the deck is the trump card and should not be dealt.
 func dealCardsToPlayers(gameState *db.GameModel) {
 	if len(gameState.Deck) == 0 {
-		log.Printf("Deck is empty, cannot deal cards to players")
+		util.LogDebug("Deck is empty, cannot deal cards to players")
 		return
 	}
 
@@ -483,7 +482,7 @@ func dealCardsToPlayers(gameState *db.GameModel) {
 	// Calculate available cards (all except the last one)
 	availableCards := len(gameState.Deck) - 1
 	if availableCards <= 0 {
-		log.Printf("No cards available to deal (only trump card remains in deck)")
+		util.LogDebug("No cards available to deal (only trump card remains in deck)")
 		return
 	}
 
@@ -509,7 +508,7 @@ func dealCardsToPlayers(gameState *db.GameModel) {
 		}
 
 		if cardsDealtToPlayer > 0 {
-			log.Printf("Dealt %d card(s) to player %s (now has %d cards)", cardsDealtToPlayer, player.ID, len(player.Hand))
+			util.LogDebug("Dealt cards to player", "player_id", player.ID, "cards_dealt", cardsDealtToPlayer, "hand_size", len(player.Hand))
 		}
 	}
 
@@ -517,6 +516,6 @@ func dealCardsToPlayers(gameState *db.GameModel) {
 	if deckIndex > 0 {
 		// Keep the last card (trump card) in the deck
 		gameState.Deck = gameState.Deck[deckIndex:]
-		log.Printf("Dealt %d total cards to players. Remaining in deck: %d (including trump card)", totalDealt, len(gameState.Deck))
+		util.LogDebug("Dealt cards to players", "total_dealt", totalDealt, "remaining_in_deck", len(gameState.Deck))
 	}
 }
