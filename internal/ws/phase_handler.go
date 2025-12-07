@@ -473,18 +473,10 @@ func checkDurakWinCondition(ctx context.Context, gameState *db.GameModel, gameID
 // dealCardsToPlayers deals cards from the deck to all players until each has at least MinHandSize cards.
 // This is called after a turn ends (when all cards are defended or when defender picks up).
 // Only deals cards if the deck has cards available.
-// The last card in the deck is the trump card and should not be dealt.
+// The last card in the deck (trump card) can now be dealt to players.
 func dealCardsToPlayers(gameState *db.GameModel) {
 	if len(gameState.Deck) == 0 {
 		util.LogDebug("Deck is empty, cannot deal cards to players")
-		return
-	}
-
-	// The last card in the deck is the trump card - don't deal it
-	// Calculate available cards (all except the last one)
-	availableCards := len(gameState.Deck) - 1
-	if availableCards <= 0 {
-		util.LogDebug("No cards available to deal (only trump card remains in deck)")
 		return
 	}
 
@@ -500,9 +492,9 @@ func dealCardsToPlayers(gameState *db.GameModel) {
 			continue
 		}
 
-		// Deal cards from deck (only if deck has cards, excluding the last card which is the trump card)
+		// Deal cards from deck (including the last card which is the trump card)
 		cardsDealtToPlayer := 0
-		for i := 0; i < cardsNeeded && deckIndex < availableCards; i++ {
+		for i := 0; i < cardsNeeded && deckIndex < len(gameState.Deck); i++ {
 			player.Hand = append(player.Hand, gameState.Deck[deckIndex])
 			deckIndex++
 			totalDealt++
@@ -514,9 +506,8 @@ func dealCardsToPlayers(gameState *db.GameModel) {
 		}
 	}
 
-	// Update deck - remove dealt cards (but keep the last card which is the trump card)
+	// Update deck - remove dealt cards
 	if deckIndex > 0 {
-		// Keep the last card (trump card) in the deck
 		gameState.Deck = gameState.Deck[deckIndex:]
 		util.LogDebug("Dealt cards to players", "total_dealt", totalDealt, "remaining_in_deck", len(gameState.Deck))
 	}

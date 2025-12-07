@@ -60,6 +60,14 @@ function createTrumpContainer() {
     if (state.gameState.trumpCard) {
         const trumpCardEl = createCardElement(state.gameState.trumpCard, state.gameState.trumpSuit);
         trumpCardEl.classList.add("trump-card-display");
+        
+        // Check if trump card has been dealt (deck is empty, meaning trump card is no longer in deck)
+        const trumpCardDealt = state.gameState.deckSize === 0;
+        if (trumpCardDealt) {
+            trumpCardEl.classList.add("trump-card-dealt");
+            trumpCardEl.title = "Trump card has been dealt";
+        }
+        
         trumpContainer.appendChild(trumpCardEl);
     } else if (state.gameState.trumpSuit) {
         const trumpCardEl = document.createElement("div");

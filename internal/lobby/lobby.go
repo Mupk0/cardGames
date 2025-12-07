@@ -79,8 +79,7 @@ func TryStartGame() (string, error) {
 	}
 
 	// Deal initial 5 cards to each player
-	// The last card in the deck is the trump card - don't deal it
-	availableCards := len(deck) - 1
+	// The last card in the deck is the trump card, but it can now be dealt
 	deckIndex := 0
 	for _, r := range ready {
 		p := &db.PlayerModel{
@@ -89,8 +88,8 @@ func TryStartGame() (string, error) {
 			Connected: true,
 		}
 
-		// Deal 5 cards to this player (but not the last card which is the trump card)
-		for j := 0; j < InitialCardsPerPlayer && deckIndex < availableCards; j++ {
+		// Deal 5 cards to this player (including the last card which is the trump card)
+		for j := 0; j < InitialCardsPerPlayer && deckIndex < len(deck); j++ {
 			p.Hand = append(p.Hand, deck[deckIndex])
 			deckIndex++
 		}

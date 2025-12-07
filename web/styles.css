@@ -667,6 +667,13 @@ button:disabled {
     pointer-events: none;
     border: 3px solid var(--color-trump);
     box-shadow: 0 0 15px rgba(251, 191, 36, 0.6);
+    transition: opacity 0.3s ease, filter 0.3s ease;
+}
+
+.trump-card-display.trump-card-dealt {
+    opacity: 0.5;
+    filter: grayscale(0.3);
+    cursor: not-allowed;
 }
 
 .trump-card-placeholder {
