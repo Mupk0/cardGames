@@ -17,17 +17,6 @@ import (
 )
 
 const (
-	// ReconnectGracePeriod is the time allowed for a disconnected player to reconnect
-	// before being removed from the lobby and marked as disconnected.
-	ReconnectGracePeriod = 5 * time.Second
-	// Time allowed to write a message to the peer
-	writeWait = 10 * time.Second
-	// Time allowed to read the next pong message from the peer
-	pongWait = 60 * time.Second
-	// Send pings to peer with this period (must be less than pongWait)
-	pingPeriod = (pongWait * 9) / 10
-	// Maximum message size allowed from peer
-	maxMessageSize = 512
 	// CloseCodeTokenExpired is the WebSocket close code for token expiration (4000-4999 range for application-specific codes)
 	CloseCodeTokenExpired = 4001
 )
@@ -38,6 +27,25 @@ var upgrader = websocket.Upgrader{
 	WriteBufferSize: 1024,
 }
 
+// WebSocketConfig holds WebSocket-related configuration values
+type WebSocketConfig struct {
+	ReconnectGracePeriod time.Duration
+	WriteWait            time.Duration
+	PongWait             time.Duration
+	PingPeriod           time.Duration // Calculated as (PongWait * 9) / 10
+	MaxMessageSize       int64
+	TurnTimeoutDuration  time.Duration
+}
+
+var wsConfig = WebSocketConfig{
+	ReconnectGracePeriod: 5 * time.Second,  // Default, will be overridden by InitWebSocketConfig
+	WriteWait:            10 * time.Second, // Default, will be overridden by InitWebSocketConfig
+	PongWait:             60 * time.Second, // Default, will be overridden by InitWebSocketConfig
+	PingPeriod:           54 * time.Second, // Default, will be overridden by InitWebSocketConfig
+	MaxMessageSize:       512,              // Default, will be overridden by InitWebSocketConfig
+	TurnTimeoutDuration:  30 * time.Second, // Default, will be overridden by InitWebSocketConfig
+}
+
 // connections stores active WebSocket connections: map[playerID]*SafeConnect
 var connections = struct {
 	sync.Mutex
@@ -45,11 +53,22 @@ var connections = struct {
 }{connections: make(map[string]*SafeConnect)}
 
 // pendingDisconnects stores timers for pending disconnections: map[playerID]*time.Timer
-// Used to give players 5 seconds to reconnect before removing from lobby
+// Used to give players time to reconnect before removing from lobby
 var pendingDisconnects = struct {
 	sync.Mutex
 	timers map[string]*time.Timer
 }{timers: make(map[string]*time.Timer)}
+
+// InitWebSocketConfig initializes WebSocket configuration from the provided config.
+// This should be called during application startup.
+func InitWebSocketConfig(reconnectGracePeriod, writeWait, pongWait time.Duration, maxMessageSize int64, turnTimeoutDuration time.Duration) {
+	wsConfig.ReconnectGracePeriod = reconnectGracePeriod
+	wsConfig.WriteWait = writeWait
+	wsConfig.PongWait = pongWait
+	wsConfig.PingPeriod = (pongWait * 9) / 10 // Ping period must be less than pong wait
+	wsConfig.MaxMessageSize = maxMessageSize
+	wsConfig.TurnTimeoutDuration = turnTimeoutDuration
+}
 
 // InitWebSocketUpgrader initializes the WebSocket upgrader with allowed origins.
 // This should be called during application startup.
@@ -123,12 +142,12 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	updatePlayerConnected(ctx, playerID, true)
 
 	// Configure connection
-	_ = conn.SetReadDeadline(time.Now().Add(pongWait))
+	_ = conn.SetReadDeadline(time.Now().Add(wsConfig.PongWait))
 	conn.SetPongHandler(func(string) error {
-		_ = conn.SetReadDeadline(time.Now().Add(pongWait))
+		_ = conn.SetReadDeadline(time.Now().Add(wsConfig.PongWait))
 		return nil
 	})
-	conn.SetReadLimit(maxMessageSize)
+	conn.SetReadLimit(wsConfig.MaxMessageSize)
 
 	// Check if player has an active game (only non-finished games)
 	activeGameID, err := GetActiveGameForPlayer(ctx, playerID)
@@ -267,7 +286,7 @@ func disconnectExpiredUser(playerID string) {
 	// This allows the frontend to detect the reason for disconnection
 	conn.Mu.Lock()
 	closeMsg := websocket.FormatCloseMessage(CloseCodeTokenExpired, "Token expired")
-	_ = conn.Conn.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(writeWait))
+		_ = conn.Conn.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(wsConfig.WriteWait))
 	_ = conn.Conn.Close()
 	conn.Mu.Unlock()
 
@@ -278,7 +297,7 @@ func disconnectExpiredUser(playerID string) {
 // subscribeForWebSocketEvents subscribes to WebSocket events and handles message routing.
 func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, playerID string) {
 	// Start ping ticker
-	ticker := time.NewTicker(pingPeriod)
+	ticker := time.NewTicker(wsConfig.PingPeriod)
 	defer ticker.Stop()
 	// Start reader goroutine
 	done := make(chan struct{})
@@ -381,7 +400,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 			}
 
 			c.Mu.Lock()
-			if err := c.Conn.WriteControl(websocket.PingMessage, []byte{}, time.Now().Add(writeWait)); err != nil {
+			if err := c.Conn.WriteControl(websocket.PingMessage, []byte{}, time.Now().Add(wsConfig.WriteWait)); err != nil {
 				util.LogError("Error sending ping", err, "player_id", playerID)
 				c.Mu.Unlock()
 				return
@@ -466,7 +485,7 @@ func scheduleLobbyRemoval(playerID string) {
 	}
 	pendingDisconnects.Unlock()
 	// Create a timer to remove player after ReconnectGracePeriod
-	timer := time.AfterFunc(ReconnectGracePeriod, func() {
+	timer := time.AfterFunc(wsConfig.ReconnectGracePeriod, func() {
 		// Check if player reconnected
 		connections.Lock()
 		_, stillConnected := connections.connections[playerID]
@@ -484,7 +503,7 @@ func scheduleLobbyRemoval(playerID string) {
 	pendingDisconnects.Lock()
 	pendingDisconnects.timers[playerID] = timer
 	pendingDisconnects.Unlock()
-	util.LogInfo("Player disconnected, grace period started", "player_id", playerID, "grace_period", ReconnectGracePeriod)
+	util.LogInfo("Player disconnected, grace period started", "player_id", playerID, "grace_period", wsConfig.ReconnectGracePeriod)
 }
 
 // extractPlayerID extracts and validates the player ID from the HTTP request.

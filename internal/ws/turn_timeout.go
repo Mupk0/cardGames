@@ -10,10 +10,10 @@ import (
 	"github.com/example/cardgame-backend/internal/util"
 )
 
-const (
-	// TurnTimeoutDuration is the maximum time a player has for their turn (30 seconds)
-	TurnTimeoutDuration = 30 * time.Second
-)
+// TurnTimeoutDuration returns the configured turn timeout duration
+func TurnTimeoutDuration() time.Duration {
+	return wsConfig.TurnTimeoutDuration
+}
 
 var (
 	timeoutCheckerRunning bool
@@ -94,7 +94,7 @@ func checkGameTimeout(ctx context.Context, gameID string) {
 	elapsed := nowUTC.Sub(turnStartUTC)
 
 	// Check if timeout exceeded
-	if elapsed >= TurnTimeoutDuration {
+	if elapsed >= TurnTimeoutDuration() {
 		util.LogInfo("Turn timeout detected", "game_id", gameID, "current_player", gameState.CurrentPlayerID, "elapsed", elapsed)
 		handleTurnTimeout(ctx, gameID, gameState)
 	}

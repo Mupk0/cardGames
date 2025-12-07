@@ -70,7 +70,7 @@ func notifyNewGame(ctx context.Context, playerID, gameID string) {
 	}
 
 	c.Mu.Lock()
-	_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+	_ = c.Conn.SetWriteDeadline(time.Now().Add(wsConfig.WriteWait))
 	err = c.Conn.WriteMessage(websocket.TextMessage, b)
 	c.Mu.Unlock()
 
@@ -107,7 +107,7 @@ func broadcastLobby(ctx context.Context) {
 			continue
 		}
 		c.Mu.Lock()
-		_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+		_ = c.Conn.SetWriteDeadline(time.Now().Add(wsConfig.WriteWait))
 		err := c.Conn.WriteMessage(websocket.TextMessage, b)
 		c.Mu.Unlock()
 		if err != nil {

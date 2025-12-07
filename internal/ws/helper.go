@@ -40,7 +40,7 @@ func (sc *SafeConnect) IsHealthy() bool {
 	defer sc.Mu.Unlock()
 
 	// Try to write a ping to check connection health
-	err := sc.Conn.WriteControl(websocket.PingMessage, []byte{}, time.Now().Add(writeWait))
+	err := sc.Conn.WriteControl(websocket.PingMessage, []byte{}, time.Now().Add(wsConfig.WriteWait))
 	return err == nil
 }
 
@@ -63,7 +63,7 @@ func sendToPlayer(playerID string, data map[string]interface{}) {
 	}
 
 	c.Mu.Lock()
-	_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+	_ = c.Conn.SetWriteDeadline(time.Now().Add(wsConfig.WriteWait))
 	err = c.Conn.WriteMessage(websocket.TextMessage, b)
 	c.Mu.Unlock()
 
@@ -100,7 +100,7 @@ func sendGameStateMessage(playerID string, msg *GameStateMessage) {
 	}
 
 	c.Mu.Lock()
-	_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+	_ = c.Conn.SetWriteDeadline(time.Now().Add(wsConfig.WriteWait))
 	err = c.Conn.WriteMessage(websocket.TextMessage, b)
 	c.Mu.Unlock()
 

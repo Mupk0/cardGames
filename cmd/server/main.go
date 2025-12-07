@@ -29,6 +29,22 @@ func main() {
 	// Initialize WebSocket upgrader with allowed origins
 	ws.InitWebSocketUpgrader(cfg.AllowedOrigins)
 
+	// Initialize WebSocket configuration
+	ws.InitWebSocketConfig(
+		cfg.ReconnectGracePeriod,
+		cfg.WebSocketWriteWait,
+		cfg.WebSocketPongWait,
+		cfg.WebSocketMaxMessageSize,
+		cfg.TurnTimeoutDuration,
+	)
+	util.LogInfo("WebSocket configuration initialized",
+		"reconnect_grace_period", cfg.ReconnectGracePeriod,
+		"write_wait", cfg.WebSocketWriteWait,
+		"pong_wait", cfg.WebSocketPongWait,
+		"max_message_size", cfg.WebSocketMaxMessageSize,
+		"turn_timeout", cfg.TurnTimeoutDuration,
+	)
+
 	// Initialize database
 	db.InitDB(cfg.DatabaseURL)
 
