@@ -6,6 +6,7 @@ import { log } from './utils.js';
 import { connectWebSocket } from './websocket.js';
 import { updateAuthUI } from './ui.js';
 import { showError, showSuccess, showWarning } from './notifications.js';
+import { handleError, ErrorCategory, ErrorSeverity, withErrorHandling } from './errorHandler.js';
 
 export async function register() {
     const regUsername = document.getElementById("regUsername").value.trim();
@@ -44,8 +45,13 @@ export async function register() {
             showError("Registration failed: " + data.message);
         }
     } catch (error) {
-        showError("Error: " + error.message);
-        log("❌ Registration error: " + error.message);
+        handleError(
+            error,
+            ErrorCategory.NETWORK,
+            ErrorSeverity.MEDIUM,
+            { action: 'register', username: regUsername },
+            true
+        );
     }
 }
 
@@ -80,8 +86,13 @@ export async function login() {
             showError("Login failed: " + data.message);
         }
     } catch (error) {
-        showError("Error: " + error.message);
-        log("❌ Login error: " + error.message);
+        handleError(
+            error,
+            ErrorCategory.NETWORK,
+            ErrorSeverity.MEDIUM,
+            { action: 'login', username: loginUsername },
+            true
+        );
     }
 }
 

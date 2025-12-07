@@ -8,6 +8,8 @@ import { logout } from './auth.js';
 import { loadUserStats, getActiveGame, updateLobby, handleNewGame, handleActiveGame, handleUserInfo, handleError } from './lobby.js';
 import { updateGameState } from './game.js';
 import { showError } from './notifications.js';
+import { handleError as handleErrorCentralized, ErrorCategory, ErrorSeverity } from './errorHandler.js';
+import { retryConnection, resetRetryState } from './websocketRetry.js';
 
 export function connectWebSocket() {
     if (!state.authToken) {
@@ -40,6 +42,7 @@ export function connectWebSocket() {
     state.socket.onopen = () => {
         connectionOpened = true;
         log("✅ Connected to server");
+        resetRetryState(); // Reset retry state on successful connection
         updateConnectionStatus(true);
         loadUserStats();
         getActiveGame();
@@ -50,13 +53,25 @@ export function connectWebSocket() {
             const data = JSON.parse(event.data);
             handleMessage(data);
         } catch (e) {
-            log(`❌ Error parsing message: ${e.message}`);
+            handleErrorCentralized(
+                e,
+                ErrorCategory.NETWORK,
+                ErrorSeverity.MEDIUM,
+                { type: 'message_parse_error', rawData: event.data?.substring(0, 100) },
+                false // Don't show to user for parse errors
+            );
         }
     };
 
     state.socket.onerror = (error) => {
         connectionErrorOccurred = true;
-        log(`❌ WebSocket error: ${error}`);
+        handleErrorCentralized(
+            error,
+            ErrorCategory.NETWORK,
+            ErrorSeverity.MEDIUM,
+            { type: 'websocket_error', readyState: state.socket?.readyState },
+            false // Don't show to user here, will be handled in onclose
+        );
     };
 
     state.socket.onclose = (event) => {
@@ -67,7 +82,15 @@ export function connectWebSocket() {
         // Check if close code indicates token expiration (4001)
         if (event.code === 4001) {
             log("🔒 Session expired - token expired (close code: 4001)");
+            resetRetryState(); // Stop retry attempts
             state.sessionExpired = true;
+            handleErrorCentralized(
+                new Error('Session expired'),
+                ErrorCategory.AUTHENTICATION,
+                ErrorSeverity.HIGH,
+                { closeCode: event.code, reason: event.reason },
+                true
+            );
             logout(true);
             return;
         }
@@ -75,20 +98,48 @@ export function connectWebSocket() {
         // Check if connection failed to open (likely unauthorized)
         if ((event.code === 1006 || event.code === 1002) && !connectionOpened && connectionErrorOccurred) {
             log("🔒 Connection failed - likely unauthorized (invalid or missing token)");
+            resetRetryState(); // Stop retry attempts
             state.sessionExpired = true;
+            handleErrorCentralized(
+                new Error('Authentication failed'),
+                ErrorCategory.AUTHENTICATION,
+                ErrorSeverity.HIGH,
+                { closeCode: event.code, reason: event.reason },
+                true
+            );
             logout(true);
-            showError("Authentication failed. Please log in again.");
             return;
         }
         
-        // Try to reconnect after a delay if still authenticated and session not expired
+        // Try to reconnect with retry logic if still authenticated and session not expired
         if (state.authToken && !state.sessionExpired) {
-            setTimeout(() => {
-                if (state.authToken && !state.sessionExpired && (!state.socket || state.socket.readyState === WebSocket.CLOSED)) {
-                    log("🔄 Attempting to reconnect...");
-                    connectWebSocket();
+            resetRetryState(); // Reset before starting new retry cycle
+            
+            retryConnection(
+                () => {
+                    // Connection function
+                    if (state.authToken && !state.sessionExpired && (!state.socket || state.socket.readyState === WebSocket.CLOSED)) {
+                        log("🔄 Attempting to reconnect...");
+                        connectWebSocket();
+                    }
+                },
+                () => {
+                    // On success - connection restored
+                    log("✅ Connection restored successfully");
+                    // Connection status will be updated in onopen
+                },
+                (error) => {
+                    // On failure - all retries exhausted
+                    log("❌ Failed to reconnect after all attempts");
+                    handleErrorCentralized(
+                        error,
+                        ErrorCategory.NETWORK,
+                        ErrorSeverity.HIGH,
+                        { action: 'reconnect_exhausted' },
+                        true
+                    );
                 }
-            }, 3000);
+            );
         }
     };
 }

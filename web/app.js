@@ -7,6 +7,7 @@ import { connectWebSocket, sendMessage } from './js/websocket.js';
 import { toggleSearch, rejoinGame } from './js/lobby.js';
 import { playCard, endTurn, pickUp, giveUp, updateGameState } from './js/game.js';
 import { toggleGameInfo } from './js/ui.js';
+import { setupGlobalErrorHandlers } from './js/errorHandler.js';
 
 // Make functions available globally for HTML onclick handlers
 window.register = register;
@@ -38,6 +39,10 @@ document.getElementById("regPassword")?.addEventListener("keypress", (e) => {
 
 // Restore session when page loads
 window.addEventListener("load", () => {
+    // Setup global error handlers first
+    setupGlobalErrorHandlers();
+    
+    // Then restore session
     restoreSession();
 });
 

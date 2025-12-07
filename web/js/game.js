@@ -9,8 +9,9 @@ import { updateGameTimeDisplay, updateTurnTimeDisplay, startGameTimer, stopGameT
 import { renderGame, renderOpponentsHands } from './render.js';
 import { loadUserStats, updateSearchButton } from './lobby.js';
 import { showError, showSuccess, showWarning, showInfo } from './notifications.js';
+import { handleError, ErrorCategory, ErrorSeverity, withErrorHandling } from './errorHandler.js';
 
-export function updateGameState(data) {
+const updateGameStateInternal = (data) => {
     // Update finished status
     if (data.finished !== undefined) {
         state.gameState.finished = data.finished;
@@ -245,7 +246,14 @@ export function updateGameState(data) {
     
     // Render opponents' hands
     renderOpponentsHands();
-}
+};
+
+// Export wrapped version with error handling
+export const updateGameState = withErrorHandling(
+    updateGameStateInternal,
+    ErrorCategory.GAME_LOGIC,
+    { action: 'updateGameState' }
+);
 
 export function playCard(card) {
     if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {

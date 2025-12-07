@@ -14,6 +14,7 @@ import {
 import { updateGameTimeDisplay } from './timers.js';
 import { playCard } from './game.js';
 import { showWarning } from './notifications.js';
+import { withErrorBoundary, ErrorCategory } from './errorHandler.js';
 
 // Helper function to calculate player role and turn status
 function getPlayerTurnStatus() {
@@ -90,7 +91,8 @@ function createTrumpContainer() {
     return trumpContainer;
 }
 
-export function renderGame() {
+// Wrap renderGame with error boundary
+const renderGameInternal = () => {
     // Calculate player turn status once at the beginning
     const { isCurrentPlayer, isMyAttackTurn, isMyDefendTurn } = getPlayerTurnStatus();
     const hasCommittedCards = state.gameState.tableCards && Object.keys(state.gameState.tableCards).length > 0;
@@ -548,9 +550,12 @@ export function renderGame() {
             handEl.appendChild(cardDiv);
         });
     }
-}
+};
 
-export function renderOpponentsHands() {
+// Export wrapped version with error boundary
+export const renderGame = withErrorBoundary(renderGameInternal, 'GameRenderer');
+
+const renderOpponentsHandsInternal = () => {
     const opponentsContainer = document.getElementById("opponentsContainer");
     if (!opponentsContainer) return;
     
@@ -629,5 +634,8 @@ export function renderOpponentsHands() {
         opponentDiv.appendChild(cardsContainer);
         opponentsContainer.appendChild(opponentDiv);
     });
-}
+};
+
+// Export wrapped version with error boundary
+export const renderOpponentsHands = withErrorBoundary(renderOpponentsHandsInternal, 'OpponentsHandsRenderer');
 
