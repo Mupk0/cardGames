@@ -2,15 +2,17 @@
 package ws
 
 import (
+	"context"
+
 	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/util"
 )
 
 // handleGetGameState processes a request to get the current game state.
 // If gameID is provided, it loads that specific game. Otherwise, it finds the player's active game.
-func handleGetGameState(playerID string, gameID string) {
+func handleGetGameState(ctx context.Context, playerID string, gameID string) {
 	if gameID != "" {
-		gameState, err := db.LoadGame(gameID)
+		gameState, err := db.LoadGame(ctx, gameID)
 		if err != nil {
 			sendErrorToPlayer(playerID, "Game not found")
 			return
@@ -20,7 +22,7 @@ func handleGetGameState(playerID string, gameID string) {
 			sendErrorToPlayer(playerID, "Cannot reconnect to finished game")
 			util.LogWarn("Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
 			// Remove player from game_players table for this finished game
-			if err := db.RemovePlayerFromGame(playerID, gameID); err != nil {
+			if err := db.RemovePlayerFromGame(ctx, playerID, gameID); err != nil {
 				util.LogError("Error removing player from finished game", err, "player_id", playerID, "game_id", gameID)
 			}
 			return
@@ -30,13 +32,13 @@ func handleGetGameState(playerID string, gameID string) {
 		if isNew && gameState != nil {
 			util.LogInfo("Initialized game state on get_game_state request", "game_id", gameID, "pending_attacks", len(gameState.PendingAttacks))
 		}
-		broadcastGameState(playerID, gameID)
+		broadcastGameState(ctx, playerID, gameID)
 	}
 }
 
 // handleGetActiveGame sends the active game ID for the current player via WebSocket.
-func handleGetActiveGame(playerID string) {
-	gameID, err := GetActiveGameForPlayer(playerID)
+func handleGetActiveGame(ctx context.Context, playerID string) {
+	gameID, err := GetActiveGameForPlayer(ctx, playerID)
 	if err != nil {
 		sendErrorToPlayer(playerID, err.Error())
 		return

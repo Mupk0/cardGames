@@ -2,13 +2,15 @@
 package ws
 
 import (
+	"context"
+
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
 )
 
 // handleGetUserInfo sends the current user's information via WebSocket.
 // Uses cached user lookup to reduce database queries.
-func handleGetUserInfo(playerID string) {
+func handleGetUserInfo(ctx context.Context, playerID string) {
 	user, err := auth.GetUserByIDCached(db.GetConn(), playerID)
 	if err != nil {
 		sendErrorToPlayer(playerID, "User not found")

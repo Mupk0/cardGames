@@ -2,6 +2,7 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -79,6 +80,9 @@ func InitWebSocketUpgrader(allowedOrigins []string) {
 // either as a query parameter (?token=...) or in the Authorization header.
 // JWT token is required - no backward compatibility with player_id.
 func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
+	// Extract context from request for cancellation and timeouts
+	ctx := r.Context()
+	
 	playerID, tokenString, err := extractPlayerID(r)
 
 	if err != nil {
@@ -116,7 +120,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	pendingDisconnects.Unlock()
 
 	// Update connected flag in database
-	updatePlayerConnected(playerID, true)
+	updatePlayerConnected(ctx, playerID, true)
 
 	// Configure connection
 	_ = conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -127,10 +131,10 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(maxMessageSize)
 
 	// Check if player has an active game (only non-finished games)
-	activeGameID, err := GetActiveGameForPlayer(playerID)
+	activeGameID, err := GetActiveGameForPlayer(ctx, playerID)
 	if err == nil && activeGameID != "" {
 		// Verify the game is not finished (double-check)
-		gameState, err := db.LoadGame(activeGameID)
+		gameState, err := db.LoadGame(ctx, activeGameID)
 		if err != nil {
 			util.LogError("Error loading game on reconnect", err, "player_id", playerID, "game_id", activeGameID)
 			// Fall through to lobby
@@ -138,14 +142,14 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 			util.LogWarn("Player tried to reconnect to finished game", "player_id", playerID, "game_id", activeGameID)
 			// Game is finished, don't reconnect - clear the game from player's session
 			// Remove player from game_players table for this finished game
-			if err := db.RemovePlayerFromGame(playerID, activeGameID); err != nil {
+			if err := db.RemovePlayerFromGame(ctx, playerID, activeGameID); err != nil {
 				util.LogError("Error removing player from finished game", err, "player_id", playerID, "game_id", activeGameID)
 			}
 			// Fall through to lobby
 		} else {
 			// Player has an active non-finished game, send game state immediately
 			util.LogInfo("Player reconnected to active game", "player_id", playerID, "game_id", activeGameID, "was_reconnecting", wasReconnecting)
-			subscribeForWebSocketEvents(conn, playerID)
+			subscribeForWebSocketEvents(ctx, conn, playerID)
 
 			// Ensure game state is initialized in memory
 			gs, isNew := ensureGameStateInitialized(activeGameID, gameState)
@@ -157,13 +161,17 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 
 			// Send new_game event first so client knows which game to display
 			// This notifies the frontend that the user has an active game
-			notifyNewGame(playerID, activeGameID)
+			notifyNewGame(ctx, playerID, activeGameID)
 			// Send full game state immediately after reconnect
 			// Use a small delay to ensure client WebSocket is fully ready to receive messages
 			go func() {
-				time.Sleep(100 * time.Millisecond)
-				util.LogDebug("Sending game_state to reconnected player", "player_id", playerID, "game_id", activeGameID)
-				broadcastGameState(playerID, activeGameID)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(100 * time.Millisecond):
+					util.LogDebug("Sending game_state to reconnected player", "player_id", playerID, "game_id", activeGameID)
+					broadcastGameState(ctx, playerID, activeGameID)
+				}
 			}()
 			// Don't add to lobby if they have an active game
 			return
@@ -171,41 +179,45 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// No active game or game is finished - add to lobby
-	if err := db.LobbyUpsert(playerID, false); err != nil {
+	if err := db.LobbyUpsert(ctx, playerID, false); err != nil {
 		util.LogError("Error upserting player to lobby", err, "player_id", playerID)
 	} else {
 		util.LogInfo("Player joined lobby and set as ready", "player_id", playerID)
 	}
 	// Broadcast lobby update to all connected players
-	broadcastLobby()
+	broadcastLobby(ctx)
 	// Try to start a game if enough players are ready
 	// Use a goroutine to avoid blocking the connection handler
 	go func() {
 		// Small delay to ensure both players are fully connected
-		time.Sleep(200 * time.Millisecond)
-		if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
-			util.LogInfo("Game started, notifying all players", "game_id", gameID)
-			// Game started! Notify all players
-			// Load game to get the latest state (with attacker/defender set and pending attacks)
-			gameState, err := db.LoadGame(gameID)
-			if err != nil {
-				util.LogError("Error reloading game", err, "game_id", gameID)
-				return
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(200 * time.Millisecond):
+			if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
+				util.LogInfo("Game started, notifying all players", "game_id", gameID)
+				// Game started! Notify all players
+				// Load game to get the latest state (with attacker/defender set and pending attacks)
+				gameState, err := db.LoadGame(ctx, gameID)
+				if err != nil {
+					util.LogError("Error reloading game", err, "game_id", gameID)
+					return
+				}
+				// Initialize game state (will sync pending attacks from database)
+				ensureGameStateInitialized(gameID, gameState)
+				// Send new_game event to each player if connected
+				sendNewGameEvent(ctx, gameState, gameID)
+				// Broadcast lobby update after game starts (players removed from lobby)
+				broadcastLobby(ctx)
+			} else if err != nil {
+				util.LogError("Error trying to start game", err)
 			}
-			// Initialize game state (will sync pending attacks from database)
-			ensureGameStateInitialized(gameID, gameState)
-			// Send new_game event to each player if connected
-			sendNewGameEvent(gameState, gameID)
-			// Broadcast lobby update after game starts (players removed from lobby)
-			broadcastLobby()
-		} else if err != nil {
-			util.LogError("Error trying to start game", err)
 		}
 	}()
 	// Cleanup on exit
 	defer cleanupConnection(playerID)
 	// Subscribe for events
-	subscribeForWebSocketEvents(conn, playerID)
+	subscribeForWebSocketEvents(ctx, conn, playerID)
 }
 
 // checkTokenExpiration validates the JWT token for a connection and returns true if expired.
@@ -264,7 +276,7 @@ func disconnectExpiredUser(playerID string) {
 }
 
 // subscribeForWebSocketEvents subscribes to WebSocket events and handles message routing.
-func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
+func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, playerID string) {
 	// Start ping ticker
 	ticker := time.NewTicker(pingPeriod)
 	defer ticker.Stop()
@@ -275,6 +287,14 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 		// Use the raw connection for reading (reading is safe without mutex as it's single-threaded per connection)
 		// The SafeConnect mutex is only needed for writes which can happen concurrently
 		for {
+			// Check for context cancellation
+			select {
+			case <-ctx.Done():
+				util.LogDebug("Context cancelled, stopping message reader", "player_id", playerID)
+				return
+			default:
+			}
+			
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
 				if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
@@ -307,12 +327,12 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 			case "set_ready":
 				// Players are auto-ready when they connect, but this message is still supported
 				ready, _ := m["ready"].(bool)
-				handleSetReady(playerID, ready)
+				handleSetReady(ctx, playerID, ready)
 			case "play_card":
-				handlePlayCard(playerID, m)
+				handlePlayCard(ctx, playerID, m)
 			case "end_turn":
 				util.LogDebug("Handling end_turn", "player_id", playerID)
-				handleEndTurn(playerID)
+				handleEndTurn(ctx, playerID)
 			case "get_game_state":
 				gameID, _ := m["game_id"].(string)
 				if gameID != "" {
@@ -321,17 +341,17 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 						continue
 					}
 				}
-				handleGetGameState(playerID, gameID)
+				handleGetGameState(ctx, playerID, gameID)
 			case "give_up":
-				handleGiveUp(playerID)
+				handleGiveUp(ctx, playerID)
 			case "pickup":
-				handlePickup(playerID)
+				handlePickup(ctx, playerID)
 			case "leave_lobby":
-				handleLeaveLobby(playerID)
+				handleLeaveLobby(ctx, playerID)
 			case "get_user_info":
-				handleGetUserInfo(playerID)
+				handleGetUserInfo(ctx, playerID)
 			case "get_active_game":
-				handleGetActiveGame(playerID)
+				handleGetActiveGame(ctx, playerID)
 			default:
 				util.LogWarn("Unknown message type", "player_id", playerID, "message_type", t, "message", m)
 			}
@@ -341,6 +361,9 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 	// Handle ping/pong and connection closure
 	for {
 		select {
+		case <-ctx.Done():
+			util.LogDebug("Context cancelled, stopping ping ticker", "player_id", playerID)
+			return
 		case <-done:
 			return
 		case <-ticker.C:
@@ -369,8 +392,8 @@ func subscribeForWebSocketEvents(conn *websocket.Conn, playerID string) {
 }
 
 // updatePlayerConnected updates the connected status of a player in the database.
-func updatePlayerConnected(playerID string, connected bool) {
-	if err := db.UpdatePlayerConnected(playerID, connected); err != nil {
+func updatePlayerConnected(ctx context.Context, playerID string, connected bool) {
+	if err := db.UpdatePlayerConnected(ctx, playerID, connected); err != nil {
 		util.LogError("Error updating connected flag", err, "player_id", playerID, "connected", connected)
 	}
 }
@@ -379,15 +402,15 @@ func updatePlayerConnected(playerID string, connected bool) {
 // This is called after the reconnection grace period expires.
 func removePlayerFromLobby(playerID string) {
 	// Update connected flag to false
-	updatePlayerConnected(playerID, false)
+	updatePlayerConnected(context.Background(), playerID, false)
 
 	// Remove from lobby
-	if err := db.LobbyRemove(playerID); err != nil {
+	if err := db.LobbyRemove(context.Background(), playerID); err != nil {
 		util.LogError("Error removing player from lobby", err, "player_id", playerID)
 	}
 
 	// Broadcast lobby update to all remaining connected players
-	broadcastLobby()
+	broadcastLobby(context.Background())
 
 	util.LogInfo("Player removed from lobby after disconnect timeout", "player_id", playerID)
 }
@@ -544,7 +567,7 @@ func checkActiveConnections() {
 		isHealthy := conn.IsHealthy()
 
 		// Get game information for this player
-		gameID, err := GetActiveGameForPlayer(playerID)
+		gameID, err := GetActiveGameForPlayer(context.Background(), playerID)
 		gameInfo := "No active game"
 		if err == nil && gameID != "" {
 			gameInfo = fmt.Sprintf("Game: %s", gameID)

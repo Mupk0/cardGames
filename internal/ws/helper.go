@@ -2,6 +2,7 @@
 package ws
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -118,13 +119,13 @@ func findPlayerIndex(gm *db.GameModel, playerID string) int {
 	return -1
 }
 
-func findPlayerGame(playerID string) (*db.GameModel, string) {
-	gameID, err := GetActiveGameForPlayer(playerID)
+func findPlayerGame(ctx context.Context, playerID string) (*db.GameModel, string) {
+	gameID, err := GetActiveGameForPlayer(ctx, playerID)
 	if err != nil || gameID == "" {
 		return nil, ""
 	}
 
-	gameState, err := db.LoadGame(gameID)
+	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogError("Error loading game in findPlayerGame", err, "player_id", playerID, "game_id", gameID)
 		return nil, ""

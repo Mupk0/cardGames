@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -46,6 +47,10 @@ func runTurnTimeoutChecker() {
 
 // checkAllGamesForTimeout checks all active games for turn timeouts
 func checkAllGamesForTimeout() {
+	// Create context for database operations
+	ctx, cancel := db.WithTimeout()
+	defer cancel()
+
 	// Get all active games from the database
 	activeGameIDs, err := db.GetActiveGames()
 	if err != nil {
@@ -55,14 +60,14 @@ func checkAllGamesForTimeout() {
 
 	// Check each active game
 	for _, gameID := range activeGameIDs {
-		checkGameTimeout(gameID)
+		checkGameTimeout(ctx, gameID)
 	}
 }
 
 // checkGameTimeout checks if the current player's turn has timed out
-func checkGameTimeout(gameID string) {
+func checkGameTimeout(ctx context.Context, gameID string) {
 	// Load game state from database
-	gameState, err := db.LoadGame(gameID)
+	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogWarn("Error loading game for timeout check", "game_id", gameID, "error", err)
 		return
@@ -91,14 +96,14 @@ func checkGameTimeout(gameID string) {
 	// Check if timeout exceeded
 	if elapsed >= TurnTimeoutDuration {
 		util.LogInfo("Turn timeout detected", "game_id", gameID, "current_player", gameState.CurrentPlayerID, "elapsed", elapsed)
-		handleTurnTimeout(gameID, gameState)
+		handleTurnTimeout(ctx, gameID, gameState)
 	}
 }
 
 // handleTurnTimeout handles the timeout based on the current phase and player role
-func handleTurnTimeout(gameID string, gameState *db.GameModel) {
+func handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
 	// Reload game state to get latest state
-	gameState, err := db.LoadGame(gameID)
+	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogError("Error reloading game for timeout handling", err, "game_id", gameID)
 		return
@@ -117,19 +122,19 @@ func handleTurnTimeout(gameID string, gameState *db.GameModel) {
 		// Defender timeout - auto pickup cards
 		if gameState.DefenderID == currentPlayerID {
 			util.LogInfo("Defender timeout - auto pickup", "game_id", gameID, "defender", currentPlayerID)
-			handleDefenderTimeout(gameID, gameState)
+			handleDefenderTimeout(ctx, gameID, gameState)
 		}
 	case gameLogic.PhaseAttack:
 		// Attacker timeout - skip turn, switch attacker
 		if gameState.AttackerID == currentPlayerID {
 			util.LogInfo("Attacker timeout - skip turn", "game_id", gameID, "attacker", currentPlayerID)
-			handleAttackerTimeout(gameID, gameState)
+			handleAttackerTimeout(ctx, gameID, gameState)
 		}
 	}
 }
 
 // handleDefenderTimeout automatically picks up cards for the defender
-func handleDefenderTimeout(gameID string, gameState *db.GameModel) {
+func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
 	// Get game state
 	gameStates.Lock()
 	gs, exists := gameStates.states[gameID]
@@ -211,22 +216,22 @@ func handleDefenderTimeout(gameID string, gameState *db.GameModel) {
 	dealCardsToPlayers(gameState)
 
 	// Save game state
-	if err := db.SaveGame(gameState); err != nil {
+	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after defender timeout", err, "game_id", gameID)
 		return
 	}
 
 	// Check win condition
-	checkDurakWinCondition(gameState, gameID)
+	checkDurakWinCondition(ctx, gameState, gameID)
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameID)
 	}
 }
 
 // handleAttackerTimeout skips the attacker's turn and switches to the next attacker
-func handleAttackerTimeout(gameID string, gameState *db.GameModel) {
+func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
 	// Get game state
 	gameStates.Lock()
 	gs, exists := gameStates.states[gameID]
@@ -277,16 +282,16 @@ func handleAttackerTimeout(gameID string, gameState *db.GameModel) {
 	util.LogInfo("Attacker skipped turn due to timeout", "game_id", gameID, "old_attacker", gameState.AttackerID)
 
 	// Save game state
-	if err := db.SaveGame(gameState); err != nil {
+	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after attacker timeout", err, "game_id", gameID)
 		return
 	}
 
 	// Check win condition
-	checkDurakWinCondition(gameState, gameID)
+	checkDurakWinCondition(ctx, gameState, gameID)
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameID)
 	}
 }

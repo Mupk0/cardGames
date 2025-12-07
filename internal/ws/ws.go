@@ -4,6 +4,7 @@
 package ws
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -21,8 +22,15 @@ var gameStates = struct {
 }{states: make(map[string]*GameState)}
 
 // sendNewGameEvent sends new_game event to each player if connected
-func sendNewGameEvent(gameState *db.GameModel, gameID string) {
+func sendNewGameEvent(ctx context.Context, gameState *db.GameModel, gameID string) {
 	for _, p := range gameState.Players {
+		// Check for context cancellation
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+
 		// Check if player is connected before sending
 		connections.Lock()
 		conn := connections.connections[p.ID]
@@ -30,11 +38,15 @@ func sendNewGameEvent(gameState *db.GameModel, gameID string) {
 
 		if conn != nil {
 			util.LogDebug("Notifying player about new game", "player_id", p.ID, "game_id", gameID)
-			notifyNewGame(p.ID, gameID)
+			notifyNewGame(ctx, p.ID, gameID)
 			// Small delay between messages to avoid overwhelming the connection
-			time.Sleep(100 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
 			// Send initial game state
-			broadcastGameState(p.ID, gameID)
+			broadcastGameState(ctx, p.ID, gameID)
 		} else {
 			util.LogDebug("Player not connected, skipping notification", "player_id", p.ID, "game_id", gameID)
 		}
@@ -42,7 +54,7 @@ func sendNewGameEvent(gameState *db.GameModel, gameID string) {
 }
 
 // notifyNewGame sends a new_game event to a player when they join a game.
-func notifyNewGame(playerID, gameID string) {
+func notifyNewGame(ctx context.Context, playerID, gameID string) {
 	connections.Lock()
 	c := connections.connections[playerID]
 	connections.Unlock()
@@ -71,8 +83,8 @@ func notifyNewGame(playerID, gameID string) {
 // broadcastLobby sends the current lobby state to all connected players.
 // It fetches lobby entries from the database, enriches them with user information,
 // and sends a lobby_update message to all connected WebSocket clients.
-func broadcastLobby() {
-	players, _ := GetLobbyPlayers()
+func broadcastLobby(ctx context.Context) {
+	players, _ := GetLobbyPlayers(ctx)
 
 	ev := map[string]interface{}{"type": "lobby_update", "lobby_players": players}
 	b, err := util.MarshalJSON(ev)
@@ -108,8 +120,8 @@ func broadcastLobby() {
 
 // GetLobbyPlayers retrieves all players currently in the lobby with their usernames and statistics.
 // Returns a slice of maps containing player information (id, username, ready, wins, losses).
-func GetLobbyPlayers() ([]map[string]interface{}, error) {
-	entries, err := db.LobbyList()
+func GetLobbyPlayers(ctx context.Context) ([]map[string]interface{}, error) {
+	entries, err := db.LobbyList(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get lobby players: %w", err)
 	}
@@ -143,8 +155,8 @@ func GetLobbyPlayers() ([]map[string]interface{}, error) {
 // GetActiveGameForPlayer finds an active (non-finished) game for a given player.
 // Returns the game ID if found, empty string if no active game exists.
 // This is a wrapper around db.GetActiveGameForPlayer for backward compatibility.
-func GetActiveGameForPlayer(playerID string) (string, error) {
-	return db.GetActiveGameForPlayer(playerID)
+func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error) {
+	return db.GetActiveGameForPlayer(ctx, playerID)
 }
 
 func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
@@ -159,8 +171,16 @@ func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
 // broadcastGameState sends the current game state to a specific player.
 // It loads the game from the database and sends all relevant information including
 // players, current round, table cards, and the player's hand.
-func broadcastGameState(playerID, gameID string) {
-	gameState, err := db.LoadGame(gameID)
+func broadcastGameState(ctx context.Context, playerID, gameID string) {
+	// Check for context cancellation
+	select {
+	case <-ctx.Done():
+		util.LogDebug("Context cancelled, skipping broadcast", "player_id", playerID, "game_id", gameID)
+		return
+	default:
+	}
+
+	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogError("Error loading game for broadcast", err, "player_id", playerID, "game_id", gameID)
 		return

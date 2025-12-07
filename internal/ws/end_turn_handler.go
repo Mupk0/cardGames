@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"time"
 
 	"github.com/example/cardgame-backend/internal/db"
@@ -9,9 +10,9 @@ import (
 )
 
 // handleEndTurn commits the attacker's pending cards to the board and switches to defend phase
-func handleEndTurn(playerID string) {
+func handleEndTurn(ctx context.Context, playerID string) {
 	// Find which game this player is in
-	gameState, gameID := findPlayerGame(playerID)
+	gameState, gameID := findPlayerGame(ctx, playerID)
 	if gameState == nil {
 		util.LogWarn("Player not in any active game", "player_id", playerID)
 		sendErrorToPlayer(playerID, "You are not in any active game")
@@ -120,7 +121,7 @@ func handleEndTurn(playerID string) {
 	}
 
 	// Save game state
-	if err := db.SaveGame(gameState); err != nil {
+	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after end turn", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(playerID, "Error saving game state")
 		return
@@ -128,14 +129,14 @@ func handleEndTurn(playerID string) {
 
 	// Check win condition: if player has no cards, they win (not durak)
 	if len(player.Hand) == 0 {
-		checkDurakWinCondition(gameState, gameID)
+		checkDurakWinCondition(ctx, gameState, gameID)
 		return
 	}
 
 	// Broadcast game state
 	util.LogDebug("Broadcasting game state to all players", "game_id", gameID)
 	for _, p := range gameState.Players {
-		broadcastGameState(p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameID)
 	}
 	util.LogInfo("End turn completed successfully", "player_id", playerID, "game_id", gameID)
 }

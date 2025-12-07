@@ -3,6 +3,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -92,9 +93,12 @@ type GameModel struct {
 // SaveGame saves or updates the complete game state including all players' hands.
 // It uses a transaction to ensure atomicity. If the game already exists, it updates it.
 // This function also ensures players exist in the players table and links them to users.
-func SaveGame(game *GameModel) error {
-	ctx, cancel := WithTimeout()
-	defer cancel()
+func SaveGame(ctx context.Context, game *GameModel) error {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
 
 	tx, err := BeginTx(ctx, nil)
 	if err != nil {
@@ -246,9 +250,12 @@ func SaveGame(game *GameModel) error {
 // LoadGame retrieves a complete game state from the database by game ID.
 // It loads the game metadata, all players, and their hands.
 // Returns an error if the game is not found or if there's a database error.
-func LoadGame(gameID string) (*GameModel, error) {
-	ctx, cancel := WithTimeout()
-	defer cancel()
+func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
 
 	gm := &GameModel{ID: gameID}
 	row := QueryRowContext(ctx, `
@@ -372,9 +379,12 @@ type LobbyEntry struct {
 // LobbyUpsert adds or updates a player's lobby entry.
 // It first ensures the player exists in the players table, then updates their lobby status.
 // This function sets the player's connected status to true.
-func LobbyUpsert(playerID string, ready bool) error {
-	ctx, cancel := WithTimeout()
-	defer cancel()
+func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
 
 	// First ensure the player exists in the players table
 	// Set user_id to the same as id (since player ID = user ID for authenticated users)
@@ -405,9 +415,12 @@ func LobbyUpsert(playerID string, ready bool) error {
 
 // LobbyList retrieves all players currently in the lobby with their ready status.
 // Returns a slice of LobbyEntry sorted by database order.
-func LobbyList() ([]LobbyEntry, error) {
-	ctx, cancel := WithTimeout()
-	defer cancel()
+func LobbyList(ctx context.Context) ([]LobbyEntry, error) {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
 
 	rows, err := QueryContext(ctx, `SELECT player_id, ready FROM lobby`)
 	if err != nil {
@@ -433,9 +446,12 @@ func LobbyList() ([]LobbyEntry, error) {
 
 // LobbyRemove removes a player from the lobby.
 // This is called when a player leaves the lobby or joins a game.
-func LobbyRemove(playerID string) error {
-	ctx, cancel := WithTimeout()
-	defer cancel()
+func LobbyRemove(ctx context.Context, playerID string) error {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
 
 	_, err := ExecContext(ctx, `DELETE FROM lobby WHERE player_id=$1`, playerID)
 	if err != nil {
@@ -467,9 +483,12 @@ func ResetAllConnections() error {
 }
 
 // UpdatePlayerConnected updates the connected status of a player in the database.
-func UpdatePlayerConnected(playerID string, connected bool) error {
-	ctx, cancel := WithTimeout()
-	defer cancel()
+func UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
 	_, err := ExecContext(ctx, `
 		UPDATE players 
 		SET connected = $1, updated_at = now()
@@ -489,9 +508,12 @@ func joinStrings(inputStrings []string, sep string) string {
 
 // GetActiveGameForPlayer finds an active (non-finished) game for a given player.
 // Returns the game ID if found, empty string if no active game exists.
-func GetActiveGameForPlayer(playerID string) (string, error) {
-	ctx, cancel := WithTimeout()
-	defer cancel()
+func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error) {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
 	// Query database to find active game for player
 	rows, err := QueryContext(ctx, `
 		SELECT game_id FROM game_players 
@@ -547,9 +569,12 @@ func GetActiveGames() ([]string, error) {
 
 // RemovePlayerFromGame removes a player from a specific game in the game_players table.
 // This is typically called when a player disconnects from a finished game.
-func RemovePlayerFromGame(playerID, gameID string) error {
-	ctx, cancel := WithTimeout()
-	defer cancel()
+func RemovePlayerFromGame(ctx context.Context, playerID, gameID string) error {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
 	_, err := ExecContext(ctx, `DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID)
 	if err != nil {
 		return fmt.Errorf("remove player from game (playerID=%s, gameID=%s): %w", playerID, gameID, err)

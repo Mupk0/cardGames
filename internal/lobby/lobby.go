@@ -33,7 +33,11 @@ func TryStartGame() (string, error) {
 	startGameMutex.Lock()
 	defer startGameMutex.Unlock()
 
-	entries, err := db.LobbyList()
+	// Create context for database operations
+	ctx, cancel := db.WithTimeout()
+	defer cancel()
+
+	entries, err := db.LobbyList(ctx)
 	if err != nil {
 		return "", fmt.Errorf("failed to get lobby list: %w", err)
 	}
@@ -108,13 +112,13 @@ func TryStartGame() (string, error) {
 	}
 
 	// Save game to database
-	if err := db.SaveGame(gameState); err != nil {
+	if err := db.SaveGame(ctx, gameState); err != nil {
 		return "", fmt.Errorf("failed to save game: %w", err)
 	}
 
 	// Remove players from lobby (they're now in a game)
 	for _, r := range ready {
-		if err := db.LobbyRemove(r.PlayerID); err != nil {
+		if err := db.LobbyRemove(ctx, r.PlayerID); err != nil {
 			// Log error but continue - game is already created
 			// Note: Using fmt.Printf here because util package would create circular dependency
 			// This is acceptable for a warning that doesn't affect game creation

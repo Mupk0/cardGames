@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -22,7 +23,7 @@ const (
 // - If defender beats, attacker can add more cards (same rank as any on table)
 // - If defender beats all, cards go to discard, turn passes
 // - Win condition: last player with cards loses (durak)
-func handlePlayCard(playerID string, msg WebSocketMessage) {
+func handlePlayCard(ctx context.Context, playerID string, msg WebSocketMessage) {
 	card, _ := msg["card"].(string)
 	if card == "" {
 		sendErrorToPlayer(playerID, "Invalid card")
@@ -36,7 +37,7 @@ func handlePlayCard(playerID string, msg WebSocketMessage) {
 	}
 
 	// Find which game this player is in
-	gameState, gameID := findPlayerGame(playerID)
+	gameState, gameID := findPlayerGame(ctx, playerID)
 	if gameState == nil {
 		sendErrorToPlayer(playerID, "You are not in any active game")
 		return
@@ -78,9 +79,9 @@ func handlePlayCard(playerID string, msg WebSocketMessage) {
 	// will lock/unlock as needed, and broadcastGameState also needs to lock gs
 	switch gameState.Phase {
 	case gameLogic.PhaseAttack:
-		handleAttackPhase(playerID, card, gameState, gameID, gs)
+		handleAttackPhase(ctx, playerID, card, gameState, gameID, gs)
 	case gameLogic.PhaseDefend:
-		handleDefendPhase(playerID, card, cardIndex, gameState, gameID, gs, msg)
+		handleDefendPhase(ctx, playerID, card, cardIndex, gameState, gameID, gs, msg)
 	case gameLogic.PhasePickup:
 		sendErrorToPlayer(playerID, "Defender must pick up cards first")
 		return
@@ -92,7 +93,7 @@ func handlePlayCard(playerID string, msg WebSocketMessage) {
 
 // handleAttackPhase handles when attacker selects a card to add to pending attacks
 // Cards are not committed to the board until "End Turn" is called
-func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID string, gs *GameState) {
+func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db.GameModel, gameID string, gs *GameState) {
 	// Check if it's attacker's turn
 	if gameState.AttackerID != playerID {
 		sendErrorToPlayer(playerID, "Not your turn to attack")
@@ -150,7 +151,7 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 	gs.Unlock()
 
 	// Save game state (to persist hand changes and pending attacks)
-	if err := db.SaveGame(gameState); err != nil {
+	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after attack phase", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(playerID, "Error saving game state")
 		return
@@ -158,13 +159,13 @@ func handleAttackPhase(playerID, card string, gameState *db.GameModel, gameID st
 
 	// Broadcast game state to show pending cards
 	for _, p := range gameState.Players {
-		broadcastGameState(p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameID)
 	}
 }
 
 // handleDefendPhase handles when defender selects a card to beat an attack card
 // The attack_card parameter specifies which attack card to beat
-func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameModel, gameID string, gs *GameState, msg WebSocketMessage) {
+func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int, gameState *db.GameModel, gameID string, gs *GameState, msg WebSocketMessage) {
 	// Check if it's defender's turn
 	if gameState.DefenderID != playerID {
 		sendErrorToPlayer(playerID, "Not your turn to defend")
@@ -257,7 +258,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 			if attackerHasNoCards {
 				// Both players have no cards - draw
 				gs.Unlock()
-				declareDraw(gameState, gameID)
+				declareDraw(ctx, gameState, gameID)
 				return
 			}
 		}
@@ -294,7 +295,7 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 	}
 
 	// Save game state
-	if err := db.SaveGame(gameState); err != nil {
+	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after defend phase", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(playerID, "Error saving game state")
 		return
@@ -302,19 +303,19 @@ func handleDefendPhase(playerID, card string, cardIndex int, gameState *db.GameM
 
 	// Check win condition
 	if player != nil && len(player.Hand) == 0 {
-		checkDurakWinCondition(gameState, gameID)
+		checkDurakWinCondition(ctx, gameState, gameID)
 		return
 	}
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameID)
 	}
 }
 
 // handlePickup handles when defender picks up all cards (can't defend)
-func handlePickup(playerID string) {
-	gameState, gameID := findPlayerGame(playerID)
+func handlePickup(ctx context.Context, playerID string) {
+	gameState, gameID := findPlayerGame(ctx, playerID)
 	if gameState == nil {
 		sendErrorToPlayer(playerID, "You are not in any active game")
 		return
@@ -391,22 +392,22 @@ func handlePickup(playerID string) {
 	// Deal cards from deck to players after turn ends
 	dealCardsToPlayers(gameState)
 
-	if err := db.SaveGame(gameState); err != nil {
+	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving game after pickup", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
 
 	// Check win condition
-	checkDurakWinCondition(gameState, gameID)
+	checkDurakWinCondition(ctx, gameState, gameID)
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameID)
 	}
 }
 
 // declareDraw declares a draw when deck is empty, one player has no cards, and all attacks are covered
-func declareDraw(gameState *db.GameModel, gameID string) {
+func declareDraw(ctx context.Context, gameState *db.GameModel, gameID string) {
 	util.LogInfo("Draw declared: deck empty, one player has no cards, all attacks covered", "game_id", gameID)
 
 	gameState.Finished = true
@@ -416,7 +417,7 @@ func declareDraw(gameState *db.GameModel, gameID string) {
 	gameState.DefenderID = ""
 	gameState.Phase = gameLogic.PhaseFinished
 
-	if err := db.SaveGame(gameState); err != nil {
+	if err := db.SaveGame(ctx, gameState); err != nil {
 		util.LogError("Error saving draw game", err, "game_id", gameID)
 		return
 	}
@@ -425,14 +426,14 @@ func declareDraw(gameState *db.GameModel, gameID string) {
 
 	// Broadcast final state
 	for _, p := range gameState.Players {
-		broadcastGameState(p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameID)
 	}
 
 	util.LogInfo("Draw game finished", "game_id", gameID)
 }
 
 // checkDurakWinCondition checks if game should end (only one player has cards left)
-func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
+func checkDurakWinCondition(ctx context.Context, gameState *db.GameModel, gameID string) {
 	playersWithCards := 0
 	var loserID string
 
@@ -452,7 +453,7 @@ func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 		gameState.DefenderID = ""
 		gameState.Phase = gameLogic.PhaseFinished
 
-		if err := db.SaveGame(gameState); err != nil {
+		if err := db.SaveGame(ctx, gameState); err != nil {
 			util.LogError("Error saving finished game", err, "game_id", gameID, "loser_id", loserID)
 			return
 		}
@@ -463,7 +464,7 @@ func checkDurakWinCondition(gameState *db.GameModel, gameID string) {
 
 		// Broadcast final state
 		for _, p := range gameState.Players {
-			broadcastGameState(p.ID, gameID)
+			broadcastGameState(ctx, p.ID, gameID)
 		}
 	}
 }
