@@ -123,17 +123,3 @@ export function retryConnection(connectFn, onSuccess, onFailure) {
         }
     }, delay);
 }
-
-/**
- * Gets current retry status
- * @returns {object} Retry status information
- */
-export function getRetryStatus() {
-    return {
-        isRetrying,
-        attempts: retryAttempts,
-        maxAttempts: RETRY_CONFIG.maxAttempts,
-        nextRetryIn: retryTimeoutId ? calculateRetryDelay(retryAttempts) : null
-    };
-}
-

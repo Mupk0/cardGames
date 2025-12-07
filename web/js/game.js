@@ -9,7 +9,7 @@ import { updateGameTimeDisplay, updateTurnTimeDisplay, startGameTimer, stopGameT
 import { renderGame, renderOpponentsHands } from './render.js';
 import { loadUserStats, updateSearchButton } from './lobby.js';
 import { showError, showSuccess, showWarning, showInfo } from './notifications.js';
-import { handleError, ErrorCategory, ErrorSeverity, withErrorHandling } from './errorHandler.js';
+import { ErrorCategory, withErrorHandling } from './errorHandler.js';
 
 const updateGameStateInternal = (data) => {
     // Update finished status
@@ -38,7 +38,7 @@ const updateGameStateInternal = (data) => {
             // Hide End Turn button immediately when turn changes
             const endTurnBtn = document.getElementById("endTurnBtn");
             if (endTurnBtn) {
-                endTurnBtn.style.display = "none";
+                endTurnBtn.classList.add("hidden");
             }
             
             if (data.current_player) {
@@ -61,11 +61,11 @@ const updateGameStateInternal = (data) => {
             const turnTimeEl = document.getElementById("turnTime");
             const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
             if (turnTimeContainer) {
-                turnTimeContainer.style.display = 'none';
+                turnTimeContainer.classList.add("hidden");
             }
             const endTurnBtn = document.getElementById("endTurnBtn");
             if (endTurnBtn) {
-                endTurnBtn.style.display = "none";
+                endTurnBtn.classList.add("hidden");
             }
         }
     }
@@ -78,7 +78,7 @@ const updateGameStateInternal = (data) => {
         if (previousPhase !== data.phase && previousPhase === "attack") {
             const endTurnBtn = document.getElementById("endTurnBtn");
             if (endTurnBtn) {
-                endTurnBtn.style.display = "none";
+                endTurnBtn.classList.add("hidden");
             }
         }
     }
@@ -121,7 +121,7 @@ const updateGameStateInternal = (data) => {
             const turnTimeEl = document.getElementById("turnTime");
             const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
             if (turnTimeContainer) {
-                turnTimeContainer.style.display = 'none';
+                turnTimeContainer.classList.add("hidden");
             }
         }
     }
@@ -139,10 +139,16 @@ const updateGameStateInternal = (data) => {
         
         // Clear session and don't save game ID for finished games
         session.clearGame();
-        document.getElementById("activeGameNotice").style.display = "none";
+        const activeGameNotice = document.getElementById("activeGameNotice");
+        if (activeGameNotice) {
+            activeGameNotice.classList.add("hidden");
+        }
         
         // Show game section to display final state
-        document.getElementById("gameSection").style.display = "block";
+        const gameSection = document.getElementById("gameSection");
+        if (gameSection) {
+            gameSection.classList.remove("hidden");
+        }
         if (state.gameState.gameId) {
             document.getElementById("gameId").textContent = state.gameState.gameId;
         }
@@ -204,14 +210,20 @@ const updateGameStateInternal = (data) => {
         
         // Hide game section after showing final state for a few seconds
         setTimeout(() => {
-            document.getElementById("gameSection").style.display = "none";
+            const gameSection = document.getElementById("gameSection");
+            if (gameSection) {
+                gameSection.classList.add("hidden");
+            }
             log("✅ Game finished. You can search for a new game!");
             // Clear game state
             state.gameState.gameId = null;
             state.gameState.finished = false;
             // Reset search button and show it (game is finished)
             updateSearchButton("🔍 Search Game", "#3b82f6", "block");
-            document.getElementById("searchStatus").textContent = "Game finished. You can search for a new game!";
+            const searchStatus = document.getElementById("searchStatus");
+            if (searchStatus) {
+                searchStatus.textContent = "Game finished. You can search for a new game!";
+            }
         }, 3000); // Hide after 3 seconds
         
         return; // Don't process further UI updates for finished games
@@ -220,8 +232,14 @@ const updateGameStateInternal = (data) => {
     // Game is not finished - normal update flow
     if (data.game_id) {
         // Ensure game section is visible when receiving game state (reconnection scenario)
-        document.getElementById("gameSection").style.display = "block";
-        document.getElementById("gameId").textContent = data.game_id;
+        const gameSection = document.getElementById("gameSection");
+        if (gameSection) {
+            gameSection.classList.remove("hidden");
+        }
+        const gameIdEl = document.getElementById("gameId");
+        if (gameIdEl) {
+            gameIdEl.textContent = data.game_id;
+        }
         
         // Start timer if not already running (for reconnection scenarios)
         if (!state.gameTimeInterval && !state.gameState.finished) {
@@ -229,7 +247,10 @@ const updateGameStateInternal = (data) => {
         }
         
         // Hide active game notice since we're now in the game
-        document.getElementById("activeGameNotice").style.display = "none";
+        const activeGameNotice = document.getElementById("activeGameNotice");
+        if (activeGameNotice) {
+            activeGameNotice.classList.add("hidden");
+        }
         
         // Hide search button since we're in an active game
         updateSearchButton(undefined, undefined, "none");
@@ -346,7 +367,7 @@ export function endTurn() {
     // Hide End Turn button immediately
     const endTurnBtn = document.getElementById("endTurnBtn");
     if (endTurnBtn) {
-        endTurnBtn.style.display = "none";
+        endTurnBtn.classList.add("hidden");
     }
     
     // Optimistically move pending attacks to table cards for immediate UI feedback
@@ -421,13 +442,11 @@ export function giveUp() {
 
     log("🏳️ You gave up. Game will end...");
     
-    // Disable give up button immediately to prevent multiple clicks
-    const giveUpBtn = document.getElementById("giveUpBtn");
-    if (giveUpBtn) {
-        giveUpBtn.disabled = true;
-        giveUpBtn.style.opacity = "0.5";
-        giveUpBtn.style.cursor = "not-allowed";
-    }
+        // Disable give up button immediately to prevent multiple clicks
+        const giveUpBtn = document.getElementById("giveUpBtn");
+        if (giveUpBtn) {
+            giveUpBtn.disabled = true;
+        }
     
     // Statistics will be updated when we receive the game_state with finished=true
     // But also refresh after a delay to ensure we get the latest

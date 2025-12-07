@@ -73,11 +73,14 @@ export function handleActiveGame(data) {
         const gameId = data.data.game_id;
         log("🎮 Found active game: " + gameId);
 
-        state.gameState.gameId = gameId;
+        state.state.gameState.gameId = gameId;
         session.save();
 
         // Show active game notice
-        document.getElementById("activeGameNotice").style.display = "block";
+        const activeGameNotice = document.getElementById("activeGameNotice");
+        if (activeGameNotice) {
+            activeGameNotice.classList.remove("hidden");
+        }
 
         // Hide search button since we have an active game
         updateSearchButton("", undefined, "none");
@@ -85,7 +88,10 @@ export function handleActiveGame(data) {
         // No active game
         state.gameState.gameId = null;
         session.clearGame();
-        document.getElementById("activeGameNotice").style.display = "none";
+        const activeGameNotice = document.getElementById("activeGameNotice");
+        if (activeGameNotice) {
+            activeGameNotice.classList.add("hidden");
+        }
 
         // Show search button since there's no active game
         updateSearchButton("🔍 Search Game", "#3b82f6", "block");

@@ -7,7 +7,6 @@ import { updateConnectionStatus } from './ui.js';
 import { logout } from './auth.js';
 import { loadUserStats, getActiveGame, updateLobby, handleNewGame, handleActiveGame, handleUserInfo, handleError } from './lobby.js';
 import { updateGameState } from './game.js';
-import { showError } from './notifications.js';
 import { handleError as handleErrorCentralized, ErrorCategory, ErrorSeverity } from './errorHandler.js';
 import { retryConnection, resetRetryState } from './websocketRetry.js';
 

@@ -67,12 +67,8 @@ export function createCardElement(cardString, trumpSuit = null) {
     // Add trump indicator
     if (isTrump) {
         const trumpBadge = document.createElement("div");
+        trumpBadge.className = "trump-badge";
         trumpBadge.textContent = "★";
-        trumpBadge.style.position = "absolute";
-        trumpBadge.style.top = "2px";
-        trumpBadge.style.right = "4px";
-        trumpBadge.style.fontSize = "12px";
-        trumpBadge.style.color = "#fbbf24";
         cardDiv.appendChild(trumpBadge);
     }
 
@@ -82,14 +78,10 @@ export function createCardElement(cardString, trumpSuit = null) {
 export function createFaceDownCardElement() {
     const cardDiv = document.createElement("div");
     cardDiv.className = "card face-down";
-    cardDiv.style.background = "linear-gradient(135deg, #1e40af 0%, #3b82f6 50%, #1e40af 100%)";
-    cardDiv.style.border = "2px solid #1e3a8a";
-    cardDiv.style.position = "relative";
-    cardDiv.style.overflow = "hidden";
     
     // Create card back pattern
     const pattern = document.createElement("div");
-    pattern.style.position = "absolute";
+    pattern.className = "absolute";
     pattern.style.width = "100%";
     pattern.style.height = "100%";
     pattern.style.backgroundImage = "repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.1) 10px, rgba(255,255,255,0.1) 20px)";
@@ -97,13 +89,12 @@ export function createFaceDownCardElement() {
     
     // Add card back symbol/design
     const backSymbol = document.createElement("div");
-    backSymbol.textContent = "🂠";
-    backSymbol.style.position = "absolute";
+    backSymbol.className = "absolute flex flex-center";
     backSymbol.style.top = "50%";
     backSymbol.style.left = "50%";
     backSymbol.style.transform = "translate(-50%, -50%)";
-    backSymbol.style.fontSize = "32px";
-    backSymbol.style.opacity = "0.8";
+    backSymbol.className += " text-3xl opacity-80";
+    backSymbol.textContent = "🂠";
     cardDiv.appendChild(backSymbol);
     
     return cardDiv;

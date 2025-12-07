@@ -46,10 +46,9 @@ function ensureToastContainer() {
  * Creates a toast notification element
  * @param {string} message - The message to display
  * @param {string} type - Notification type (success, error, warning, info)
- * @param {number} duration - Duration in milliseconds (0 = no auto-dismiss)
  * @returns {HTMLElement} The toast element
  */
-function createToast(message, type = NotificationType.INFO, duration = DEFAULT_DURATION) {
+function createToast(message, type = NotificationType.INFO) {
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
     toast.setAttribute('role', 'alert');
@@ -91,7 +90,7 @@ export function showToast(message, type = NotificationType.INFO, duration = DEFA
     if (!message) return;
     
     const container = ensureToastContainer();
-    const toast = createToast(message, type, duration);
+    const toast = createToast(message, type);
     
     // Add to container
     container.appendChild(toast);
@@ -147,15 +146,3 @@ export function showWarning(message, duration = DEFAULT_DURATION) {
 export function showInfo(message, duration = DEFAULT_DURATION) {
     return showToast(message, NotificationType.INFO, duration);
 }
-
-/**
- * Dismisses all toast notifications
- */
-export function dismissAll() {
-    const container = document.getElementById(TOAST_CONTAINER_ID);
-    if (!container) return;
-    
-    const toasts = container.querySelectorAll('.toast');
-    toasts.forEach(toast => dismissToast(toast));
-}
-

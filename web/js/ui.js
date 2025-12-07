@@ -4,29 +4,36 @@
 import { state } from './state.js';
 
 export function updateAuthUI(isLoggedIn) {
+    const loginForm = document.getElementById("loginForm");
+    const registerForm = document.getElementById("registerForm");
+    const userInfo = document.getElementById("userInfo");
+    const currentUsername = document.getElementById("currentUsername");
+    const connectionSection = document.getElementById("connectionSection");
+    const gameSection = document.getElementById("gameSection");
+    const activeGameNotice = document.getElementById("activeGameNotice");
+    const searchBtn = document.getElementById("searchBtn");
+    
     if (isLoggedIn) {
-        document.getElementById("loginForm").style.display = "none";
-        document.getElementById("registerForm").style.display = "none";
-        document.getElementById("userInfo").style.display = "block";
-        document.getElementById("currentUsername").textContent = state.username;
-        document.getElementById("connectionSection").style.display = "block";
+        if (loginForm) loginForm.classList.add("hidden");
+        if (registerForm) registerForm.classList.add("hidden");
+        if (userInfo) userInfo.classList.remove("hidden");
+        if (currentUsername) currentUsername.textContent = state.username;
+        if (connectionSection) connectionSection.classList.remove("hidden");
         // Show search button by default (will be hidden if active game found)
-        const searchBtn = document.getElementById("searchBtn");
         if (searchBtn) {
-            searchBtn.style.display = "block";
+            searchBtn.classList.remove("hidden");
         }
     } else {
-        document.getElementById("loginForm").style.display = "block";
-        document.getElementById("registerForm").style.display = "none";
-        document.getElementById("userInfo").style.display = "none";
-        document.getElementById("connectionSection").style.display = "none";
-        document.getElementById("gameSection").style.display = "none";
+        if (loginForm) loginForm.classList.remove("hidden");
+        if (registerForm) registerForm.classList.add("hidden");
+        if (userInfo) userInfo.classList.add("hidden");
+        if (connectionSection) connectionSection.classList.add("hidden");
+        if (gameSection) gameSection.classList.add("hidden");
         // Hide active game notices
-        document.getElementById("activeGameNotice").style.display = "none";
+        if (activeGameNotice) activeGameNotice.classList.add("hidden");
         // Show search button (no active game after logout)
-        const searchBtn = document.getElementById("searchBtn");
         if (searchBtn) {
-            searchBtn.style.display = "block";
+            searchBtn.classList.remove("hidden");
         }
     }
 }
@@ -47,8 +54,12 @@ export function toggleGameInfo() {
     const toggleBtn = document.getElementById("toggleGameInfoBtn");
     
     if (gameInfoContainer && toggleBtn) {
-        const isVisible = gameInfoContainer.style.display !== "none";
-        gameInfoContainer.style.display = isVisible ? "none" : "";
+        const isVisible = !gameInfoContainer.classList.contains("hidden");
+        if (isVisible) {
+            gameInfoContainer.classList.add("hidden");
+        } else {
+            gameInfoContainer.classList.remove("hidden");
+        }
         toggleBtn.textContent = isVisible ? "Show Info" : "Hide Info";
     }
 }

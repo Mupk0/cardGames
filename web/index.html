@@ -10,7 +10,7 @@
 <h1>🂡 Card Game — Web Client</h1>
 
         <!-- Top Section: Auth and Connection side by side -->
-        <div style="display: flex; gap: 20px; margin-bottom: 20px; flex-wrap: wrap;">
+        <div class="flex gap-xl mb-xl flex-wrap">
             <!-- Auth Section -->
             <div class="section" id="authSection" style="flex: 1; min-width: 300px;">
                 <h3>Authentication</h3>
@@ -53,13 +53,13 @@
             </div>
 
             <!-- Connection Section -->
-            <div class="section" id="connectionSection" style="display: none; flex: 1; min-width: 300px;">
+            <div class="section hidden" id="connectionSection" style="flex: 1; min-width: 300px;">
                 <h3>Connection</h3>
-                <div id="activeGameNotice" style="display: none; margin-bottom: 15px; padding: 15px; background: #065f46; border-radius: 8px; border: 2px solid #10b981;">
+                <div id="activeGameNotice" class="hidden mb-lg p-lg" style="background: #065f46; border-radius: 8px; border: 2px solid #10b981;">
                     <div style="display: flex; align-items: center; justify-content: space-between;">
                         <div>
                             <strong>🎮 Active Game Found!</strong>
-                            <div style="font-size: 14px; margin-top: 5px; color: #d1fae5;">
+                            <div class="text-sm mt-sm" style="color: #d1fae5;">
                                 You have an active game. Click "Rejoin Game" to continue playing.
                             </div>
                         </div>
@@ -70,13 +70,13 @@
                     <button onclick="toggleSearch()" id="searchBtn">🔍 Search Game</button>
                     <span id="connectionStatus" class="status-badge waiting">Disconnected</span>
                 </div>
-                <div id="searchStatus" style="margin-top: 10px; color: #94a3b8; font-size: 14px;"></div>
+                <div id="searchStatus" class="mt-md text-secondary text-sm"></div>
             </div>
         </div>
 
 
         <!-- Game Section -->
-        <div class="section" id="gameSection" style="display: none;">
+        <div class="section hidden" id="gameSection">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                 <h3 style="margin: 0;">Game</h3>
                 <button onclick="toggleGameInfo()" id="toggleGameInfoBtn" style="background: #475569; color: white; padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: bold;">
@@ -106,27 +106,27 @@
                 </div>
                 <div class="info-item">
                     <div class="info-label">Current Player</div>
-                    <div class="info-value" id="currentPlayer" style="font-size: 14px;">-</div>
+                    <div class="info-value text-sm" id="currentPlayer">-</div>
                 </div>
                 <div class="info-item">
                     <div class="info-label">Status</div>
-                    <div class="info-value" id="gameStatus" style="font-size: 14px;">-</div>
+                    <div class="info-value text-sm" id="gameStatus">-</div>
                 </div>
                 <div class="info-item">
                     <div class="info-label">Trump Suit</div>
-                    <div class="info-value" id="trumpSuit" style="font-size: 20px; font-weight: bold;">-</div>
+                    <div class="info-value text-xl text-bold" id="trumpSuit">-</div>
                 </div>
                 <div class="info-item">
                     <div class="info-label">Phase</div>
-                    <div class="info-value" id="gamePhase" style="font-size: 14px; text-transform: capitalize;">-</div>
+                    <div class="info-value text-sm" id="gamePhase" style="text-transform: capitalize;">-</div>
                 </div>
                 <div class="info-item">
                     <div class="info-label">Attacker</div>
-                    <div class="info-value" id="attacker" style="font-size: 14px;">-</div>
+                    <div class="info-value text-sm" id="attacker">-</div>
                 </div>
                 <div class="info-item">
                     <div class="info-label">Defender</div>
-                    <div class="info-value" id="defender" style="font-size: 14px;">-</div>
+                    <div class="info-value text-sm" id="defender">-</div>
                 </div>
             </div>
             
@@ -138,29 +138,29 @@
             
             <!-- Board Area: Shows both pending attacks and committed cards (in the middle) -->
             <div id="tableCardsContainer" style="display: none; margin: 20px 0; padding: 15px; background: #0f172a; border-radius: 8px; border: 2px solid #334155;">
-                <h4 style="color: #e2e8f0; margin-bottom: 15px; font-size: 16px;">Board</h4>
+                <h4 class="text-primary mb-lg text-md">Board</h4>
                 <div id="tableCards" class="table-cards"></div>
-                <button onclick="endTurn()" id="endTurnBtn" style="margin-top: 15px; background: #10b981; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; display: none;">
+                <button onclick="endTurn()" id="endTurnBtn" class="hidden mt-lg" style="background: #10b981; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
                     ✅ End Turn
                 </button>
             </div>
 
             <!-- Your Hand (at the bottom) -->
-            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #334155;">
+            <div class="mt-xl" style="padding-top: 20px; border-top: 1px solid var(--color-bg-tertiary);">
                 <h4>Your Hand:</h4>
                 <div id="hand" class="hand-container"></div>
             </div>
 
-            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #334155;">
+            <div class="mt-xl" style="padding-top: 20px; border-top: 1px solid var(--color-bg-tertiary);">
                 <button onclick="giveUp()" id="giveUpBtn" style="background: #dc2626; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-right: 10px;">
                     🏳️ Give Up
                 </button>
-                <button onclick="pickUp()" id="pickUpBtn" style="background: #f59e0b; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; display: none;">
+                <button onclick="pickUp()" id="pickUpBtn" class="hidden" style="background: #f59e0b; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
                     📥 Pick Up Cards
                 </button>
-                <div style="margin-top: 10px; font-size: 12px; color: #94a3b8;">
+                <div class="mt-md text-xs text-secondary">
                     <div>If you give up, you will lose and the other player(s) will win.</div>
-                    <div id="pickUpHint" style="display: none; margin-top: 5px; color: #f59e0b;">
+                    <div id="pickUpHint" class="hidden mt-sm text-warning">
                         You can't defend. Click "Pick Up Cards" to take all attack cards.
                     </div>
                 </div>

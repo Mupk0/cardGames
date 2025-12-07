@@ -1,8 +1,8 @@
 // Error Handler module
 // Centralized error handling, logging, and reporting
 
-import { log } from './utils.js';
-import { showError, showWarning } from './notifications.js';
+import {log} from './utils.js';
+import {showError, showWarning} from './notifications.js';
 
 // Error categories
 export const ErrorCategory = {
@@ -35,7 +35,7 @@ const MAX_ERROR_LOG_SIZE = 100;
  * @returns {object} Structured error object
  */
 function createErrorObject(error, category = ErrorCategory.UNKNOWN, severity = ErrorSeverity.MEDIUM, context = {}) {
-    const errorObj = {
+    return {
         id: generateErrorId(),
         timestamp: new Date().toISOString(),
         message: error instanceof Error ? error.message : String(error),
@@ -46,8 +46,6 @@ function createErrorObject(error, category = ErrorCategory.UNKNOWN, severity = E
         userAgent: navigator.userAgent,
         url: window.location.href
     };
-    
-    return errorObj;
 }
 
 /**
@@ -55,7 +53,7 @@ function createErrorObject(error, category = ErrorCategory.UNKNOWN, severity = E
  * @returns {string} Error ID
  */
 function generateErrorId() {
-    return `err_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    return `err_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 }
 
 /**
@@ -96,7 +94,7 @@ function logError(errorObj) {
  * @returns {string} User-friendly message
  */
 function getUserFriendlyMessage(errorObj) {
-    const { category, message, context } = errorObj;
+    const { category, message } = errorObj;
     
     // Network errors
     if (category === ErrorCategory.NETWORK) {
@@ -214,62 +212,6 @@ export function withErrorHandling(fn, category = ErrorCategory.UNKNOWN, context 
 }
 
 /**
- * Wraps sync function with error handling
- * @param {Function} fn - Function to wrap
- * @param {string} category - Error category
- * @param {object} context - Additional context
- * @returns {Function} Wrapped function
- */
-export function withErrorHandlingSync(fn, category = ErrorCategory.UNKNOWN, context = {}) {
-    return (...args) => {
-        try {
-            return fn(...args);
-        } catch (error) {
-            handleError(error, category, ErrorSeverity.MEDIUM, context, true);
-            throw error;
-        }
-    };
-}
-
-/**
- * Gets error log for debugging
- * @returns {Array} Array of error objects
- */
-export function getErrorLog() {
-    return [...errorLog]; // Return copy
-}
-
-/**
- * Clears error log
- */
-export function clearErrorLog() {
-    errorLog.length = 0;
-}
-
-/**
- * Gets error statistics
- * @returns {object} Error statistics
- */
-export function getErrorStats() {
-    const stats = {
-        total: errorLog.length,
-        byCategory: {},
-        bySeverity: {},
-        recent: errorLog.slice(-10) // Last 10 errors
-    };
-    
-    errorLog.forEach(error => {
-        // Count by category
-        stats.byCategory[error.category] = (stats.byCategory[error.category] || 0) + 1;
-        
-        // Count by severity
-        stats.bySeverity[error.severity] = (stats.bySeverity[error.severity] || 0) + 1;
-    });
-    
-    return stats;
-}
-
-/**
  * Sets up global error handlers
  */
 export function setupGlobalErrorHandlers() {
@@ -337,16 +279,10 @@ export function withErrorBoundary(renderFn, componentName = 'Component') {
 function createErrorFallback(componentName) {
     const fallback = document.createElement('div');
     fallback.className = 'error-fallback';
-    fallback.style.padding = '20px';
-    fallback.style.background = '#7f1d1d';
-    fallback.style.border = '2px solid #ef4444';
-    fallback.style.borderRadius = '8px';
-    fallback.style.color = '#fee2e2';
-    fallback.style.textAlign = 'center';
     fallback.innerHTML = `
-        <div style="font-size: 24px; margin-bottom: 10px;">⚠️</div>
-        <div style="font-weight: bold; margin-bottom: 5px;">Error rendering ${componentName}</div>
-        <div style="font-size: 14px; opacity: 0.8;">Please refresh the page if the problem persists.</div>
+        <div class="error-fallback-icon">⚠️</div>
+        <div class="error-fallback-title">Error rendering ${componentName}</div>
+        <div class="error-fallback-message">Please refresh the page if the problem persists.</div>
     `;
     return fallback;
 }

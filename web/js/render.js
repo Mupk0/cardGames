@@ -14,7 +14,7 @@ import {
 import { updateGameTimeDisplay } from './timers.js';
 import { playCard } from './game.js';
 import { showWarning } from './notifications.js';
-import { withErrorBoundary, ErrorCategory } from './errorHandler.js';
+import { withErrorBoundary } from './errorHandler.js';
 
 // Helper function to calculate player role and turn status
 function getPlayerTurnStatus() {
@@ -28,60 +28,47 @@ function getPlayerTurnStatus() {
 }
 
 // Helper function to style a card element with consistent dimensions
-function styleCardElement(cardEl, width = "70px", height = "100px", padding = "8px 6px") {
-    cardEl.style.width = width;
-    cardEl.style.height = height;
-    cardEl.style.padding = padding;
-    cardEl.style.cursor = "default";
-    cardEl.style.pointerEvents = "none";
+function styleCardElement(cardEl, useTableSize = false) {
+    if (useTableSize) {
+        cardEl.classList.add("card-styled-table");
+    } else {
+        cardEl.classList.add("card-styled");
+    }
 }
 
 // Helper function to create trump container label
 function createTrumpLabel() {
     const trumpLabel = document.createElement("div");
+    trumpLabel.className = "trump-label";
     trumpLabel.textContent = "Trump";
-    trumpLabel.style.color = "#fbbf24";
-    trumpLabel.style.fontSize = "12px";
-    trumpLabel.style.fontWeight = "bold";
     return trumpLabel;
 }
 
 // Helper function to create trump card container
 function createTrumpContainer() {
     const trumpContainer = document.createElement("div");
-    trumpContainer.style.display = "flex";
-    trumpContainer.style.flexDirection = "column";
-    trumpContainer.style.alignItems = "center";
-    trumpContainer.style.gap = "8px";
+    trumpContainer.className = "trump-container";
     
     const trumpLabel = createTrumpLabel();
     trumpContainer.appendChild(trumpLabel);
     
     if (state.gameState.trumpCard) {
         const trumpCardEl = createCardElement(state.gameState.trumpCard, state.gameState.trumpSuit);
-        styleCardElement(trumpCardEl);
-        trumpCardEl.style.border = "3px solid #fbbf24";
-        trumpCardEl.style.boxShadow = "0 0 15px rgba(251, 191, 36, 0.6)";
+        trumpCardEl.classList.add("trump-card-display");
         trumpContainer.appendChild(trumpCardEl);
     } else if (state.gameState.trumpSuit) {
         const trumpCardEl = document.createElement("div");
-        trumpCardEl.className = "card trump";
-        styleCardElement(trumpCardEl);
-        trumpCardEl.style.border = "3px solid #fbbf24";
-        trumpCardEl.style.boxShadow = "0 0 15px rgba(251, 191, 36, 0.6)";
+        trumpCardEl.className = "card trump trump-card-placeholder";
         
         const trumpValue = document.createElement("div");
-        trumpValue.className = "card-value";
+        trumpValue.className = "card-value trump-value";
         trumpValue.textContent = "★";
-        trumpValue.style.fontSize = "24px";
-        trumpValue.style.color = "#fbbf24";
         
         const trumpSuitEl = document.createElement("div");
-        trumpSuitEl.className = "card-suit";
+        trumpSuitEl.className = "card-suit trump-suit-large";
         trumpSuitEl.textContent = getSuitSymbol(state.gameState.trumpSuit);
-        trumpSuitEl.style.fontSize = "32px";
         const suitColor = getSuitColor(state.gameState.trumpSuit);
-        trumpSuitEl.style.color = suitColor === 'red' ? '#dc2626' : '#1e293b';
+        trumpSuitEl.classList.add(suitColor === 'red' ? 'red' : 'black');
         
         trumpCardEl.appendChild(trumpValue);
         trumpCardEl.appendChild(trumpSuitEl);
@@ -130,22 +117,22 @@ const renderGameInternal = () => {
         const suitColor = getSuitColor(state.gameState.trumpSuit);
         trumpSuitEl.textContent = suitSymbol;
         trumpSuitEl.className = `card-suit ${suitColor}`;
-        trumpSuitEl.style.color = suitColor === 'red' ? '#dc2626' : '#1e293b';
     } else {
         trumpSuitEl.textContent = "-";
     }
 
     // Update phase
     const phaseEl = document.getElementById("gamePhase");
+    phaseEl.className = "info-value";
     if (state.gameState.phase) {
         phaseEl.textContent = state.gameState.phase;
         // Color code phase
         if (state.gameState.phase === "attack") {
-            phaseEl.style.color = "#3b82f6";
+            phaseEl.classList.add("phase-attack");
         } else if (state.gameState.phase === "defend") {
-            phaseEl.style.color = "#f59e0b";
+            phaseEl.classList.add("phase-defend");
         } else if (state.gameState.phase === "pickup") {
-            phaseEl.style.color = "#dc2626";
+            phaseEl.classList.add("phase-pickup");
         }
     } else {
         phaseEl.textContent = "-";
@@ -153,22 +140,32 @@ const renderGameInternal = () => {
 
     // Update attacker
     const attackerEl = document.getElementById("attacker");
+    attackerEl.className = "info-value";
     if (state.gameState.attackerId) {
         const attacker = state.gameState.players.find(p => p.id === state.gameState.attackerId);
         const attackerName = attacker ? (attacker.username || state.gameState.attackerId) : state.gameState.attackerId;
         attackerEl.textContent = state.gameState.attackerId === state.playerId ? "You" : attackerName;
-        attackerEl.style.color = state.gameState.attackerId === state.playerId ? "#10b981" : "#3b82f6";
+        if (state.gameState.attackerId === state.playerId) {
+            attackerEl.classList.add("current-player");
+        } else {
+            attackerEl.classList.add("attacker");
+        }
     } else {
         attackerEl.textContent = "-";
     }
 
     // Update defender
     const defenderEl = document.getElementById("defender");
+    defenderEl.className = "info-value";
     if (state.gameState.defenderId) {
         const defender = state.gameState.players.find(p => p.id === state.gameState.defenderId);
         const defenderName = defender ? (defender.username || state.gameState.defenderId) : state.gameState.defenderId;
         defenderEl.textContent = state.gameState.defenderId === state.playerId ? "You" : defenderName;
-        defenderEl.style.color = state.gameState.defenderId === state.playerId ? "#10b981" : "#f59e0b";
+        if (state.gameState.defenderId === state.playerId) {
+            defenderEl.classList.add("current-player");
+        } else {
+            defenderEl.classList.add("defender");
+        }
     } else {
         defenderEl.textContent = "-";
     }
@@ -196,21 +193,22 @@ const renderGameInternal = () => {
     // Update game status
     const statusEl = document.getElementById("gameStatus");
     const giveUpBtn = document.getElementById("giveUpBtn");
+    statusEl.className = "info-value";
     if (state.gameState.finished) {
         statusEl.textContent = state.gameState.winner === state.playerId ? "You Lost (Durak) 😔" : "You Won! 🏆";
-        statusEl.style.color = state.gameState.winner === state.playerId ? "#dc2626" : "#10b981";
+        if (state.gameState.winner === state.playerId) {
+            statusEl.classList.add("status-lost");
+        } else {
+            statusEl.classList.add("status-won");
+        }
         if (giveUpBtn) {
             giveUpBtn.disabled = true;
-            giveUpBtn.style.opacity = "0.5";
-            giveUpBtn.style.cursor = "not-allowed";
         }
     } else {
         statusEl.textContent = "In Progress";
-        statusEl.style.color = "#3b82f6";
+        statusEl.classList.add("status-progress");
         if (giveUpBtn) {
             giveUpBtn.disabled = false;
-            giveUpBtn.style.opacity = "1";
-            giveUpBtn.style.cursor = "pointer";
         }
     }
 
@@ -237,22 +235,15 @@ const renderGameInternal = () => {
     
     // Deck visualization (face-down card stack)
     const deckContainer = document.createElement("div");
-    deckContainer.style.display = "flex";
-    deckContainer.style.flexDirection = "column";
-    deckContainer.style.alignItems = "center";
-    deckContainer.style.gap = "8px";
+    deckContainer.className = "deck-container";
     
     const deckLabel = document.createElement("div");
+    deckLabel.className = "deck-label";
     deckLabel.textContent = "Deck";
-    deckLabel.style.color = "#94a3b8";
-    deckLabel.style.fontSize = "12px";
-    deckLabel.style.fontWeight = "bold";
     deckContainer.appendChild(deckLabel);
     
     const deckCardStack = document.createElement("div");
-    deckCardStack.style.position = "relative";
-    deckCardStack.style.width = "70px";
-    deckCardStack.style.height = "100px";
+    deckCardStack.className = "deck-card-stack";
     
     // Create stacked face-down cards effect
     const deckSize = state.gameState.deckSize || 0;
@@ -381,36 +372,24 @@ const renderGameInternal = () => {
             Object.entries(state.gameState.tableCards).forEach(([attackCard, defendCard]) => {
                 const pairWrapper = document.createElement("div");
                 pairWrapper.className = "table-card-pair";
-                pairWrapper.style.display = "flex";
-                pairWrapper.style.alignItems = "center";
-                pairWrapper.style.marginBottom = "15px";
-                pairWrapper.style.gap = "10px";
                 
                 // Attack card
                 const attackWrapper = document.createElement("div");
                 attackWrapper.className = "table-card-wrapper";
                 const attackLabel = document.createElement("div");
-                attackLabel.className = "table-card-label";
+                attackLabel.className = "table-card-label attack";
                 attackLabel.textContent = "Attack";
-                attackLabel.style.color = "#3b82f6";
-                attackLabel.style.fontWeight = "bold";
                 
                 const attackCardEl = createCardElement(attackCard, state.gameState.trumpSuit);
-                styleCardElement(attackCardEl);
-                
-                const attackValueEl = attackCardEl.querySelector(".card-value");
-                const attackSuitEl = attackCardEl.querySelector(".card-suit");
-                if (attackValueEl) attackValueEl.style.fontSize = "18px";
-                if (attackSuitEl) attackSuitEl.style.fontSize = "24px";
+                styleCardElement(attackCardEl, true); // Use table size
                 
                 attackWrapper.appendChild(attackLabel);
                 attackWrapper.appendChild(attackCardEl);
                 
                 // Arrow
                 const arrow = document.createElement("div");
+                arrow.className = "arrow";
                 arrow.textContent = "→";
-                arrow.style.fontSize = "24px";
-                arrow.style.color = "#94a3b8";
                 
                 // Defend card (or placeholder)
                 const defendWrapper = document.createElement("div");
@@ -418,31 +397,21 @@ const renderGameInternal = () => {
                 const defendLabel = document.createElement("div");
                 defendLabel.className = "table-card-label";
                 defendLabel.textContent = defendCard ? "Defend" : "?";
-                defendLabel.style.color = defendCard ? "#10b981" : "#f59e0b";
-                defendLabel.style.fontWeight = "bold";
+                if (defendCard) {
+                    defendLabel.classList.add("defend");
+                } else {
+                    defendLabel.classList.add("undefended");
+                }
                 
                 if (defendCard) {
                     const defendCardEl = createCardElement(defendCard, state.gameState.trumpSuit);
-                    styleCardElement(defendCardEl);
-                    
-                    const defendValueEl = defendCardEl.querySelector(".card-value");
-                    const defendSuitEl = defendCardEl.querySelector(".card-suit");
-                    if (defendValueEl) defendValueEl.style.fontSize = "18px";
-                    if (defendSuitEl) defendSuitEl.style.fontSize = "24px";
+                    styleCardElement(defendCardEl, true); // Use table size
                     
                     defendWrapper.appendChild(defendLabel);
                     defendWrapper.appendChild(defendCardEl);
                 } else {
                     const placeholder = document.createElement("div");
-                    placeholder.style.width = "70px";
-                    placeholder.style.height = "100px";
-                    placeholder.style.border = "2px dashed #f59e0b";
-                    placeholder.style.borderRadius = "8px";
-                    placeholder.style.display = "flex";
-                    placeholder.style.alignItems = "center";
-                    placeholder.style.justifyContent = "center";
-                    placeholder.style.color = "#f59e0b";
-                    placeholder.style.fontSize = "24px";
+                    placeholder.className = "placeholder-card";
                     placeholder.textContent = "?";
                     defendWrapper.appendChild(defendLabel);
                     defendWrapper.appendChild(placeholder);
@@ -569,11 +538,11 @@ const renderOpponentsHandsInternal = () => {
     const opponents = state.gameState.players.filter(p => p.id !== state.playerId);
     
     if (opponents.length === 0) {
-        opponentsContainer.style.display = "none";
+        opponentsContainer.classList.add("hidden");
         return;
     }
     
-    opponentsContainer.style.display = "block";
+    opponentsContainer.classList.remove("hidden");
     
     opponents.forEach(opponent => {
         const opponentDiv = document.createElement("div");

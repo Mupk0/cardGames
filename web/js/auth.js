@@ -6,7 +6,7 @@ import { log } from './utils.js';
 import { connectWebSocket } from './websocket.js';
 import { updateAuthUI } from './ui.js';
 import { showError, showSuccess, showWarning } from './notifications.js';
-import { handleError, ErrorCategory, ErrorSeverity, withErrorHandling } from './errorHandler.js';
+import { handleError, ErrorCategory, ErrorSeverity } from './errorHandler.js';
 
 export async function register() {
     const regUsername = document.getElementById("regUsername").value.trim();
@@ -129,13 +129,17 @@ export function logout(isExpired = false) {
 }
 
 export function showRegister() {
-    document.getElementById("loginForm").style.display = "none";
-    document.getElementById("registerForm").style.display = "block";
+    const loginForm = document.getElementById("loginForm");
+    const registerForm = document.getElementById("registerForm");
+    if (loginForm) loginForm.classList.add("hidden");
+    if (registerForm) registerForm.classList.remove("hidden");
 }
 
 export function showLogin() {
-    document.getElementById("registerForm").style.display = "none";
-    document.getElementById("loginForm").style.display = "block";
+    const registerForm = document.getElementById("registerForm");
+    const loginForm = document.getElementById("loginForm");
+    if (registerForm) registerForm.classList.add("hidden");
+    if (loginForm) loginForm.classList.remove("hidden");
 }
 
 export async function restoreSession() {
