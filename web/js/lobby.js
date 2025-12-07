@@ -6,6 +6,7 @@ import { log } from './utils.js';
 import { sendMessage } from './websocket.js';
 import { logout } from './auth.js';
 import { startGameTimer } from './timers.js';
+import { showError, showWarning } from './notifications.js';
 
 export function loadUserStats() {
     if (!state.authToken) {
@@ -127,10 +128,10 @@ export function handleError(data) {
         log("🔒 User not found - logging out...");
         state.sessionExpired = true;
         logout(true);
-        alert("Your account was not found. Please log in again.");
+        showError("Your account was not found. Please log in again.");
     } 
     else {
-        alert(data.message);
+        showError(data.message);
     }
 }
 
@@ -159,7 +160,7 @@ export function toggleSearch() {
 
 async function startConnectWebSocket() {
     if (!state.authToken) {
-        alert("Please login first");
+        showWarning("Please login first");
         return;
     }
 
@@ -205,13 +206,13 @@ export function stopSearch() {
 
 export async function rejoinGame() {
     if (!state.authToken) {
-        alert("Please login first");
+        showWarning("Please login first");
         return;
     }
 
     await getActiveGame();
     if (!state.gameState.gameId) {
-        alert("No active game found. The game may have finished.");
+        showWarning("No active game found. The game may have finished.");
         state.gameState.gameId = null;
         session.clearGame();
         return;

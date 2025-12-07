@@ -8,6 +8,7 @@ import { parseCard } from './cards.js';
 import { updateGameTimeDisplay, updateTurnTimeDisplay, startGameTimer, stopGameTimer } from './timers.js';
 import { renderGame, renderOpponentsHands } from './render.js';
 import { loadUserStats, updateSearchButton } from './lobby.js';
+import { showError, showSuccess, showWarning, showInfo } from './notifications.js';
 
 export function updateGameState(data) {
     // Update finished status
@@ -154,7 +155,7 @@ export function updateGameState(data) {
         if (!data.winner || data.winner === "") {
             const finishMessage = "🤝 Draw! Both players successfully finished with no cards remaining.";
             log(finishMessage);
-            alert(finishMessage);
+            showInfo(finishMessage, 6000); // Show longer for important messages
             // Update user statistics (no change for draws)
             setTimeout(() => {
                 loadUserStats();
@@ -188,8 +189,12 @@ export function updateGameState(data) {
         
         log(finishMessage);
         
-        // Show alert with finish message
-        alert(finishMessage);
+        // Show toast notification with finish message
+        if (loserId === state.playerId) {
+            showError(finishMessage, 6000); // Show longer for important messages
+        } else {
+            showSuccess(finishMessage, 6000); // Show longer for important messages
+        }
         
         // Update user statistics
         setTimeout(() => {
@@ -244,7 +249,7 @@ export function updateGameState(data) {
 
 export function playCard(card) {
     if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        alert("Not connected");
+        showError("Not connected to server");
         return;
     }
 
@@ -256,17 +261,17 @@ export function playCard(card) {
     const isMyDefendTurn = state.gameState.phase === "defend" && isDefender && isCurrentPlayer;
     
     if (!isMyAttackTurn && !isMyDefendTurn) {
-        alert("Not your turn");
+        showWarning("Not your turn");
         return;
     }
 
     if (state.gameState.finished) {
-        alert("Game is finished");
+        showWarning("Game is finished");
         return;
     }
 
     if (!state.gameState.hand.includes(card)) {
-        alert("You don't have this card");
+        showError("You don't have this card");
         return;
     }
 
@@ -290,7 +295,7 @@ export function playCard(card) {
             .map(([attackCard]) => attackCard);
         
         if (undefendedCards.length === 0) {
-            alert("No attack cards to defend");
+            showWarning("No attack cards to defend");
             return;
         }
         
@@ -308,7 +313,7 @@ export function playCard(card) {
 
 export function endTurn() {
     if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        alert("Not connected");
+        showError("Not connected to server");
         return;
     }
 
@@ -317,12 +322,12 @@ export function endTurn() {
     const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
     
     if (!isMyAttackTurn) {
-        alert("You can only end turn when it's your turn to attack");
+        showWarning("You can only end turn when it's your turn to attack");
         return;
     }
 
     if (!state.gameState.pendingAttacks || state.gameState.pendingAttacks.length === 0) {
-        alert("No cards selected to attack with");
+        showWarning("No cards selected to attack with");
         return;
     }
 
@@ -352,17 +357,17 @@ export function endTurn() {
 
 export function pickUp() {
     if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        alert("Not connected to server");
+        showError("Not connected to server");
         return;
     }
 
     if (!state.gameState.gameId) {
-        alert("No active game");
+        showWarning("No active game");
         return;
     }
 
     if (state.gameState.finished) {
-        alert("Game is already finished");
+        showWarning("Game is already finished");
         return;
     }
 
@@ -370,7 +375,7 @@ export function pickUp() {
     const isDefender = state.gameState.defenderId === state.playerId;
     
     if (!isDefender) {
-        alert("You can only pick up cards when you are the defender and in defend or pickup phase");
+        showWarning("You can only pick up cards when you are the defender and in defend or pickup phase");
         return;
     }
 
@@ -379,7 +384,7 @@ export function pickUp() {
     const hasPendingAttacks = state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0;
     
     if (!hasCommittedCards && !hasPendingAttacks) {
-        alert("No cards on the board to pick up");
+        showWarning("No cards on the board to pick up");
         return;
     }
 
@@ -390,17 +395,17 @@ export function pickUp() {
 
 export function giveUp() {
     if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        alert("Not connected to server");
+        showError("Not connected to server");
         return;
     }
 
     if (!state.gameState.gameId) {
-        alert("No active game");
+        showWarning("No active game");
         return;
     }
 
     if (state.gameState.finished) {
-        alert("Game is already finished");
+        showWarning("Game is already finished");
         return;
     }
 

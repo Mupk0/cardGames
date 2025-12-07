@@ -13,6 +13,7 @@ import {
 } from './cards.js';
 import { updateGameTimeDisplay } from './timers.js';
 import { playCard } from './game.js';
+import { showWarning } from './notifications.js';
 
 // Helper function to calculate player role and turn status
 function getPlayerTurnStatus() {
@@ -539,9 +540,9 @@ export function renderGame() {
                 if ((isMyAttackTurn || isMyDefendTurn) && !state.gameState.finished && canSelect) {
                     playCard(card);
                 } else if (isMyAttackTurn && !canSelect) {
-                    alert("You can only select cards with the same value (rank) as existing attack cards");
+                    showWarning("You can only select cards with the same value (rank) as existing attack cards");
                 } else if (isMyDefendTurn && !canSelect) {
-                    alert("This card cannot beat any of the attack cards");
+                    showWarning("This card cannot beat any of the attack cards");
                 }
             };
             handEl.appendChild(cardDiv);

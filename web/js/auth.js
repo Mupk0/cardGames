@@ -5,6 +5,7 @@ import { state, session } from './state.js';
 import { log } from './utils.js';
 import { connectWebSocket } from './websocket.js';
 import { updateAuthUI } from './ui.js';
+import { showError, showSuccess, showWarning } from './notifications.js';
 
 export async function register() {
     const regUsername = document.getElementById("regUsername").value.trim();
@@ -12,12 +13,12 @@ export async function register() {
     const regPassword = document.getElementById("regPassword").value;
 
     if (!regUsername || !regPassword) {
-        alert("Username and password are required");
+        showError("Username and password are required");
         return;
     }
 
     if (regPassword.length < 6) {
-        alert("Password must be at least 6 characters");
+        showError("Password must be at least 6 characters");
         return;
     }
 
@@ -37,12 +38,13 @@ export async function register() {
             session.save();
             updateAuthUI(true);
             log("✅ Registration successful");
+            showSuccess("Registration successful!");
             connectWebSocket();
         } else {
-            alert("Registration failed: " + data.message);
+            showError("Registration failed: " + data.message);
         }
     } catch (error) {
-        alert("Error: " + error.message);
+        showError("Error: " + error.message);
         log("❌ Registration error: " + error.message);
     }
 }
@@ -52,7 +54,7 @@ export async function login() {
     const loginPassword = document.getElementById("loginPassword").value;
 
     if (!loginUsername || !loginPassword) {
-        alert("Username and password are required");
+        showError("Username and password are required");
         return;
     }
 
@@ -72,12 +74,13 @@ export async function login() {
             session.save();
             updateAuthUI(true);
             log("✅ Login successful");
+            showSuccess("Login successful!");
             connectWebSocket();
         } else {
-            alert("Login failed: " + data.message);
+            showError("Login failed: " + data.message);
         }
     } catch (error) {
-        alert("Error: " + error.message);
+        showError("Error: " + error.message);
         log("❌ Login error: " + error.message);
     }
 }
@@ -110,7 +113,7 @@ export function logout(isExpired = false) {
     
     // Show appropriate message based on logout reason
     if (isExpired) {
-        alert("Your session has expired. Please log in again.");
+        showWarning("Your session has expired. Please log in again.");
     }
 }
 

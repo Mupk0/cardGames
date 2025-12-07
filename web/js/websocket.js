@@ -7,6 +7,7 @@ import { updateConnectionStatus } from './ui.js';
 import { logout } from './auth.js';
 import { loadUserStats, getActiveGame, updateLobby, handleNewGame, handleActiveGame, handleUserInfo, handleError } from './lobby.js';
 import { updateGameState } from './game.js';
+import { showError } from './notifications.js';
 
 export function connectWebSocket() {
     if (!state.authToken) {
@@ -76,7 +77,7 @@ export function connectWebSocket() {
             log("🔒 Connection failed - likely unauthorized (invalid or missing token)");
             state.sessionExpired = true;
             logout(true);
-            alert("Authentication failed. Please log in again.");
+            showError("Authentication failed. Please log in again.");
             return;
         }
         
