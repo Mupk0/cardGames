@@ -10,7 +10,7 @@
 <h1>🂡 Card Game — Web Client</h1>
 
         <!-- Top Section: Auth and Connection side by side -->
-        <div class="flex gap-xl mb-xl flex-wrap">
+        <div class="flex gap-2xl mb-xl flex-wrap">
             <!-- Auth Section -->
             <div class="section" id="authSection" style="flex: 1; min-width: 300px;">
                 <h3>Authentication</h3>
@@ -26,7 +26,7 @@
                     <button onclick="login()">🔐 Login</button>
                     <button onclick="showRegister()">📝 Register</button>
                 </div>
-                <div id="registerForm" style="display: none;">
+                <div id="registerForm" class="hidden">
                     <div style="margin-bottom: 10px;">
                         <label>Username:</label>
                         <input id="regUsername" type="text" placeholder="Choose username">
@@ -42,7 +42,7 @@
                     <button onclick="register()">✅ Register</button>
                     <button onclick="showLogin()">← Back to Login</button>
                 </div>
-                <div id="userInfo" style="display: none; margin-top: 15px; padding: 10px; background: #0f172a; border-radius: 6px;">
+                <div id="userInfo" class="hidden mt-lg p-md bg-primary rounded-md">
                     <div>Logged in as: <strong id="currentUsername"></strong></div>
                     <div id="userStats" style="margin-top: 10px; font-size: 14px; color: #94a3b8;">
                         <span>Wins: <strong id="userWins" style="color: #10b981;">0</strong></span>
@@ -140,9 +140,6 @@
             <div id="tableCardsContainer" style="display: none; margin: 20px 0; padding: 15px; background: #0f172a; border-radius: 8px; border: 2px solid #334155;">
                 <h4 class="text-primary mb-lg text-md">Board</h4>
                 <div id="tableCards" class="table-cards"></div>
-                <button onclick="endTurn()" id="endTurnBtn" class="hidden mt-lg" style="background: #10b981; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
-                    ✅ End Turn
-                </button>
             </div>
 
             <!-- Your Hand (at the bottom) -->
@@ -154,6 +151,9 @@
             <div class="mt-xl" style="padding-top: 20px; border-top: 1px solid var(--color-bg-tertiary);">
                 <button onclick="giveUp()" id="giveUpBtn" style="background: #dc2626; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-right: 10px;">
                     🏳️ Give Up
+                </button>
+                <button onclick="endTurn()" id="endTurnBtn" class="hidden" style="background: #10b981; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-right: 10px;">
+                    ✅ End Turn
                 </button>
                 <button onclick="pickUp()" id="pickUpBtn" class="hidden" style="background: #f59e0b; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
                     📥 Pick Up Cards

@@ -6,8 +6,9 @@ import { register, login, logout, showRegister, showLogin, restoreSession } from
 import { connectWebSocket, sendMessage } from './js/websocket.js';
 import { toggleSearch, rejoinGame } from './js/lobby.js';
 import { playCard, endTurn, pickUp, giveUp, updateGameState } from './js/game.js';
-import { toggleGameInfo } from './js/ui.js';
+import { toggleGameInfo, updateAuthUI } from './js/ui.js';
 import { setupGlobalErrorHandlers } from './js/errorHandler.js';
+import { initUIStateObservers } from './js/uiStateObservers.js';
 
 // Make functions available globally for HTML onclick handlers
 window.register = register;
@@ -42,7 +43,14 @@ window.addEventListener("load", () => {
     // Setup global error handlers first
     setupGlobalErrorHandlers();
     
-    // Then restore session
+    // Initialize UI state observers
+    initUIStateObservers();
+    
+    // Initialize auth UI (show login form if not logged in)
+    // This ensures the auth container is visible on page load
+    updateAuthUI(!!state.authToken);
+    
+    // Then restore session (this will update UI if session exists)
     restoreSession();
 });
 

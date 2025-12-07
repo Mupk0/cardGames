@@ -33,14 +33,9 @@ const updateGameStateInternal = (data) => {
         const previousCurrentPlayer = state.gameState.currentPlayer;
         state.gameState.currentPlayer = data.current_player;
         
-        // If current player changed, reset turn time tracking and hide End Turn button
+        // If current player changed, reset turn time tracking
+        // End Turn button visibility is now handled by state observers
         if (data.current_player !== previousCurrentPlayer) {
-            // Hide End Turn button immediately when turn changes
-            const endTurnBtn = document.getElementById("endTurnBtn");
-            if (endTurnBtn) {
-                endTurnBtn.classList.add("hidden");
-            }
-            
             if (data.current_player) {
                 // New current player - reset turn time tracking
                 state.gameState.lastTurnElapsedTime = 0;
@@ -57,15 +52,12 @@ const updateGameStateInternal = (data) => {
         if (data.current_player === state.playerId) {
             updateTurnTimeDisplay();
         } else {
-            // Not the logged-in user's turn - hide turn time and End Turn button
+            // Not the logged-in user's turn - hide turn time
+            // End Turn button visibility is handled by state observers
             const turnTimeEl = document.getElementById("turnTime");
             const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
             if (turnTimeContainer) {
                 turnTimeContainer.classList.add("hidden");
-            }
-            const endTurnBtn = document.getElementById("endTurnBtn");
-            if (endTurnBtn) {
-                endTurnBtn.classList.add("hidden");
             }
         }
     }
@@ -74,13 +66,8 @@ const updateGameStateInternal = (data) => {
     if (data.phase) {
         const previousPhase = state.gameState.phase;
         state.gameState.phase = data.phase;
-        // Hide End Turn button immediately when phase changes (attack -> defend, etc.)
-        if (previousPhase !== data.phase && previousPhase === "attack") {
-            const endTurnBtn = document.getElementById("endTurnBtn");
-            if (endTurnBtn) {
-                endTurnBtn.classList.add("hidden");
-            }
-        }
+        // End Turn button visibility is now handled by state observers
+        // No need to manually hide it here when phase changes
     }
     if (data.trump_card) {
         state.gameState.trumpCard = data.trump_card;
@@ -364,11 +351,8 @@ export function endTurn() {
 
     log(`✅ Ending turn with ${state.gameState.pendingAttacks.length} card(s)`);
     
-    // Hide End Turn button immediately
-    const endTurnBtn = document.getElementById("endTurnBtn");
-    if (endTurnBtn) {
-        endTurnBtn.classList.add("hidden");
-    }
+    // End Turn button visibility is now handled by state observers
+    // It will automatically hide when pendingAttacks is cleared
     
     // Optimistically move pending attacks to table cards for immediate UI feedback
     if (state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0) {

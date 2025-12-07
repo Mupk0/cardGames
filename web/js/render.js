@@ -18,6 +18,11 @@ import { withErrorBoundary } from './errorHandler.js';
 
 // Helper function to calculate player role and turn status
 function getPlayerTurnStatus() {
+    // Safety check - ensure state and gameState exist
+    if (!state || !state.gameState) {
+        return { isAttacker: false, isDefender: false, isCurrentPlayer: false, isMyAttackTurn: false, isMyDefendTurn: false };
+    }
+    
     const isAttacker = state.gameState.attackerId === state.playerId;
     const isDefender = state.gameState.defenderId === state.playerId;
     const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
@@ -80,6 +85,12 @@ function createTrumpContainer() {
 
 // Wrap renderGame with error boundary
 const renderGameInternal = () => {
+    // Safety check - ensure state and gameState exist
+    if (!state || !state.gameState) {
+        console.warn('State or gameState is undefined in renderGame');
+        return;
+    }
+    
     // Calculate player turn status once at the beginning
     const { isCurrentPlayer, isMyAttackTurn, isMyDefendTurn } = getPlayerTurnStatus();
     const hasCommittedCards = state.gameState.tableCards && Object.keys(state.gameState.tableCards).length > 0;
@@ -215,8 +226,9 @@ const renderGameInternal = () => {
     // Update board: Show both pending attacks and committed cards together
     const tableCardsContainer = document.getElementById("tableCardsContainer");
     const tableCardsEl = document.getElementById("tableCards");
-    const endTurnBtn = document.getElementById("endTurnBtn");
-    tableCardsEl.innerHTML = "";
+    if (tableCardsEl) {
+        tableCardsEl.innerHTML = "";
+    }
     
     // Always show board (it now includes deck and trump card)
     tableCardsContainer.style.display = "block";
@@ -427,13 +439,8 @@ const renderGameInternal = () => {
             tableCardsEl.appendChild(committedSection);
         }
         
-        // Show End Turn button only if it's your turn to attack, you have pending cards, and it's still your turn
-        if (isMyAttackTurn && hasPendingAttacks && !state.gameState.finished && isCurrentPlayer) {
-            endTurnBtn.style.display = "block";
-            endTurnBtn.style.marginTop = "20px";
-        } else {
-            endTurnBtn.style.display = "none";
-        }
+        // End Turn button visibility is now handled by state observers in uiStateObservers.js
+        // No need to manually update it here
         
         if (hasPendingAttacks) {
             log(`✅ Board visible with ${state.gameState.pendingAttacks.length} pending attack(s): ${state.gameState.pendingAttacks.join(", ")}`);
@@ -525,6 +532,12 @@ const renderGameInternal = () => {
 export const renderGame = withErrorBoundary(renderGameInternal, 'GameRenderer');
 
 const renderOpponentsHandsInternal = () => {
+    // Safety check - ensure state and gameState exist
+    if (!state || !state.gameState) {
+        console.warn('State or gameState is undefined in renderOpponentsHands');
+        return;
+    }
+    
     const opponentsContainer = document.getElementById("opponentsContainer");
     if (!opponentsContainer) return;
     

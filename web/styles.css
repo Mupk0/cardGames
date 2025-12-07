@@ -168,6 +168,14 @@ button:disabled {
     gap: var(--spacing-lg);
 }
 
+.gap-xl {
+    gap: var(--spacing-xl);
+}
+
+.gap-2xl {
+    gap: var(--spacing-2xl);
+}
+
 .text-center {
     text-align: center;
 }
