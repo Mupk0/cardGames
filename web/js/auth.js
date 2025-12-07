@@ -18,132 +18,97 @@ import {
     showFieldError,
     updatePasswordStrength
 } from './validation.js';
+import { withLoading, preventDoubleSubmission } from './loading.js';
 
 // Debounced register function to prevent multiple submissions
 let registerDebounceTimer = null;
 export async function register() {
-    // Clear any existing debounce timer
-    if (registerDebounceTimer) {
-        clearTimeout(registerDebounceTimer);
-    }
-    
-    // Validate form before submission
-    const validation = validateRegisterForm();
-    if (!validation.isValid) {
-        return; // Validation errors are already shown inline
-    }
-    
-    const regUsername = document.getElementById("regUsername").value.trim();
-    const regEmail = document.getElementById("regEmail").value.trim();
-    const regPassword = document.getElementById("regPassword").value;
-    
-    // Disable button to prevent double submission
-    const registerBtn = document.getElementById("registerBtn");
-    if (registerBtn) {
-        registerBtn.disabled = true;
-        registerBtn.textContent = "⏳ Registering...";
-    }
-
-    try {
-        const response = await fetch("/api/register", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword })
-        });
-
-        const data = await response.json();
-        if (data.status === "ok") {
-            state.sessionExpired = false;
-            state.authToken = data.data.token;
-            state.playerId = data.data.user_id;
-            state.username = data.data.username;
-            session.save();
-            updateAuthUI(true);
-            log("✅ Registration successful");
-            showSuccess("Registration successful!");
-            connectWebSocket();
-        } else {
-            showError("Registration failed: " + data.message);
+    // Prevent double submission
+    return preventDoubleSubmission('register', async () => {
+        // Clear any existing debounce timer
+        if (registerDebounceTimer) {
+            clearTimeout(registerDebounceTimer);
         }
-    } catch (error) {
-        handleError(
-            error,
-            ErrorCategory.NETWORK,
-            ErrorSeverity.MEDIUM,
-            { action: 'register', username: regUsername },
-            true
-        );
-    } finally {
-        // Re-enable button
-        const registerBtn = document.getElementById("registerBtn");
-        if (registerBtn) {
-            registerBtn.disabled = false;
-            registerBtn.textContent = "✅ Register";
+        
+        // Validate form before submission
+        const validation = validateRegisterForm();
+        if (!validation.isValid) {
+            return; // Validation errors are already shown inline
         }
-    }
+        
+        const regUsername = document.getElementById("regUsername").value.trim();
+        const regEmail = document.getElementById("regEmail").value.trim();
+        const regPassword = document.getElementById("regPassword").value;
+        
+        // Use loading utility to manage button state
+        return withLoading('registerBtn', async () => {
+            const response = await fetch("/api/register", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword })
+            });
+
+            const data = await response.json();
+            if (data.status === "ok") {
+                state.sessionExpired = false;
+                state.authToken = data.data.token;
+                state.playerId = data.data.user_id;
+                state.username = data.data.username;
+                session.save();
+                updateAuthUI(true);
+                log("✅ Registration successful");
+                showSuccess("Registration successful!");
+                connectWebSocket();
+            } else {
+                showError("Registration failed: " + data.message);
+            }
+        }, "⏳ Registering...");
+    });
 }
 
 // Debounced login function to prevent multiple submissions
 let loginDebounceTimer = null;
 export async function login() {
-    // Clear any existing debounce timer
-    if (loginDebounceTimer) {
-        clearTimeout(loginDebounceTimer);
-    }
-    
-    // Validate form before submission
-    const validation = validateLoginForm();
-    if (!validation.isValid) {
-        return; // Validation errors are already shown inline
-    }
-    
-    const loginUsername = document.getElementById("loginUsername").value.trim();
-    const loginPassword = document.getElementById("loginPassword").value;
-    
-    // Disable button to prevent double submission
-    const loginBtn = document.getElementById("loginBtn");
-    if (loginBtn) {
-        loginBtn.disabled = true;
-        loginBtn.textContent = "⏳ Logging in...";
-    }
-
-    try {
-        const response = await fetch("/api/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username: loginUsername, password: loginPassword })
-        });
-
-        const data = await response.json();
-        if (data.status === "ok") {
-            state.sessionExpired = false;
-            state.authToken = data.data.token;
-            state.playerId = data.data.user_id;
-            state.username = data.data.username;
-            session.save();
-            updateAuthUI(true);
-            log("✅ Login successful");
-            showSuccess("Login successful!");
-            connectWebSocket();
-        } else {
-            showError("Login failed: " + data.message);
+    // Prevent double submission
+    return preventDoubleSubmission('login', async () => {
+        // Clear any existing debounce timer
+        if (loginDebounceTimer) {
+            clearTimeout(loginDebounceTimer);
         }
-    } catch (error) {
-        handleError(
-            error,
-            ErrorCategory.NETWORK,
-            ErrorSeverity.MEDIUM,
-            { action: 'login', username: loginUsername },
-            true
-        );
-    } finally {
-        // Re-enable button
-        const loginBtn = document.getElementById("loginBtn");
-        if (loginBtn) {
-            loginBtn.disabled = false;
-            loginBtn.textContent = "🔐 Login";
+        
+        // Validate form before submission
+        const validation = validateLoginForm();
+        if (!validation.isValid) {
+            return; // Validation errors are already shown inline
         }
-    }
+        
+        const loginUsername = document.getElementById("loginUsername").value.trim();
+        const loginPassword = document.getElementById("loginPassword").value;
+        
+        // Use loading utility to manage button state
+        return withLoading('loginBtn', async () => {
+            const response = await fetch("/api/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username: loginUsername, password: loginPassword })
+            });
+
+            const data = await response.json();
+            if (data.status === "ok") {
+                state.sessionExpired = false;
+                state.authToken = data.data.token;
+                state.playerId = data.data.user_id;
+                state.username = data.data.username;
+                session.save();
+                updateAuthUI(true);
+                log("✅ Login successful");
+                showSuccess("Login successful!");
+                connectWebSocket();
+            } else {
+                showError("Login failed: " + data.message);
+            }
+        }, "⏳ Logging in...");
+    });
 }
 
 export function logout(isExpired = false) {

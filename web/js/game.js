@@ -10,6 +10,7 @@ import { renderGame, renderOpponentsHands } from './render.js';
 import { loadUserStats, updateSearchButton } from './lobby.js';
 import { showError, showSuccess, showWarning, showInfo } from './notifications.js';
 import { ErrorCategory, withErrorHandling } from './errorHandler.js';
+import { preventDoubleSubmission, buttonStateManager } from './loading.js';
 
 const updateGameStateInternal = (data) => {
     // Update finished status
@@ -264,176 +265,201 @@ export const updateGameState = withErrorHandling(
 );
 
 export function playCard(card) {
-    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        showError("Not connected to server");
-        return;
-    }
-
-    // Check if it's player's turn based on phase and current player
-    const isAttacker = state.gameState.attackerId === state.playerId;
-    const isDefender = state.gameState.defenderId === state.playerId;
-    const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
-    const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
-    const isMyDefendTurn = state.gameState.phase === "defend" && isDefender && isCurrentPlayer;
-    
-    if (!isMyAttackTurn && !isMyDefendTurn) {
-        showWarning("Not your turn");
-        return;
-    }
-
-    if (state.gameState.finished) {
-        showWarning("Game is finished");
-        return;
-    }
-
-    if (!state.gameState.hand.includes(card)) {
-        showError("You don't have this card");
-        return;
-    }
-
-    if (isMyAttackTurn) {
-        // Attacker: select card to add to pending attacks
-        sendMessage({ type: "play_card", card: card });
-        log(`🃏 Selected card for attack: ${card}`);
-        // Optimistically add to pending attacks for immediate UI feedback
-        if (!state.gameState.pendingAttacks) {
-            state.gameState.pendingAttacks = [];
-        }
-        if (!state.gameState.pendingAttacks.includes(card)) {
-            state.gameState.pendingAttacks.push(card);
-            renderGame(); // Update UI immediately
-        }
-    } else if (isMyDefendTurn) {
-        // Defender: need to specify which attack card to beat
-        // Find an undefended attack card
-        const undefendedCards = Object.entries(state.gameState.tableCards)
-            .filter(([_, defendCard]) => !defendCard)
-            .map(([attackCard]) => attackCard);
-        
-        if (undefendedCards.length === 0) {
-            showWarning("No attack cards to defend");
+    // Prevent double-submission
+    return preventDoubleSubmission(`playCard-${card}`, () => {
+        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+            showError("Not connected to server");
             return;
         }
+
+        // Check if it's player's turn based on phase and current player
+        const isAttacker = state.gameState.attackerId === state.playerId;
+        const isDefender = state.gameState.defenderId === state.playerId;
+        const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
+        const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+        const isMyDefendTurn = state.gameState.phase === "defend" && isDefender && isCurrentPlayer;
         
-        // If only one undefended card, use it; otherwise let user select
-        const attackCard = undefendedCards[0]; // For now, use first undefended card
-        
-        sendMessage({
-            type: "play_card",
-            card: card,
-            attack_card: attackCard
-        });
-        log(`🛡️ Defending ${attackCard} with ${card}`);
-    }
+        if (!isMyAttackTurn && !isMyDefendTurn) {
+            showWarning("Not your turn");
+            return;
+        }
+
+        if (state.gameState.finished) {
+            showWarning("Game is finished");
+            return;
+        }
+
+        if (!state.gameState.hand.includes(card)) {
+            showError("You don't have this card");
+            return;
+        }
+
+        if (isMyAttackTurn) {
+            // Attacker: select card to add to pending attacks
+            sendMessage({type: "play_card", card: card});
+            log(`🃏 Selected card for attack: ${card}`);
+            // Optimistically add to pending attacks for immediate UI feedback
+            if (!state.gameState.pendingAttacks) {
+                state.gameState.pendingAttacks = [];
+            }
+            if (!state.gameState.pendingAttacks.includes(card)) {
+                state.gameState.pendingAttacks.push(card);
+                renderGame(); // Update UI immediately
+            }
+        } else if (isMyDefendTurn) {
+            // Defender: need to specify which attack card to beat
+            // Find an undefended attack card
+            const undefendedCards = Object.entries(state.gameState.tableCards)
+                .filter(([_, defendCard]) => !defendCard)
+                .map(([attackCard]) => attackCard);
+            
+            if (undefendedCards.length === 0) {
+                showWarning("No attack cards to defend");
+                return;
+            }
+            
+            // If only one undefended card, use it; otherwise let user select
+            const attackCard = undefendedCards[0]; // For now, use first undefended card
+            
+            sendMessage({
+                type: "play_card",
+                card: card,
+                attack_card: attackCard
+            });
+            log(`🛡️ Defending ${attackCard} with ${card}`);
+        }
+    });
 }
 
 export function endTurn() {
-    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        showError("Not connected to server");
-        return;
-    }
-
-    const isAttacker = state.gameState.attackerId === state.playerId;
-    const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
-    const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
-    
-    if (!isMyAttackTurn) {
-        showWarning("You can only end turn when it's your turn to attack");
-        return;
-    }
-
-    if (!state.gameState.pendingAttacks || state.gameState.pendingAttacks.length === 0) {
-        showWarning("No cards selected to attack with");
-        return;
-    }
-
-    sendMessage({ type: "end_turn" });
-
-    log(`✅ Ending turn with ${state.gameState.pendingAttacks.length} card(s)`);
-    
-    // End Turn button visibility is now handled by state observers
-    // It will automatically hide when pendingAttacks is cleared
-    
-    // Optimistically move pending attacks to table cards for immediate UI feedback
-    if (state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0) {
-        if (!state.gameState.tableCards) {
-            state.gameState.tableCards = {};
+    // Prevent double-submission
+    return preventDoubleSubmission('endTurn', () => {
+        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+            showError("Not connected to server");
+            return;
         }
-        state.gameState.pendingAttacks.forEach(card => {
-            state.gameState.tableCards[card] = ""; // Empty string means not defended yet
-        });
-        state.gameState.pendingAttacks = []; // Clear pending attacks
-        state.gameState.phase = "defend"; // Switch to defend phase
-        renderGame(); // Update UI immediately
-    }
+
+        const isAttacker = state.gameState.attackerId === state.playerId;
+        const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
+        const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+
+        if (!isMyAttackTurn) {
+            showWarning("You can only end turn when it's your turn to attack");
+            return;
+        }
+
+        if (!state.gameState.pendingAttacks || state.gameState.pendingAttacks.length === 0) {
+            showWarning("No cards selected to attack with");
+            return;
+        }
+
+        // Show loading state on button
+        buttonStateManager.setLoading('endTurnBtn', '⏳ Ending turn...', true);
+
+        sendMessage({type: "end_turn"});
+
+        log(`✅ Ending turn with ${state.gameState.pendingAttacks.length} card(s)`);
+
+        // Reset button after a short delay (server will update state)
+        setTimeout(() => {
+            buttonStateManager.reset('endTurnBtn');
+        }, 1000);
+
+        // End Turn button visibility is now handled by state observers
+        // It will automatically hide when pendingAttacks is cleared
+
+        // Optimistically move pending attacks to table cards for immediate UI feedback
+        if (state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0) {
+            if (!state.gameState.tableCards) {
+                state.gameState.tableCards = {};
+            }
+            state.gameState.pendingAttacks.forEach(card => {
+                state.gameState.tableCards[card] = ""; // Empty string means not defended yet
+            });
+            state.gameState.pendingAttacks = []; // Clear pending attacks
+            state.gameState.phase = "defend"; // Switch to defend phase
+            renderGame(); // Update UI immediately
+        }
+    });
 }
 
 export function pickUp() {
-    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        showError("Not connected to server");
-        return;
-    }
+    // Prevent double-submission
+    return preventDoubleSubmission('pickUp', () => {
+        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+            showError("Not connected to server");
+            return;
+        }
 
-    if (!state.gameState.gameId) {
-        showWarning("No active game");
-        return;
-    }
+        if (!state.gameState.gameId) {
+            showWarning("No active game");
+            return;
+        }
 
-    if (state.gameState.finished) {
-        showWarning("Game is already finished");
-        return;
-    }
+        if (state.gameState.finished) {
+            showWarning("Game is already finished");
+            return;
+        }
 
-    // Defender can pick up cards during defend or pickup phase
-    const isDefender = state.gameState.defenderId === state.playerId;
-    
-    if (!isDefender) {
-        showWarning("You can only pick up cards when you are the defender and in defend or pickup phase");
-        return;
-    }
+        // Defender can pick up cards during defend or pickup phase
+        const isDefender = state.gameState.defenderId === state.playerId;
+        
+        if (!isDefender) {
+            showWarning("You can only pick up cards when you are the defender and in defend or pickup phase");
+            return;
+        }
 
-    // Check if there are cards on the board
-    const hasCommittedCards = state.gameState.tableCards && Object.keys(state.gameState.tableCards).length > 0;
-    const hasPendingAttacks = state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0;
-    
-    if (!hasCommittedCards && !hasPendingAttacks) {
-        showWarning("No cards on the board to pick up");
-        return;
-    }
+        // Check if there are cards on the board
+        const hasCommittedCards = state.gameState.tableCards && Object.keys(state.gameState.tableCards).length > 0;
+        const hasPendingAttacks = state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0;
+        
+        if (!hasCommittedCards && !hasPendingAttacks) {
+            showWarning("No cards on the board to pick up");
+            return;
+        }
 
-    sendMessage({ type: "pickup" });
+        // Show loading state on button
+        buttonStateManager.setLoading('pickUpBtn', '⏳ Picking up...', true);
 
-    log("📥 Picking up all cards from the board");
+        sendMessage({type: "pickup"});
+
+        log("📥 Picking up all cards from the board");
+        
+        // Reset button after a short delay (server will update state)
+        setTimeout(() => {
+            buttonStateManager.reset('pickUpBtn');
+        }, 1000);
+    });
 }
 
 export function giveUp() {
-    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        showError("Not connected to server");
-        return;
-    }
-
-    if (!state.gameState.gameId) {
-        showWarning("No active game");
-        return;
-    }
-
-    if (state.gameState.finished) {
-        showWarning("Game is already finished");
-        return;
-    }
-
-    sendMessage({ type: "give_up" });
-
-    log("🏳️ You gave up. Game will end...");
-    
-        // Disable give up button immediately to prevent multiple clicks
-        const giveUpBtn = document.getElementById("giveUpBtn");
-        if (giveUpBtn) {
-            giveUpBtn.disabled = true;
+    // Prevent double-submission
+    return preventDoubleSubmission('giveUp', () => {
+        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+            showError("Not connected to server");
+            return;
         }
-    
-    // Statistics will be updated when we receive the game_state with finished=true
-    // But also refresh after a delay to ensure we get the latest
-    setTimeout(loadUserStats, 1000);
-}
 
+        if (!state.gameState.gameId) {
+            showWarning("No active game");
+            return;
+        }
+
+        if (state.gameState.finished) {
+            showWarning("Game is already finished");
+            return;
+        }
+
+        // Show loading state on button
+        buttonStateManager.setLoading('giveUpBtn', '⏳ Giving up...', true);
+
+        sendMessage({type: "give_up"});
+
+        log("🏳️ You gave up. Game will end...");
+
+        // Reset button after a short delay (server will update state)
+        setTimeout(() => {
+            buttonStateManager.reset('giveUpBtn');
+        }, 1000);
+    });
+}

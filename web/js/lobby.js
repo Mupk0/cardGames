@@ -7,6 +7,7 @@ import { sendMessage } from './websocket.js';
 import { logout } from './auth.js';
 import { startGameTimer } from './timers.js';
 import { showError, showWarning } from './notifications.js';
+import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading.js';
 
 export function loadUserStats() {
     if (!state.authToken) {
@@ -58,6 +59,8 @@ export function handleNewGame(gameId) {
     // Hide active game notice
     document.getElementById("activeGameNotice").style.display = "none";
     
+    // Reset search button loading state
+    buttonStateManager.reset('searchBtn');
     // Hide search button since we're in an active game
     updateSearchButton("", undefined, "none");
     
@@ -184,12 +187,15 @@ async function startConnectWebSocket() {
 
 function doStartSearch() {
     updateSearchButton("❌ Cancel Search", "#dc2626", "block");
+    // Show loading state on search button
+    buttonStateManager.setLoading('searchBtn', '🔍 Searching...', true);
 
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
         sendMessage({ type: "set_ready", ready: true });
         log("🔍 Searching for game...");
     } else {
         log("❌ Cannot start search: not connected");
+        buttonStateManager.reset('searchBtn');
     }
 }
 
@@ -199,6 +205,8 @@ export function stopSearch() {
         log("❌ Search canceled");
     }
 
+    // Reset button loading state
+    buttonStateManager.reset('searchBtn');
     updateSearchButton("🔍 Search Game", "#3b82f6", "block");
 
     // Clear search status
@@ -211,32 +219,43 @@ export function stopSearch() {
 }
 
 export async function rejoinGame() {
-    if (!state.authToken) {
-        showWarning("Please login first");
-        return;
-    }
-
-    await getActiveGame();
-    if (!state.gameState.gameId) {
-        showWarning("No active game found. The game may have finished.");
-        state.gameState.gameId = null;
-        session.clearGame();
-        return;
-    }
-
-    // Connect to WebSocket if not already connected
-    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        doStartSearch();
-    } else {
-        // Already connected, show game section and request game state
-        if (state.gameState.gameId) {
-            log("🔄 Rejoining game: " + state.gameState.gameId);
-            document.getElementById("gameSection").style.display = "block";
-            document.getElementById("gameId").textContent = state.gameState.gameId;
-
-            sendMessage({ type: "get_game_state", game_id: state.gameState.gameId });
+    // Prevent double-submission
+    return preventDoubleSubmission('rejoinGame', async () => {
+        if (!state.authToken) {
+            showWarning("Please login first");
+            return;
         }
-    }
+
+        // Show loading overlay
+        const overlayId = showLoadingOverlay('gameSection', 'Rejoining game...');
+
+        try {
+            await getActiveGame();
+            if (!state.gameState.gameId) {
+                showWarning("No active game found. The game may have finished.");
+                state.gameState.gameId = null;
+                session.clearGame();
+                return;
+            }
+
+            // Connect to WebSocket if not already connected
+            if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+                doStartSearch();
+            } else {
+                // Already connected, show game section and request game state
+                if (state.gameState.gameId) {
+                    log("🔄 Rejoining game: " + state.gameState.gameId);
+                    document.getElementById("gameSection").style.display = "block";
+                    document.getElementById("gameId").textContent = state.gameState.gameId;
+
+                    sendMessage({ type: "get_game_state", game_id: state.gameState.gameId });
+                }
+            }
+        } finally {
+            // Hide loading overlay
+            hideLoadingOverlay(overlayId);
+        }
+    });
 }
 
 // connectWebSocket is imported dynamically in startConnectWebSocket to avoid circular dependency
