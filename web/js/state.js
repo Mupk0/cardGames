@@ -32,10 +32,13 @@ const _state = {
         winner: null,
         elapsedTime: 0,
         gameStartTime: null,
-        turnElapsedTime: 0,
-        lastTurnElapsedTime: 0,
-        lastTurnElapsedTimeUpdate: null
-    },
+            turnElapsedTime: 0,
+            lastTurnElapsedTime: 0,
+            lastTurnElapsedTimeUpdate: null,
+            showBeatenCards: false,
+            pendingTableClear: false,
+            beatenCardsSnapshot: null
+        },
     gameTimeInterval: null,
     playerId: '',
     username: '',
@@ -91,7 +94,7 @@ function setValueByPath(obj, path, value) {
  * Creates a deep proxy for reactive state updates
  * @param {object} target - The object to proxy
  * @param {string} basePath - Base path for this object
- * @returns {Proxy} Proxied object
+ * @returns {Object} Proxied object
  */
 function createProxy(target, basePath = '') {
     return new Proxy(target, {
@@ -291,33 +294,7 @@ export const stateManager = {
         notifyListeners(path, currentValue, currentValue);
         notifyGlobalListeners(path, currentValue, currentValue);
     },
-    
-    /**
-     * Batch update multiple state values
-     * @param {object} updates - Object with path-value pairs or nested updates
-     * @example
-     * stateManager.batchUpdate({
-     *   'gameState.currentPlayer': 'player123',
-     *   'gameState.phase': 'defend'
-     * });
-     */
-    batchUpdate(updates) {
-        // Collect all changes first
-        const changes = [];
-        
-        for (const [path, value] of Object.entries(updates)) {
-            const oldValue = getValueByPath(_state, path);
-            setValueByPath(_state, path, value);
-            changes.push({ path, newValue: value, oldValue });
-        }
-        
-        // Notify all changes
-        changes.forEach(({ path, newValue, oldValue }) => {
-            notifyListeners(path, newValue, oldValue);
-            notifyGlobalListeners(path, newValue, oldValue);
-        });
-    },
-    
+
     /**
      * Reset state to initial values
      */
@@ -346,7 +323,10 @@ export const stateManager = {
             gameStartTime: null,
             turnElapsedTime: 0,
             lastTurnElapsedTime: 0,
-            lastTurnElapsedTimeUpdate: null
+            lastTurnElapsedTimeUpdate: null,
+            showBeatenCards: false,
+            pendingTableClear: false,
+            beatenCardsSnapshot: null
         };
         _state.gameTimeInterval = null;
         _state.playerId = '';
@@ -355,22 +335,6 @@ export const stateManager = {
         
         // Notify all listeners
         notifyGlobalListeners('*', _state, oldState);
-    },
-    
-    /**
-     * Get listener count for debugging
-     * @returns {object} Statistics about listeners
-     */
-    getListenerStats() {
-        const pathCounts = {};
-        for (const [path, pathListeners] of listeners.entries()) {
-            pathCounts[path] = pathListeners.size;
-        }
-        return {
-            global: globalListeners.size,
-            paths: pathCounts,
-            total: globalListeners.size + Array.from(listeners.values()).reduce((sum, set) => sum + set.size, 0)
-        };
     }
 };
 

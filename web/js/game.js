@@ -65,7 +65,6 @@ const updateGameStateInternal = (data) => {
     if (data.attacker_id) state.gameState.attackerId = data.attacker_id;
     if (data.defender_id) state.gameState.defenderId = data.defender_id;
     if (data.phase) {
-        const previousPhase = state.gameState.phase;
         state.gameState.phase = data.phase;
         // End Turn button visibility is now handled by state observers
         // No need to manually hide it here when phase changes
@@ -76,7 +75,61 @@ const updateGameStateInternal = (data) => {
         const parsed = parseCard(state.gameState.trumpCard);
         state.gameState.trumpSuit = parsed.suit;
     }
-    if (data.table_cards) state.gameState.tableCards = data.table_cards;
+    // Handle table cards with delay for showing beaten cards
+    if (data.table_cards !== undefined) {
+        const previousTableCards = state.gameState.tableCards || {};
+        const newTableCards = data.table_cards;
+        
+        // Check if all cards were just defended (transition from some undefended to all defended)
+        const previousHasCards = Object.keys(previousTableCards).length > 0;
+        const newHasCards = Object.keys(newTableCards).length > 0;
+        const previousAllDefended = previousHasCards && !newHasCards;
+        
+        // Check if table is being cleared (transition from cards to empty)
+        const tableBeingCleared = previousHasCards && !newHasCards;
+        
+        log(`🃏 Table cards update - previous: ${Object.keys(previousTableCards).length} cards, new: ${Object.keys(newTableCards).length} cards, previousAllDefended: ${previousAllDefended}, tableBeingCleared: ${tableBeingCleared}, showBeatenCards: ${state.gameState.showBeatenCards}`);
+        
+        // If we're currently showing beaten cards, ignore ALL table_cards updates until delay expires
+        if (state.gameState.showBeatenCards) {
+            if (tableBeingCleared) {
+                // Store that we need to clear after delay
+                state.gameState.pendingTableClear = true;
+                log(`⏸️ Showing beaten cards - ignoring clear update, pendingTableClear set to true`);
+            } else {
+                log(`⏸️ Showing beaten cards - ignoring table update`);
+            }
+            // Don't update tableCards - keep showing the beaten cards snapshot
+            // Skip the rest of the table_cards handling, but continue with other updates
+        } else if (tableBeingCleared && previousAllDefended) {
+            // Table is being cleared after all cards were defended - delay the clear to show beaten cards
+            // This handles the case where server sends clear immediately after all cards are defended
+            // Store a snapshot of the beaten cards BEFORE clearing
+            const snapshot = JSON.parse(JSON.stringify(previousTableCards));
+            state.gameState.beatenCardsSnapshot = snapshot;
+            state.gameState.showBeatenCards = true;
+            state.gameState.pendingTableClear = true;
+            
+            log(`📸 Stored beaten cards snapshot (clearing after all defended): ${JSON.stringify(snapshot)}`);
+            // Don't update tableCards yet - keep showing the snapshot
+            renderGame();
+            
+            // Delay the actual clearing
+            setTimeout(() => {
+                state.gameState.tableCards = {};
+                state.gameState.showBeatenCards = false;
+                state.gameState.beatenCardsSnapshot = null;
+                state.gameState.pendingTableClear = false;
+                log(`✅ Delay expired - clearing table`);
+                renderGame();
+            }, 2000); // 2-second delay to show beaten cards
+        } else {
+            // Normal update (not all defended, or no change in defense status)
+            state.gameState.tableCards = newTableCards;
+            state.gameState.pendingTableClear = false;
+            // Don't render here - will be rendered at the end of updateGameStateInternal
+        }
+    }
     if (data.pending_attacks) state.gameState.pendingAttacks = data.pending_attacks;
     if (data.players) state.gameState.players = data.players;
     if (data.winner !== undefined) state.gameState.winner = data.winner;

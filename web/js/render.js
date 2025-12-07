@@ -93,7 +93,13 @@ const renderGameInternal = () => {
     
     // Calculate player turn status once at the beginning
     const { isCurrentPlayer, isMyAttackTurn, isMyDefendTurn } = getPlayerTurnStatus();
-    const hasCommittedCards = state.gameState.tableCards && Object.keys(state.gameState.tableCards).length > 0;
+    
+    // Use beaten cards snapshot if we're showing beaten cards, otherwise use current tableCards
+    const tableCardsToRender = state.gameState.showBeatenCards && state.gameState.beatenCardsSnapshot 
+        ? state.gameState.beatenCardsSnapshot 
+        : state.gameState.tableCards;
+    
+    const hasCommittedCards = tableCardsToRender && Object.keys(tableCardsToRender).length > 0;
     const hasPendingAttacks = state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0;
 
     // Update round (just show current round, no limit)
@@ -315,7 +321,7 @@ const renderGameInternal = () => {
     
     if (shouldShowGameCards) {
         if (isMyDefendTurn && hasCommittedCards) {
-            log(`🛡️ Defender turn: Showing ${Object.keys(state.gameState.tableCards).length} attack card(s) on board`);
+            log(`🛡️ Defender turn: Showing ${Object.keys(tableCardsToRender).length} attack card(s) on board`);
         }
         
         // Show pending attacks first (if any)
@@ -367,7 +373,10 @@ const renderGameInternal = () => {
             committedSection.style.border = "2px solid #10b981";
             
             const committedLabel = document.createElement("div");
-            if (isMyDefendTurn) {
+            if (state.gameState.showBeatenCards) {
+                committedLabel.textContent = "✅ Beaten Cards - Showing how they were beaten";
+                committedLabel.style.color = "#10b981";
+            } else if (isMyDefendTurn) {
                 committedLabel.textContent = "🛡️ Attack Cards - Select cards to defend";
                 committedLabel.style.color = "#f59e0b";
             } else {
@@ -381,16 +390,31 @@ const renderGameInternal = () => {
             
             const committedCardsContainer = document.createElement("div");
             
-            Object.entries(state.gameState.tableCards).forEach(([attackCard, defendCard]) => {
+            // Log for debugging
+            if (state.gameState.showBeatenCards) {
+                log(`🎴 Rendering ${Object.keys(tableCardsToRender).length} beaten card pairs from snapshot`);
+            }
+            
+            Object.entries(tableCardsToRender).forEach(([attackCard, defendCard]) => {
                 const pairWrapper = document.createElement("div");
                 pairWrapper.className = "table-card-pair";
+                
+                // Add visual indicator if cards are beaten (all defended and showBeatenCards is true)
+                const isBeaten = defendCard && state.gameState.showBeatenCards;
+                if (isBeaten) {
+                    pairWrapper.classList.add("beaten-cards");
+                }
                 
                 // Attack card
                 const attackWrapper = document.createElement("div");
                 attackWrapper.className = "table-card-wrapper";
                 const attackLabel = document.createElement("div");
                 attackLabel.className = "table-card-label attack";
-                attackLabel.textContent = "Attack";
+                if (isBeaten) {
+                    attackLabel.textContent = "Attacked with";
+                } else {
+                    attackLabel.textContent = "Attack";
+                }
                 
                 const attackCardEl = createCardElement(attackCard, state.gameState.trumpSuit);
                 styleCardElement(attackCardEl, true); // Use table size
@@ -398,17 +422,28 @@ const renderGameInternal = () => {
                 attackWrapper.appendChild(attackLabel);
                 attackWrapper.appendChild(attackCardEl);
                 
-                // Arrow
+                // Arrow - make it more prominent for beaten cards
                 const arrow = document.createElement("div");
                 arrow.className = "arrow";
-                arrow.textContent = "→";
+                if (isBeaten) {
+                    arrow.textContent = "→ BEATEN BY →";
+                    arrow.style.fontWeight = "bold";
+                    arrow.style.color = "#10b981";
+                    arrow.style.fontSize = "18px";
+                } else {
+                    arrow.textContent = "→";
+                }
                 
                 // Defend card (or placeholder)
                 const defendWrapper = document.createElement("div");
                 defendWrapper.className = "table-card-wrapper";
                 const defendLabel = document.createElement("div");
                 defendLabel.className = "table-card-label";
-                defendLabel.textContent = defendCard ? "Defend" : "?";
+                if (isBeaten) {
+                    defendLabel.textContent = "Beaten by";
+                } else {
+                    defendLabel.textContent = defendCard ? "Defend" : "?";
+                }
                 if (defendCard) {
                     defendLabel.classList.add("defend");
                 } else {
@@ -418,6 +453,12 @@ const renderGameInternal = () => {
                 if (defendCard) {
                     const defendCardEl = createCardElement(defendCard, state.gameState.trumpSuit);
                     styleCardElement(defendCardEl, true); // Use table size
+                    
+                    // Add visual emphasis for beaten cards
+                    if (isBeaten) {
+                        defendCardEl.style.border = "3px solid #10b981";
+                        defendCardEl.style.boxShadow = "0 0 15px rgba(16, 185, 129, 0.6)";
+                    }
                     
                     defendWrapper.appendChild(defendLabel);
                     defendWrapper.appendChild(defendCardEl);
@@ -461,10 +502,10 @@ const renderGameInternal = () => {
             // Check if card can be selected based on attack rules
             let canSelect = false;
             if (isMyAttackTurn) {
-                const allAttackCards = [
-                    ...(state.gameState.pendingAttacks || []),
-                    ...Object.keys(state.gameState.tableCards || {})
-                ];
+                    const allAttackCards = [
+                        ...(state.gameState.pendingAttacks || []),
+                        ...Object.keys(tableCardsToRender || {})
+                    ];
                 
                 if (allAttackCards.length === 0) {
                     canSelect = true;
@@ -481,10 +522,10 @@ const renderGameInternal = () => {
                     cardDiv.style.opacity = "0.5";
                     cardDiv.style.border = "2px solid #3b82f6";
                 }
-            } else if (isMyDefendTurn) {
-                const undefendedAttackCards = Object.entries(state.gameState.tableCards || {})
-                    .filter(([_, defendCard]) => !defendCard)
-                    .map(([attackCard]) => attackCard);
+                } else if (isMyDefendTurn) {
+                    const undefendedAttackCards = Object.entries(tableCardsToRender || {})
+                        .filter(([_, defendCard]) => !defendCard)
+                        .map(([attackCard]) => attackCard);
                 
                 if (undefendedAttackCards.length > 0) {
                     const canBeatAny = canBeatAnyAttackCard(card, undefendedAttackCards, state.gameState.trumpSuit);
