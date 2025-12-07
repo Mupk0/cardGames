@@ -231,6 +231,24 @@ const updateGameStateInternal = (data) => {
             setTimeout(() => {
                 loadUserStats();
             }, 500);
+            
+            // Hide game section after showing draw message
+            setTimeout(() => {
+                const gameSection = document.getElementById("gameSection");
+                if (gameSection) {
+                    gameSection.classList.add("hidden");
+                }
+                
+                // Show search button since game is finished
+                updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+                
+                // Reset game state
+                state.gameState.finished = false;
+                state.gameState.gameId = null;
+                
+                log("✅ Draw game finished. You can search for a new game!");
+            }, 3000); // Hide after 3 seconds
+            
             return;
         }
         
