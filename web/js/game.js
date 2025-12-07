@@ -1,0 +1,423 @@
+// Game logic module
+// Handles game state updates and game actions
+
+import { state, session } from './state.js';
+import { log } from './utils.js';
+import { sendMessage } from './websocket.js';
+import { parseCard } from './cards.js';
+import { updateGameTimeDisplay, updateTurnTimeDisplay, startGameTimer, stopGameTimer } from './timers.js';
+import { renderGame, renderOpponentsHands } from './render.js';
+import { loadUserStats, updateSearchButton } from './lobby.js';
+
+export function updateGameState(data) {
+    // Update finished status
+    if (data.finished !== undefined) {
+        state.gameState.finished = data.finished;
+    }
+    
+    // Update game ID if provided
+    if (data.game_id) {
+        state.gameState.gameId = data.game_id;
+        if (!data.finished) {
+            session.save(); // Save game ID when we receive game state (only if not finished)
+        }
+    }
+    
+    // Update all game state fields
+    if (data.hand) state.gameState.hand = data.hand;
+    if (data.round !== undefined) state.gameState.round = data.round;
+    if (data.deck_size !== undefined) state.gameState.deckSize = data.deck_size;
+    if (data.current_player !== undefined) {
+        const previousCurrentPlayer = state.gameState.currentPlayer;
+        state.gameState.currentPlayer = data.current_player;
+        
+        // If current player changed, reset turn time tracking and hide End Turn button
+        if (data.current_player !== previousCurrentPlayer) {
+            // Hide End Turn button immediately when turn changes
+            const endTurnBtn = document.getElementById("endTurnBtn");
+            if (endTurnBtn) {
+                endTurnBtn.style.display = "none";
+            }
+            
+            if (data.current_player) {
+                // New current player - reset turn time tracking
+                state.gameState.lastTurnElapsedTime = 0;
+                state.gameState.lastTurnElapsedTimeUpdate = null;
+            } else {
+                // No current player - clear turn time tracking
+                state.gameState.turnElapsedTime = 0;
+                state.gameState.lastTurnElapsedTime = 0;
+                state.gameState.lastTurnElapsedTimeUpdate = null;
+            }
+        }
+        
+        // Update turn time display only if it's the logged-in user's turn
+        if (data.current_player === state.playerId) {
+            updateTurnTimeDisplay();
+        } else {
+            // Not the logged-in user's turn - hide turn time and End Turn button
+            const turnTimeEl = document.getElementById("turnTime");
+            const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
+            if (turnTimeContainer) {
+                turnTimeContainer.style.display = 'none';
+            }
+            const endTurnBtn = document.getElementById("endTurnBtn");
+            if (endTurnBtn) {
+                endTurnBtn.style.display = "none";
+            }
+        }
+    }
+    if (data.attacker_id) state.gameState.attackerId = data.attacker_id;
+    if (data.defender_id) state.gameState.defenderId = data.defender_id;
+    if (data.phase) {
+        const previousPhase = state.gameState.phase;
+        state.gameState.phase = data.phase;
+        // Hide End Turn button immediately when phase changes (attack -> defend, etc.)
+        if (previousPhase !== data.phase && previousPhase === "attack") {
+            const endTurnBtn = document.getElementById("endTurnBtn");
+            if (endTurnBtn) {
+                endTurnBtn.style.display = "none";
+            }
+        }
+    }
+    if (data.trump_card) {
+        state.gameState.trumpCard = data.trump_card;
+        // Derive trump suit from trump card
+        const parsed = parseCard(state.gameState.trumpCard);
+        state.gameState.trumpSuit = parsed.suit;
+    }
+    if (data.table_cards) state.gameState.tableCards = data.table_cards;
+    if (data.pending_attacks) state.gameState.pendingAttacks = data.pending_attacks;
+    if (data.players) state.gameState.players = data.players;
+    if (data.winner !== undefined) state.gameState.winner = data.winner;
+    
+    // Update elapsed time and set game start time for client-side timer
+    if (data.elapsed_time !== undefined) {
+        state.gameState.elapsedTime = data.elapsed_time;
+        // Set game start time based on elapsed time (calculate backwards from now)
+        if (state.gameState.gameStartTime === null && data.elapsed_time > 0) {
+            state.gameState.gameStartTime = Date.now() - (data.elapsed_time * 1000);
+        } else if (state.gameState.gameStartTime === null && data.elapsed_time === 0) {
+            // Game just started
+            state.gameState.gameStartTime = Date.now();
+        }
+        updateGameTimeDisplay();
+    }
+    
+    // Update turn elapsed time from backend (source of truth)
+    if (data.turn_elapsed_time !== undefined) {
+        // Store backend value as source of truth
+        state.gameState.turnElapsedTime = data.turn_elapsed_time;
+        state.gameState.lastTurnElapsedTime = data.turn_elapsed_time;
+        state.gameState.lastTurnElapsedTimeUpdate = Date.now();
+        
+        // Update turn time display only if it's the logged-in user's turn
+        if (data.current_player === state.playerId) {
+            updateTurnTimeDisplay();
+        } else {
+            // Not the logged-in user's turn - hide turn time
+            const turnTimeEl = document.getElementById("turnTime");
+            const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
+            if (turnTimeContainer) {
+                turnTimeContainer.style.display = 'none';
+            }
+        }
+    }
+
+    // Handle finished game
+    if (data.finished) {
+        // Stop the game timer
+        stopGameTimer();
+        
+        // Update final elapsed time
+        if (data.elapsed_time !== undefined) {
+            state.gameState.elapsedTime = data.elapsed_time;
+            updateGameTimeDisplay();
+        }
+        
+        // Clear session and don't save game ID for finished games
+        session.clearGame();
+        document.getElementById("activeGameNotice").style.display = "none";
+        
+        // Show game section to display final state
+        document.getElementById("gameSection").style.display = "block";
+        if (state.gameState.gameId) {
+            document.getElementById("gameId").textContent = state.gameState.gameId;
+        }
+        
+        // Render final game state
+        renderGame();
+        
+        log("🏁 Game finished! Updating statistics...");
+        
+        // Check if it's a draw (empty winner ID)
+        if (!data.winner || data.winner === "") {
+            const finishMessage = "🤝 Draw! Both players successfully finished with no cards remaining.";
+            log(finishMessage);
+            alert(finishMessage);
+            // Update user statistics (no change for draws)
+            setTimeout(() => {
+                loadUserStats();
+            }, 500);
+            return;
+        }
+        
+        // In Durak, the "winner" field stores the loser (durak) ID
+        const loserId = data.winner;
+        const loser = data.players ? data.players.find(p => p.id === loserId) : null;
+        const loserName = loser ? (loser.username || loserId) : (loserId || "Unknown");
+        
+        // Determine finish message - check if it was a give up or normal finish
+        let finishMessage;
+        if (loserId === state.playerId) {
+            // Current player lost
+            if (data.phase === "finished" && state.gameState.phase === "finished") {
+                // Check if player gave up (phase would be "finished" immediately)
+                finishMessage = "😔 You lost the game!";
+            } else {
+                finishMessage = "😔 You are the Durak (loser)!";
+            }
+        } else {
+            // Current player won
+            if (data.phase === "finished" && state.gameState.phase === "finished") {
+                finishMessage = `🎉 Congratulations! ${loserName} gave up. You won!`;
+            } else {
+                finishMessage = `🎉 Congratulations! ${loserName} is the Durak. You won!`;
+            }
+        }
+        
+        log(finishMessage);
+        
+        // Show alert with finish message
+        alert(finishMessage);
+        
+        // Update user statistics
+        setTimeout(() => {
+            loadUserStats();
+        }, 500);
+        
+        // Hide game section after showing final state for a few seconds
+        setTimeout(() => {
+            document.getElementById("gameSection").style.display = "none";
+            log("✅ Game finished. You can search for a new game!");
+            // Clear game state
+            state.gameState.gameId = null;
+            state.gameState.finished = false;
+            // Reset search button and show it (game is finished)
+            updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+            document.getElementById("searchStatus").textContent = "Game finished. You can search for a new game!";
+        }, 3000); // Hide after 3 seconds
+        
+        return; // Don't process further UI updates for finished games
+    }
+    
+    // Game is not finished - normal update flow
+    if (data.game_id) {
+        // Ensure game section is visible when receiving game state (reconnection scenario)
+        document.getElementById("gameSection").style.display = "block";
+        document.getElementById("gameId").textContent = data.game_id;
+        
+        // Start timer if not already running (for reconnection scenarios)
+        if (!state.gameTimeInterval && !state.gameState.finished) {
+            startGameTimer();
+        }
+        
+        // Hide active game notice since we're now in the game
+        document.getElementById("activeGameNotice").style.display = "none";
+        
+        // Hide search button since we're in an active game
+        updateSearchButton(undefined, undefined, "none");
+        
+        if (data.current_player !== undefined) {
+            log(`👤 Current player: ${data.current_player === state.playerId ? "You" : (data.current_player || "None")}`);
+        }
+        
+        log(`🎮 Active game loaded: ${data.game_id}`);
+    }
+    
+    // Always render game state
+    renderGame();
+    
+    // Render opponents' hands
+    renderOpponentsHands();
+}
+
+export function playCard(card) {
+    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        alert("Not connected");
+        return;
+    }
+
+    // Check if it's player's turn based on phase and current player
+    const isAttacker = state.gameState.attackerId === state.playerId;
+    const isDefender = state.gameState.defenderId === state.playerId;
+    const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
+    const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+    const isMyDefendTurn = state.gameState.phase === "defend" && isDefender && isCurrentPlayer;
+    
+    if (!isMyAttackTurn && !isMyDefendTurn) {
+        alert("Not your turn");
+        return;
+    }
+
+    if (state.gameState.finished) {
+        alert("Game is finished");
+        return;
+    }
+
+    if (!state.gameState.hand.includes(card)) {
+        alert("You don't have this card");
+        return;
+    }
+
+    if (isMyAttackTurn) {
+        // Attacker: select card to add to pending attacks
+        sendMessage({ type: "play_card", card: card });
+        log(`🃏 Selected card for attack: ${card}`);
+        // Optimistically add to pending attacks for immediate UI feedback
+        if (!state.gameState.pendingAttacks) {
+            state.gameState.pendingAttacks = [];
+        }
+        if (!state.gameState.pendingAttacks.includes(card)) {
+            state.gameState.pendingAttacks.push(card);
+            renderGame(); // Update UI immediately
+        }
+    } else if (isMyDefendTurn) {
+        // Defender: need to specify which attack card to beat
+        // Find an undefended attack card
+        const undefendedCards = Object.entries(state.gameState.tableCards)
+            .filter(([_, defendCard]) => !defendCard)
+            .map(([attackCard]) => attackCard);
+        
+        if (undefendedCards.length === 0) {
+            alert("No attack cards to defend");
+            return;
+        }
+        
+        // If only one undefended card, use it; otherwise let user select
+        const attackCard = undefendedCards[0]; // For now, use first undefended card
+        
+        sendMessage({
+            type: "play_card",
+            card: card,
+            attack_card: attackCard
+        });
+        log(`🛡️ Defending ${attackCard} with ${card}`);
+    }
+}
+
+export function endTurn() {
+    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        alert("Not connected");
+        return;
+    }
+
+    const isAttacker = state.gameState.attackerId === state.playerId;
+    const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
+    const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+    
+    if (!isMyAttackTurn) {
+        alert("You can only end turn when it's your turn to attack");
+        return;
+    }
+
+    if (!state.gameState.pendingAttacks || state.gameState.pendingAttacks.length === 0) {
+        alert("No cards selected to attack with");
+        return;
+    }
+
+    sendMessage({ type: "end_turn" });
+
+    log(`✅ Ending turn with ${state.gameState.pendingAttacks.length} card(s)`);
+    
+    // Hide End Turn button immediately
+    const endTurnBtn = document.getElementById("endTurnBtn");
+    if (endTurnBtn) {
+        endTurnBtn.style.display = "none";
+    }
+    
+    // Optimistically move pending attacks to table cards for immediate UI feedback
+    if (state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0) {
+        if (!state.gameState.tableCards) {
+            state.gameState.tableCards = {};
+        }
+        state.gameState.pendingAttacks.forEach(card => {
+            state.gameState.tableCards[card] = ""; // Empty string means not defended yet
+        });
+        state.gameState.pendingAttacks = []; // Clear pending attacks
+        state.gameState.phase = "defend"; // Switch to defend phase
+        renderGame(); // Update UI immediately
+    }
+}
+
+export function pickUp() {
+    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        alert("Not connected to server");
+        return;
+    }
+
+    if (!state.gameState.gameId) {
+        alert("No active game");
+        return;
+    }
+
+    if (state.gameState.finished) {
+        alert("Game is already finished");
+        return;
+    }
+
+    // Defender can pick up cards during defend or pickup phase
+    const isDefender = state.gameState.defenderId === state.playerId;
+    
+    if (!isDefender) {
+        alert("You can only pick up cards when you are the defender and in defend or pickup phase");
+        return;
+    }
+
+    // Check if there are cards on the board
+    const hasCommittedCards = state.gameState.tableCards && Object.keys(state.gameState.tableCards).length > 0;
+    const hasPendingAttacks = state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0;
+    
+    if (!hasCommittedCards && !hasPendingAttacks) {
+        alert("No cards on the board to pick up");
+        return;
+    }
+
+    sendMessage({ type: "pickup" });
+
+    log("📥 Picking up all cards from the board");
+}
+
+export function giveUp() {
+    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        alert("Not connected to server");
+        return;
+    }
+
+    if (!state.gameState.gameId) {
+        alert("No active game");
+        return;
+    }
+
+    if (state.gameState.finished) {
+        alert("Game is already finished");
+        return;
+    }
+
+    sendMessage({ type: "give_up" });
+
+    log("🏳️ You gave up. Game will end...");
+    
+    // Disable give up button immediately to prevent multiple clicks
+    const giveUpBtn = document.getElementById("giveUpBtn");
+    if (giveUpBtn) {
+        giveUpBtn.disabled = true;
+        giveUpBtn.style.opacity = "0.5";
+        giveUpBtn.style.cursor = "not-allowed";
+    }
+    
+    // Statistics will be updated when we receive the game_state with finished=true
+    // But also refresh after a delay to ensure we get the latest
+    setTimeout(loadUserStats, 1000);
+}
+
