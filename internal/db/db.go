@@ -379,6 +379,7 @@ type LobbyEntry struct {
 // LobbyUpsert adds or updates a player's lobby entry.
 // It first ensures the player exists in the players table, then updates their lobby status.
 // This function sets the player's connected status to true.
+// The playerID should be a valid user_id that exists in the users table.
 func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 	if ctx == nil {
 		var cancel context.CancelFunc
@@ -386,9 +387,21 @@ func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 		defer cancel()
 	}
 
-	// First ensure the player exists in the players table
+	// First verify that the user exists in the users table
+	// This prevents foreign key constraint violations
+	var userExists bool
+	err := QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`, playerID).Scan(&userExists)
+	if err != nil {
+		return fmt.Errorf("lobby upsert: check user exists (playerID=%s): %w", playerID, err)
+	}
+	if !userExists {
+		return fmt.Errorf("lobby upsert: user does not exist (playerID=%s): user must be registered before joining lobby", playerID)
+	}
+
+	// Now ensure the player exists in the players table
 	// Set user_id to the same as id (since player ID = user ID for authenticated users)
-	_, err := ExecContext(ctx, `
+	// Only update user_id if it's currently NULL (preserve existing user_id if set)
+	_, err = ExecContext(ctx, `
         INSERT INTO players (id, connected, user_id, updated_at)
         VALUES ($1, true, $2, now())
         ON CONFLICT (id) DO UPDATE SET 
