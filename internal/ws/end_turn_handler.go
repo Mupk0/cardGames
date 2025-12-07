@@ -127,10 +127,12 @@ func handleEndTurn(ctx context.Context, playerID string) {
 		return
 	}
 
-	// Check win condition: if player has no cards, they win (not durak)
+	// Check win condition: if player has no cards and defender can't beat, they win
 	if len(player.Hand) == 0 {
-		checkDurakWinCondition(ctx, gameState, gameID)
-		return
+		if !defenderCanBeatAttack(gs, gameState, defender) {
+			checkDurakWinCondition(ctx, gameState, gameID)
+			return
+		}
 	}
 
 	// Broadcast game state
@@ -139,4 +141,33 @@ func handleEndTurn(ctx context.Context, playerID string) {
 		broadcastGameState(ctx, p.ID, gameID)
 	}
 	util.LogInfo("End turn completed successfully", "player_id", playerID, "game_id", gameID)
+}
+
+func defenderCanBeatAttack(gs *GameState, gameState *db.GameModel, defender *db.PlayerModel) bool {
+	// Check if defender can beat attack cards before checking win condition
+	// Reload game state to get latest attack cards
+	gs.Lock()
+	attackCardsOnBoard := make(map[string]string)
+	for attackCard, defendCard := range gs.attackCards {
+		attackCardsOnBoard[attackCard] = defendCard
+	}
+	gs.Unlock()
+
+	// Check if defender can beat any attack card on the board
+	defenderCanBeat := false
+	if defender != nil && len(attackCardsOnBoard) > 0 {
+		trumpSuit := gameLogic.GetCardSuit(gameState.TrumpCard)
+		for attackCard := range attackCardsOnBoard {
+			for _, card := range defender.Hand {
+				if gameLogic.CanBeat(attackCard, card, trumpSuit) {
+					defenderCanBeat = true
+					break
+				}
+			}
+			if defenderCanBeat {
+				break
+			}
+		}
+	}
+	return defenderCanBeat
 }
