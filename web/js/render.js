@@ -354,6 +354,7 @@ const renderGameInternal = () => {
             pendingCardsContainer.style.flexWrap = "wrap";
             pendingCardsContainer.style.gap = "15px";
             pendingCardsContainer.style.justifyContent = "center";
+            pendingCardsContainer.style.marginLeft = "15px";
             
             state.gameState.pendingAttacks.forEach(card => {
                 const cardEl = createCardElement(card, state.gameState.trumpSuit);
