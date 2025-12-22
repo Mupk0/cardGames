@@ -320,6 +320,26 @@ function handleDrop(e) {
     
     // Validate card can be played (only for attack)
     if (isMyAttackTurn) {
+        // Check if adding this card would exceed defender's hand size
+        // Rule: Attacker cannot play more cards than defender has
+        const defender = state.gameState.players?.find(p => p.id === state.gameState.defenderId);
+        if (defender) {
+            const currentPending = state.gameState.pendingAttacks?.length || 0;
+            const currentCommitted = Object.keys(state.gameState.tableCards || {}).length;
+            const totalAttackCards = currentCommitted + currentPending + 1; // +1 for this new card
+            const defenderHandSize = defender.hand_size !== undefined ? defender.hand_size : (defender.hand?.length || 0);
+            
+            if (totalAttackCards > defenderHandSize) {
+                showWarning(`You cannot attack with more cards than the defender has (${defenderHandSize} cards)`);
+                // Restore card visibility if validation fails
+                if (draggedCardElement) {
+                    draggedCardElement.style.opacity = '';
+                    draggedCardElement.style.visibility = '';
+                }
+                return;
+            }
+        }
+        
         // For attack: check if card value matches existing attacks or if it's the first attack
         const allAttackCards = [
             ...(state.gameState.pendingAttacks || []),

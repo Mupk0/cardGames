@@ -135,6 +135,21 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 		}
 	}
 
+	// Check if adding this card would exceed defender's hand size
+	// Rule: Attacker cannot play more cards than defender has
+	defender := findPlayerInGame(gameState, gameState.DefenderID)
+	if defender != nil {
+		// Count total attack cards: committed + pending + this new card
+		totalAttackCards := len(gs.attackCards) + len(gs.pendingAttacks) + 1
+		defenderHandSize := len(defender.Hand)
+		
+		if totalAttackCards > defenderHandSize {
+			gs.Unlock()
+			sendErrorToPlayer(ctx, playerID, fmt.Sprintf("You cannot attack with more cards than the defender has (%d cards)", defenderHandSize))
+			return
+		}
+	}
+
 	// Add card to pending attacks (don't remove from hand yet)
 	gs.pendingAttacks = append(gs.pendingAttacks, card)
 
