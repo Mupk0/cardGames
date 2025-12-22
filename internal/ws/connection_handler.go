@@ -370,7 +370,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 				if !ok {
 					// Try to parse as string "true"/"false"
 					if readyStr, ok := m["ready"].(string); ok {
-						ready = (readyStr == "true")
+						ready = readyStr == "true"
 					} else {
 						sendErrorToPlayer(ctx, playerID, "Invalid 'ready' field: must be a boolean")
 						continue

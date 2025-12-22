@@ -15,7 +15,7 @@ import { updateGameTimeDisplay } from './timers.js';
 import { playCard } from './game.js';
 import { showWarning } from './notifications.js';
 import { withErrorBoundary } from './errorHandler.js';
-import { makeCardDraggable, reinitDropZone } from './dragDrop.js';
+import { makeCardDraggable, reinitDropZone, handleDropOnAttackCard } from './dragDrop.js';
 
 // Helper function to calculate player role and turn status
 function getPlayerTurnStatus() {
@@ -42,12 +42,10 @@ function styleCardElement(cardEl, useTableSize = false) {
     }
 }
 
-// Helper function to create trump container label
+// Helper function to create trump container label (removed - no label needed)
 function createTrumpLabel() {
-    const trumpLabel = document.createElement("div");
-    trumpLabel.className = "trump-label";
-    trumpLabel.textContent = "Trump";
-    return trumpLabel;
+    // Return empty div - labels removed per user request
+    return document.createElement("div");
 }
 
 // Helper function to create trump card container
@@ -252,24 +250,24 @@ const renderGameInternal = () => {
     
     // Create deck and trump card section at the top of the board
     const deckTrumpSection = document.createElement("div");
+    deckTrumpSection.className = "deck-trump-section";
+    deckTrumpSection.style.position = "relative";
     deckTrumpSection.style.display = "flex";
     deckTrumpSection.style.justifyContent = "center";
     deckTrumpSection.style.alignItems = "center";
-    deckTrumpSection.style.gap = "30px";
     deckTrumpSection.style.marginBottom = "20px";
     deckTrumpSection.style.padding = "15px";
-    deckTrumpSection.style.background = "#1e293b";
-    deckTrumpSection.style.borderRadius = "8px";
-    deckTrumpSection.style.border = "1px solid #334155";
+    deckTrumpSection.style.background = "transparent";
+    deckTrumpSection.style.border = "none";
+    deckTrumpSection.style.minHeight = "140px"; // Ensure enough space for trump card underneath
     
     // Deck visualization (face-down card stack)
     const deckContainer = document.createElement("div");
     deckContainer.className = "deck-container";
+    deckContainer.style.position = "relative";
+    deckContainer.style.zIndex = "10"; // Deck on top
     
-    const deckLabel = document.createElement("div");
-    deckLabel.className = "deck-label";
-    deckLabel.textContent = "Deck";
-    deckContainer.appendChild(deckLabel);
+    // Deck label removed per user request
     
     const deckCardStack = document.createElement("div");
     deckCardStack.className = "deck-card-stack";
@@ -319,9 +317,16 @@ const renderGameInternal = () => {
     deckContainer.appendChild(deckCardStack);
     deckTrumpSection.appendChild(deckContainer);
     
-    // Trump card visualization
+    // Trump card visualization - positioned underneath the deck, sliding out to the right
     if (state.gameState.trumpCard || state.gameState.trumpSuit) {
         const trumpContainer = createTrumpContainer();
+        trumpContainer.style.position = "absolute";
+        // Position relative to deck center, offset to right and down to show card sliding out
+        trumpContainer.style.left = "50%";
+        trumpContainer.style.top = "50%";
+        // Combine translation (positioning) with rotation (from CSS)
+        trumpContainer.style.transform = "translate(calc(-50% + 50px), calc(-50% + 25px)) rotate(-5deg)";
+        trumpContainer.style.zIndex = "1"; // Behind the deck
         deckTrumpSection.appendChild(trumpContainer);
     }
     
@@ -335,38 +340,24 @@ const renderGameInternal = () => {
             log(`🛡️ Defender turn: Showing ${Object.keys(tableCardsToRender).length} attack card(s) on board`);
         }
         
-        // Show pending attacks first (if any)
+        // Show pending attacks first (if any) - no labels or borders
         if (hasPendingAttacks) {
             log(`📋 Displaying ${state.gameState.pendingAttacks.length} pending attack card(s) on board`);
             const pendingSection = document.createElement("div");
             pendingSection.style.marginBottom = "20px";
             pendingSection.style.padding = "15px";
-            pendingSection.style.background = "#1e293b";
-            pendingSection.style.borderRadius = "8px";
-            pendingSection.style.border = "2px dashed #3b82f6";
-            pendingSection.style.boxShadow = "0 0 10px rgba(59, 130, 246, 0.3)";
-            
-            const pendingLabel = document.createElement("div");
-            pendingLabel.textContent = "🎯 Selected Cards (Click 'End Turn' to commit)";
-            pendingLabel.style.color = "#3b82f6";
-            pendingLabel.style.fontWeight = "bold";
-            pendingLabel.style.marginBottom = "12px";
-            pendingLabel.style.fontSize = "15px";
-            pendingSection.appendChild(pendingLabel);
+            pendingSection.style.background = "transparent";
+            pendingSection.style.border = "none";
             
             const pendingCardsContainer = document.createElement("div");
             pendingCardsContainer.style.display = "flex";
             pendingCardsContainer.style.flexWrap = "wrap";
-            pendingCardsContainer.style.gap = "12px";
+            pendingCardsContainer.style.gap = "15px";
             pendingCardsContainer.style.justifyContent = "center";
             
             state.gameState.pendingAttacks.forEach(card => {
                 const cardEl = createCardElement(card, state.gameState.trumpSuit);
-                styleCardElement(cardEl);
-                cardEl.style.opacity = "1";
-                cardEl.style.border = "2px solid #3b82f6";
-                cardEl.style.boxShadow = "0 0 8px rgba(59, 130, 246, 0.5)";
-                cardEl.style.transform = "scale(1.05)";
+                styleCardElement(cardEl, true); // Use table size
                 pendingCardsContainer.appendChild(cardEl);
             });
             
@@ -374,32 +365,21 @@ const renderGameInternal = () => {
             tableCardsEl.appendChild(pendingSection);
         }
         
-        // Show committed cards on board (attack/defend pairs)
+        // Show committed cards on board (attack/defend pairs) - defending cards above attacking cards
         if (hasCommittedCards) {
             const committedSection = document.createElement("div");
             committedSection.style.marginTop = hasPendingAttacks ? "20px" : "0";
-            committedSection.style.padding = "10px";
-            committedSection.style.background = "#1e293b";
-            committedSection.style.borderRadius = "8px";
-            committedSection.style.border = "2px solid #10b981";
-            
-            const committedLabel = document.createElement("div");
-            if (state.gameState.showBeatenCards) {
-                committedLabel.textContent = "✅ Beaten Cards - Showing how they were beaten";
-                committedLabel.style.color = "#10b981";
-            } else if (isMyDefendTurn) {
-                committedLabel.textContent = "🛡️ Attack Cards - Select cards to defend";
-                committedLabel.style.color = "#f59e0b";
-            } else {
-                committedLabel.textContent = "🎴 Cards on Board";
-                committedLabel.style.color = "#10b981";
-            }
-            committedLabel.style.fontWeight = "bold";
-            committedLabel.style.marginBottom = "12px";
-            committedLabel.style.fontSize = "15px";
-            committedSection.appendChild(committedLabel);
+            committedSection.style.padding = "15px";
+            committedSection.style.background = "transparent";
+            committedSection.style.border = "none";
             
             const committedCardsContainer = document.createElement("div");
+            committedCardsContainer.style.display = "flex";
+            committedCardsContainer.style.flexWrap = "wrap";
+            committedCardsContainer.style.gap = "15px";
+            committedCardsContainer.style.justifyContent = "center";
+            committedCardsContainer.style.alignItems = "flex-start";
+            committedCardsContainer.style.marginRight = "20px"; // Move cards right by 20px
             
             // Log for debugging
             if (state.gameState.showBeatenCards) {
@@ -409,81 +389,85 @@ const renderGameInternal = () => {
             Object.entries(tableCardsToRender).forEach(([attackCard, defendCard]) => {
                 const pairWrapper = document.createElement("div");
                 pairWrapper.className = "table-card-pair";
+                pairWrapper.style.position = "relative";
+                pairWrapper.style.display = "flex";
+                pairWrapper.style.flexDirection = "column";
+                pairWrapper.style.alignItems = "center";
+                pairWrapper.style.justifyContent = "flex-start";
                 
-                // Add visual indicator if cards are beaten (all defended and showBeatenCards is true)
-                const isBeaten = defendCard && state.gameState.showBeatenCards;
-                if (isBeaten) {
-                    pairWrapper.classList.add("beaten-cards");
-                }
-                
-                // Attack card
-                const attackWrapper = document.createElement("div");
-                attackWrapper.className = "table-card-wrapper";
-                const attackLabel = document.createElement("div");
-                attackLabel.className = "table-card-label attack";
-                if (isBeaten) {
-                    attackLabel.textContent = "Attacked with";
-                } else {
-                    attackLabel.textContent = "Attack";
-                }
-                
+                // Attack card at the bottom
                 const attackCardEl = createCardElement(attackCard, state.gameState.trumpSuit);
                 styleCardElement(attackCardEl, true); // Use table size
+                pairWrapper.appendChild(attackCardEl);
                 
-                attackWrapper.appendChild(attackLabel);
-                attackWrapper.appendChild(attackCardEl);
-                
-                // Arrow - make it more prominent for beaten cards
-                const arrow = document.createElement("div");
-                arrow.className = "arrow";
-                if (isBeaten) {
-                    arrow.textContent = "→ BEATEN BY →";
-                    arrow.style.fontWeight = "bold";
-                    arrow.style.color = "#10b981";
-                    arrow.style.fontSize = "18px";
-                } else {
-                    arrow.textContent = "→";
-                }
-                
-                // Defend card (or placeholder)
-                const defendWrapper = document.createElement("div");
-                defendWrapper.className = "table-card-wrapper";
-                const defendLabel = document.createElement("div");
-                defendLabel.className = "table-card-label";
-                if (isBeaten) {
-                    defendLabel.textContent = "Beaten by";
-                } else {
-                    defendLabel.textContent = defendCard ? "Defend" : "?";
-                }
-                if (defendCard) {
-                    defendLabel.classList.add("defend");
-                } else {
-                    defendLabel.classList.add("undefended");
-                }
-                
+                // Defending card on top, overlapping the attacking card (moved down another 50%)
                 if (defendCard) {
                     const defendCardEl = createCardElement(defendCard, state.gameState.trumpSuit);
                     styleCardElement(defendCardEl, true); // Use table size
-                    
-                    // Add visual emphasis for beaten cards
-                    if (isBeaten) {
-                        defendCardEl.style.border = "3px solid #10b981";
-                        defendCardEl.style.boxShadow = "0 0 15px rgba(16, 185, 129, 0.6)";
-                    }
-                    
-                    defendWrapper.appendChild(defendLabel);
-                    defendWrapper.appendChild(defendCardEl);
-                } else {
-                    const placeholder = document.createElement("div");
-                    placeholder.className = "placeholder-card";
-                    placeholder.textContent = "?";
-                    defendWrapper.appendChild(defendLabel);
-                    defendWrapper.appendChild(placeholder);
+                    defendCardEl.style.position = "absolute";
+                    defendCardEl.style.zIndex = "2"; // Ensure defending card is on top
+                    // Position to overlap the attacking card (moved down another 50% from previous position)
+                    // Move down by 50% of card height (50px for 100px card)
+                    defendCardEl.style.top = "50%";
+                    pairWrapper.appendChild(defendCardEl);
                 }
                 
-                pairWrapper.appendChild(attackWrapper);
-                pairWrapper.appendChild(arrow);
-                pairWrapper.appendChild(defendWrapper);
+                // Make attack card droppable if it's undefended and it's defender's turn
+                if (!defendCard) {
+                    const isDefender = state.gameState.defenderId === state.playerId;
+                    const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
+                    const isMyDefendTurn = isDefender && isCurrentPlayer;
+                    
+                    if (isMyDefendTurn && !state.gameState.finished) {
+                        // Add highlight class to the pair wrapper to show drop zone area
+                        pairWrapper.classList.add("droppable-attack-zone");
+                        attackCardEl.classList.add("droppable-attack-card");
+                        attackCardEl.setAttribute("data-attack-card", attackCard);
+                        attackCardEl.draggable = false;
+                        
+                        // Store handlers to avoid duplicates
+                        if (!attackCardEl._dropHandlersAdded) {
+                            // Add drop zone handlers
+                            const dragoverHandler = (e) => {
+                                // Always allow dragover and show visual feedback
+                                e.preventDefault();
+                                e.stopPropagation();
+                                e.dataTransfer.dropEffect = 'move';
+                                attackCardEl.classList.add("drag-over-attack");
+                                // Also enhance the pair wrapper highlight
+                                pairWrapper.classList.add("drag-over-zone");
+                            };
+                            
+                            const dragleaveHandler = (e) => {
+                                // Only remove highlight if we're actually leaving the attack card
+                                // Check if relatedTarget is not a child of the attack card
+                                if (!attackCardEl.contains(e.relatedTarget)) {
+                                    attackCardEl.classList.remove("drag-over-attack");
+                                    pairWrapper.classList.remove("drag-over-zone");
+                                }
+                            };
+                            
+                            const dropHandler = (e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                attackCardEl.classList.remove("drag-over-attack");
+                                pairWrapper.classList.remove("drag-over-zone");
+                                handleDropOnAttackCard(attackCard, e);
+                            };
+                            
+                            attackCardEl.addEventListener("dragover", dragoverHandler);
+                            attackCardEl.addEventListener("dragleave", dragleaveHandler);
+                            attackCardEl.addEventListener("drop", dropHandler);
+                            
+                            // Store handlers for cleanup if needed
+                            attackCardEl._dropHandlersAdded = true;
+                            attackCardEl._dragoverHandler = dragoverHandler;
+                            attackCardEl._dragleaveHandler = dragleaveHandler;
+                            attackCardEl._dropHandler = dropHandler;
+                        }
+                    }
+                }
+                
                 committedCardsContainer.appendChild(pairWrapper);
             });
             

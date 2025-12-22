@@ -358,7 +358,7 @@ export const updateGameState = withErrorHandling(
     { action: 'updateGameState' }
 );
 
-export function playCard(card) {
+export function playCard(card, attackCard = null) {
     // Prevent double-submission
     return preventDoubleSubmission(`playCard-${card}`, () => {
         if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
@@ -402,25 +402,29 @@ export function playCard(card) {
             }
         } else if (isMyDefendTurn) {
             // Defender: need to specify which attack card to beat
-            // Find an undefended attack card
-            const undefendedCards = Object.entries(state.gameState.tableCards)
-                .filter(([_, defendCard]) => !defendCard)
-                .map(([attackCard]) => attackCard);
+            let targetAttackCard = attackCard;
             
-            if (undefendedCards.length === 0) {
-                showWarning("No attack cards to defend");
-                return;
+            // If no attack card specified, find an undefended attack card
+            if (!targetAttackCard) {
+                const undefendedCards = Object.entries(state.gameState.tableCards)
+                    .filter(([_, defendCard]) => !defendCard)
+                    .map(([attackCard]) => attackCard);
+                
+                if (undefendedCards.length === 0) {
+                    showWarning("No attack cards to defend");
+                    return;
+                }
+                
+                // If only one undefended card, use it; otherwise let user select
+                targetAttackCard = undefendedCards[0]; // For now, use first undefended card
             }
-            
-            // If only one undefended card, use it; otherwise let user select
-            const attackCard = undefendedCards[0]; // For now, use first undefended card
             
             sendMessage({
                 type: "play_card",
                 card: card,
-                attack_card: attackCard
+                attack_card: targetAttackCard
             });
-            log(`🛡️ Defending ${attackCard} with ${card}`);
+            log(`🛡️ Defending ${targetAttackCard} with ${card}`);
         }
     });
 }

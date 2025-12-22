@@ -29,12 +29,12 @@ export function getSuitColor(suit) {
 }
 
 export function formatCardValue(value) {
-    // Format card values for display
+    // Format card values for display using Russian Cyrillic letters
     const valueMap = {
-        'A': 'A',
-        'J': 'J',
-        'Q': 'Q',
-        'K': 'K'
+        'A': 'Т', // Туз (Ace)
+        'J': 'В', // Валет (Jack)
+        'Q': 'Д', // Дама (Queen)
+        'K': 'К'  // Король (King)
     };
     return valueMap[value] || value;
 }
@@ -45,6 +45,8 @@ export function createCardElement(cardString, trumpSuit = null) {
     const suitColor = getSuitColor(suit);
     const displayValue = formatCardValue(value);
     const isTrump = trumpSuit && suit === trumpSuit;
+    const isNumeric = !['A', 'J', 'Q', 'K'].includes(value);
+    const numericValue = isNumeric ? parseInt(value) : 0;
 
     const cardDiv = document.createElement("div");
     cardDiv.className = `card ${suitColor}`;
@@ -53,16 +55,83 @@ export function createCardElement(cardString, trumpSuit = null) {
     }
     cardDiv.setAttribute("data-card", cardString);
 
+    // Top-left value
     const valueEl = document.createElement("div");
-    valueEl.className = "card-value";
+    valueEl.className = "card-value card-value-top";
     valueEl.textContent = displayValue;
-
-    const suitEl = document.createElement("div");
-    suitEl.className = "card-suit";
-    suitEl.textContent = suitSymbol;
-
     cardDiv.appendChild(valueEl);
+
+    // Top-left suit
+    const suitEl = document.createElement("div");
+    suitEl.className = "card-suit card-suit-top";
+    suitEl.textContent = suitSymbol;
     cardDiv.appendChild(suitEl);
+
+    // Bottom-right value (inverted/mirrored)
+    const valueElBottom = document.createElement("div");
+    valueElBottom.className = "card-value card-value-bottom";
+    valueElBottom.textContent = displayValue;
+    cardDiv.appendChild(valueElBottom);
+
+    // Bottom-right suit (inverted/mirrored)
+    const suitElBottom = document.createElement("div");
+    suitElBottom.className = "card-suit card-suit-bottom";
+    suitElBottom.textContent = suitSymbol;
+    cardDiv.appendChild(suitElBottom);
+
+    // Center content based on card type
+    const centerContent = document.createElement("div");
+    centerContent.className = "card-center-content";
+    
+    if (isNumeric && numericValue >= 2 && numericValue <= 10) {
+        // For number cards (6-10), show suit symbols arranged on the card
+        const symbolsContainer = document.createElement("div");
+        symbolsContainer.className = "card-suit-symbols";
+        
+        // Arrange suit symbols in a pattern similar to Russian cards
+        const symbols = [];
+        for (let i = 0; i < numericValue; i++) {
+            symbols.push(suitSymbol);
+        }
+        
+        // Create a more natural arrangement
+        symbolsContainer.style.display = "flex";
+        symbolsContainer.style.flexWrap = "wrap";
+        symbolsContainer.style.gap = "6px 8px";
+        symbolsContainer.style.padding = "25px 15px";
+        symbolsContainer.style.justifyContent = "center";
+        symbolsContainer.style.alignContent = "center";
+        symbolsContainer.style.width = "100%";
+        symbolsContainer.style.height = "100%";
+        symbolsContainer.style.boxSizing = "border-box";
+        
+        symbols.forEach(symbol => {
+            const symbolEl = document.createElement("div");
+            symbolEl.textContent = symbol;
+            symbolEl.className = suitColor;
+            symbolEl.style.fontSize = "16px";
+            symbolEl.style.lineHeight = "1";
+            symbolEl.style.width = "20px";
+            symbolEl.style.textAlign = "center";
+            symbolsContainer.appendChild(symbolEl);
+        });
+        
+        centerContent.appendChild(symbolsContainer);
+    } else if (value === 'A') {
+        // For Aces, show large suit symbol in center
+        const aceSymbol = document.createElement("div");
+        aceSymbol.className = `card-ace-symbol ${suitColor}`;
+        aceSymbol.textContent = suitSymbol;
+        centerContent.appendChild(aceSymbol);
+    } else {
+        // For face cards (J, Q, K), show large suit symbol in center
+        const faceSymbol = document.createElement("div");
+        faceSymbol.className = `card-face-symbol ${suitColor}`;
+        faceSymbol.textContent = suitSymbol;
+        centerContent.appendChild(faceSymbol);
+    }
+    
+    cardDiv.appendChild(centerContent);
 
     // Add trump indicator
     if (isTrump) {
