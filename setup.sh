@@ -61,6 +61,13 @@ else
     echo "⚠️  migrations/add_user_stats.sql not found"
 fi
 
+if [ -f "migrations/add_auth_session_id.sql" ]; then
+    psql -U "$DB_USER" -h localhost -d "$DB_NAME" -f migrations/add_auth_session_id.sql
+    echo "✅ Auth session id migration completed"
+else
+    echo "⚠️  migrations/add_auth_session_id.sql not found"
+fi
+
 echo ""
 echo "✅ Setup complete!"
 echo ""

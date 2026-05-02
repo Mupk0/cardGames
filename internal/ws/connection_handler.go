@@ -23,6 +23,16 @@ const (
 	CloseCodeTokenExpired = 4001
 	// CloseCodeRateLimited is sent when the client exceeds the per-connection message rate.
 	CloseCodeRateLimited = 4002
+	// CloseCodeSessionReplaced is sent when the account signed in elsewhere and this access token is no longer valid.
+	CloseCodeSessionReplaced = 4003
+)
+
+type accessTokenState int
+
+const (
+	accessTokenOK accessTokenState = iota
+	accessTokenExpiredOrInvalid
+	accessTokenSessionReplaced
 )
 
 // wsHandlerConnID assigns a unique id per WebSocket handler so stale defers do not remove a newer connection.
@@ -148,7 +158,24 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	if oldConn, exists := connections.connections[playerID]; exists && oldConn != nil {
 		hadExistingConnection = true
 		replaced = oldConn
-		_ = oldConn.Conn.Close()
+		newClaims, errNew := auth.ValidateToken(tokenString)
+		oldClaims, errOld := auth.ValidateToken(oldConn.Token)
+		supersede := errNew == nil && errOld == nil && oldClaims.AuthSessionID != newClaims.AuthSessionID
+		if supersede {
+			msg, _ := json.Marshal(map[string]interface{}{
+				"type":    "error",
+				"message": "You signed in from another device. This session has ended.",
+			})
+			oldConn.Mu.Lock()
+			_ = oldConn.Conn.SetWriteDeadline(time.Now().Add(wsConfig.WriteWait))
+			_ = oldConn.Conn.WriteMessage(websocket.TextMessage, msg)
+			closeMsg := websocket.FormatCloseMessage(CloseCodeSessionReplaced, "Session replaced")
+			_ = oldConn.Conn.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(wsConfig.WriteWait))
+			_ = oldConn.Conn.Close()
+			oldConn.Mu.Unlock()
+		} else {
+			_ = oldConn.Conn.Close()
+		}
 	}
 	connections.connections[playerID] = &SafeConnect{
 		Conn:     conn,
@@ -293,31 +320,34 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	subscribeForWebSocketEvents(ctx, conn, playerID)
 }
 
-// checkTokenExpiration validates the JWT token for a connection and returns true if expired.
-// Returns false if token is valid. JWT token is required for all connections.
-func checkTokenExpiration(playerID string) bool {
+// checkAccessTokenState validates the JWT and auth session for a connection.
+func checkAccessTokenState(ctx context.Context, playerID string) accessTokenState {
 	connections.Lock()
 	conn := connections.connections[playerID]
 	connections.Unlock()
 
 	if conn == nil {
-		util.LogWarn("Connection not found for token expiration check", "player_id", playerID)
-		return false
+		util.LogWarn("Connection not found for access token check", "player_id", playerID)
+		return accessTokenOK
 	}
 
 	if conn.Token == "" {
 		util.LogWarn("JWT token missing for connection", "player_id", playerID)
-		return true
+		return accessTokenExpiredOrInvalid
 	}
 
-	// Validate token - this will return an error if expired
-	_, err := auth.ValidateToken(conn.Token)
+	claims, err := auth.ValidateToken(conn.Token)
 	if err != nil {
 		util.LogWarn("JWT token expired or invalid", "player_id", playerID, "error", err)
-		return true
+		return accessTokenExpiredOrInvalid
 	}
 
-	return false
+	if err := auth.ValidateAccessSession(ctx, db.Conn, claims.UserID, claims.AuthSessionID); err != nil {
+		util.LogWarn("JWT session invalidated", "player_id", playerID, "error", err)
+		return accessTokenSessionReplaced
+	}
+
+	return accessTokenOK
 }
 
 // disconnectRateLimited closes the connection after repeated message rate violations.
@@ -371,6 +401,33 @@ func disconnectExpiredUser(ctx context.Context, playerID string) {
 	conn.Mu.Unlock()
 
 	// Cleanup connection (remove from map, etc.)
+	cleanupConnectionWithoutClose(playerID, expectID)
+}
+
+// disconnectSessionReplacedUser closes the connection when the account logged in elsewhere (auth_session_id bumped).
+func disconnectSessionReplacedUser(ctx context.Context, playerID string) {
+	util.LogInfo("Disconnecting user due to session replaced (login elsewhere)", "player_id", playerID)
+
+	connections.Lock()
+	conn := connections.connections[playerID]
+	var expectID int64
+	if conn != nil {
+		expectID = conn.ConnID
+	}
+	connections.Unlock()
+
+	if conn == nil {
+		return
+	}
+
+	sendErrorToPlayer(ctx, playerID, "You signed in from another device. This session has ended.")
+
+	conn.Mu.Lock()
+	closeMsg := websocket.FormatCloseMessage(CloseCodeSessionReplaced, "Session replaced")
+	_ = conn.Conn.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(wsConfig.WriteWait))
+	_ = conn.Conn.Close()
+	conn.Mu.Unlock()
+
 	cleanupConnectionWithoutClose(playerID, expectID)
 }
 
@@ -443,8 +500,11 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 			t := m["type"].(string)
 			util.LogDebug("Received message", "player_id", playerID, "message_type", t)
 
-			// Check if token is expired before processing message
-			if checkTokenExpiration(playerID) {
+			switch checkAccessTokenState(ctx, playerID) {
+			case accessTokenSessionReplaced:
+				disconnectSessionReplacedUser(ctx, playerID)
+				return
+			case accessTokenExpiredOrInvalid:
 				disconnectExpiredUser(ctx, playerID)
 				return
 			}
@@ -497,8 +557,11 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 		case <-done:
 			return
 		case <-ticker.C:
-			// Check token expiration periodically during ping
-			if checkTokenExpiration(playerID) {
+			switch checkAccessTokenState(ctx, playerID) {
+			case accessTokenSessionReplaced:
+				disconnectSessionReplacedUser(ctx, playerID)
+				return
+			case accessTokenExpiredOrInvalid:
 				disconnectExpiredUser(ctx, playerID)
 				return
 			}
@@ -687,6 +750,10 @@ func extractPlayerID(r *http.Request) (string, string, error) {
 
 	if err := util.ValidatePlayerID(claims.UserID); err != nil {
 		return "", "", fmt.Errorf("your session has an invalid account id; please sign in again")
+	}
+
+	if err := auth.ValidateAccessSession(r.Context(), db.Conn, claims.UserID, claims.AuthSessionID); err != nil {
+		return "", "", fmt.Errorf("invalid JWT token: session has ended; please sign in again")
 	}
 
 	util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)

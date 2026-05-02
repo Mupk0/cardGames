@@ -67,7 +67,19 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := GenerateToken(user.ID, user.Username)
+	ctx := r.Context()
+	sid, err := GetAuthSessionID(ctx, db.Conn, user.ID)
+	if err != nil {
+		util.LogError("Error reading auth session after registration", err, "user_id", user.ID)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to issue session",
+		})
+		return
+	}
+
+	token, err := GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogError("Error generating token during registration", err, "user_id", user.ID, "username", user.Username)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -78,7 +90,6 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := r.Context()
 	refreshRaw, err := CreateRefreshToken(ctx, db.Conn, user.ID)
 	if err != nil {
 		util.LogError("Error creating refresh token during registration", err, "user_id", user.ID)
@@ -153,7 +164,29 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := GenerateToken(user.ID, user.Username)
+	ctx := r.Context()
+	if err := RevokeAllRefreshTokensForUser(ctx, db.Conn, user.ID); err != nil {
+		util.LogError("Error revoking refresh tokens on login", err, "user_id", user.ID)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to issue session",
+		})
+		return
+	}
+
+	sid, err := BumpAuthSessionID(ctx, db.Conn, user.ID)
+	if err != nil {
+		util.LogError("Error bumping auth session on login", err, "user_id", user.ID)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to issue session",
+		})
+		return
+	}
+
+	token, err := GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogError("Error generating token during login", err, "user_id", user.ID, "username", user.Username)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -164,7 +197,6 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := r.Context()
 	refreshRaw, err := CreateRefreshToken(ctx, db.Conn, user.ID)
 	if err != nil {
 		util.LogError("Error creating refresh token during login", err, "user_id", user.ID)
@@ -236,7 +268,18 @@ func RefreshHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	access, err := GenerateToken(user.ID, user.Username)
+	sid, err := GetAuthSessionID(ctx, db.Conn, user.ID)
+	if err != nil {
+		util.LogError("Refresh: auth session lookup failed", err, "user_id", user.ID)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to generate token",
+		})
+		return
+	}
+
+	access, err := GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogError("Refresh: access token generation failed", err, "user_id", user.ID)
 		w.WriteHeader(http.StatusInternalServerError)

@@ -59,17 +59,20 @@ func InitJWT(opts JWTOptions) {
 
 // Claims represents the JWT access token claims.
 type Claims struct {
-	UserID   string `json:"user_id"`
-	Username string `json:"username"`
+	UserID         string `json:"user_id"`
+	Username       string `json:"username"`
+	AuthSessionID  int64  `json:"auth_sid"`
 	jwt.RegisteredClaims
 }
 
 // GenerateToken creates a short-lived access JWT with kid header (current key).
-func GenerateToken(userID, username string) (string, error) {
+// authSessionID must match users.auth_session_id for the token to be accepted.
+func GenerateToken(userID, username string, authSessionID int64) (string, error) {
 	expirationTime := time.Now().Add(accessTokenTTL)
 	claims := &Claims{
-		UserID:   userID,
-		Username: username,
+		UserID:        userID,
+		Username:      username,
+		AuthSessionID: authSessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(expirationTime),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),

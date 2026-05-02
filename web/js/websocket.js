@@ -78,6 +78,22 @@ export function connectWebSocket() {
         log("❌ Disconnected from server");
         updateConnectionStatus(false);
         
+        // Session superseded: login from another device (4003) — no refresh, no reconnect
+        if (event.code === 4003) {
+            log("🔒 Session ended: signed in elsewhere (4003)");
+            resetRetryState();
+            state.sessionExpired = true;
+            handleErrorCentralized(
+                new Error('You signed in from another device. This session has ended.'),
+                ErrorCategory.AUTHENTICATION,
+                ErrorSeverity.HIGH,
+                { closeCode: event.code, reason: event.reason },
+                true
+            );
+            logout(false);
+            return;
+        }
+
         // Token expired (4001): try refresh once, then force logout
         if (event.code === 4001) {
             log("🔒 Access token expired (4001) — attempting refresh");
