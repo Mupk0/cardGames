@@ -24,6 +24,8 @@ func handleSetReady(ctx context.Context, playerID string, ready bool) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-appCtx.Done():
+			return
 		case <-time.After(200 * time.Millisecond):
 			if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
 				util.LogInfo("Game started from set_ready", "game_id", gameID)
@@ -31,6 +33,9 @@ func handleSetReady(ctx context.Context, playerID string, ready bool) {
 				gameState, err := db.LoadGame(ctx, gameID)
 				if err != nil {
 					util.LogError("Error reloading game", err, "game_id", gameID)
+					return
+				}
+				if gameState.Finished {
 					return
 				}
 				// Initialize game state (will sync pending attacks from database)

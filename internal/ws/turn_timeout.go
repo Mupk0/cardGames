@@ -40,8 +40,14 @@ func runTurnTimeoutChecker() {
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 
-	for range ticker.C {
-		checkAllGamesForTimeout()
+	for {
+		select {
+		case <-appCtx.Done():
+			util.LogInfo("Turn timeout checker stopped")
+			return
+		case <-ticker.C:
+			checkAllGamesForTimeout()
+		}
 	}
 }
 

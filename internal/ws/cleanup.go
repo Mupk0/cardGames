@@ -132,9 +132,15 @@ func runGameStateCleanup() {
 	ticker := time.NewTicker(5 * time.Minute) // Check every 5 minutes
 	defer ticker.Stop()
 
-	for range ticker.C {
-		cleanupFinishedGames()
-		logGameStateMetrics()
+	for {
+		select {
+		case <-appCtx.Done():
+			util.LogInfo("Game state cleanup stopped")
+			return
+		case <-ticker.C:
+			cleanupFinishedGames()
+			logGameStateMetrics()
+		}
 	}
 }
 

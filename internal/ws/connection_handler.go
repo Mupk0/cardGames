@@ -204,9 +204,11 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 				select {
 				case <-ctx.Done():
 					return
+				case <-appCtx.Done():
+					return
 				case <-time.After(100 * time.Millisecond):
 					util.LogDebug("Sending game_state to reconnected player", "player_id", playerID, "game_id", activeGameID)
-					broadcastGameState(ctx, playerID, activeGameID)
+					broadcastGameStateIfActive(ctx, playerID, activeGameID)
 				}
 			}()
 			// Don't add to lobby if they have an active game
@@ -229,6 +231,8 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-appCtx.Done():
+			return
 		case <-time.After(200 * time.Millisecond):
 			if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
 				util.LogInfo("Game started, notifying all players", "game_id", gameID)
@@ -237,6 +241,9 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 				gameState, err := db.LoadGame(ctx, gameID)
 				if err != nil {
 					util.LogError("Error reloading game", err, "game_id", gameID)
+					return
+				}
+				if gameState.Finished {
 					return
 				}
 				// Initialize game state (will sync pending attacks from database)

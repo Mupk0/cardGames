@@ -57,6 +57,10 @@ func main() {
 		util.LogWarn("Failed to reset connections", "error", err)
 	}
 
+	appCtx, appStop := context.WithCancel(context.Background())
+	defer appStop()
+	ws.InitAppContext(appCtx)
+
 	// Start turn timeout checker
 	ws.StartTurnTimeoutChecker()
 
@@ -108,6 +112,7 @@ func main() {
 		<-sigint
 
 		util.LogInfo("Shutting down server...")
+		appStop()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 

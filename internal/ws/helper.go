@@ -70,6 +70,20 @@ func sendErrorToPlayer(ctx context.Context, playerID string, message string) {
 	})
 }
 
+// broadcastGameStateIfActive loads the game and sends state only if it is still
+// in progress. Used after delays (e.g. reconnect) so a finished game is not
+// broadcast (and does not recreate in-memory game state).
+func broadcastGameStateIfActive(ctx context.Context, playerID, gameID string) {
+	if ctx.Err() != nil {
+		return
+	}
+	g, err := db.LoadGame(ctx, gameID)
+	if err != nil || g.Finished {
+		return
+	}
+	broadcastGameState(ctx, playerID, gameID)
+}
+
 // sendGameStateMessage sends a game state message using the optimized structure.
 // This is more efficient than using map[string]interface{}.
 func sendGameStateMessage(playerID string, msg *GameStateMessage) {
