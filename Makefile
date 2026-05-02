@@ -33,6 +33,7 @@ test: ## Run tests
 
 clean: ## Clean build artifacts
 	@rm -f server server.exe
+	@lsof -t -i :8080 | xargs -r kill -9
 	@echo "Clean complete"
 
 clean-db: ## Clean database (drops all tables) - WARNING: This will delete all data!
