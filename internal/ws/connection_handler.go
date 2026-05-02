@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -107,8 +109,15 @@ func InitWebSocketUpgrader(allowedOrigins []string) {
 				// Allow connections without Origin header (e.g., same-origin, mobile apps)
 				return true
 			}
-			// Check if origin is in allowed list
-			return originMap[origin]
+			if originMap[origin] {
+				return true
+			}
+			// Same-host fallback: static UI and /ws are served by the same server (e.g. LAN IP).
+			if u, err := url.Parse(origin); err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host) {
+				return true
+			}
+			util.LogWarn("WebSocket origin rejected", "origin", origin, "host", r.Host)
+			return false
 		},
 		ReadBufferSize:  1024,
 		WriteBufferSize: 1024,
