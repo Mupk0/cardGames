@@ -55,6 +55,8 @@ migrate: ## Run all database migrations
 	@psql -U postgres -d cardgame -f migrations/add_game_players.sql || echo "⚠️  add_game_players.sql migration failed or already applied"
 	@echo "📝 Running add_users.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_users.sql || echo "⚠️  add_users.sql migration failed or already applied"
+	@echo "📝 Running add_refresh_tokens.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_refresh_tokens.sql || echo "⚠️  add_refresh_tokens.sql migration failed or already applied"
 	@echo "📝 Running add_user_stats.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_user_stats.sql || echo "⚠️  add_user_stats.sql migration failed or already applied"
 	@echo "📝 Running add_durak_support.sql..."

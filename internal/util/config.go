@@ -14,6 +14,8 @@ type Config struct {
 	DatabaseURL         string        // PostgresSQL connection string
 	HTTPAddr            string        // HTTP server address (host:port)
 	JWTSecret           string        // JWT secret key for token signing
+	JWTSecretPrevious   string        // Optional previous HMAC secret for rotation (validated with kid)
+	TrustProxy          bool          // If true, first X-Forwarded-For hop is used as client IP (only behind a trusted proxy)
 	AllowedOrigins      []string      // Allowed CORS origins
 	QueryTimeout        time.Duration // Database query timeout (default: 10s)
 	MaxRequestBodySize  int64         // Maximum request body size in bytes (default: 1MB)
@@ -23,6 +25,14 @@ type Config struct {
 	WebSocketPongWait    time.Duration // Time allowed to read next pong message (default: 60s)
 	WebSocketMaxMessageSize int64      // Maximum message size allowed from peer in bytes (default: 512)
 	TurnTimeoutDuration  time.Duration // Maximum time a player has for their turn (default: 30s)
+	// WebSocket message rate (token bucket per connection; 0 = disabled)
+	WSMaxMessagesPerSec float64
+	WSMessageBurst      int
+	// Max concurrent WebSocket connections per client IP (0 = unlimited). Shared NAT may hit one IP — tune carefully.
+	WSMaxConnPerIP int
+	// Access and refresh token lifetimes
+	AccessTokenTTL  time.Duration
+	RefreshTokenTTL time.Duration
 }
 
 // LoadConfig loads configuration from environment variables with sensible defaults.
@@ -66,6 +76,17 @@ func LoadConfig() *Config {
 		if len(jwtSecret) < 32 {
 			panic(fmt.Sprintf("JWT_SECRET must be at least 32 characters (got %d)", len(jwtSecret)))
 		}
+	}
+
+	jwtSecretPrevious := strings.TrimSpace(os.Getenv("JWT_SECRET_PREVIOUS"))
+	if jwtSecretPrevious != "" && len(jwtSecretPrevious) < 32 {
+		panic(fmt.Sprintf("JWT_SECRET_PREVIOUS must be at least 32 characters when set (got %d)", len(jwtSecretPrevious)))
+	}
+
+	trustProxy := false
+	if v := strings.TrimSpace(os.Getenv("TRUST_PROXY")); v == "1" ||
+		strings.EqualFold(v, "true") || strings.EqualFold(v, "yes") {
+		trustProxy = true
 	}
 
 	// CORS Allowed Origins
@@ -134,10 +155,50 @@ func LoadConfig() *Config {
 		}
 	}
 
+	// WS message rate: default 20/sec, burst 40
+	wsMaxMsgPerSec := 20.0
+	if v := strings.TrimSpace(os.Getenv("WS_MAX_MESSAGES_PER_SEC")); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 {
+			wsMaxMsgPerSec = f
+		}
+	}
+	wsMsgBurst := 40
+	if v := strings.TrimSpace(os.Getenv("WS_MESSAGE_BURST")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			wsMsgBurst = n
+		}
+	}
+
+	// Per-IP WebSocket connection cap (0 = unlimited). Default 50 to reduce NAT pain.
+	wsMaxConnPerIP := 50
+	if v := strings.TrimSpace(os.Getenv("WS_MAX_CONN_PER_IP")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			wsMaxConnPerIP = n
+		}
+	}
+
+	// Access token TTL (default 15m)
+	accessTTL := 15 * time.Minute
+	if v := strings.TrimSpace(os.Getenv("ACCESS_TOKEN_TTL")); v != "" {
+		if sec, err := strconv.Atoi(v); err == nil && sec > 0 {
+			accessTTL = time.Duration(sec) * time.Second
+		}
+	}
+
+	// Refresh token TTL (default 168h = 7d)
+	refreshTTL := 168 * time.Hour
+	if v := strings.TrimSpace(os.Getenv("REFRESH_TOKEN_TTL")); v != "" {
+		if sec, err := strconv.Atoi(v); err == nil && sec > 0 {
+			refreshTTL = time.Duration(sec) * time.Second
+		}
+	}
+
 	return &Config{
 		DatabaseURL:           dbURL,
 		HTTPAddr:              httpAddr,
 		JWTSecret:             jwtSecret,
+		JWTSecretPrevious:     jwtSecretPrevious,
+		TrustProxy:            trustProxy,
 		AllowedOrigins:        allowedOrigins,
 		QueryTimeout:          queryTimeout,
 		MaxRequestBodySize:    maxRequestBodySize,
@@ -146,5 +207,10 @@ func LoadConfig() *Config {
 		WebSocketPongWait:     wsPongWait,
 		WebSocketMaxMessageSize: wsMaxMessageSize,
 		TurnTimeoutDuration:   turnTimeoutDuration,
+		WSMaxMessagesPerSec:   wsMaxMsgPerSec,
+		WSMessageBurst:        wsMsgBurst,
+		WSMaxConnPerIP:        wsMaxConnPerIP,
+		AccessTokenTTL:        accessTTL,
+		RefreshTokenTTL:       refreshTTL,
 	}
 }

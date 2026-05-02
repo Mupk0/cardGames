@@ -1,6 +1,6 @@
 module github.com/example/cardgame-backend
 
-go 1.24.0
+go 1.25.0
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.0
@@ -10,6 +10,7 @@ require (
 	github.com/swaggo/http-swagger v1.3.4
 	github.com/swaggo/swag v1.16.6
 	golang.org/x/crypto v0.45.0
+	golang.org/x/time v0.15.0
 )
 
 require (

@@ -4,7 +4,7 @@
 import { state } from './state.js';
 import { log } from './utils.js';
 import { updateConnectionStatus } from './ui.js';
-import { logout } from './auth.js';
+import { logout, tryRefreshSession } from './auth.js';
 import { loadUserStats, getActiveGame, updateLobby, handleNewGame, handleActiveGame, handleUserInfo, handleError } from './lobby.js';
 import { updateGameState } from './game.js';
 import { handleError as handleErrorCentralized, ErrorCategory, ErrorSeverity } from './errorHandler.js';
@@ -78,19 +78,28 @@ export function connectWebSocket() {
         log("❌ Disconnected from server");
         updateConnectionStatus(false);
         
-        // Check if close code indicates token expiration (4001)
+        // Token expired (4001): try refresh once, then force logout
         if (event.code === 4001) {
-            log("🔒 Session expired - token expired (close code: 4001)");
-            resetRetryState(); // Stop retry attempts
-            state.sessionExpired = true;
-            handleErrorCentralized(
-                new Error('Session expired'),
-                ErrorCategory.AUTHENTICATION,
-                ErrorSeverity.HIGH,
-                { closeCode: event.code, reason: event.reason },
-                true
-            );
-            logout(true);
+            log("🔒 Access token expired (4001) — attempting refresh");
+            resetRetryState();
+            (async () => {
+                const renewed = await tryRefreshSession();
+                if (renewed) {
+                    log("✅ Session renewed via refresh token");
+                    state.sessionExpired = false;
+                    connectWebSocket();
+                    return;
+                }
+                state.sessionExpired = true;
+                handleErrorCentralized(
+                    new Error('Session expired'),
+                    ErrorCategory.AUTHENTICATION,
+                    ErrorSeverity.HIGH,
+                    { closeCode: event.code, reason: event.reason },
+                    true
+                );
+                logout(true);
+            })();
             return;
         }
         

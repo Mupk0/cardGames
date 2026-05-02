@@ -12,6 +12,14 @@ type contextKey string
 
 const requestIDKey contextKey = "request_id"
 
+// trustProxyForRateLimit mirrors config TRUST_PROXY for ClientIP in rate limiting.
+var trustProxyForRateLimit bool
+
+// SetRateLimitTrustProxy sets whether X-Forwarded-For is trusted for per-IP rate limits.
+func SetRateLimitTrustProxy(trust bool) {
+	trustProxyForRateLimit = trust
+}
+
 // RequestIDMiddleware adds a unique request ID to each HTTP request.
 // The request ID is added to the response header and can be accessed via context.
 func RequestIDMiddleware(next http.Handler) http.Handler {
@@ -62,11 +70,7 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 func RateLimitMiddleware(limiter *RateLimiter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Get client IP
-			ip := r.RemoteAddr
-			if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-				ip = forwarded
-			}
+			ip := ClientIP(r, trustProxyForRateLimit)
 
 			if !limiter.Allow(ip) {
 				http.Error(w, "Rate limit exceeded. Please try again later.", http.StatusTooManyRequests)

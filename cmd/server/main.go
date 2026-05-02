@@ -43,11 +43,25 @@ func main() {
 
 	cfg := util.LoadConfig()
 
-	// Initialize JWT with secret from config
-	auth.InitJWT(cfg.JWTSecret)
+	util.SetRateLimitTrustProxy(cfg.TrustProxy)
+
+	// Initialize JWT with secrets, TTLs, and key IDs for access tokens
+	auth.InitJWT(auth.JWTOptions{
+		CurrentSecret:     cfg.JWTSecret,
+		PreviousSecret:    cfg.JWTSecretPrevious,
+		AccessTokenTTL:    cfg.AccessTokenTTL,
+		CurrentKeyID:      "current",
+		PreviousKeyID:     "previous",
+	})
+
+	// Refresh token lifetime for opaque tokens
+	auth.InitRefreshTTL(cfg.RefreshTokenTTL)
 
 	// Initialize WebSocket upgrader with allowed origins
 	ws.InitWebSocketUpgrader(cfg.AllowedOrigins)
+
+	ws.InitWSClientIPTrust(cfg.TrustProxy)
+	ws.InitWSIPConnLimit(cfg.WSMaxConnPerIP)
 
 	// Initialize WebSocket configuration
 	ws.InitWebSocketConfig(
@@ -56,6 +70,8 @@ func main() {
 		cfg.WebSocketPongWait,
 		cfg.WebSocketMaxMessageSize,
 		cfg.TurnTimeoutDuration,
+		cfg.WSMaxMessagesPerSec,
+		cfg.WSMessageBurst,
 	)
 	util.LogInfo("WebSocket configuration initialized",
 		"reconnect_grace_period", cfg.ReconnectGracePeriod,
@@ -63,6 +79,10 @@ func main() {
 		"pong_wait", cfg.WebSocketPongWait,
 		"max_message_size", cfg.WebSocketMaxMessageSize,
 		"turn_timeout", cfg.TurnTimeoutDuration,
+		"messages_per_sec", cfg.WSMaxMessagesPerSec,
+		"message_burst", cfg.WSMessageBurst,
+		"max_conn_per_ip", cfg.WSMaxConnPerIP,
+		"trust_proxy", cfg.TrustProxy,
 	)
 
 	// Initialize database
@@ -98,7 +118,8 @@ func main() {
 	ws.StartGameStateCleanup()
 
 	// Create rate limiters
-	authRateLimiter := util.NewRateLimiter(5, time.Minute) // 5 requests per minute for auth endpoints
+	authRateLimiter := util.NewRateLimiter(5, time.Minute)        // register / login
+	refreshRateLimiter := util.NewRateLimiter(30, time.Minute) // refresh endpoint
 
 	mux := http.NewServeMux()
 
@@ -114,6 +135,9 @@ func main() {
 
 	loginHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(auth.LoginHandler))
 	mux.Handle("/api/login", loginHandler)
+
+	refreshHandler := util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(auth.RefreshHandler))
+	mux.Handle("/api/refresh", refreshHandler)
 
 	// WebSocket (will check auth in handler)
 	mux.HandleFunc("/ws", ws.WebSocketHandler)

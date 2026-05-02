@@ -52,6 +52,7 @@ export async function register() {
             if (data.status === "ok") {
                 state.sessionExpired = false;
                 state.authToken = data.data.token;
+                state.refreshToken = data.data.refresh_token || '';
                 state.playerId = data.data.user_id;
                 state.username = data.data.username;
                 session.save();
@@ -97,6 +98,7 @@ export async function login() {
             if (data.status === "ok") {
                 state.sessionExpired = false;
                 state.authToken = data.data.token;
+                state.refreshToken = data.data.refresh_token || '';
                 state.playerId = data.data.user_id;
                 state.username = data.data.username;
                 session.save();
@@ -124,6 +126,7 @@ export function logout(isExpired = false) {
     }
     
     state.authToken = '';
+    state.refreshToken = '';
     state.playerId = '';
     state.username = '';
     state.gameState.gameId = null;
@@ -261,5 +264,32 @@ export async function restoreSession() {
         updateAuthUI(true);
         connectWebSocket();
     }
+}
+
+/** Exchange refresh token for new access + refresh pair. Returns true if session was renewed. */
+export async function tryRefreshSession() {
+    if (!state.refreshToken) {
+        return false;
+    }
+    try {
+        const response = await fetch("/api/refresh", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({ refresh_token: state.refreshToken })
+        });
+        const data = await response.json();
+        if (data.status === "ok" && data.data && data.data.token) {
+            state.authToken = data.data.token;
+            if (data.data.refresh_token) {
+                state.refreshToken = data.data.refresh_token;
+            }
+            session.save();
+            return true;
+        }
+    } catch (e) {
+        log("Refresh request failed: " + e);
+    }
+    return false;
 }
 

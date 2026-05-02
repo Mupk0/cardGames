@@ -28,9 +28,11 @@ type GameState struct {
 
 // SafeConnect wraps a WebSocket connection with thread-safe access.
 type SafeConnect struct {
-	Conn  *websocket.Conn
-	Mu    sync.Mutex
-	Token string // JWT token for this connection (required for all connections)
+	Conn     *websocket.Conn
+	Mu       sync.Mutex
+	Token    string // JWT access token for this connection (required for all connections)
+	ClientIP string // IP used for per-IP connection limits (may be empty if limits disabled)
+	ConnID   int64  // unique per WebSocketHandler invocation; avoids stale cleanup removing a replacement connection
 }
 
 // sendToPlayer sends a message to a specific player via WebSocket.
@@ -58,7 +60,7 @@ func sendToPlayer(ctx context.Context, playerID string, data map[string]interfac
 	if err != nil {
 		util.LogError("Error writing message", err, "player_id", playerID)
 		// Now safe to call cleanup (no locked mutex)
-		cleanupConnection(playerID)
+		cleanupConnection(playerID, c.ConnID)
 	}
 }
 
@@ -108,7 +110,7 @@ func sendGameStateMessage(playerID string, msg *GameStateMessage) {
 
 	if err != nil {
 		util.LogError("Error writing game state message", err, "player_id", playerID)
-		cleanupConnection(playerID)
+		cleanupConnection(playerID, c.ConnID)
 	}
 }
 

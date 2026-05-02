@@ -76,7 +76,7 @@ func notifyNewGame(ctx context.Context, playerID, gameID string) {
 
 	if err != nil {
 		util.LogError("Error writing new_game message", err, "player_id", playerID, "game_id", gameID)
-		cleanupConnection(playerID)
+		cleanupConnection(playerID, c.ConnID)
 	}
 }
 
@@ -113,7 +113,8 @@ func broadcastLobby(ctx context.Context) {
 		if err != nil {
 			util.LogError("Error writing lobby_update", err, "player_id", pid)
 			// Cleanup will handle the disconnect with grace period
-			go cleanupConnection(pid)
+			cid := c.ConnID
+			go cleanupConnection(pid, cid)
 		}
 	}
 }

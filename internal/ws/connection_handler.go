@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/example/cardgame-backend/internal/auth"
@@ -14,12 +15,18 @@ import (
 	"github.com/example/cardgame-backend/internal/lobby"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/gorilla/websocket"
+	"golang.org/x/time/rate"
 )
 
 const (
 	// CloseCodeTokenExpired is the WebSocket close code for token expiration (4000-4999 range for application-specific codes)
 	CloseCodeTokenExpired = 4001
+	// CloseCodeRateLimited is sent when the client exceeds the per-connection message rate.
+	CloseCodeRateLimited = 4002
 )
+
+// wsHandlerConnID assigns a unique id per WebSocket handler so stale defers do not remove a newer connection.
+var wsHandlerConnID int64
 
 var upgrader = websocket.Upgrader{
 	CheckOrigin:     func(r *http.Request) bool { return true }, // Default: allow all (will be overridden by InitWebSocketUpgrader)
@@ -35,6 +42,9 @@ type WebSocketConfig struct {
 	PingPeriod           time.Duration // Calculated as (PongWait * 9) / 10
 	MaxMessageSize       int64
 	TurnTimeoutDuration  time.Duration
+	// MessageRateLimiter: average messages per second (0 = no limit); burst is separate
+	MessagesPerSec float64
+	MessageBurst   int
 }
 
 var wsConfig = WebSocketConfig{
@@ -61,13 +71,15 @@ var pendingDisconnects = struct {
 
 // InitWebSocketConfig initializes WebSocket configuration from the provided config.
 // This should be called during application startup.
-func InitWebSocketConfig(reconnectGracePeriod, writeWait, pongWait time.Duration, maxMessageSize int64, turnTimeoutDuration time.Duration) {
+func InitWebSocketConfig(reconnectGracePeriod, writeWait, pongWait time.Duration, maxMessageSize int64, turnTimeoutDuration time.Duration, messagesPerSec float64, messageBurst int) {
 	wsConfig.ReconnectGracePeriod = reconnectGracePeriod
 	wsConfig.WriteWait = writeWait
 	wsConfig.PongWait = pongWait
 	wsConfig.PingPeriod = (pongWait * 9) / 10 // Ping period must be less than pong wait
 	wsConfig.MaxMessageSize = maxMessageSize
 	wsConfig.TurnTimeoutDuration = turnTimeoutDuration
+	wsConfig.MessagesPerSec = messagesPerSec
+	wsConfig.MessageBurst = messageBurst
 }
 
 // InitWebSocketUpgrader initializes the WebSocket upgrader with allowed origins.
@@ -110,24 +122,44 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	clientIP := WSClientIP(r)
+
+	connections.Lock()
+	oldForProbe := connections.connections[playerID]
+	connections.Unlock()
+	if !wsProbeIP(clientIP, oldForProbe) {
+		util.LogWarn("WebSocket per-IP connection limit exceeded", "ip", clientIP, "player_id", playerID)
+		http.Error(w, "Too many connections from this address. Try again later.", http.StatusTooManyRequests)
+		return
+	}
+
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		util.LogError("WebSocket upgrade error", err, "player_id", playerID)
 		return
 	}
 
+	connID := atomic.AddInt64(&wsHandlerConnID, 1)
+
 	connections.Lock()
 	// Check if player had an existing connection (indicates reconnection)
 	hadExistingConnection := false
+	var replaced *SafeConnect
 	if oldConn, exists := connections.connections[playerID]; exists && oldConn != nil {
 		hadExistingConnection = true
+		replaced = oldConn
 		_ = oldConn.Conn.Close()
 	}
 	connections.connections[playerID] = &SafeConnect{
-		Conn:  conn,
-		Token: tokenString, // Store token for expiration checks
+		Conn:     conn,
+		Token:    tokenString,
+		ClientIP: clientIP,
+		ConnID:   connID,
 	}
 	connections.Unlock()
+	wsCommitIP(replaced, clientIP)
+
+	defer cleanupConnection(playerID, connID)
 
 	// Cancel any pending disconnect timer if player reconnects
 	wasReconnecting := false
@@ -257,8 +289,6 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	// Cleanup on exit
-	defer cleanupConnection(playerID)
 	// Subscribe for events
 	subscribeForWebSocketEvents(ctx, conn, playerID)
 }
@@ -290,6 +320,28 @@ func checkTokenExpiration(playerID string) bool {
 	return false
 }
 
+// disconnectRateLimited closes the connection after repeated message rate violations.
+func disconnectRateLimited(ctx context.Context, playerID string) {
+	util.LogWarn("Disconnecting user due to message rate limit", "player_id", playerID)
+	connections.Lock()
+	conn := connections.connections[playerID]
+	var expectID int64
+	if conn != nil {
+		expectID = conn.ConnID
+	}
+	connections.Unlock()
+	if conn == nil {
+		return
+	}
+	sendErrorToPlayer(ctx, playerID, "Message rate limit exceeded. Slow down or reconnect.")
+	conn.Mu.Lock()
+	closeMsg := websocket.FormatCloseMessage(CloseCodeRateLimited, "Rate limited")
+	_ = conn.Conn.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(wsConfig.WriteWait))
+	_ = conn.Conn.Close()
+	conn.Mu.Unlock()
+	cleanupConnectionWithoutClose(playerID, expectID)
+}
+
 // disconnectExpiredUser disconnects a user whose JWT token has expired.
 // It closes the WebSocket connection with a specific close code that the frontend can detect.
 func disconnectExpiredUser(ctx context.Context, playerID string) {
@@ -297,6 +349,10 @@ func disconnectExpiredUser(ctx context.Context, playerID string) {
 
 	connections.Lock()
 	conn := connections.connections[playerID]
+	var expectID int64
+	if conn != nil {
+		expectID = conn.ConnID
+	}
 	connections.Unlock()
 
 	if conn == nil {
@@ -315,7 +371,7 @@ func disconnectExpiredUser(ctx context.Context, playerID string) {
 	conn.Mu.Unlock()
 
 	// Cleanup connection (remove from map, etc.)
-	cleanupConnectionWithoutClose(playerID)
+	cleanupConnectionWithoutClose(playerID, expectID)
 }
 
 // subscribeForWebSocketEvents subscribes to WebSocket events and handles message routing.
@@ -323,10 +379,22 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 	// Start ping ticker
 	ticker := time.NewTicker(wsConfig.PingPeriod)
 	defer ticker.Stop()
+	burst := wsConfig.MessageBurst
+	if burst <= 0 && wsConfig.MessagesPerSec > 0 {
+		burst = int(wsConfig.MessagesPerSec) + 10
+		if burst < 5 {
+			burst = 5
+		}
+	}
+	var msgLimiter *rate.Limiter
+	if wsConfig.MessagesPerSec > 0 {
+		msgLimiter = rate.NewLimiter(rate.Limit(wsConfig.MessagesPerSec), burst)
+	}
 	// Start reader goroutine
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		rateStrikes := 0
 		// Use the raw connection for reading (reading is safe without mutex as it's single-threaded per connection)
 		// The SafeConnect mutex is only needed for writes which can happen concurrently
 		for {
@@ -345,6 +413,17 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 				}
 				return
 			}
+
+			if msgLimiter != nil && !msgLimiter.Allow() {
+				rateStrikes++
+				sendErrorToPlayer(ctx, playerID, "Too many messages. Slow down.")
+				if rateStrikes >= 5 {
+					disconnectRateLimited(ctx, playerID)
+					return
+				}
+				continue
+			}
+			rateStrikes = 0
 
 			var m WebSocketMessage
 			// Use standard json.Unmarshal for incoming messages (less frequent than outgoing)
@@ -464,16 +543,25 @@ func removePlayerFromLobby(playerID string) {
 // It immediately removes the player from the lobby (stops game search) and
 // starts a grace period timer (ReconnectGracePeriod) before marking them as disconnected,
 // allowing time for reconnection to active games.
-func cleanupConnection(playerID string) {
+func cleanupConnection(playerID string, expectConnID int64) {
 	connections.Lock()
 	connExists := false
 	var connToClose *SafeConnect
+	var releaseIP string
 	if conn, exists := connections.connections[playerID]; exists {
+		if expectConnID != 0 && conn.ConnID != expectConnID {
+			connections.Unlock()
+			return
+		}
 		connExists = true
 		connToClose = conn
+		releaseIP = conn.ClientIP
 		delete(connections.connections, playerID)
 	}
 	connections.Unlock()
+	if releaseIP != "" {
+		wsReleaseIP(releaseIP)
+	}
 	// Close connection with mutex protection to avoid race with writes
 	if connToClose != nil {
 		connToClose.Mu.Lock()
@@ -500,14 +588,23 @@ func cleanupConnection(playerID string) {
 // cleanupConnectionWithoutClose removes a player's connection from the connections map
 // without closing it (useful when connection is already closed with a specific close code).
 // It immediately removes the player from the lobby (stops game search).
-func cleanupConnectionWithoutClose(playerID string) {
+func cleanupConnectionWithoutClose(playerID string, expectConnID int64) {
 	connections.Lock()
 	connExists := false
-	if _, exists := connections.connections[playerID]; exists {
+	var releaseIP string
+	if conn, exists := connections.connections[playerID]; exists {
+		if expectConnID != 0 && conn.ConnID != expectConnID {
+			connections.Unlock()
+			return
+		}
 		connExists = true
+		releaseIP = conn.ClientIP
 		delete(connections.connections, playerID)
 	}
 	connections.Unlock()
+	if releaseIP != "" {
+		wsReleaseIP(releaseIP)
+	}
 	// Only process cleanup if connection existed
 	if connExists {
 		// Immediately remove from lobby to stop game search

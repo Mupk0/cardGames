@@ -67,7 +67,6 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Generate JWT token
 	token, err := GenerateToken(user.ID, user.Username)
 	if err != nil {
 		util.LogError("Error generating token during registration", err, "user_id", user.ID, "username", user.Username)
@@ -79,13 +78,26 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx := r.Context()
+	refreshRaw, err := CreateRefreshToken(ctx, db.Conn, user.ID)
+	if err != nil {
+		util.LogError("Error creating refresh token during registration", err, "user_id", user.ID)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to issue session",
+		})
+		return
+	}
+
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(JSONResponse{
 		Status: "ok",
 		Data: map[string]interface{}{
-			"token":    token,
-			"user_id":  user.ID,
-			"username": user.Username,
+			"token":         token,
+			"refresh_token": refreshRaw,
+			"user_id":       user.ID,
+			"username":      user.Username,
 		},
 	})
 }
@@ -141,10 +153,92 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Generate JWT token
 	token, err := GenerateToken(user.ID, user.Username)
 	if err != nil {
 		util.LogError("Error generating token during login", err, "user_id", user.ID, "username", user.Username)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to generate token",
+		})
+		return
+	}
+
+	ctx := r.Context()
+	refreshRaw, err := CreateRefreshToken(ctx, db.Conn, user.ID)
+	if err != nil {
+		util.LogError("Error creating refresh token during login", err, "user_id", user.ID)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to issue session",
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(JSONResponse{
+		Status: "ok",
+		Data: map[string]interface{}{
+			"token":         token,
+			"refresh_token": refreshRaw,
+			"user_id":       user.ID,
+			"username":      user.Username,
+		},
+	})
+}
+
+// RefreshHandler exchanges a refresh token for a new access token and rotated refresh token.
+func RefreshHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Method not allowed",
+		})
+		return
+	}
+
+	var req struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.RefreshToken == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "JSON body with refresh_token is required",
+		})
+		return
+	}
+
+	ctx := r.Context()
+
+	userID, newRefresh, err := RotateRefreshToken(ctx, db.Conn, req.RefreshToken)
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Invalid or expired refresh token",
+		})
+		return
+	}
+
+	user, err := GetUserByID(db.Conn, userID)
+	if err != nil {
+		util.LogError("Refresh: user lookup failed", err, "user_id", userID)
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(JSONResponse{
+			Status:  "error",
+			Message: "Failed to load user",
+		})
+		return
+	}
+
+	access, err := GenerateToken(user.ID, user.Username)
+	if err != nil {
+		util.LogError("Refresh: access token generation failed", err, "user_id", user.ID)
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(JSONResponse{
 			Status:  "error",
@@ -157,9 +251,10 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(JSONResponse{
 		Status: "ok",
 		Data: map[string]interface{}{
-			"token":    token,
-			"user_id":  user.ID,
-			"username": user.Username,
+			"token":         access,
+			"refresh_token": newRefresh,
+			"user_id":       user.ID,
+			"username":      user.Username,
 		},
 	})
 }

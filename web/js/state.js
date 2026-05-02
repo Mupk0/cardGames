@@ -43,7 +43,8 @@ const _state = {
     gameTimeInterval: null,
     playerId: '',
     username: '',
-    authToken: ''
+    authToken: '',
+    refreshToken: ''
 };
 
 // Listener storage: Map<path, Set<listeners>>
@@ -334,6 +335,7 @@ export const stateManager = {
         _state.playerId = '';
         _state.username = '';
         _state.authToken = '';
+        _state.refreshToken = '';
         
         // Notify all listeners
         notifyGlobalListeners('*', _state, oldState);
@@ -347,6 +349,9 @@ export const session = {
             localStorage.setItem('authToken', state.authToken);
             localStorage.setItem('playerId', state.playerId);
             localStorage.setItem('username', state.username);
+            if (state.refreshToken) {
+                localStorage.setItem('refreshToken', state.refreshToken);
+            }
             if (state.gameState.gameId) {
                 localStorage.setItem('gameId', state.gameState.gameId);
             }
@@ -357,12 +362,16 @@ export const session = {
         const token = localStorage.getItem('authToken');
         const pid = localStorage.getItem('playerId');
         const uname = localStorage.getItem('username');
+        const refresh = localStorage.getItem('refreshToken');
         const gid = localStorage.getItem('gameId');
 
         if (token && pid && uname) {
             state.authToken = token;
             state.playerId = pid;
             state.username = uname;
+            if (refresh) {
+                state.refreshToken = refresh;
+            }
             if (gid) {
                 state.gameState.gameId = gid;
             }
@@ -375,6 +384,7 @@ export const session = {
         localStorage.removeItem('authToken');
         localStorage.removeItem('playerId');
         localStorage.removeItem('username');
+        localStorage.removeItem('refreshToken');
         localStorage.removeItem('gameId');
     },
 
