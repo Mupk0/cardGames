@@ -1,5 +1,21 @@
 // Package main is the entry point for the card game server.
-// It sets up HTTP routes, WebSocket handlers, and starts the HTTP server.
+//
+//	@title						Card game API
+//	@version					1.0
+//	@description				HTTP API for registration, login, and health. Gameplay is real-time over WebSocket at /ws (JWT required).\n\n**WebSocket:** see `docs/websocket_messages.md` in the repository for full client/server message formats and field rules.
+//	@contact.name				API Support
+//	@license.name				MIT
+//	@host						localhost:8080
+//	@BasePath					/
+//	@schemes					http https
+//
+//	@tag.name					health
+//	@tag.description			Liveness and database connectivity
+//
+//	@tag.name					auth
+//	@tag.description			Registration and login (JWT issuance)
+//
+//go:generate go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./main.go -o ../../docs --parseDependency --parseInternal
 package main
 
 import (
@@ -11,10 +27,14 @@ import (
 	"syscall"
 	"time"
 
+	_ "github.com/example/cardgame-backend/docs"
+
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/example/cardgame-backend/internal/ws"
+
+	httpSwagger "github.com/swaggo/http-swagger"
 )
 
 func main() {
@@ -82,6 +102,9 @@ func main() {
 
 	mux := http.NewServeMux()
 
+	// OpenAPI/Swagger UI (generated spec: docs/swagger.json)
+	mux.Handle("/swagger/", httpSwagger.WrapHandler)
+
 	// Health check endpoint
 	mux.HandleFunc("/health", healthCheckHandler)
 
@@ -146,6 +169,14 @@ func main() {
 }
 
 // healthCheckHandler provides a health check endpoint for monitoring.
+//
+//	@Summary		Health check
+//	@Description	Returns 200 with body `ok` if the database is reachable; 503 otherwise.
+//	@Tags			health
+//	@Produce		plain
+//	@Success		200	{string}	string	"ok"
+//	@Failure		503	{string}	string	"unhealthy: database connection failed"
+//	@Router			/health [get]
 func healthCheckHandler(w http.ResponseWriter, _ *http.Request) {
 	// Check database connection
 	if err := db.Conn.Ping(); err != nil {

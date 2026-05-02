@@ -1,4 +1,4 @@
-.PHONY: help setup build run test clean clean-db migrate migrate-up migrate-status dev lint fmt vet
+.PHONY: help setup build run test clean clean-db migrate migrate-up migrate-status dev lint fmt vet swagger
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -15,6 +15,10 @@ setup: ## Setup database and run migrations
 		createdb cardgame 2>/dev/null || true; \
 		$(MAKE) migrate; \
 	fi
+
+swagger: ## Regenerate OpenAPI docs (docs/swagger.json, docs/swagger.yaml)
+	@go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./cmd/server/main.go -o ./docs --parseDependency --parseInternal
+	@echo "Swagger docs updated under ./docs"
 
 build: ## Build the server binary
 	@echo "Building server..."
@@ -65,6 +69,8 @@ migrate: ## Run all database migrations
 	@psql -U postgres -d cardgame -f migrations/remove_max_rounds.sql || echo "⚠️  remove_max_rounds.sql migration failed or already applied"
 	@echo "📝 Running add_performance_indexes.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_performance_indexes.sql || echo "⚠️  add_performance_indexes.sql migration failed or already applied"
+	@echo "📝 Running add_query_optimization.sql..."
+	@psql -U postgres -d cardgame -f migrations/add_query_optimization.sql || echo "⚠️  add_query_optimization.sql migration failed or already applied"
 	@echo "📝 Running add_turn_start_time.sql..."
 	@psql -U postgres -d cardgame -f migrations/add_turn_start_time.sql || echo "⚠️  add_turn_start_time.sql migration failed or already applied"
 	@echo "📝 Running add_trump_card.sql..."

@@ -17,8 +17,18 @@ type JSONResponse struct {
 }
 
 // RegisterHandler handles user registration requests.
-// Expects POST request with JSON body containing username, email (optional), and password.
-// Returns a JWT token and user info on success.
+//
+//	@Summary		Register a new user
+//	@Description	Creates an account and returns a JWT. Rate limit: 5 requests/minute per IP.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		RegisterRequest	true	"Registration payload"
+//	@Success		201		{object}	AuthSuccessResponse
+//	@Failure		400		{object}	ErrorResponse
+//	@Failure		405		{object}	ErrorResponse
+//	@Failure		500		{object}	ErrorResponse
+//	@Router			/api/register [post]
 func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
@@ -81,8 +91,19 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // LoginHandler handles user login requests.
-// Expects POST request with JSON body containing username and password.
-// Returns a JWT token and user info on successful authentication.
+//
+//	@Summary		Login
+//	@Description	Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		LoginRequest	true	"Credentials"
+//	@Success		200		{object}	AuthSuccessResponse
+//	@Failure		400		{object}	ErrorResponse
+//	@Failure		401		{object}	ErrorResponse
+//	@Failure		405		{object}	ErrorResponse
+//	@Failure		500		{object}	ErrorResponse
+//	@Router			/api/login [post]
 func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
