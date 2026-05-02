@@ -192,6 +192,35 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 		return
 	}
 
+	// Finished games: never add or sync in-memory gameStates (avoids resurrecting entries after clearGameState).
+	if gameState.Finished {
+		pendingAttacks := make([]string, len(gameState.PendingAttacks))
+		copy(pendingAttacks, gameState.PendingAttacks)
+		tableCards := make(map[string]string)
+
+		players := make([]PlayerInfo, 0, len(gameState.Players))
+		for _, p := range gameState.Players {
+			username := getUsernameForPlayerID(p.ID)
+			players = append(players, PlayerInfo{
+				ID:       p.ID,
+				Username: username,
+				HandSize: len(p.Hand),
+			})
+		}
+
+		msg := buildGameStateMessage(
+			gameID,
+			player.Hand,
+			gameState,
+			tableCards,
+			pendingAttacks,
+			players,
+			nil,
+		)
+		sendGameStateMessage(playerID, msg)
+		return
+	}
+
 	// Get table cards for current round (attack/defend pairs) and pending attacks
 	gameStates.Lock()
 	gs, exists := gameStates.states[gameID]
