@@ -588,6 +588,10 @@ func extractPlayerID(r *http.Request) (string, string, error) {
 		return "", "", fmt.Errorf("invalid JWT token: %w", err)
 	}
 
+	if err := util.ValidatePlayerID(claims.UserID); err != nil {
+		return "", "", fmt.Errorf("invalid user id in token: %w", err)
+	}
+
 	util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)
 	return claims.UserID, tokenString, nil
 }

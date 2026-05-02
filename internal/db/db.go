@@ -90,6 +90,51 @@ type GameModel struct {
 	TurnStartTime   time.Time           // When the current player's turn started (UTC)
 }
 
+// validateGameModelForPersistence checks game ID, player UUIDs, and card strings before save/load.
+func validateGameModelForPersistence(g *GameModel) error {
+	if g == nil {
+		return fmt.Errorf("game is nil")
+	}
+	if err := util.ValidateGameID(g.ID); err != nil {
+		return fmt.Errorf("id: %w", err)
+	}
+	if err := util.ValidateOptionalPlayerID(g.CurrentPlayerID); err != nil {
+		return fmt.Errorf("current_player_id: %w", err)
+	}
+	if err := util.ValidateOptionalPlayerID(g.AttackerID); err != nil {
+		return fmt.Errorf("attacker_id: %w", err)
+	}
+	if err := util.ValidateOptionalPlayerID(g.DefenderID); err != nil {
+		return fmt.Errorf("defender_id: %w", err)
+	}
+	if err := util.ValidateOptionalPlayerID(g.WinnerID); err != nil {
+		return fmt.Errorf("winner_id: %w", err)
+	}
+	if g.TrumpCard != "" {
+		if err := util.ValidateCard(g.TrumpCard); err != nil {
+			return fmt.Errorf("trump_card: %w", err)
+		}
+	}
+	if err := util.ValidateCards(g.Deck); err != nil {
+		return fmt.Errorf("deck: %w", err)
+	}
+	if err := util.ValidateCards(g.PendingAttacks); err != nil {
+		return fmt.Errorf("pending_attacks: %w", err)
+	}
+	if err := util.ValidateCards(g.DiscardedCards); err != nil {
+		return fmt.Errorf("discarded_cards: %w", err)
+	}
+	for i, p := range g.Players {
+		if err := util.ValidatePlayerID(p.ID); err != nil {
+			return fmt.Errorf("player[%d] id: %w", i, err)
+		}
+		if err := util.ValidateCards(p.Hand); err != nil {
+			return fmt.Errorf("player[%d] hand: %w", i, err)
+		}
+	}
+	return nil
+}
+
 // SaveGame saves or updates the complete game state including all players' hands.
 // It uses a transaction to ensure atomicity. If the game already exists, it updates it.
 // This function also ensures players exist in the players table and links them to users.
@@ -98,6 +143,10 @@ func SaveGame(ctx context.Context, game *GameModel) error {
 		var cancel context.CancelFunc
 		ctx, cancel = WithTimeout()
 		defer cancel()
+	}
+
+	if err := validateGameModelForPersistence(game); err != nil {
+		return fmt.Errorf("save game: validation failed: %w", err)
 	}
 
 	tx, err := BeginTx(ctx, nil)
@@ -257,6 +306,10 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 		defer cancel()
 	}
 
+	if err := util.ValidateGameID(gameID); err != nil {
+		return nil, fmt.Errorf("load game: %w", err)
+	}
+
 	gm := &GameModel{ID: gameID}
 	row := QueryRowContext(ctx, `
 		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time
@@ -367,6 +420,10 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 		return nil, fmt.Errorf("load game: rows error (gameID=%s): %w", gameID, err)
 	}
 
+	if err := validateGameModelForPersistence(gm); err != nil {
+		return nil, fmt.Errorf("load game: persisted state invalid (gameID=%s): %w", gameID, err)
+	}
+
 	return gm, nil
 }
 
@@ -385,6 +442,10 @@ func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 		var cancel context.CancelFunc
 		ctx, cancel = WithTimeout()
 		defer cancel()
+	}
+
+	if err := util.ValidatePlayerID(playerID); err != nil {
+		return fmt.Errorf("lobby upsert: %w", err)
 	}
 
 	// First verify that the user exists in the users table
@@ -466,6 +527,10 @@ func LobbyRemove(ctx context.Context, playerID string) error {
 		defer cancel()
 	}
 
+	if err := util.ValidatePlayerID(playerID); err != nil {
+		return fmt.Errorf("lobby remove: %w", err)
+	}
+
 	_, err := ExecContext(ctx, `DELETE FROM lobby WHERE player_id=$1`, playerID)
 	if err != nil {
 		return fmt.Errorf("lobby remove: remove player from lobby (playerID=%s): %w", playerID, err)
@@ -502,6 +567,9 @@ func UpdatePlayerConnected(ctx context.Context, playerID string, connected bool)
 		ctx, cancel = WithTimeout()
 		defer cancel()
 	}
+	if err := util.ValidatePlayerID(playerID); err != nil {
+		return fmt.Errorf("update player connected: %w", err)
+	}
 	_, err := ExecContext(ctx, `
 		UPDATE players 
 		SET connected = $1, updated_at = now()
@@ -527,6 +595,9 @@ func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error
 		ctx, cancel = WithTimeout()
 		defer cancel()
 	}
+	if err := util.ValidatePlayerID(playerID); err != nil {
+		return "", fmt.Errorf("get active game for player: %w", err)
+	}
 	// Query database to find active game for player
 	rows, err := QueryContext(ctx, `
 		SELECT game_id FROM game_players 
@@ -546,6 +617,10 @@ func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error
 	var gameID string
 	if err := rows.Scan(&gameID); err != nil {
 		return "", fmt.Errorf("get active game for player: scan game ID (playerID=%s): %w", playerID, err)
+	}
+
+	if err := util.ValidateGameID(gameID); err != nil {
+		return "", fmt.Errorf("get active game for player: invalid game id in database: %w", err)
 	}
 
 	return gameID, nil
@@ -570,6 +645,9 @@ func GetActiveGames() ([]string, error) {
 		if err := rows.Scan(&gameID); err != nil {
 			return nil, fmt.Errorf("get active games: scan game ID: %w", err)
 		}
+		if err := util.ValidateGameID(gameID); err != nil {
+			return nil, fmt.Errorf("get active games: invalid game id %q: %w", gameID, err)
+		}
 		gameIDs = append(gameIDs, gameID)
 	}
 
@@ -587,6 +665,12 @@ func RemovePlayerFromGame(ctx context.Context, playerID, gameID string) error {
 		var cancel context.CancelFunc
 		ctx, cancel = WithTimeout()
 		defer cancel()
+	}
+	if err := util.ValidatePlayerID(playerID); err != nil {
+		return fmt.Errorf("remove player from game: %w", err)
+	}
+	if err := util.ValidateGameID(gameID); err != nil {
+		return fmt.Errorf("remove player from game: %w", err)
 	}
 	_, err := ExecContext(ctx, `DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID)
 	if err != nil {

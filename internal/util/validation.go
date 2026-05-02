@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -38,6 +40,35 @@ func ValidateCard(card string) error {
 		return fmt.Errorf("invalid card format: %s (expected format: value + suit, e.g., AS, 10H, KD)", card)
 	}
 	return nil
+}
+
+// ValidateCards validates every card in a slice using ValidateCard.
+func ValidateCards(cards []string) error {
+	for i, c := range cards {
+		if err := ValidateCard(c); err != nil {
+			return fmt.Errorf("cards[%d]: %w", i, err)
+		}
+	}
+	return nil
+}
+
+// ValidatePlayerID checks that the ID is a non-empty UUID (same format as users.id / players.id).
+func ValidatePlayerID(playerID string) error {
+	if playerID == "" {
+		return fmt.Errorf("player ID cannot be empty")
+	}
+	if _, err := uuid.Parse(playerID); err != nil {
+		return fmt.Errorf("invalid player ID: %w", err)
+	}
+	return nil
+}
+
+// ValidateOptionalPlayerID validates playerID with ValidatePlayerID when non-empty.
+func ValidateOptionalPlayerID(playerID string) error {
+	if playerID == "" {
+		return nil
+	}
+	return ValidatePlayerID(playerID)
 }
 
 // ValidateGameID validates that a game ID is in the correct format.
