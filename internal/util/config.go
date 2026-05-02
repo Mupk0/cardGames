@@ -37,7 +37,7 @@ func LoadConfig() *Config {
 
 	// Validate database URL format
 	if !strings.HasPrefix(dbURL, "postgres://") && !strings.HasPrefix(dbURL, "postgresql://") {
-		panic(fmt.Sprintf("Invalid DATABASE_URL format: must start with postgres:// or postgresql://"))
+		panic("Invalid DATABASE_URL format: must start with postgres:// or postgresql://")
 	}
 
 	httpAddr := os.Getenv("HTTP_ADDR")

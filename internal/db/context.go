@@ -31,11 +31,6 @@ func ExecContext(ctx context.Context, query string, args ...interface{}) (sql.Re
 	return Conn.ExecContext(ctx, query, args...)
 }
 
-// QueryContext executes a query that returns rows with context and timeout.
-func QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) {
-	return Conn.QueryContext(ctx, query, args...)
-}
-
 // QueryRowContext executes a query that returns a single row with context and timeout.
 func QueryRowContext(ctx context.Context, query string, args ...interface{}) *sql.Row {
 	return Conn.QueryRowContext(ctx, query, args...)

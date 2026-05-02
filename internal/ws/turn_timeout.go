@@ -10,11 +10,6 @@ import (
 	"github.com/example/cardgame-backend/internal/util"
 )
 
-// TurnTimeoutDuration returns the configured turn timeout duration
-func TurnTimeoutDuration() time.Duration {
-	return wsConfig.TurnTimeoutDuration
-}
-
 var (
 	timeoutCheckerRunning bool
 	timeoutCheckerMutex   sync.Mutex
@@ -100,15 +95,14 @@ func checkGameTimeout(ctx context.Context, gameID string) {
 	elapsed := nowUTC.Sub(turnStartUTC)
 
 	// Check if timeout exceeded
-	if elapsed >= TurnTimeoutDuration() {
+	if elapsed >= wsConfig.TurnTimeoutDuration {
 		util.LogInfo("Turn timeout detected", "game_id", gameID, "current_player", gameState.CurrentPlayerID, "elapsed", elapsed)
-		handleTurnTimeout(ctx, gameID, gameState)
+		handleTurnTimeout(ctx, gameID)
 	}
 }
 
 // handleTurnTimeout handles the timeout based on the current phase and player role
-func handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
-	// Reload game state to get latest state
+func handleTurnTimeout(ctx context.Context, gameID string) {
 	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogError("Error reloading game for timeout handling", err, "game_id", gameID)
