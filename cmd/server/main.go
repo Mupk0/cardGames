@@ -52,6 +52,16 @@ func main() {
 	db.InitQueryTimeout(cfg.QueryTimeout)
 	util.LogInfo("Database query timeout configured", "timeout", cfg.QueryTimeout)
 
+	prepCtx, prepCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	if err := db.PrepareStatements(prepCtx); err != nil {
+		prepCancel()
+		util.LogError("Failed to prepare database statements", err)
+		os.Exit(1)
+	}
+	prepCancel()
+	defer db.ClosePreparedStatements()
+	util.LogInfo("Database prepared statements ready")
+
 	// Reset all connections on server startup
 	if err := db.ResetAllConnections(); err != nil {
 		util.LogWarn("Failed to reset connections", "error", err)

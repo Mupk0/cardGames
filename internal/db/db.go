@@ -293,7 +293,11 @@ func SaveGame(ctx context.Context, game *GameModel) error {
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("save game: commit (gameID=%s): %w", game.ID, err)
+	}
+	InvalidateActiveGameListCache()
+	return nil
 }
 
 // LoadGame retrieves a complete game state from the database by game ID.
@@ -311,9 +315,7 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	}
 
 	gm := &GameModel{ID: gameID}
-	row := QueryRowContext(ctx, `
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time
-		FROM games WHERE id=$1`, gameID)
+	row := queryRowLoadGameMeta(ctx, gameID)
 
 	var attackerID, defenderID, phase, trumpCard sql.NullString
 	var deckJSON, pendingAttacksJSON, discardedCardsJSON []byte
@@ -386,11 +388,7 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	// TrumpSuit is no longer stored - derive from TrumpCard when needed
 
 	// Load players from game_players table and join with players table to get connected status
-	rows, err := QueryContext(ctx, `
-		SELECT gp.player_id, gp.hand, COALESCE(p.connected, false) as connected
-		FROM game_players gp
-		LEFT JOIN players p ON gp.player_id = p.id
-		WHERE gp.game_id=$1`, gameID)
+	rows, err := queryLoadGamePlayers(ctx, gameID)
 	if err != nil {
 		return nil, fmt.Errorf("load game: query game_players (gameID=%s): %w", gameID, err)
 	}
@@ -451,7 +449,7 @@ func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 	// First verify that the user exists in the users table
 	// This prevents foreign key constraint violations
 	var userExists bool
-	err := QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`, playerID).Scan(&userExists)
+	err := queryRowUserExists(ctx, playerID).Scan(&userExists)
 	if err != nil {
 		return fmt.Errorf("lobby upsert: check user exists (playerID=%s): %w", playerID, err)
 	}
@@ -462,28 +460,17 @@ func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 	// Now ensure the player exists in the players table
 	// Set user_id to the same as id (since player ID = user ID for authenticated users)
 	// Only update user_id if it's currently NULL (preserve existing user_id if set)
-	_, err = ExecContext(ctx, `
-        INSERT INTO players (id, connected, user_id, updated_at)
-        VALUES ($1, true, $2, now())
-        ON CONFLICT (id) DO UPDATE SET 
-            connected = true, 
-            user_id = COALESCE(players.user_id, EXCLUDED.user_id),
-            updated_at = now()
-    `, playerID, playerID)
+	_, err = execLobbyEnsurePlayer(ctx, playerID)
 	if err != nil {
 		return fmt.Errorf("lobby upsert: ensure player exists (playerID=%s): %w", playerID, err)
 	}
 
-	// Now insert/update in lobby
-	_, err = ExecContext(ctx, `
-        INSERT INTO lobby (player_id, ready, updated_at)
-        VALUES ($1, $2, now())
-        ON CONFLICT (player_id) DO UPDATE SET ready=$2, updated_at=now()
-    `, playerID, ready)
+	_, err = execLobbyUpsertRow(ctx, playerID, ready)
 	if err != nil {
 		return fmt.Errorf("lobby upsert: upsert lobby entry (playerID=%s, ready=%v): %w", playerID, ready, err)
 	}
 
+	invalidateLobbyListCache()
 	return nil
 }
 
@@ -496,7 +483,11 @@ func LobbyList(ctx context.Context) ([]LobbyEntry, error) {
 		defer cancel()
 	}
 
-	rows, err := QueryContext(ctx, `SELECT player_id, ready FROM lobby`)
+	if cached, ok := lobbyListCachedCopy(); ok {
+		return cached, nil
+	}
+
+	rows, err := queryLobbyList(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("lobby list: query lobby: %w", err)
 	}
@@ -515,6 +506,7 @@ func LobbyList(ctx context.Context) ([]LobbyEntry, error) {
 		return nil, fmt.Errorf("lobby list: rows error: %w", err)
 	}
 
+	storeLobbyListCache(res)
 	return res, nil
 }
 
@@ -531,10 +523,11 @@ func LobbyRemove(ctx context.Context, playerID string) error {
 		return fmt.Errorf("lobby remove: %w", err)
 	}
 
-	_, err := ExecContext(ctx, `DELETE FROM lobby WHERE player_id=$1`, playerID)
+	_, err := execLobbyRemove(ctx, playerID)
 	if err != nil {
 		return fmt.Errorf("lobby remove: remove player from lobby (playerID=%s): %w", playerID, err)
 	}
+	invalidateLobbyListCache()
 	return nil
 }
 
@@ -556,6 +549,8 @@ func ResetAllConnections() error {
 		return fmt.Errorf("reset all connections: clear lobby: %w", err)
 	}
 
+	invalidateLobbyListCache()
+	InvalidateActiveGameListCache()
 	util.LogInfo("Reset all player connections and cleared lobby")
 	return nil
 }
@@ -570,11 +565,7 @@ func UpdatePlayerConnected(ctx context.Context, playerID string, connected bool)
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return fmt.Errorf("update player connected: %w", err)
 	}
-	_, err := ExecContext(ctx, `
-		UPDATE players 
-		SET connected = $1, updated_at = now()
-		WHERE id = $2
-	`, connected, playerID)
+	_, err := execUpdatePlayerConnected(ctx, connected, playerID)
 	if err != nil {
 		return fmt.Errorf("update player connected (playerID=%s, connected=%v): %w", playerID, connected, err)
 	}
@@ -598,13 +589,7 @@ func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return "", fmt.Errorf("get active game for player: %w", err)
 	}
-	// Query database to find active game for player
-	rows, err := QueryContext(ctx, `
-		SELECT game_id FROM game_players 
-		WHERE player_id = $1 
-		AND game_id IN (SELECT id FROM games WHERE finished = false)
-		LIMIT 1
-	`, playerID)
+	rows, err := queryGetActiveGameForPlayer(ctx, playerID)
 	if err != nil {
 		return "", fmt.Errorf("get active game for player: query (playerID=%s): %w", playerID, err)
 	}
@@ -628,12 +613,14 @@ func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error
 
 // GetActiveGames returns all active (non-finished) game IDs from the database.
 func GetActiveGames() ([]string, error) {
+	if cached, ok := activeGameIDsCachedCopy(); ok {
+		return cached, nil
+	}
+
 	ctx, cancel := WithTimeout()
 	defer cancel()
 
-	rows, err := QueryContext(ctx, `
-		SELECT id FROM games WHERE finished = false
-	`)
+	rows, err := queryGetActiveGames(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get active games: query: %w", err)
 	}
@@ -655,6 +642,34 @@ func GetActiveGames() ([]string, error) {
 		return nil, fmt.Errorf("get active games: rows error: %w", err)
 	}
 
+	storeActiveGameIDsCache(gameIDs)
+	return gameIDs, nil
+}
+
+// GetFinishedGameIDs returns ids of finished games (for cleanup and metrics).
+func GetFinishedGameIDs(ctx context.Context) ([]string, error) {
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = WithTimeout()
+		defer cancel()
+	}
+	rows, err := queryGetFinishedGames(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get finished games: query: %w", err)
+	}
+	defer rows.Close()
+
+	var gameIDs []string
+	for rows.Next() {
+		var gameID string
+		if err := rows.Scan(&gameID); err != nil {
+			return nil, fmt.Errorf("get finished games: scan: %w", err)
+		}
+		gameIDs = append(gameIDs, gameID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get finished games: rows: %w", err)
+	}
 	return gameIDs, nil
 }
 
@@ -672,7 +687,7 @@ func RemovePlayerFromGame(ctx context.Context, playerID, gameID string) error {
 	if err := util.ValidateGameID(gameID); err != nil {
 		return fmt.Errorf("remove player from game: %w", err)
 	}
-	_, err := ExecContext(ctx, `DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`, playerID, gameID)
+	_, err := execRemovePlayerFromGame(ctx, playerID, gameID)
 	if err != nil {
 		return fmt.Errorf("remove player from game (playerID=%s, gameID=%s): %w", playerID, gameID, err)
 	}

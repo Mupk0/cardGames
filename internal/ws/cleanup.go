@@ -2,8 +2,6 @@
 package ws
 
 import (
-	"context"
-	"fmt"
 	"runtime"
 	"sync"
 	"time"
@@ -56,7 +54,7 @@ func GetGameStateMetrics() GameStateMetrics {
 	// Get actual finished games from database to accurately count
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
-	finishedGameIDs, err := getFinishedGames(ctx)
+	finishedGameIDs, err := db.GetFinishedGameIDs(ctx)
 	if err == nil {
 		finishedCount = 0
 		for _, gameID := range finishedGameIDs {
@@ -79,31 +77,6 @@ func GetGameStateMetrics() GameStateMetrics {
 		TotalGamesCount:    len(gameStates.states),
 		MemoryUsageBytes:   totalSize,
 	}
-}
-
-// getFinishedGames retrieves all finished game IDs from the database
-func getFinishedGames(ctx context.Context) ([]string, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id FROM games WHERE finished = true`)
-	if err != nil {
-		return nil, fmt.Errorf("get finished games: query: %w", err)
-	}
-	defer rows.Close()
-
-	var gameIDs []string
-	for rows.Next() {
-		var gameID string
-		if err := rows.Scan(&gameID); err != nil {
-			util.LogWarn("Error scanning finished game ID", "error", err)
-			continue
-		}
-		gameIDs = append(gameIDs, gameID)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("get finished games: rows error: %w", err)
-	}
-
-	return gameIDs, nil
 }
 
 // StartGameStateCleanup starts a background goroutine that periodically cleans up finished games
@@ -150,7 +123,7 @@ func cleanupFinishedGames() {
 	defer cancel()
 
 	// Get all finished game IDs from database
-	finishedGameIDs, err := getFinishedGames(ctx)
+	finishedGameIDs, err := db.GetFinishedGameIDs(ctx)
 	if err != nil {
 		util.LogWarn("Error getting finished games for cleanup", "error", err)
 		return
