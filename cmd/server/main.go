@@ -15,7 +15,7 @@
 //	@tag.name					auth
 //	@tag.description			Registration and login (JWT issuance)
 //
-//go:generate go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./main.go -o ../../docs --parseDependency --parseInternal
+//go:generate go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./main.go -o ../../swagger --parseDependency --parseInternal
 package main
 
 import (
@@ -27,7 +27,7 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/example/cardgame-backend/docs"
+	_ "github.com/example/cardgame-backend/swagger"
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
@@ -102,7 +102,7 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// OpenAPI/Swagger UI (generated spec: docs/swagger.json)
+	// OpenAPI/Swagger UI (generated spec: swagger/swagger.json)
 	mux.Handle("/swagger/", httpSwagger.WrapHandler)
 
 	// Health check endpoint

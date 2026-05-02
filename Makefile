@@ -16,9 +16,9 @@ setup: ## Setup database and run migrations
 		$(MAKE) migrate; \
 	fi
 
-swagger: ## Regenerate OpenAPI docs (docs/swagger.json, docs/swagger.yaml)
-	@go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./cmd/server/main.go -o ./docs --parseDependency --parseInternal
-	@echo "Swagger docs updated under ./docs"
+swagger: ## Regenerate OpenAPI docs (swagger/swagger.json, swagger/swagger.yaml)
+	@go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./cmd/server/main.go -o ./swagger --parseDependency --parseInternal
+	@echo "Swagger docs updated under ./swagger"
 
 build: ## Build the server binary
 	@echo "Building server..."

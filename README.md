@@ -344,9 +344,9 @@ TURN_TIMEOUT_DURATION=30
 
 ## Additional Documentation
 
-- [IMPROVEMENTS.md](IMPROVEMENTS.md) - Recommended improvements and roadmap
-- [SECURITY_FIXES.md](SECURITY_FIXES.md) - Security features and implementation details
-- [STRUCTURED_LOGGING.md](STRUCTURED_LOGGING.md) - Logging implementation guide
+- [IMPROVEMENTS.md](docs/IMPROVEMENTS.md) - Recommended improvements and roadmap
+- [SECURITY_FIXES.md](docs/SECURITY_FIXES.md) - Security features and implementation details
+- [STRUCTURED_LOGGING.md](docs/STRUCTURED_LOGGING.md) - Logging implementation guide
 
 ## License
 
