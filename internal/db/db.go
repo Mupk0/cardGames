@@ -96,40 +96,40 @@ func validateGameModelForPersistence(g *GameModel) error {
 		return fmt.Errorf("game is nil")
 	}
 	if err := util.ValidateGameID(g.ID); err != nil {
-		return fmt.Errorf("id: %w", err)
+		return fmt.Errorf("game id: %w", err)
 	}
 	if err := util.ValidateOptionalPlayerID(g.CurrentPlayerID); err != nil {
-		return fmt.Errorf("current_player_id: %w", err)
+		return fmt.Errorf("current player id: %w", err)
 	}
 	if err := util.ValidateOptionalPlayerID(g.AttackerID); err != nil {
-		return fmt.Errorf("attacker_id: %w", err)
+		return fmt.Errorf("attacker id: %w", err)
 	}
 	if err := util.ValidateOptionalPlayerID(g.DefenderID); err != nil {
-		return fmt.Errorf("defender_id: %w", err)
+		return fmt.Errorf("defender id: %w", err)
 	}
 	if err := util.ValidateOptionalPlayerID(g.WinnerID); err != nil {
-		return fmt.Errorf("winner_id: %w", err)
+		return fmt.Errorf("winner id: %w", err)
 	}
 	if g.TrumpCard != "" {
 		if err := util.ValidateCard(g.TrumpCard); err != nil {
-			return fmt.Errorf("trump_card: %w", err)
+			return fmt.Errorf("trump card: %w", err)
 		}
 	}
 	if err := util.ValidateCards(g.Deck); err != nil {
 		return fmt.Errorf("deck: %w", err)
 	}
 	if err := util.ValidateCards(g.PendingAttacks); err != nil {
-		return fmt.Errorf("pending_attacks: %w", err)
+		return fmt.Errorf("pending attacks: %w", err)
 	}
 	if err := util.ValidateCards(g.DiscardedCards); err != nil {
-		return fmt.Errorf("discarded_cards: %w", err)
+		return fmt.Errorf("discarded cards: %w", err)
 	}
 	for i, p := range g.Players {
 		if err := util.ValidatePlayerID(p.ID); err != nil {
-			return fmt.Errorf("player[%d] id: %w", i, err)
+			return fmt.Errorf("player #%d id: %w", i+1, err)
 		}
 		if err := util.ValidateCards(p.Hand); err != nil {
-			return fmt.Errorf("player[%d] hand: %w", i, err)
+			return fmt.Errorf("player #%d hand: %w", i+1, err)
 		}
 	}
 	return nil
@@ -146,7 +146,7 @@ func SaveGame(ctx context.Context, game *GameModel) error {
 	}
 
 	if err := validateGameModelForPersistence(game); err != nil {
-		return fmt.Errorf("save game: validation failed: %w", err)
+		return fmt.Errorf("cannot save game: %w", err)
 	}
 
 	tx, err := BeginTx(ctx, nil)
@@ -421,7 +421,7 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	}
 
 	if err := validateGameModelForPersistence(gm); err != nil {
-		return nil, fmt.Errorf("load game: persisted state invalid (gameID=%s): %w", gameID, err)
+		return nil, fmt.Errorf("saved game data is inconsistent (game %s): %w", gameID, err)
 	}
 
 	return gm, nil

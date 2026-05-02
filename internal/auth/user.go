@@ -11,6 +11,7 @@ import (
 	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -59,18 +60,16 @@ func CheckPasswordHash(password, hash string) bool {
 // Validates input, hashes the password, and stores the user in the database.
 // Returns the created User or an error if validation or database operation fails.
 func CreateUser(username, email, password string) (*User, error) {
-	// Validate input using validation utilities
 	if err := util.ValidateUsername(username); err != nil {
-		return nil, fmt.Errorf("create user: invalid username: %w", err)
+		return nil, err
 	}
 	if err := util.ValidatePassword(password); err != nil {
-		return nil, fmt.Errorf("create user: invalid password: %w", err)
+		return nil, err
 	}
 
-	// Hash password
 	passwordHash, err := HashPassword(password)
 	if err != nil {
-		return nil, fmt.Errorf("create user: hash password: %w", err)
+		return nil, fmt.Errorf("could not create account; please try again")
 	}
 
 	// Generate user ID
@@ -93,7 +92,11 @@ func CreateUser(username, email, password string) (*User, error) {
 	defer cancel()
 	err = db.QueryRowContext(ctx, insertUserQuery, userID, username, emailPtr, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
-		return nil, fmt.Errorf("create user: insert into database (username=%s): %w", username, err)
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			return nil, fmt.Errorf("that username is already taken — choose another")
+		}
+		return nil, fmt.Errorf("could not create account; please try again")
 	}
 
 	return user, nil

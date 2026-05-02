@@ -41,7 +41,7 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(JSONResponse{
 			Status:  "error",
-			Message: "Invalid request body",
+			Message: "Request body must be JSON with username, password, and optional email",
 		})
 		return
 	}
@@ -104,7 +104,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(JSONResponse{
 			Status:  "error",
-			Message: "Invalid request body",
+			Message: "Request body must be JSON with username and password",
 		})
 		return
 	}

@@ -350,14 +350,14 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 			// Use standard json.Unmarshal for incoming messages (less frequent than outgoing)
 			if err := json.Unmarshal(msg, &m); err != nil {
 				util.LogError("Error unmarshalling message", err, "player_id", playerID)
-				sendErrorToPlayer(ctx, playerID, "Invalid message format: failed to parse JSON")
+				sendErrorToPlayer(ctx, playerID, "Message must be valid JSON (a single object such as {\"type\":\"play_card\", ...})")
 				continue
 			}
 
 			// Validate message structure and fields
 			if err := ValidateWebSocketMessage(m); err != nil {
 				util.LogWarn("Invalid message received", "player_id", playerID, "error", err, "message", m)
-				sendErrorToPlayer(ctx, playerID, fmt.Sprintf("Invalid message: %s", err.Error()))
+				sendErrorToPlayer(ctx, playerID, err.Error())
 				continue
 			}
 
@@ -589,7 +589,7 @@ func extractPlayerID(r *http.Request) (string, string, error) {
 	}
 
 	if err := util.ValidatePlayerID(claims.UserID); err != nil {
-		return "", "", fmt.Errorf("invalid user id in token: %w", err)
+		return "", "", fmt.Errorf("your session has an invalid account id; please sign in again")
 	}
 
 	util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)

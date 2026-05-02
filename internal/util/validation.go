@@ -29,15 +29,16 @@ const (
 	MaxGameIDLength = 100
 )
 
+// CardFormatHelp is a short hint shown in card-related validation errors.
+const CardFormatHelp = "Use rank + suit with no space, e.g. AS (ace of spades), 10H, KD. Ranks: 2–9, 10, J, Q, K, A. Suits: S, H, D, C."
+
 // ValidateCard validates that a card string is in the correct format.
-// Format: value (2-9, 10, A, J, Q, K) + suit (S, H, D, C)
-// Examples: "AS", "10H", "KD", "2C"
 func ValidateCard(card string) error {
 	if card == "" {
-		return fmt.Errorf("card cannot be empty")
+		return fmt.Errorf("card cannot be empty. %s", CardFormatHelp)
 	}
 	if !cardRegex.MatchString(card) {
-		return fmt.Errorf("invalid card format: %s (expected format: value + suit, e.g., AS, 10H, KD)", card)
+		return fmt.Errorf("%q is not a valid card. %s", card, CardFormatHelp)
 	}
 	return nil
 }
@@ -46,7 +47,7 @@ func ValidateCard(card string) error {
 func ValidateCards(cards []string) error {
 	for i, c := range cards {
 		if err := ValidateCard(c); err != nil {
-			return fmt.Errorf("cards[%d]: %w", i, err)
+			return fmt.Errorf("card #%d is invalid: %v", i+1, err)
 		}
 	}
 	return nil
@@ -55,10 +56,10 @@ func ValidateCards(cards []string) error {
 // ValidatePlayerID checks that the ID is a non-empty UUID (same format as users.id / players.id).
 func ValidatePlayerID(playerID string) error {
 	if playerID == "" {
-		return fmt.Errorf("player ID cannot be empty")
+		return fmt.Errorf("player id is missing")
 	}
 	if _, err := uuid.Parse(playerID); err != nil {
-		return fmt.Errorf("invalid player ID: %w", err)
+		return fmt.Errorf("player id must be a valid UUID")
 	}
 	return nil
 }
@@ -72,35 +73,33 @@ func ValidateOptionalPlayerID(playerID string) error {
 }
 
 // ValidateGameID validates that a game ID is in the correct format.
-// Game IDs should be alphanumeric with underscores or hyphens, max 100 characters.
 func ValidateGameID(gameID string) error {
 	if gameID == "" {
-		return fmt.Errorf("game ID cannot be empty")
+		return fmt.Errorf("game id is missing")
 	}
 	if len(gameID) > MaxGameIDLength {
-		return fmt.Errorf("game ID too long: max %d characters", MaxGameIDLength)
+		return fmt.Errorf("game id is too long (maximum %d characters)", MaxGameIDLength)
 	}
 	if !gameIDRegex.MatchString(gameID) {
-		return fmt.Errorf("invalid game ID format: %s (only alphanumeric, underscores, and hyphens allowed)", gameID)
+		return fmt.Errorf("game id may only contain letters, numbers, underscores, and hyphens (no spaces or special characters)")
 	}
 	return nil
 }
 
 // ValidateUsername validates that a username meets the requirements.
-// Username must be 3-20 characters, alphanumeric with underscores only.
 func ValidateUsername(username string) error {
 	username = strings.TrimSpace(username)
 	if username == "" {
-		return fmt.Errorf("username is required")
+		return fmt.Errorf("enter a username")
 	}
 	if len(username) < MinUsernameLength {
-		return fmt.Errorf("username must be at least %d characters", MinUsernameLength)
+		return fmt.Errorf("username must be at least %d characters long", MinUsernameLength)
 	}
 	if len(username) > MaxUsernameLength {
-		return fmt.Errorf("username must be at most %d characters", MaxUsernameLength)
+		return fmt.Errorf("username must be at most %d characters long", MaxUsernameLength)
 	}
 	if !usernameRegex.MatchString(username) {
-		return fmt.Errorf("username can only contain letters, numbers, and underscores")
+		return fmt.Errorf("username may only contain letters, numbers, and underscores (3–20 characters)")
 	}
 	return nil
 }
@@ -108,10 +107,10 @@ func ValidateUsername(username string) error {
 // ValidatePassword validates that a password meets the requirements.
 func ValidatePassword(password string) error {
 	if password == "" {
-		return fmt.Errorf("password is required")
+		return fmt.Errorf("enter a password")
 	}
 	if len(password) < MinPasswordLength {
-		return fmt.Errorf("password must be at least %d characters", MinPasswordLength)
+		return fmt.Errorf("password must be at least %d characters long", MinPasswordLength)
 	}
 	return nil
 }
