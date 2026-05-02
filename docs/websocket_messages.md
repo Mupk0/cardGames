@@ -1,39 +1,43 @@
-# WebSocket message formats
+# Форматы сообщений WebSocket
 
-Connect to **`GET /ws`** with JWT: query `?token=<JWT>` or header `Authorization: Bearer <JWT>`.
+Подключение: **`GET /ws`** с **access** JWT — в query `?token=<JWT>` или заголовок `Authorization: Bearer <JWT>`.
 
-- Framing: **text** JSON, UTF-8. Max incoming message size: server config (`WS_MAX_MESSAGE_SIZE`, default 512 bytes).
-- Every **client → server** message is a JSON **object** with a required string field **`type`**.
+- Кадры: **текстовый** JSON в UTF-8. Максимальный размер одного входящего сообщения задаётся конфигом (**`WS_MAX_MESSAGE_SIZE`**, по умолчанию 512 байт).
+- **Частота входящих сообщений** (token bucket на соединение): **`WS_MAX_MESSAGES_PER_SEC`** и **`WS_MESSAGE_BURST`** (по умолчанию 20 сообщений/с и burst 40; при **`WS_MAX_MESSAGES_PER_SEC=0`** лимит отключён). При злоупотреблении соединение могут закрыть с **кодом 4002**.
+- **Число одновременных WebSocket с одного IP:** **`WS_MAX_CONN_PER_IP`** (по умолчанию 50; **`0`** — без ограничения). Превышение — **HTTP 429** до апгрейда соединения.
+- Каждое сообщение **клиент → сервер** — JSON-**объект** с обязательным строковым полем **`type`**.
 
-## Client → server
+## Клиент → сервер
 
-Only the fields listed for each `type` are allowed; extra keys are rejected.
+Разрешены только перечисленные для типа поля; лишние ключи отклоняются.
 
-| `type` | Allowed JSON keys | Notes |
-|--------|-------------------|--------|
-| `set_ready` | `type`, `ready` | `ready`: boolean or `"true"` / `"false"` |
-| `play_card` | `type`, `card`, optional `card_index`, `defending_card`, `attack_card` | `card`: rank+suit e.g. `AS`, `10H`. `attack_card` when defending. |
-| `end_turn` | `type` only | |
-| `get_game_state` | `type`, optional `game_id` | Non-empty `game_id` must match server game id format. |
-| `give_up` | `type` only | |
-| `pickup` | `type` only | |
-| `leave_lobby` | `type` only | |
-| `get_user_info` | `type` only | |
-| `get_active_game` | `type` only | |
+| `type` | Допустимые ключи JSON | Примечания |
+|--------|-------------------------|------------|
+| `set_ready` | `type`, `ready` | `ready`: логическое значение или строки `"true"` / `"false"` |
+| `play_card` | `type`, `card`, при необходимости `card_index`, `defending_card`, `attack_card` | `card`: ранг+масть, например `AS`, `10H`. При защите — `attack_card` и т.д. |
+| `end_turn` | только `type` | |
+| `get_game_state` | `type`, при необходимости `game_id` | Непустой `game_id` должен соответствовать формату идентификатора игры на сервере |
+| `give_up` | только `type` | |
+| `pickup` | только `type` | |
+| `leave_lobby` | только `type` | |
+| `get_user_info` | только `type` | |
+| `get_active_game` | только `type` | |
 
-### Card format
+### Формат карты
 
-Rank: `2`–`9`, `10`, `J`, `Q`, `K`, `A` + suit `S`,`H`,`D`,`C` (no space). Examples: `AS`, `10H`, `KD`.
+Ранг: `2`–`9`, `10`, `J`, `Q`, `K`, `A` и масть `S`, `H`, `D`, `C` без пробела. Примеры: `AS`, `10H`, `KD`.
 
-## Server → client (examples)
+## Сервер → клиент (типы)
 
-| `type` | Purpose |
-|--------|---------|
-| `game_state` | Full per-player state (hand visible only to recipient). |
-| `lobby_update` | `lobby_players` list. |
-| `new_game` | `game_id` assigned. |
-| `error` | `message` string. |
-| `user_info` | Profile payload in `data`. |
-| `active_game` | `data.game_id` for current unfinished game or `""`. |
+| `type` | Назначение |
+|--------|------------|
+| `game_state` | Полное состояние партии; массив `hand` только у получателя |
+| `lobby_update` | Список `lobby_players` |
+| `new_game` | Назначен `game_id` |
+| `error` | Строка `message` |
+| `user_info` | Профиль в поле `data` |
+| `active_game` | В `data.game_id` — незавершённая партия или пустая строка |
 
-Ping/pong: server sends WebSocket **Ping** frames; clients should respond with **Pong** (default in browsers).
+**Ping / Pong:** сервер шлёт кадры **Ping**; клиент должен отвечать **Pong** (в браузерах обычно по умолчанию).
+
+Полный контракт, поля `game_state` и сценарии — в **`docs/API.md`**.

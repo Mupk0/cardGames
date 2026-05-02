@@ -1,17 +1,21 @@
-# Structured Logging Implementation
+# Структурированное логирование
 
-This document tracks the migration from standard `log` package to structured logging using `slog`.
+Проект использует стандартный пакет **`log/slog`** через обёртки в `internal/util/logger.go` (раньше в коде активнее использовался пакет `log`).
 
-## Implementation Status
+## Статус внедрения
 
-- ✅ Created `internal/util/logger.go` with structured logging utilities
-- ✅ Updated `cmd/server/main.go` to use structured logging
-- ✅ Updated `internal/db/db.go` to use structured logging
-- 🔄 In progress: Updating `internal/ws/ws.go` and other files
+- **`internal/util/logger.go`** — инициализация (`InitLogger`), вызовы `LogInfo`, `LogWarn`, `LogError`, `LogDebug`.
+- **`cmd/server/main.go`** — точка входа.
+- **`internal/db/db.go`** — слой базы данных.
+- **`internal/ws/*.go`** — WebSocket и игровая логика (`connection_handler.go`, `lobby_handler.go`, обработчики ходов, `turn_timeout.go`, `cleanup.go` и др.).
+- **`internal/auth/handlers.go`**, **`internal/auth/batch.go`** — аутентификация.
 
-## Usage
+**Формат вывода:** при пустом `ENV` или `ENV` = `development` — **текст**; для остальных значений (например `production`) — **JSON**. См. `InitLogger` в `internal/util/logger.go`.
 
-### Basic Logging
+## Использование
+
+Пары «ключ — значение» передаются variadic-аргументами после текста сообщения:
+
 ```go
 util.LogInfo("Server starting", "addr", cfg.HTTPAddr)
 util.LogError("Database connection failed", err, "dsn", dsn)
@@ -19,27 +23,14 @@ util.LogWarn("Rate limit exceeded", "ip", ip)
 util.LogDebug("Processing request", "request_id", requestID)
 ```
 
-### With Context
-```go
-logger := util.WithContext(r.Context())
-logger.Info("Request processed", "status", 200)
-```
+## Уровни логов
 
-### With Fields
-```go
-logger := util.WithFields("player_id", playerID, "game_id", gameID)
-logger.Info("Player joined game")
-```
+- **Error** — ошибки, требующие внимания.
+- **Warn** — предупреждения.
+- **Info** — обычные информационные сообщения (уровень по умолчанию в текущей настройке обработчика).
+- **Debug** — отладочные сообщения.
 
-## Log Levels
+## Формат на выходе
 
-- **Error**: For errors that need attention
-- **Warn**: For warnings that might need attention
-- **Info**: For informational messages (default)
-- **Debug**: For debug messages (can be enabled via log level)
-
-## Output Format
-
-- **Development**: Text format (human-readable)
-- **Production**: JSON format (for log aggregation tools)
-
+- **Разработка** — текст, удобный для чтения в консоли.
+- **Продакшен** — JSON для систем сбора и разбора логов.
