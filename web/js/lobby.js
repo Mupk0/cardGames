@@ -8,6 +8,7 @@ import { logout } from './auth.js';
 import { startGameTimer } from './timers.js';
 import { showError, showWarning } from './notifications.js';
 import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading.js';
+import { syncConnectionBadge } from './ui.js';
 
 export function loadUserStats() {
     if (!state.authToken) {
@@ -59,10 +60,12 @@ export function handleNewGame(gameId) {
     // Hide active game notice
     document.getElementById("activeGameNotice").style.display = "none";
     
+    state.isSearchingForGame = false;
     // Reset search button loading state
     buttonStateManager.reset('searchBtn');
     // Hide search button since we're in an active game
     updateSearchButton("", undefined, "none");
+    syncConnectionBadge();
     
     // Clear search status
     document.getElementById("searchStatus").textContent = "✅ Game found! Starting...";
@@ -78,6 +81,7 @@ export function handleActiveGame(data) {
 
         state.gameState.gameId = gameId;
         session.save();
+        state.isSearchingForGame = false;
 
         // Show active game notice
         const activeGameNotice = document.getElementById("activeGameNotice");
@@ -87,10 +91,12 @@ export function handleActiveGame(data) {
 
         // Hide search button since we have an active game
         updateSearchButton("", undefined, "none");
+        syncConnectionBadge();
     } else {
         // No active game
         state.gameId = null;
         session.clearGame();
+        state.isSearchingForGame = false;
         const activeGameNotice = document.getElementById("activeGameNotice");
         if (activeGameNotice) {
             activeGameNotice.classList.add("hidden");
@@ -98,6 +104,7 @@ export function handleActiveGame(data) {
 
         // Show search button since there's no active game
         updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+        syncConnectionBadge();
     }
 }
 
@@ -154,17 +161,14 @@ export function updateSearchButton(text, background, display) {
 }
 
 export function toggleSearch() {
-    const searchBtn = document.getElementById("searchBtn");
-    const isSearching = searchBtn.textContent.includes("Cancel");
-    
-    if (isSearching) {
+    if (state.isSearchingForGame) {
         stopSearch();
-    } else {
-        startConnectWebSocket().then(_ => {
-            log("WebSocket connection requested");
-        });
-        doStartSearch();
+        return;
     }
+    startConnectWebSocket().then(_ => {
+        log("WebSocket connection requested");
+    });
+    doStartSearch();
 }
 
 async function startConnectWebSocket() {
@@ -186,28 +190,40 @@ async function startConnectWebSocket() {
 }
 
 function doStartSearch() {
-    updateSearchButton("❌ Cancel Search", "#dc2626", "block");
-    // Show loading state on search button
-    buttonStateManager.setLoading('searchBtn', '🔍 Searching...', true);
-
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
+        state.isSearchingForGame = true;
+        updateSearchButton("Cancel search", "#dc2626", "block");
+        const searchBtn = document.getElementById("searchBtn");
+        if (searchBtn) {
+            searchBtn.disabled = false;
+            searchBtn.classList.remove("button-loading");
+        }
         sendMessage({ type: "set_ready", ready: true });
+        syncConnectionBadge();
         log("🔍 Searching for game...");
     } else {
         log("❌ Cannot start search: not connected");
-        buttonStateManager.reset('searchBtn');
+        state.isSearchingForGame = false;
+        buttonStateManager.reset("searchBtn");
+        syncConnectionBadge();
     }
 }
 
 export function stopSearch() {
+    state.isSearchingForGame = false;
+
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
         sendMessage({ type: "set_ready", ready: false });
         log("❌ Search canceled");
     }
 
-    // Reset button loading state
-    buttonStateManager.reset('searchBtn');
+    buttonStateManager.reset("searchBtn");
     updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+    const searchBtn = document.getElementById("searchBtn");
+    if (searchBtn) {
+        searchBtn.disabled = false;
+    }
+    syncConnectionBadge();
 
     // Clear search status
     document.getElementById("searchStatus").textContent = "";

@@ -3,7 +3,7 @@
 
 import { state } from './state.js';
 import { log } from './utils.js';
-import { updateConnectionStatus } from './ui.js';
+import { syncConnectionBadge } from './ui.js';
 import { logout, tryRefreshSession } from './auth.js';
 import { loadUserStats, getActiveGame, updateLobby, handleNewGame, handleActiveGame, handleUserInfo, handleError } from './lobby.js';
 import { updateGameState } from './game.js';
@@ -42,7 +42,7 @@ export function connectWebSocket() {
         connectionOpened = true;
         log("✅ Connected to server");
         resetRetryState(); // Reset retry state on successful connection
-        updateConnectionStatus(true);
+        syncConnectionBadge();
         loadUserStats();
         getActiveGame();
     };
@@ -76,7 +76,8 @@ export function connectWebSocket() {
     state.socket.onclose = (event) => {
         log(`code: ${event.code} type: ${event.type} reason: ${event.reason}`);
         log("❌ Disconnected from server");
-        updateConnectionStatus(false);
+        state.isSearchingForGame = false;
+        syncConnectionBadge();
         
         // Session superseded: login from another device (4003) — no refresh, no reconnect
         if (event.code === 4003) {

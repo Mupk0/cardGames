@@ -8,6 +8,7 @@ import {parseCard} from './cards.js';
 import {startGameTimer, stopGameTimer, updateGameTimeDisplay, updateTurnTimeDisplay} from './timers.js';
 import {renderGame, renderOpponentsHands} from './render.js';
 import {loadUserStats, updateSearchButton} from './lobby.js';
+import { syncConnectionBadge } from './ui.js';
 import {showError, showInfo, showSuccess, showWarning} from './notifications.js';
 import {ErrorCategory, withErrorHandling} from './errorHandler.js';
 import {buttonStateManager, preventDoubleSubmission} from './loading.js';
@@ -240,7 +241,9 @@ const updateGameStateInternal = (data) => {
                 }
                 
                 // Show search button since game is finished
+                state.isSearchingForGame = false;
                 updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+                syncConnectionBadge();
                 
                 // Reset game state
                 state.gameState.finished = false;
@@ -301,7 +304,9 @@ const updateGameStateInternal = (data) => {
             state.gameState.gameId = null;
             state.gameState.finished = false;
             // Reset search button and show it (game is finished)
+            state.isSearchingForGame = false;
             updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+            syncConnectionBadge();
             const searchStatus = document.getElementById("searchStatus");
             if (searchStatus) {
                 searchStatus.textContent = "Game finished. You can search for a new game!";
@@ -335,7 +340,9 @@ const updateGameStateInternal = (data) => {
         }
         
         // Hide search button since we're in an active game
+        state.isSearchingForGame = false;
         updateSearchButton(undefined, undefined, "none");
+        syncConnectionBadge();
         
         if (data.current_player !== undefined) {
             log(`👤 Current player: ${data.current_player === state.playerId ? "You" : (data.current_player || "None")}`);

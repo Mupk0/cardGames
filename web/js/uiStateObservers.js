@@ -3,7 +3,7 @@
 
 import { stateManager } from './state.js';
 import { observeState, observeVisibility, observeClass, ObserverManager } from './stateObservers.js';
-import {updateAuthUI, updateConnectionStatus} from './ui.js';
+import {updateAuthUI, syncConnectionBadge} from './ui.js';
 
 // Global observer manager for UI updates
 const uiObservers = new ObserverManager();
@@ -13,9 +13,8 @@ const uiObservers = new ObserverManager();
  */
 export function initUIStateObservers() {
     // Observe connection status
-    uiObservers.observe('socket', (socket) => {
-        const isConnected = socket && socket.readyState === WebSocket.OPEN;
-        updateConnectionStatus(isConnected);
+    uiObservers.observe('socket', () => {
+        syncConnectionBadge();
     }, true);
     
     // Observe authentication state

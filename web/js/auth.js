@@ -4,7 +4,7 @@
 import { state, session } from './state.js';
 import { log } from './utils.js';
 import { connectWebSocket } from './websocket.js';
-import { updateAuthUI } from './ui.js';
+import { updateAuthUI, syncConnectionBadge } from './ui.js';
 import { showError, showSuccess, showWarning } from './notifications.js';
 import { handleError, ErrorCategory, ErrorSeverity } from './errorHandler.js';
 import { 
@@ -130,6 +130,7 @@ export function logout(isExpired = false) {
     state.playerId = '';
     state.username = '';
     state.gameState.gameId = null;
+    state.isSearchingForGame = false;
     
     // Close WebSocket connection on logout
     if (state.socket) {
@@ -137,6 +138,7 @@ export function logout(isExpired = false) {
         state.socket = null;
     }
     session.clear();
+    syncConnectionBadge();
     updateAuthUI(false);
     log("🚪 Logged out");
     

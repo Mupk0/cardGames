@@ -38,15 +38,26 @@ export function updateAuthUI(isLoggedIn) {
     }
 }
 
-export function updateConnectionStatus(connected) {
+export function updateConnectionStatus(connected, isSearching = false) {
     const statusEl = document.getElementById("connectionStatus");
+    if (!statusEl) return;
     if (connected) {
-        statusEl.textContent = "Connected";
+        if (isSearching) {
+            statusEl.textContent = "Searching game";
+        } else {
+            statusEl.textContent = "Connected";
+        }
         statusEl.className = "status-badge ready";
     } else {
         statusEl.textContent = "Disconnected";
         statusEl.className = "status-badge waiting";
     }
+}
+
+/** Updates the connection badge from current socket state and `state.isSearchingForGame`. */
+export function syncConnectionBadge() {
+    const connected = state.socket && state.socket.readyState === WebSocket.OPEN;
+    updateConnectionStatus(connected, state.isSearchingForGame);
 }
 
 export function toggleGameInfo() {

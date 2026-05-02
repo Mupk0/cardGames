@@ -44,7 +44,9 @@ const _state = {
     playerId: '',
     username: '',
     authToken: '',
-    refreshToken: ''
+    refreshToken: '',
+    /** True while user clicked search and server has set_ready true (matchmaking). */
+    isSearchingForGame: false
 };
 
 // Listener storage: Map<path, Set<listeners>>
@@ -336,6 +338,7 @@ export const stateManager = {
         _state.username = '';
         _state.authToken = '';
         _state.refreshToken = '';
+        _state.isSearchingForGame = false;
         
         // Notify all listeners
         notifyGlobalListeners('*', _state, oldState);
