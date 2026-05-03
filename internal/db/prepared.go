@@ -9,7 +9,7 @@ import (
 // Hot-path SQL (also used if preparation fails in tests — not used; preparation is mandatory at startup).
 const (
 	sqlLoadGameMeta = `
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time
+		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, created_at, turn_start_time
 		FROM games WHERE id=$1`
 	sqlLoadGamePlayers = `
 		SELECT gp.player_id, gp.hand, COALESCE(p.connected, false) as connected

@@ -161,7 +161,7 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 	gs.Unlock()
 
 	// Save game state (to persist hand changes and pending attacks)
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving game after attack phase", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(ctx, playerID, "Error saving game state")
 		return
@@ -308,7 +308,7 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 	}
 
 	// Save game state
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving game after defend phase", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(ctx, playerID, "Error saving game state")
 		return
@@ -399,7 +399,7 @@ func handlePickup(ctx context.Context, playerID string) {
 	// Deal cards from deck to players after turn ends
 	dealCardsToPlayers(gameState)
 
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving game after pickup", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
@@ -424,7 +424,7 @@ func declareDraw(ctx context.Context, gameState *db.GameModel, gameID string) {
 	gameState.DefenderID = ""
 	gameState.Phase = gameLogic.PhaseFinished
 
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving draw game", err, "game_id", gameID)
 		return
 	}
@@ -463,7 +463,7 @@ func checkDurakWinCondition(ctx context.Context, gameState *db.GameModel, gameID
 		gameState.DefenderID = ""
 		gameState.Phase = gameLogic.PhaseFinished
 
-		if err := db.SaveGame(ctx, gameState); err != nil {
+		if err := persistGame(ctx, gameID, gameState); err != nil {
 			util.LogError("Error saving finished game", err, "game_id", gameID, "loser_id", loserID)
 			return
 		}

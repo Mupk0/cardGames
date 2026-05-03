@@ -153,6 +153,44 @@ func getUsernameForPlayerID(playerID string) string {
 	return user.Username
 }
 
+// persistGame snapshots the in-memory GameState for the given gameID into the
+// supplied GameModel and persists it via db.SaveGame. It is the single
+// supported way to write a game from any WebSocket handler so that the contract
+// "table_cards / pending_attacks / last_defend_* are always up to date in the
+// database" cannot be silently broken by forgetting to copy a field.
+//
+// Callers MUST NOT hold gs.Lock when invoking this function: persistGame locks
+// the in-memory state itself to take a consistent snapshot.
+//
+// If no in-memory state exists (e.g. the handler already cleared it because
+// the game finished), the supplied GameModel is saved as-is, which is the
+// correct behaviour: the game is over and only the final fields matter.
+func persistGame(ctx context.Context, gameID string, gm *db.GameModel) error {
+	gameStates.Lock()
+	gs := gameStates.states[gameID]
+	gameStates.Unlock()
+
+	if gs != nil {
+		gs.Lock()
+		tableCards := make(map[string]string, len(gs.attackCards))
+		for k, v := range gs.attackCards {
+			tableCards[k] = v
+		}
+		pending := make([]string, len(gs.pendingAttacks))
+		copy(pending, gs.pendingAttacks)
+		lastDefendAttack := gs.lastDefendAttack
+		lastDefendCard := gs.lastDefendCard
+		gs.Unlock()
+
+		gm.TableCards = tableCards
+		gm.PendingAttacks = pending
+		gm.LastDefendAttack = lastDefendAttack
+		gm.LastDefendCard = lastDefendCard
+	}
+
+	return db.SaveGame(ctx, gm)
+}
+
 // clearGameState clears and removes the in-memory game state for a given game ID.
 // This is used when a game finishes or is reset.
 func clearGameState(gameID string) {
@@ -162,8 +200,33 @@ func clearGameState(gameID string) {
 	util.LogDebug("Cleared game state from memory", "game_id", gameID)
 }
 
+// newGameStateFromModel builds a fresh in-memory GameState hydrated from the
+// persistent GameModel. This is the only place where the post-restart contract
+// of "DB is the source of truth for table_cards / pending_attacks / last_defend_*"
+// is materialised, so both reconnect paths share identical semantics.
+func newGameStateFromModel(gameModel *db.GameModel) *GameState {
+	pendingAttacks := make([]string, len(gameModel.PendingAttacks))
+	copy(pendingAttacks, gameModel.PendingAttacks)
+
+	attackCards := make(map[string]string, len(gameModel.TableCards))
+	for k, v := range gameModel.TableCards {
+		attackCards[k] = v
+	}
+
+	return &GameState{
+		attackCards:      attackCards,
+		pendingAttacks:   pendingAttacks,
+		round:            gameModel.CurrentRound,
+		lastDefendAttack: gameModel.LastDefendAttack,
+		lastDefendCard:   gameModel.LastDefendCard,
+	}
+}
+
 // ensureGameStateInitialized ensures that a GameState exists in memory for the given gameID.
-// If it doesn't exist, it creates one with pending attacks synced from the database.
+// If it doesn't exist, it creates one hydrated from the database via newGameStateFromModel.
+// If it already exists, in-memory state is treated as authoritative (it has been mutating
+// since the last load) and only pending attacks are re-synced from the DB for backwards
+// compatibility with the previous behaviour.
 // Returns the GameState and whether it was newly created.
 func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameState, bool) {
 	gameStates.Lock()
@@ -171,19 +234,11 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 
 	gs, exists := gameStates.states[gameID]
 	if !exists {
-		// Load pending attacks from database
-		pendingAttacksFromDB := make([]string, len(gameModel.PendingAttacks))
-		copy(pendingAttacksFromDB, gameModel.PendingAttacks)
-		gs = &GameState{
-			attackCards:    make(map[string]string),
-			pendingAttacks: pendingAttacksFromDB,
-			round:          gameModel.CurrentRound,
-		}
+		gs = newGameStateFromModel(gameModel)
 		gameStates.states[gameID] = gs
 		return gs, true
 	}
 
-	// Game state exists - sync pending attacks from database to ensure consistency
 	gs.Lock()
 	if len(gameModel.PendingAttacks) > 0 {
 		gs.pendingAttacks = make([]string, len(gameModel.PendingAttacks))

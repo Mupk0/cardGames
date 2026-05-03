@@ -58,3 +58,16 @@ func marshalHand(hand []string) ([]byte, error) {
 	return marshalSliceToStrings(hand)
 }
 
+// marshalTableCards serializes the attacker->defender pairs map to a stable JSON object.
+// An empty defender value means the attack card is on the table but not yet defended.
+func marshalTableCards(table map[string]string) ([]byte, error) {
+	if len(table) == 0 {
+		return []byte("{}"), nil
+	}
+	out, err := json.Marshal(table)
+	if err != nil {
+		return nil, fmt.Errorf("marshal table cards: %w", err)
+	}
+	return out, nil
+}
+

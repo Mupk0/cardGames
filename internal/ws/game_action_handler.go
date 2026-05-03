@@ -5,7 +5,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
 	gameLogic "github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/util"
 )
@@ -68,7 +67,7 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	gameState.PendingAttacks = make([]string, 0)
 
 	// Save game
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
 		sendErrorToPlayer(ctx, playerID, "Error processing give up")
 		return

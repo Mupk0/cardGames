@@ -210,7 +210,7 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	dealCardsToPlayers(gameState)
 
 	// Save game state
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving game after defender timeout", err, "game_id", gameID)
 		return
 	}
@@ -278,7 +278,7 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	util.LogInfo("Attacker skipped turn due to timeout", "game_id", gameID, "old_attacker", gameState.AttackerID)
 
 	// Save game state
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving game after attacker timeout", err, "game_id", gameID)
 		return
 	}

@@ -73,21 +73,24 @@ type PlayerModel struct {
 // GameModel represents the complete state of a Durak game.
 // It includes all players, current round, and game status.
 type GameModel struct {
-	ID              string              // Unique game identifier
-	Players         []*PlayerModel      // All players participating in the game
-	CurrentRound    int                 // Current round number (0-indexed)
-	CurrentPlayerID string              // ID of player whose turn it is (attacker)
-	AttackerID      string              // ID of current attacker
-	DefenderID      string              // ID of current defender
-	Phase           gameLogic.GamePhase // Game phase: attack, defend, pickup, or finished
-	TrumpCard       string              // Trump card (the last card in the deck, e.g., "AS") - suit can be derived from this
-	Deck            []string            // Remaining cards in the deck (includes trump card as last card)
-	PendingAttacks  []string            // Cards selected by attacker but not yet committed to the board
-	DiscardedCards  []string            // Cards that have been successfully defended and removed from play
-	WinnerID        string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
-	Finished        bool                // Whether the game has ended
-	StartTime       time.Time           // When the game started (from created_at)
-	TurnStartTime   time.Time           // When the current player's turn started (UTC)
+	ID               string              // Unique game identifier
+	Players          []*PlayerModel      // All players participating in the game
+	CurrentRound     int                 // Current round number (0-indexed)
+	CurrentPlayerID  string              // ID of player whose turn it is (attacker)
+	AttackerID       string              // ID of current attacker
+	DefenderID       string              // ID of current defender
+	Phase            gameLogic.GamePhase // Game phase: attack, defend, pickup, or finished
+	TrumpCard        string              // Trump card (the last card in the deck, e.g., "AS") - suit can be derived from this
+	Deck             []string            // Remaining cards in the deck (includes trump card as last card)
+	PendingAttacks   []string            // Cards selected by attacker but not yet committed to the board
+	DiscardedCards   []string            // Cards that have been successfully defended and removed from play
+	TableCards       map[string]string   // Committed table cards: attacker card -> defender card ("" if not yet defended)
+	LastDefendAttack string              // Last attack card that was defended (empty after pile cleared)
+	LastDefendCard   string              // Last card used to defend (empty after pile cleared)
+	WinnerID         string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
+	Finished         bool                // Whether the game has ended
+	StartTime        time.Time           // When the game started (from created_at)
+	TurnStartTime    time.Time           // When the current player's turn started (UTC)
 }
 
 // validateGameModelForPersistence checks game ID, player UUIDs, and card strings before save/load.
@@ -123,6 +126,26 @@ func validateGameModelForPersistence(g *GameModel) error {
 	}
 	if err := util.ValidateCards(g.DiscardedCards); err != nil {
 		return fmt.Errorf("discarded cards: %w", err)
+	}
+	for attack, defend := range g.TableCards {
+		if err := util.ValidateCard(attack); err != nil {
+			return fmt.Errorf("table cards: attack key: %w", err)
+		}
+		if defend != "" {
+			if err := util.ValidateCard(defend); err != nil {
+				return fmt.Errorf("table cards: defend value for %s: %w", attack, err)
+			}
+		}
+	}
+	if g.LastDefendAttack != "" {
+		if err := util.ValidateCard(g.LastDefendAttack); err != nil {
+			return fmt.Errorf("last defend attack: %w", err)
+		}
+	}
+	if g.LastDefendCard != "" {
+		if err := util.ValidateCard(g.LastDefendCard); err != nil {
+			return fmt.Errorf("last defend card: %w", err)
+		}
 	}
 	for i, p := range g.Players {
 		if err := util.ValidatePlayerID(p.ID); err != nil {
@@ -176,6 +199,19 @@ func SaveGame(ctx context.Context, game *GameModel) error {
 		return fmt.Errorf("save game: marshal game arrays (gameID=%s): %w", game.ID, err)
 	}
 
+	tableCardsJSON, err := marshalTableCards(game.TableCards)
+	if err != nil {
+		return fmt.Errorf("save game: marshal table cards (gameID=%s): %w", game.ID, err)
+	}
+
+	var lastDefendAttack, lastDefendCard sql.NullString
+	if game.LastDefendAttack != "" {
+		lastDefendAttack = sql.NullString{String: game.LastDefendAttack, Valid: true}
+	}
+	if game.LastDefendCard != "" {
+		lastDefendCard = sql.NullString{String: game.LastDefendCard, Valid: true}
+	}
+
 	// Use StartTime if set, otherwise use current UTC time for created_at
 	var createdAtTime time.Time
 	if !game.StartTime.IsZero() {
@@ -203,8 +239,8 @@ func SaveGame(ctx context.Context, game *GameModel) error {
 	}
 
 	_, err = tx.ExecContext(ctx, `
-        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, winner, finished, created_at, turn_start_time)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, created_at, turn_start_time)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
         ON CONFLICT (id) DO UPDATE SET
           current_round = EXCLUDED.current_round,
           current_player = EXCLUDED.current_player,
@@ -215,11 +251,14 @@ func SaveGame(ctx context.Context, game *GameModel) error {
           deck = EXCLUDED.deck,
           pending_attacks = EXCLUDED.pending_attacks,
           discarded_cards = EXCLUDED.discarded_cards,
+          table_cards = EXCLUDED.table_cards,
+          last_defend_attack = EXCLUDED.last_defend_attack,
+          last_defend_card = EXCLUDED.last_defend_card,
           winner = EXCLUDED.winner,
           finished = EXCLUDED.finished,
           turn_start_time = EXCLUDED.turn_start_time,
           updated_at = now()
-    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpCard, deckJSON, pendingAttacksJSON, discardedCardsJSON, game.WinnerID, game.Finished, createdAtTime, turnStartTime)
+    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpCard, deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, lastDefendAttack, lastDefendCard, game.WinnerID, game.Finished, createdAtTime, turnStartTime)
 	if err != nil {
 		return fmt.Errorf("save game: insert/update game (gameID=%s): %w", game.ID, err)
 	}
@@ -317,10 +356,10 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	gm := &GameModel{ID: gameID}
 	row := queryRowLoadGameMeta(ctx, gameID)
 
-	var attackerID, defenderID, phase, trumpCard sql.NullString
-	var deckJSON, pendingAttacksJSON, discardedCardsJSON []byte
+	var attackerID, defenderID, phase, trumpCard, lastDefendAttack, lastDefendCard sql.NullString
+	var deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON []byte
 	var startTime, turnStartTime sql.NullTime
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &gm.WinnerID, &gm.Finished, &startTime, &turnStartTime); err != nil {
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &tableCardsJSON, &lastDefendAttack, &lastDefendCard, &gm.WinnerID, &gm.Finished, &startTime, &turnStartTime); err != nil {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
 
@@ -364,6 +403,21 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 		}
 	} else {
 		gm.DiscardedCards = []string{} // Default to empty discarded cards
+	}
+
+	// Unmarshal table cards (committed attacker -> defender pairs)
+	gm.TableCards = make(map[string]string)
+	if len(tableCardsJSON) > 0 {
+		if err := json.Unmarshal(tableCardsJSON, &gm.TableCards); err != nil {
+			return nil, fmt.Errorf("load game: unmarshal table cards (gameID=%s): %w", gameID, err)
+		}
+	}
+
+	if lastDefendAttack.Valid {
+		gm.LastDefendAttack = lastDefendAttack.String
+	}
+	if lastDefendCard.Valid {
+		gm.LastDefendCard = lastDefendCard.String
 	}
 
 	if attackerID.Valid {

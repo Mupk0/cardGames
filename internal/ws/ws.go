@@ -228,20 +228,16 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 	tableCards := make(map[string]string)
 	pendingAttacks := make([]string, 0)
 	if !exists || gs == nil {
-		// Initialize game state if it doesn't exist (e.g., after server restart or reconnect)
-		// Load pending attacks from database
-		pendingAttacksFromDB := make([]string, len(gameState.PendingAttacks))
-		copy(pendingAttacksFromDB, gameState.PendingAttacks)
-
-		gs = &GameState{
-			attackCards:      make(map[string]string),
-			pendingAttacks:   pendingAttacksFromDB,
-			round:            gameState.CurrentRound,
-			lastDefendAttack: "",
-			lastDefendCard:   "",
-		}
+		// Initialize game state if it doesn't exist (e.g., after server restart or reconnect).
+		// All persistent fields (table cards, pending attacks, last defend pair) are hydrated
+		// from the database via newGameStateFromModel.
+		gs = newGameStateFromModel(gameState)
 		gameStates.states[gameID] = gs
-		util.LogInfo("Initialized game state (reconnect scenario)", "game_id", gameID, "pending_attacks", len(pendingAttacksFromDB))
+		util.LogInfo("Initialized game state (reconnect scenario)",
+			"game_id", gameID,
+			"pending_attacks", len(gs.pendingAttacks),
+			"table_cards", len(gs.attackCards),
+		)
 	} else {
 		// Game state exists - sync pending attacks from database to ensure consistency
 		// This is important for reconnection scenarios

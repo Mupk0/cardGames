@@ -121,7 +121,7 @@ func handleEndTurn(ctx context.Context, playerID string) {
 	}
 
 	// Save game state
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving game after end turn", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(ctx, playerID, "Error saving game state")
 		return
