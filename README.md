@@ -28,8 +28,17 @@
 ## Требования
 
 - Go **1.25** или новее (см. `go.mod`)
-- PostgreSQL **12+**
+- PostgreSQL **12+** (нужен для индекса `INCLUDE` в миграциях)
+- [golang-migrate](https://github.com/golang-migrate/migrate) CLI с драйвером PostgreSQL
 - Git
+
+Установка CLI миграций (один раз):
+
+```bash
+go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+```
+
+Убедитесь, что каталог с бинарником Go (`$(go env GOPATH)/bin` или `$(go env GOBIN)`) в `PATH`.
 
 ## Быстрый старт
 
@@ -70,8 +79,17 @@ sudo systemctl start postgresql
 
 ```bash
 createdb cardgame
+export DATABASE_URL='postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable'
 make migrate
 ```
+
+На сервере перед запуском приложения примените миграции к той же БД, что указана в `DATABASE_URL`:
+
+```bash
+migrate -path migrations -database "$DATABASE_URL" up
+```
+
+Версия схемы хранится в таблице `schema_migrations`. Новые изменения схемы добавляйте парами файлов `NNNNNN_name.up.sql` / `NNNNNN_name.down.sql` в каталоге `migrations/` (см. [документацию golang-migrate](https://github.com/golang-migrate/migrate/blob/master/MIGRATIONS.md)). Старые пошаговые SQL лежат в [docs/migrations-archive/](docs/migrations-archive/) только для истории.
 
 ### 3. Окружение (по желанию)
 
@@ -116,7 +134,7 @@ make build
 │   ├── lobby/            # Лобби и старт партий
 │   ├── util/             # Конфиг, middleware, логи, валидация, rate limit
 │   └── ws/               # WebSocket: соединение, лобби, ходы, таймауты
-├── migrations/           # SQL-миграции
+├── migrations/           # golang-migrate: *.up.sql / *.down.sql
 ├── swagger/              # Сгенерированный OpenAPI (make swagger)
 ├── web/                  # Веб-клиент (статика)
 └── docs/                 # Документация (ссылки выше)
@@ -125,9 +143,11 @@ make build
 ## Разработка
 
 ```bash
-make migrate          # применить миграции
-make migrate-status   # список таблиц
-make build            # собрать бинарник
+make migrate            # применить миграции (нужен migrate в PATH, см. выше)
+make migrate-version    # текущая версия миграций (golang-migrate)
+make migrate-down       # откатить последнюю миграцию
+make migrate-status     # список таблиц (psql)
+make build              # собрать бинарник
 make run              # go run ./cmd/server
 make dev              # air, если установлен
 make test             # go test ./...

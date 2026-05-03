@@ -14,11 +14,11 @@
 - **`GET /health`**, **`X-Request-ID`**, graceful shutdown, structured logging (`slog` через `internal/util/logger.go`).
 - OpenAPI: **`/swagger/`**, генерация `make swagger`.
 - Подготовленные запросы БД, read-кэши, батчи где применимо.
+- **Миграции БД:** [golang-migrate](https://github.com/golang-migrate/migrate), версия в `schema_migrations`, файлы в `migrations/*.up.sql` (см. `README.md`).
 
 ## Имеет смысл планировать отдельно
 
 - **Тесты:** расширение покрытия за пределы `internal/game/game_test.go` (интеграционные сценарии WS + Postgres).
-- **Миграции:** версионирование (например `golang-migrate` / `goose`) вместо только последовательного запуска SQL из `Makefile`.
 - **Метрики и трассировка:** Prometheus / OpenTelemetry (см. также `docs/RECOMMENDED_OPTIMIZATIONS.md`).
 - **Горизонтальное масштабирование:** общий state для игр и согласованность кэшей (Redis, sticky sessions и т.д.) — см. `docs/RECOMMENDED_OPTIMIZATIONS.md`.
 

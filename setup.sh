@@ -38,35 +38,16 @@ echo "📦 Creating database and user..."
 psql -U "$DB_USER" -h localhost -tc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'" | grep -q 1 || \
     psql -U "$DB_USER" -h localhost -c "CREATE DATABASE $DB_NAME"
 
-# Run migrations
+# Run migrations (golang-migrate; same as make migrate)
+export DATABASE_URL="${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/${DB_NAME}?sslmode=disable}"
 echo "📝 Running database migrations..."
-if [ -f "migrations/init.sql" ]; then
-    psql -U "$DB_USER" -h localhost -d "$DB_NAME" -f migrations/init.sql
-    echo "✅ Initial schema migration completed"
-else
-    echo "⚠️  migrations/init.sql not found"
+if ! command -v migrate >/dev/null 2>&1; then
+    echo "❌ golang-migrate CLI not found. Install with:"
+    echo "   go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"
+    exit 1
 fi
-
-if [ -f "migrations/add_users.sql" ]; then
-    psql -U "$DB_USER" -h localhost -d "$DB_NAME" -f migrations/add_users.sql
-    echo "✅ Users table migration completed"
-else
-    echo "⚠️  migrations/add_users.sql not found"
-fi
-
-if [ -f "migrations/add_user_stats.sql" ]; then
-    psql -U "$DB_USER" -h localhost -d "$DB_NAME" -f migrations/add_user_stats.sql
-    echo "✅ User statistics migration completed"
-else
-    echo "⚠️  migrations/add_user_stats.sql not found"
-fi
-
-if [ -f "migrations/add_auth_session_id.sql" ]; then
-    psql -U "$DB_USER" -h localhost -d "$DB_NAME" -f migrations/add_auth_session_id.sql
-    echo "✅ Auth session id migration completed"
-else
-    echo "⚠️  migrations/add_auth_session_id.sql not found"
-fi
+migrate -path migrations -database "$DATABASE_URL" up
+echo "✅ Database migrations completed"
 
 echo ""
 echo "✅ Setup complete!"
