@@ -1,6 +1,8 @@
 // Notifications module
 // Provides toast notification system to replace alert() calls
 
+import { t } from "../i18n/i18n";
+
 const DEFAULT_DURATION = 4000; // 4 seconds
 const TOAST_CONTAINER_ID = 'toast-container';
 
@@ -59,7 +61,7 @@ function createToast(message, type = NotificationType.INFO) {
     const closeBtn = document.createElement('button');
     closeBtn.className = 'toast-close';
     closeBtn.innerHTML = '×';
-    closeBtn.setAttribute('aria-label', 'Close notification');
+    closeBtn.setAttribute("aria-label", t("notify.closeAria"));
     closeBtn.onclick = () => dismissToast(toast);
     
     toast.appendChild(icon);

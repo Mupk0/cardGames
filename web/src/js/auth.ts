@@ -2,7 +2,8 @@
 // Handles user registration, login, logout, and session management
 
 import { apiUrl } from "../env";
-import { state, session } from './state';
+import { t } from "../i18n/i18n";
+import { state, session } from "./state";
 import { log } from './utils';
 import { updateAuthUI, syncConnectionBadge } from './ui';
 import { showError, showSuccess, showWarning } from './notifications';
@@ -128,12 +129,12 @@ export async function register() {
                 scheduleAccessTokenRefresh();
                 updateAuthUI(true);
                 log("✅ Registration successful");
-                showSuccess("Registration successful!");
+                showSuccess(t("auth.registerSuccess"));
                 scheduleSocketConnect();
             } else {
-                showError("Registration failed: " + data.message);
+                showError(t("auth.registerFailed", { message: String(data.message ?? "") }));
             }
-        }, "⏳ Registering...");
+        }, t("auth.loadingRegister"));
     });
 }
 
@@ -168,12 +169,12 @@ export async function login() {
                 scheduleAccessTokenRefresh();
                 updateAuthUI(true);
                 log("✅ Login successful");
-                showSuccess("Login successful!");
+                showSuccess(t("auth.loginSuccess"));
                 scheduleSocketConnect();
             } else {
-                showError("Login failed: " + data.message);
+                showError(t("auth.loginFailed", { message: String(data.message ?? "") }));
             }
-        }, "⏳ Logging in...");
+        }, t("auth.loadingLogin"));
     });
 }
 
@@ -213,7 +214,7 @@ export function logout(isExpired = false) {
     
     // Show appropriate message based on logout reason
     if (isExpired) {
-        showWarning("Your session has expired. Please log in again.");
+        showWarning(t("auth.sessionExpired"));
     }
 }
 

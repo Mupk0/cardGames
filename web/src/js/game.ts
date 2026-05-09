@@ -2,7 +2,8 @@
 // Handles game state updates and game actions
 
 import type { ServerGameStatePayload } from "../gameTypes";
-import {session, state} from './state';
+import { t } from "../i18n/i18n";
+import { session, state } from "./state";
 import {log} from './utils';
 import {sendMessage} from './websocket';
 import {parseCard} from './cards';
@@ -287,7 +288,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         
         // Check if it's a draw (empty winner ID)
         if (!data.winner || data.winner === "") {
-            const finishMessage = "🤝 Draw! Both players successfully finished with no cards remaining.";
+            const finishMessage = t("game.finish.draw");
             log(finishMessage);
             showInfo(finishMessage, 6000); // Show longer for important messages
             // Update user statistics (no change for draws)
@@ -304,7 +305,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
                 
                 // Show search button since game is finished
                 state.isSearchingForGame = false;
-                updateSearchButton({ text: "🔍 Search Game", variant: "default", hidden: false });
+                updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
                 syncConnectionBadge();
                 
                 // Reset game state
@@ -320,7 +321,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         // In Durak, the "winner" field stores the loser (durak) ID
         const loserId = data.winner;
         const loser = data.players ? data.players.find(p => p.id === loserId) : null;
-        const loserName = loser ? (loser.username || loserId) : (loserId || "Unknown");
+        const loserName = loser ? loser.username || loserId : loserId || t("unknownPlayer");
         
         // Determine finish message - check if it was a give up or normal finish
         let finishMessage;
@@ -328,16 +329,16 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             // Current player lost
             if (data.phase === "finished" && state.gameState.phase === "finished") {
                 // Check if player gave up (phase would be "finished" immediately)
-                finishMessage = "😔 You lost the game!";
+                finishMessage = t("game.finish.youLostSimple");
             } else {
-                finishMessage = "😔 You are the Durak (loser)!";
+                finishMessage = t("game.finish.youDurak");
             }
         } else {
             // Current player won
             if (data.phase === "finished" && state.gameState.phase === "finished") {
-                finishMessage = `🎉 Congratulations! ${loserName} gave up. You won!`;
+                finishMessage = t("game.finish.wonGaveUp", { name: loserName });
             } else {
-                finishMessage = `🎉 Congratulations! ${loserName} is the Durak. You won!`;
+                finishMessage = t("game.finish.wonDurak", { name: loserName });
             }
         }
         
@@ -367,11 +368,11 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             state.gameState.finished = false;
             // Reset search button and show it (game is finished)
             state.isSearchingForGame = false;
-            updateSearchButton({ text: "🔍 Search Game", variant: "default", hidden: false });
+            updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
             syncConnectionBadge();
             const searchStatus = document.getElementById("searchStatus");
             if (searchStatus) {
-                searchStatus.textContent = "Game finished. You can search for a new game!";
+                searchStatus.textContent = t("game.finishedSearchAgain");
             }
         }, 3000); // Hide after 3 seconds
         
@@ -431,7 +432,7 @@ export function playCard(card, attackCard = null) {
     // Prevent double-submission
     return preventDoubleSubmission(`playCard-${card}`, () => {
         if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-            showError("Not connected to server");
+            showError(t("game.play.notConnected"));
             return;
         }
 
@@ -444,17 +445,17 @@ export function playCard(card, attackCard = null) {
         });
         
         if (!isMyAttackTurn && !isMyDefendTurn) {
-            showWarning("Not your turn");
+            showWarning(t("game.play.notYourTurn"));
             return;
         }
 
         if (state.gameState.finished) {
-            showWarning("Game is finished");
+            showWarning(t("game.play.finished"));
             return;
         }
 
         if (!state.gameState.hand.includes(card)) {
-            showError("You don't have this card");
+            showError(t("game.play.noCard"));
             return;
         }
 
@@ -471,7 +472,7 @@ export function playCard(card, attackCard = null) {
                         defenderHandSize,
                     })
                 ) {
-                    showWarning(`You cannot attack with more cards than the defender has (${defenderHandSize} cards)`);
+                    showWarning(t("game.play.tooManyAttacks", { n: defenderHandSize }));
                     return;
                 }
             }
@@ -496,7 +497,7 @@ export function playCard(card, attackCard = null) {
                 const undefendedCards = listUndefendedAttackCards(state.gameState.tableCards);
                 
                 if (undefendedCards.length === 0) {
-                    showWarning("No attack cards to defend");
+                    showWarning(t("game.play.noAttackToDefend"));
                     return;
                 }
                 
@@ -518,7 +519,7 @@ export function endTurn() {
     // Prevent double-submission
     return preventDoubleSubmission('endTurn', () => {
         if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-            showError("Not connected to server");
+            showError(t("game.play.notConnected"));
             return;
         }
 
@@ -531,17 +532,17 @@ export function endTurn() {
         });
 
         if (!isMyAttackTurn) {
-            showWarning("You can only end turn when it's your turn to attack");
+            showWarning(t("game.play.endTurnNotAttack"));
             return;
         }
 
         if (!state.gameState.pendingAttacks || state.gameState.pendingAttacks.length === 0) {
-            showWarning("No cards selected to attack with");
+            showWarning(t("game.play.noPendingAttacks"));
             return;
         }
 
         // Show loading state on button
-        buttonStateManager.setLoading('endTurnBtn', '⏳ Ending turn...', true);
+        buttonStateManager.setLoading("endTurnBtn", t("game.endTurnLoading"), true);
 
         sendMessage({type: "end_turn"});
 
@@ -574,17 +575,17 @@ export function pickUp() {
     // Prevent double-submission
     return preventDoubleSubmission('pickUp', () => {
         if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-            showError("Not connected to server");
+            showError(t("game.play.notConnected"));
             return;
         }
 
         if (!state.gameState.gameId) {
-            showWarning("No active game");
+            showWarning(t("game.play.noActiveGame"));
             return;
         }
 
         if (state.gameState.finished) {
-            showWarning("Game is already finished");
+            showWarning(t("game.play.alreadyFinished"));
             return;
         }
 
@@ -592,7 +593,7 @@ export function pickUp() {
         const isDefender = state.gameState.defenderId === state.playerId;
         
         if (!isDefender) {
-            showWarning("You can only pick up cards when you are the defender and in defend or pickup phase");
+            showWarning(t("game.play.pickUpNotDefender"));
             return;
         }
 
@@ -601,12 +602,12 @@ export function pickUp() {
         const hasPendingAttacks = state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0;
         
         if (!hasCommittedCards && !hasPendingAttacks) {
-            showWarning("No cards on the board to pick up");
+            showWarning(t("game.play.noCardsToPickUp"));
             return;
         }
 
         // Show loading state on button
-        buttonStateManager.setLoading('pickUpBtn', '⏳ Picking up...', true);
+        buttonStateManager.setLoading("pickUpBtn", t("game.pickUpLoading"), true);
 
         sendMessage({type: "pickup"});
 
@@ -623,22 +624,22 @@ export function giveUp() {
     // Prevent double-submission
     return preventDoubleSubmission('giveUp', () => {
         if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-            showError("Not connected to server");
+            showError(t("game.play.notConnected"));
             return;
         }
 
         if (!state.gameState.gameId) {
-            showWarning("No active game");
+            showWarning(t("game.play.noActiveGame"));
             return;
         }
 
         if (state.gameState.finished) {
-            showWarning("Game is already finished");
+            showWarning(t("game.play.alreadyFinished"));
             return;
         }
 
         // Show loading state on button
-        buttonStateManager.setLoading('giveUpBtn', '⏳ Giving up...', true);
+        buttonStateManager.setLoading("giveUpBtn", t("game.giveUpLoading"), true);
 
         sendMessage({type: "give_up"});
 

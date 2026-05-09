@@ -5,16 +5,35 @@
 
 import "./styles.css";
 
+import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
 import { initDragAndDrop } from "./js/dragDrop";
 import { initFormValidation, login, logout, register, restoreSession, showLogin, showRegister } from "./js/auth";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
-import { rejoinGame, toggleSearch } from "./js/lobby";
+import { rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
+import { renderGame } from "./js/render";
 import { state } from "./js/state";
-import { toggleGameInfo, updateAuthUI } from "./js/ui";
+import { refreshChromeI18n, toggleGameInfo, updateAuthUI } from "./js/ui";
 import { initUIStateObservers } from "./js/uiStateObservers";
 import { connectWebSocket, sendMessage } from "./js/websocket";
+
+initI18n();
+
+setLocaleChangeHandler(() => {
+  refreshChromeI18n();
+  syncSearchButtonI18n();
+  if (state.gameState.gameId) {
+    renderGame();
+  }
+});
+
+document.getElementById("localeSelect")?.addEventListener("change", (ev) => {
+  const v = (ev.target as HTMLSelectElement).value;
+  if (v === "en" || v === "ru") {
+    setLocale(v as LocaleCode);
+  }
+});
 
 function bindClick(id: string, handler: () => void): void {
   document.getElementById(id)?.addEventListener("click", () => {

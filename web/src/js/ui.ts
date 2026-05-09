@@ -1,7 +1,8 @@
 // UI update functions module
 // Handles UI state updates and DOM manipulation
 
-import { state } from './state';
+import { t } from "../i18n/i18n";
+import { state } from "./state";
 
 export function updateAuthUI(isLoggedIn: boolean): void {
     const loginForm = document.getElementById("loginForm");
@@ -43,13 +44,13 @@ export function updateConnectionStatus(connected: boolean, isSearching = false):
     if (!statusEl) return;
     if (connected) {
         if (isSearching) {
-            statusEl.textContent = "Searching game";
+            statusEl.textContent = t("connection.statusSearching");
         } else {
-            statusEl.textContent = "Connected";
+            statusEl.textContent = t("connection.statusConnected");
         }
         statusEl.className = "status-badge ready";
     } else {
-        statusEl.textContent = "Disconnected";
+        statusEl.textContent = t("connection.statusDisconnected");
         statusEl.className = "status-badge waiting";
     }
 }
@@ -71,8 +72,19 @@ export function toggleGameInfo(): void {
         } else {
             gameInfoContainer.classList.remove("hidden");
         }
-        toggleBtn.textContent = isVisible ? "Show Info" : "Hide Info";
+        toggleBtn.textContent = isVisible ? t("game.showInfo") : t("game.hideInfo");
         toggleBtn.setAttribute("aria-expanded", isVisible ? "false" : "true");
+    }
+}
+
+/** Refresh connection badge, game info toggle, and other chrome that is not rebuilt by `renderGame`. */
+export function refreshChromeI18n(): void {
+    syncConnectionBadge();
+    const gameInfoContainer = document.getElementById("gameInfoContainer");
+    const toggleBtn = document.getElementById("toggleGameInfoBtn");
+    if (gameInfoContainer && toggleBtn) {
+        const isVisible = !gameInfoContainer.classList.contains("hidden");
+        toggleBtn.textContent = isVisible ? t("game.hideInfo") : t("game.showInfo");
     }
 }
 

@@ -1,48 +1,57 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Card Game Web Client</title>
+    <title data-i18n="app.pageTitle">Card Game — Web Client</title>
 </head>
 <body>
-    <a class="skip-link" href="#main">Перейти к содержимому</a>
+    <a class="skip-link" href="#main" data-i18n="app.skipLink">Skip to main content</a>
     <main class="container" id="main" aria-labelledby="app-title">
-        <h1 id="app-title">🂡 Card Game — Web Client</h1>
+        <header class="app-header flex flex-wrap gap-lg mb-xl">
+            <h1 id="app-title" data-i18n="app.heading">🂡 Card Game — Web Client</h1>
+            <div class="locale-switcher flex gap-sm">
+                <label for="localeSelect" data-i18n="locale.label">Language</label>
+                <select id="localeSelect" data-i18n-aria-label="locale.label">
+                    <option id="localeOptionEn" value="en">English</option>
+                    <option id="localeOptionRu" value="ru">Русский</option>
+                </select>
+            </div>
+        </header>
 
         <!-- Top Section: Auth and Connection side by side -->
         <div class="flex gap-2xl mb-xl flex-wrap">
             <!-- Auth Section -->
             <section class="section section--flex-fill" id="authSection" aria-labelledby="auth-heading">
-                <h3 id="auth-heading">Authentication</h3>
+                <h3 id="auth-heading" data-i18n="auth.heading">Authentication</h3>
                 <div id="loginForm">
                     <div class="form-field">
-                        <label for="loginUsername">Username:</label>
-                        <input id="loginUsername" type="text" placeholder="Enter username" autocomplete="username" required>
+                        <label for="loginUsername" data-i18n="auth.loginUsernameLabel">Username:</label>
+                        <input id="loginUsername" type="text" data-i18n-placeholder="auth.loginUsernamePlaceholder" placeholder="Enter username" autocomplete="username" required>
                         <div id="loginUsernameError" class="field-error hidden"></div>
                     </div>
                     <div class="form-field">
-                        <label for="loginPassword">Password:</label>
-                        <input id="loginPassword" type="password" placeholder="Enter password" autocomplete="current-password" required>
+                        <label for="loginPassword" data-i18n="auth.loginPasswordLabel">Password:</label>
+                        <input id="loginPassword" type="password" data-i18n-placeholder="auth.loginPasswordPlaceholder" placeholder="Enter password" autocomplete="current-password" required>
                         <div id="loginPasswordError" class="field-error hidden"></div>
                     </div>
-                    <button type="button" id="loginBtn">🔐 Login</button>
-                    <button type="button" id="openRegisterBtn">📝 Register</button>
+                    <button type="button" id="loginBtn" data-i18n="auth.loginBtn">🔐 Login</button>
+                    <button type="button" id="openRegisterBtn" data-i18n="auth.openRegisterBtn">📝 Register</button>
                 </div>
                 <div id="registerForm" class="hidden">
                     <div class="form-field">
-                        <label for="regUsername">Username:</label>
-                        <input id="regUsername" type="text" placeholder="Choose username" autocomplete="username" required>
+                        <label for="regUsername" data-i18n="auth.regUsernameLabel">Username:</label>
+                        <input id="regUsername" type="text" data-i18n-placeholder="auth.regUsernamePlaceholder" placeholder="Choose username" autocomplete="username" required>
                         <div id="regUsernameError" class="field-error hidden"></div>
                     </div>
                     <div class="form-field">
-                        <label for="regEmail">Email (optional):</label>
-                        <input id="regEmail" type="email" placeholder="your@email.com" autocomplete="email">
+                        <label for="regEmail" data-i18n="auth.regEmailLabel">Email (optional):</label>
+                        <input id="regEmail" type="email" data-i18n-placeholder="auth.regEmailPlaceholder" placeholder="your@email.com" autocomplete="email">
                         <div id="regEmailError" class="field-error hidden"></div>
                     </div>
                     <div class="form-field">
-                        <label for="regPassword">Password:</label>
-                        <input id="regPassword" type="password" placeholder="Min 6 characters" autocomplete="new-password" required>
+                        <label for="regPassword" data-i18n="auth.regPasswordLabel">Password:</label>
+                        <input id="regPassword" type="password" data-i18n-placeholder="auth.regPasswordPlaceholder" placeholder="Min 6 characters" autocomplete="new-password" required>
                         <div id="regPasswordStrength" class="password-strength hidden">
                             <div class="strength-bar">
                                 <div class="strength-bar-fill"></div>
@@ -51,37 +60,37 @@
                         </div>
                         <div id="regPasswordError" class="field-error hidden"></div>
                     </div>
-                    <button type="button" id="registerBtn">✅ Register</button>
-                    <button type="button" id="backToLoginBtn">← Back to Login</button>
+                    <button type="button" id="registerBtn" data-i18n="auth.registerBtn">✅ Register</button>
+                    <button type="button" id="backToLoginBtn" data-i18n="auth.backToLoginBtn">← Back to Login</button>
                 </div>
                 <div id="userInfo" class="hidden mt-lg p-md bg-primary rounded-md">
-                    <div>Logged in as: <strong id="currentUsername"></strong></div>
+                    <div><span data-i18n="auth.loggedInAs"></span> <strong id="currentUsername"></strong></div>
                     <div id="userStats" class="user-stats">
-                        <span>Wins: <strong id="userWins" class="user-stats__wins">0</strong></span>
-                        <span class="user-stats__gap">Losses: <strong id="userLosses" class="user-stats__losses">0</strong></span>
-                        <span class="user-stats__gap">Rating: <strong id="userRating" class="user-stats__rating">1500</strong></span>
+                        <span><span data-i18n="auth.statWins"></span> <strong id="userWins" class="user-stats__wins">0</strong></span>
+                        <span class="user-stats__gap"><span data-i18n="auth.statLosses"></span> <strong id="userLosses" class="user-stats__losses">0</strong></span>
+                        <span class="user-stats__gap"><span data-i18n="auth.statRating"></span> <strong id="userRating" class="user-stats__rating">1500</strong></span>
                     </div>
-                    <button type="button" id="logoutBtn" class="btn btn--logout">🚪 Logout</button>
+                    <button type="button" id="logoutBtn" class="btn btn--logout" data-i18n="auth.logoutBtn">🚪 Logout</button>
                 </div>
             </section>
 
             <!-- Connection Section -->
             <section class="section section--flex-fill hidden" id="connectionSection" aria-labelledby="conn-heading">
-                <h3 id="conn-heading">Connection</h3>
+                <h3 id="conn-heading" data-i18n="connection.heading">Connection</h3>
                 <div id="activeGameNotice" class="hidden active-game-notice mb-lg p-lg">
                     <div class="active-game-notice__row">
                         <div>
-                            <strong>🎮 Active Game Found!</strong>
-                            <div class="text-sm mt-sm active-game-notice__desc">
+                            <strong data-i18n="connection.activeGameTitle">🎮 Active Game Found!</strong>
+                            <div class="text-sm mt-sm active-game-notice__desc" data-i18n="connection.activeGameDesc">
                                 You have an active game. Click "Rejoin Game" to continue playing.
                             </div>
                         </div>
-                        <button type="button" id="rejoinGameBtn" class="btn btn--rejoin">🔄 Rejoin Game</button>
+                        <button type="button" id="rejoinGameBtn" class="btn btn--rejoin" data-i18n="connection.rejoinBtn">🔄 Rejoin Game</button>
                     </div>
                 </div>
                 <div>
-                    <button type="button" id="searchBtn" class="search-btn--default">🔍 Search Game</button>
-                    <span id="connectionStatus" class="status-badge waiting" role="status" aria-live="polite" aria-atomic="true">Disconnected</span>
+                    <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">🔍 Search Game</button>
+                    <span id="connectionStatus" class="status-badge waiting" role="status" aria-live="polite" aria-atomic="true" data-i18n="connection.statusDisconnected">Disconnected</span>
                 </div>
                 <div id="searchStatus" class="mt-md text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
             </section>
@@ -90,60 +99,60 @@
         <!-- Game Section -->
         <section class="section hidden" id="gameSection" aria-labelledby="game-heading">
             <div class="game-section-header">
-                <h3 id="game-heading" class="game-section-header__title">Game</h3>
-                <button type="button" id="toggleGameInfoBtn" class="btn btn--muted btn--sm" aria-controls="gameInfoContainer" aria-expanded="true">
+                <h3 id="game-heading" class="game-section-header__title" data-i18n="game.heading">Game</h3>
+                <button type="button" id="toggleGameInfoBtn" class="btn btn--muted btn--sm" aria-controls="gameInfoContainer" aria-expanded="true" data-i18n="game.hideInfo">
                     Hide Info
                 </button>
             </div>
             <div class="game-info" id="gameInfoContainer">
                 <div class="info-item">
-                    <div class="info-label">Game ID</div>
+                    <div class="info-label" data-i18n="game.labelGameId">Game ID</div>
                     <div class="info-value info-value--mono" id="gameId">-</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Round</div>
+                    <div class="info-label" data-i18n="game.labelRound">Round</div>
                     <div class="info-value" id="round">-</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Game Time</div>
+                    <div class="info-label" data-i18n="game.labelGameTime">Game Time</div>
                     <div class="info-value game-time-display" id="gameTime">00:00</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Turn Countdown</div>
+                    <div class="info-label" data-i18n="game.labelTurnCountdown">Turn Countdown</div>
                     <div class="info-value turn-time-display" id="turnTime">30s</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Deck</div>
+                    <div class="info-label" data-i18n="game.labelDeck">Deck</div>
                     <div class="info-value" id="deckSize">-</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Current Player</div>
+                    <div class="info-label" data-i18n="game.labelCurrentPlayer">Current Player</div>
                     <div class="info-value text-sm" id="currentPlayer">-</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Status</div>
+                    <div class="info-label" data-i18n="game.labelStatus">Status</div>
                     <div class="info-value text-sm" id="gameStatus">-</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Trump Suit</div>
+                    <div class="info-label" data-i18n="game.labelTrumpSuit">Trump Suit</div>
                     <div class="info-value text-xl text-bold" id="trumpSuit">-</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Phase</div>
+                    <div class="info-label" data-i18n="game.labelPhase">Phase</div>
                     <div class="info-value text-sm phase-capitalize" id="gamePhase">-</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Attacker</div>
+                    <div class="info-label" data-i18n="game.labelAttacker">Attacker</div>
                     <div class="info-value text-sm" id="attacker">-</div>
                 </div>
                 <div class="info-item">
-                    <div class="info-label">Defender</div>
+                    <div class="info-label" data-i18n="game.labelDefender">Defender</div>
                     <div class="info-value text-sm" id="defender">-</div>
                 </div>
             </div>
 
             <div id="opponentsHands" class="opponents-hands">
-                <h4>Opponents:</h4>
+                <h4 data-i18n="game.opponentsHeading">Opponents:</h4>
                 <div id="opponentsContainer" class="opponents-row"></div>
             </div>
 
@@ -152,23 +161,23 @@
             </div>
 
             <div class="mt-xl game-subsection">
-                <h4>Your Hand:</h4>
+                <h4 data-i18n="game.yourHandHeading">Your Hand:</h4>
                 <div id="hand" class="hand-container"></div>
             </div>
 
             <div class="mt-xl game-subsection">
-                <button type="button" id="giveUpBtn" class="btn btn--danger btn--game-action">
+                <button type="button" id="giveUpBtn" class="btn btn--danger btn--game-action" data-i18n="game.giveUpBtn">
                     🏳️ Give Up
                 </button>
-                <button type="button" id="endTurnBtn" class="hidden btn btn--success btn--game-action">
+                <button type="button" id="endTurnBtn" class="hidden btn btn--success btn--game-action" data-i18n="game.endTurnBtn">
                     ✅ End Turn
                 </button>
-                <button type="button" id="pickUpBtn" class="hidden btn btn--warning btn--game-action">
+                <button type="button" id="pickUpBtn" class="hidden btn btn--warning btn--game-action" data-i18n="game.pickUpBtn">
                     📥 Pick Up Cards
                 </button>
                 <div class="mt-md text-xs text-secondary">
-                    <div>If you give up, you will lose and the other player(s) will win.</div>
-                    <div id="pickUpHint" class="hidden mt-sm text-warning">
+                    <div data-i18n="game.giveUpHint">If you give up, you will lose and the other player(s) will win.</div>
+                    <div id="pickUpHint" class="hidden mt-sm text-warning" data-i18n="game.pickUpHintDefault">
                         You can't defend. Click "Pick Up Cards" to take all attack cards.
                     </div>
                 </div>
@@ -177,7 +186,7 @@
 
         <!-- Log Section -->
         <section class="section" aria-labelledby="log-heading">
-            <h3 id="log-heading">Log</h3>
+            <h3 id="log-heading" data-i18n="game.logHeading">Log</h3>
             <div id="log" role="log" aria-live="polite" aria-relevant="additions" class="app-log"></div>
         </section>
     </main>

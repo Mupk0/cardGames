@@ -1,4 +1,5 @@
 import type { GamePlayer } from "../../gameTypes";
+import { t, tPhase } from "../../i18n/i18n";
 import type { GameStateShape } from "../state";
 import { getSuitColor, getSuitSymbol } from "../cards";
 
@@ -21,13 +22,13 @@ export interface GameHudPatchSlice {
 export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   const roundEl = document.getElementById("round");
   if (roundEl) {
-    roundEl.textContent = `Round ${slice.round + 1}`;
+    roundEl.textContent = t("game.round", { n: slice.round + 1 });
   }
 
   const deckSizeEl = document.getElementById("deckSize");
   if (deckSizeEl) {
     if (slice.deckSize !== undefined) {
-      deckSizeEl.textContent = `${slice.deckSize} cards`;
+      deckSizeEl.textContent = t("game.deckCards", { n: slice.deckSize });
     } else {
       deckSizeEl.textContent = "-";
     }
@@ -38,13 +39,13 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
     const isYouCurrent = slice.currentPlayer === slice.playerId;
     currentPlayerEl.className = `info-value text-sm current-player-label ${isYouCurrent ? "current-player-label--self" : "current-player-label--other"}`;
     if (isYouCurrent) {
-      currentPlayerEl.textContent = "You (Your Turn!)";
+      currentPlayerEl.textContent = t("game.currentPlayerYou");
     } else {
       const currentPlayer = slice.players.find((p) => p.id === slice.currentPlayer);
       const displayName = currentPlayer
         ? currentPlayer.username || slice.currentPlayer
         : slice.currentPlayer;
-      currentPlayerEl.textContent = displayName || "Waiting...";
+      currentPlayerEl.textContent = displayName || t("game.waiting");
     }
   }
 
@@ -64,7 +65,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   if (phaseEl) {
     phaseEl.className = "info-value phase-capitalize";
     if (slice.phase) {
-      phaseEl.textContent = slice.phase;
+      phaseEl.textContent = tPhase(slice.phase);
       if (slice.phase === "attack") {
         phaseEl.classList.add("phase-attack");
       } else if (slice.phase === "defend") {
@@ -85,7 +86,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
       const attackerName = attacker
         ? attacker.username || slice.attackerId
         : slice.attackerId;
-      attackerEl.textContent = slice.attackerId === slice.playerId ? "You" : attackerName;
+      attackerEl.textContent = slice.attackerId === slice.playerId ? t("game.you") : attackerName;
       if (slice.attackerId === slice.playerId) {
         attackerEl.classList.add("current-player");
       } else {
@@ -104,7 +105,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
       const defenderName = defender
         ? defender.username || slice.defenderId
         : slice.defenderId;
-      defenderEl.textContent = slice.defenderId === slice.playerId ? "You" : defenderName;
+      defenderEl.textContent = slice.defenderId === slice.playerId ? t("game.you") : defenderName;
       if (slice.defenderId === slice.playerId) {
         defenderEl.classList.add("current-player");
       } else {
@@ -124,11 +125,9 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
     pickUpBtn.classList.remove("hidden");
     pickUpHint.classList.remove("hidden");
     if (slice.phase === "pickup") {
-      pickUpHint.textContent =
-        "You can't defend. Click 'Pick Up Cards' to take all cards from the board.";
+      pickUpHint.textContent = t("game.pickUpHintPickup");
     } else {
-      pickUpHint.textContent =
-        "You can pick up all cards from the board instead of defending.";
+      pickUpHint.textContent = t("game.pickUpHintDefend");
     }
   } else if (pickUpBtn && pickUpHint) {
     pickUpBtn.classList.add("hidden");
@@ -141,7 +140,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
     statusEl.className = "info-value";
     if (slice.finished) {
       statusEl.textContent =
-        slice.winner === slice.playerId ? "You Lost (Durak) 😔" : "You Won! 🏆";
+        slice.winner === slice.playerId ? t("game.statusYouLost") : t("game.statusYouWon");
       if (slice.winner === slice.playerId) {
         statusEl.classList.add("status-lost");
       } else {
@@ -151,7 +150,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
         giveUpBtn.disabled = true;
       }
     } else {
-      statusEl.textContent = "In Progress";
+      statusEl.textContent = t("game.statusInProgress");
       statusEl.classList.add("status-progress");
       if (giveUpBtn) {
         giveUpBtn.disabled = false;

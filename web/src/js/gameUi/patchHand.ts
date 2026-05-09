@@ -1,4 +1,5 @@
 import type { CardCode, TableCards } from "../../gameTypes";
+import { t } from "../../i18n/i18n";
 import {
   canBeatAnyAttackCard,
   createCardElement,
@@ -26,7 +27,10 @@ export function patchPlayerHandFromSlice(slice: GameHandPatchSlice): void {
   handEl.innerHTML = "";
 
   if (slice.hand.length === 0) {
-    handEl.innerHTML = '<div class="hand-empty">No cards</div>';
+    const empty = document.createElement("div");
+    empty.className = "hand-empty";
+    empty.textContent = t("game.handEmpty");
+    handEl.appendChild(empty);
     return;
   }
 
@@ -101,11 +105,9 @@ export function patchPlayerHandFromSlice(slice: GameHandPatchSlice): void {
       ) {
         playCardFromHandUi(card);
       } else if (slice.isMyAttackTurn && !canSelect) {
-        showWarning(
-          "You can only select cards with the same value (rank) as existing attack cards"
-        );
+        showWarning(t("hand.sameRankWarning"));
       } else if (slice.isMyDefendTurn && !canSelect) {
-        showWarning("This card cannot beat any of the attack cards");
+        showWarning(t("hand.cannotBeatAny"));
       }
     };
     handEl.appendChild(cardDiv);

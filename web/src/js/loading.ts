@@ -1,6 +1,8 @@
 // Loading state management module
 // Provides utilities for showing loading spinners, disabling buttons, and preventing double-submission
 
+import { t } from "../i18n/i18n";
+
 /**
  * Button state manager to prevent double-submission
  */
@@ -146,7 +148,7 @@ function hideButtonSpinner(spinnerId) {
  * @param {string} message - Loading message (optional)
  * @returns {string} Overlay element ID
  */
-export function showLoadingOverlay(containerId = null, message = 'Loading...') {
+export function showLoadingOverlay(containerId = null, message = null) {
     const container = containerId ? document.getElementById(containerId) : document.body;
     if (!container) {
         console.warn(`Container with id "${containerId}" not found`);
@@ -158,10 +160,11 @@ export function showLoadingOverlay(containerId = null, message = 'Loading...') {
     overlay.id = overlayId;
     overlay.className = 'loading-overlay';
     
+    const msg = message ?? t("game.loadingDefault");
     overlay.innerHTML = `
         <div class="loading-spinner-container">
             <div class="loading-spinner"></div>
-            <div class="loading-message">${message}</div>
+            <div class="loading-message">${msg}</div>
         </div>
     `;
     

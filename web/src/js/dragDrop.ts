@@ -1,10 +1,11 @@
 // Drag and Drop module
 // Handles drag-and-drop functionality for cards
 
-import { state } from './state';
-import { playCard } from './game';
-import { canBeat, parseCard } from './cards';
-import { showWarning } from './notifications';
+import { t } from "../i18n/i18n";
+import { state } from "./state";
+import { playCard } from "./game";
+import { canBeat, parseCard } from "./cards";
+import { showWarning } from "./notifications";
 import { renderGame } from './render';
 
 let draggedCard: string | null = null;
@@ -279,7 +280,7 @@ function handleDrop(e) {
     const isMyDefendTurn = isDefender && isCurrentPlayer;
     
     if (!isMyAttackTurn && !isMyDefendTurn) {
-        showWarning("Not your turn");
+        showWarning(t("drag.notYourTurn"));
         // Restore card visibility if validation fails
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
@@ -288,7 +289,7 @@ function handleDrop(e) {
     }
     
     if (state.gameState.finished) {
-        showWarning("Game is finished");
+        showWarning(t("drag.gameFinished"));
         // Restore card visibility if validation fails
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
@@ -297,7 +298,7 @@ function handleDrop(e) {
     }
     
     if (!state.gameState.hand.includes(draggedCard)) {
-        showWarning("You don't have this card");
+        showWarning(t("drag.noCard"));
         // Restore card visibility if validation fails
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
@@ -309,7 +310,7 @@ function handleDrop(e) {
     // Defending cards must be dropped directly on attack cards
     // But only show this warning if we're NOT dropping on an attack card (already checked above)
     if (isMyDefendTurn) {
-        showWarning("Drop defending cards directly on attack cards");
+        showWarning(t("drag.dropOnAttack"));
         // Restore card visibility if validation fails
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
@@ -329,7 +330,7 @@ function handleDrop(e) {
             const defenderHandSize = defender.hand_size !== undefined ? defender.hand_size : (defender.hand?.length || 0);
             
             if (totalAttackCards > defenderHandSize) {
-                showWarning(`You cannot attack with more cards than the defender has (${defenderHandSize} cards)`);
+                showWarning(t("drag.tooManyAttacks", { n: defenderHandSize }));
                 // Restore card visibility if validation fails
                 if (draggedCardElement) {
                     restoreDragSourceCard(draggedCardElement);
@@ -352,7 +353,7 @@ function handleDrop(e) {
             });
             
             if (!canSelect) {
-                showWarning("You can only select cards with the same value (rank) as existing attack cards");
+                showWarning(t("drag.sameRankOnly"));
                 // Restore card visibility if validation fails
                 if (draggedCardElement) {
                     restoreDragSourceCard(draggedCardElement);
@@ -384,7 +385,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     const isMyDefendTurn = isDefender && isCurrentPlayer;
     
     if (!isMyDefendTurn) {
-        showWarning("Not your turn to defend");
+        showWarning(t("drag.notYourTurnDefend"));
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
         }
@@ -392,7 +393,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     }
     
     if (state.gameState.finished) {
-        showWarning("Game is finished");
+        showWarning(t("drag.gameFinished"));
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
         }
@@ -400,7 +401,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     }
     
     if (!state.gameState.hand.includes(draggedCard)) {
-        showWarning("You don't have this card");
+        showWarning(t("drag.noCard"));
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
         }
@@ -410,7 +411,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     // Check if this attack card is already defended
     const tableCards = state.gameState.tableCards || {};
     if (tableCards[attackCard]) {
-        showWarning("This attack card is already defended");
+        showWarning(t("drag.alreadyDefended"));
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
         }
@@ -420,7 +421,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     // Validate that the card can beat this specific attack card
     const canBeatThis = canBeat(attackCard, draggedCard, state.gameState.trumpSuit);
     if (!canBeatThis) {
-        showWarning("This card cannot beat the attack card");
+        showWarning(t("drag.cannotBeat"));
         if (draggedCardElement) {
             restoreDragSourceCard(draggedCardElement);
         }

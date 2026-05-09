@@ -1,4 +1,5 @@
 import type { LobbyPlayer } from "../../gameTypes";
+import { t } from "../../i18n/i18n";
 
 /**
  * Patch the pre-game lobby search status line from a lobby player list slice.
@@ -12,8 +13,8 @@ export function patchLobbySearchStatusFromPlayers(players: LobbyPlayer[]): void 
   const readyPlayersCounter = readyPlayers.length;
 
   if (readyPlayersCounter === 0) {
-    searchStatusEl.textContent = `${totalPlayersCounter} total online`;
+    searchStatusEl.textContent = t("lobby.onlineTotal", { n: totalPlayersCounter });
   } else {
-    searchStatusEl.textContent = `🔍 ${readyPlayersCounter} searching for game`;
+    searchStatusEl.textContent = t("lobby.searching", { n: readyPlayersCounter });
   }
 }

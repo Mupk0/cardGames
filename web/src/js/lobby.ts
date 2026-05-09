@@ -1,15 +1,16 @@
 // Lobby module
 // Handles lobby management, game search, and user statistics
 
+import { t } from "../i18n/i18n";
 import { applySearchButtonState } from "../widgets";
-import { state, session } from './state';
+import { state, session } from "./state";
 import { log } from './utils';
 import { sendMessage } from './websocket';
 import { logout } from './auth';
 import { startGameTimer } from './timers';
 import { showError, showWarning } from './notifications';
 import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading';
-import { syncConnectionBadge } from './ui';
+import { syncConnectionBadge } from "./ui";
 
 export function loadUserStats() {
     if (!state.authToken) {
@@ -58,7 +59,7 @@ export function handleNewGame(gameId) {
     syncConnectionBadge();
     
     // Clear search status
-    document.getElementById("searchStatus").textContent = "✅ Game found! Starting...";
+    document.getElementById("searchStatus").textContent = t("game.foundStarting");
     
     document.getElementById("gameId").textContent = gameId;
     document.getElementById("gameSection")?.classList.remove("hidden");
@@ -93,7 +94,7 @@ export function handleActiveGame(data) {
         }
 
         // Show search button since there's no active game
-        updateSearchButton({ text: "🔍 Search Game", variant: "default", hidden: false });
+        updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
         syncConnectionBadge();
     }
 }
@@ -140,7 +141,7 @@ export function handleError(data) {
         log("🔒 User not found - logging out...");
         state.sessionExpired = true;
         logout(true);
-        showError("Your account was not found. Please log in again.");
+        showError(t("lobby.accountNotFound"));
     } 
     else {
         showError(data.message);
@@ -156,6 +157,19 @@ export function updateSearchButton(opts: {
     applySearchButtonState(searchBtn, opts);
 }
 
+/** Re-apply translated labels to the search button from its current visible/cancel state. */
+export function syncSearchButtonI18n(): void {
+    const btn = document.getElementById("searchBtn") as HTMLButtonElement | null;
+    if (!btn || btn.classList.contains("hidden")) {
+        return;
+    }
+    if (btn.classList.contains("search-btn--cancel")) {
+        updateSearchButton({ text: t("connection.cancelSearch"), variant: "cancel", hidden: false });
+    } else {
+        updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
+    }
+}
+
 export function toggleSearch() {
     if (state.isSearchingForGame) {
         stopSearch();
@@ -169,7 +183,7 @@ export function toggleSearch() {
 
 async function startConnectWebSocket() {
     if (!state.authToken) {
-        showWarning("Please login first");
+        showWarning(t("lobby.loginFirst"));
         return;
     }
 
@@ -188,7 +202,7 @@ async function startConnectWebSocket() {
 function doStartSearch() {
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
         state.isSearchingForGame = true;
-        updateSearchButton({ text: "Cancel search", variant: "cancel", hidden: false });
+        updateSearchButton({ text: t("connection.cancelSearch"), variant: "cancel", hidden: false });
         const searchBtn = document.getElementById("searchBtn");
         if (searchBtn) {
             searchBtn.disabled = false;
@@ -214,7 +228,7 @@ export function stopSearch() {
     }
 
     buttonStateManager.reset("searchBtn");
-    updateSearchButton({ text: "🔍 Search Game", variant: "default", hidden: false });
+    updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
     const searchBtn = document.getElementById("searchBtn");
     if (searchBtn) {
         searchBtn.disabled = false;
@@ -234,17 +248,17 @@ export async function rejoinGame() {
     // Prevent double-submission
     return preventDoubleSubmission('rejoinGame', async () => {
         if (!state.authToken) {
-            showWarning("Please login first");
+            showWarning(t("lobby.loginFirst"));
             return;
         }
 
         // Show loading overlay
-        const overlayId = showLoadingOverlay('gameSection', 'Rejoining game...');
+        const overlayId = showLoadingOverlay("gameSection", t("game.rejoinOverlay"));
 
         try {
             await getActiveGame();
             if (!state.gameState.gameId) {
-                showWarning("No active game found. The game may have finished.");
+                showWarning(t("lobby.noActiveGame"));
                 state.gameState.gameId = null;
                 session.clearGame();
                 return;

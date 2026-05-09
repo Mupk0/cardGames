@@ -1,10 +1,11 @@
 // WebSocket Retry Logic module
 // Handles reconnection logic with exponential backoff
 
-import { state } from './state';
-import { log } from './utils';
-import { handleError, ErrorCategory, ErrorSeverity } from './errorHandler';
-import { showWarning, showInfo } from './notifications';
+import { t } from "../i18n/i18n";
+import { state } from "./state";
+import { log } from "./utils";
+import { handleError, ErrorCategory, ErrorSeverity } from "./errorHandler";
+import { showWarning, showInfo } from "./notifications";
 
 // Retry configuration
 const RETRY_CONFIG = {
@@ -81,7 +82,10 @@ export function retryConnection(connectFn, onSuccess, onFailure) {
     
     if (retryAttempts > 0) {
         showWarning(
-            `Reconnecting... (${retryAttempts + 1}/${RETRY_CONFIG.maxAttempts})`,
+            t("ws.reconnecting", {
+                current: retryAttempts + 1,
+                max: RETRY_CONFIG.maxAttempts,
+            }),
             2000
         );
     }
@@ -97,7 +101,7 @@ export function retryConnection(connectFn, onSuccess, onFailure) {
                 if (state.socket && state.socket.readyState === WebSocket.OPEN) {
                     // Connection successful
                     log(`✅ Reconnected successfully after ${retryAttempts} attempt(s)`);
-                    showInfo('Connection restored!', 3000);
+                    showInfo(t("ws.restored"), 3000);
                     resetRetryState();
                     
                     if (onSuccess) {

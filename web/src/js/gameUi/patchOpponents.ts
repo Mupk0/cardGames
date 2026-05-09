@@ -1,4 +1,5 @@
 import type { CardCode, GamePlayer } from "../../gameTypes";
+import { tc } from "../../i18n/i18n";
 import { createFaceDownCardElement } from "../cards";
 
 export interface OpponentsPatchSlice {
@@ -51,7 +52,12 @@ export function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
       handSize = Math.max(0, handSize - slice.pendingAttacks.length);
     }
 
-    cardCount.textContent = `(${handSize} card${handSize !== 1 ? "s" : ""})`;
+    cardCount.textContent = tc(
+      "opponent.cardCountOne",
+      "opponent.cardCountOther",
+      handSize,
+      { n: handSize }
+    );
 
     opponentHeader.appendChild(opponentName);
     opponentHeader.appendChild(cardCount);

@@ -1,0 +1,166 @@
+import en from "../locales/en.json";
+import ru from "../locales/ru.json";
+
+export type LocaleCode = "en" | "ru";
+
+const STORAGE_KEY = "cardsgo_locale";
+
+const catalogs: Record<LocaleCode, Record<string, string>> = {
+  en: en as Record<string, string>,
+  ru: ru as Record<string, string>,
+};
+
+let currentLocale: LocaleCode = "en";
+let messages: Record<string, string> = catalogs.en;
+
+let localeChangeHandler: (() => void) | null = null;
+
+export function setLocaleChangeHandler(handler: (() => void) | null): void {
+  localeChangeHandler = handler;
+}
+
+function parseLocaleParam(): LocaleCode | null {
+  const q = new URLSearchParams(window.location.search).get("lang")?.toLowerCase();
+  if (q === "ru" || q === "en") {
+    return q;
+  }
+  return null;
+}
+
+function readStoredLocale(): LocaleCode | null {
+  const s = localStorage.getItem(STORAGE_KEY)?.toLowerCase();
+  if (s === "ru" || s === "en") {
+    return s;
+  }
+  return null;
+}
+
+export function getLocale(): LocaleCode {
+  return currentLocale;
+}
+
+function interpolate(template: string, vars?: Record<string, string | number>): string {
+  if (!vars) {
+    return template;
+  }
+  let out = template;
+  for (const [k, v] of Object.entries(vars)) {
+    out = out.split(`{{${k}}}`).join(String(v));
+  }
+  return out;
+}
+
+/** Resolve string for key in current locale, falling back to English catalog, then the key. */
+export function t(key: string, vars?: Record<string, string | number>): string {
+  const raw = messages[key] ?? catalogs.en[key] ?? key;
+  return interpolate(raw, vars);
+}
+
+export function tc(
+  keySingular: string,
+  keyPlural: string,
+  count: number,
+  vars?: Record<string, string | number>
+): string {
+  return t(count === 1 ? keySingular : keyPlural, vars);
+}
+
+/** Map server phase id to a display label. */
+export function tPhase(phase: string | null | undefined): string {
+  if (!phase) {
+    return "-";
+  }
+  const k = `game.phase.${phase}`;
+  const resolved = messages[k] ?? catalogs.en[k];
+  if (resolved) {
+    return resolved;
+  }
+  return phase;
+}
+
+export function applyDomI18n(root: ParentNode = document): void {
+  root.querySelectorAll("[data-i18n]").forEach((node) => {
+    const el = node as HTMLElement;
+    const key = el.dataset.i18n;
+    if (!key) {
+      return;
+    }
+    el.textContent = t(key);
+  });
+
+  root.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
+    const el = node as HTMLInputElement | HTMLTextAreaElement;
+    const key = el.dataset.i18nPlaceholder;
+    if (!key || !("placeholder" in el)) {
+      return;
+    }
+    el.placeholder = t(key);
+  });
+
+  root.querySelectorAll("[data-i18n-title]").forEach((node) => {
+    const el = node as HTMLElement;
+    const key = el.dataset.i18nTitle;
+    if (!key) {
+      return;
+    }
+    el.title = t(key);
+  });
+
+  root.querySelectorAll("[data-i18n-aria-label]").forEach((node) => {
+    const el = node as HTMLElement;
+    const key = el.dataset.i18nAriaLabel;
+    if (!key) {
+      return;
+    }
+    el.setAttribute("aria-label", t(key));
+  });
+
+  const titleEl = document.querySelector("title[data-i18n]");
+  if (titleEl && titleEl instanceof HTMLTitleElement) {
+    const key = titleEl.dataset.i18n;
+    if (key) {
+      titleEl.textContent = t(key);
+    }
+  }
+}
+
+function syncLocaleSelect(): void {
+  const sel = document.getElementById("localeSelect") as HTMLSelectElement | null;
+  if (sel) {
+    sel.value = currentLocale;
+  }
+  const optEn = document.getElementById("localeOptionEn");
+  const optRu = document.getElementById("localeOptionRu");
+  if (optEn) {
+    optEn.textContent = t("locale.en");
+  }
+  if (optRu) {
+    optRu.textContent = t("locale.ru");
+  }
+}
+
+export function setLocale(code: LocaleCode): void {
+  if (!(code in catalogs)) {
+    return;
+  }
+  currentLocale = code;
+  messages = catalogs[code];
+  localStorage.setItem(STORAGE_KEY, code);
+  document.documentElement.lang = code;
+  applyDomI18n();
+  syncLocaleSelect();
+  localeChangeHandler?.();
+}
+
+export function initI18n(): void {
+  const fromUrl = parseLocaleParam();
+  if (fromUrl) {
+    localStorage.setItem(STORAGE_KEY, fromUrl);
+  }
+  const code = fromUrl ?? readStoredLocale() ?? "en";
+  currentLocale = code in catalogs ? code : "en";
+  messages = catalogs[currentLocale];
+  document.documentElement.lang = currentLocale;
+  applyDomI18n();
+  syncLocaleSelect();
+}

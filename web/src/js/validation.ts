@@ -1,6 +1,8 @@
 // Form validation module
 // Provides real-time input validation with inline error messages
 
+import { t } from "../i18n/i18n";
+
 /**
  * Validates email format
  * @param {string} email - Email to validate
@@ -13,7 +15,7 @@ export function validateEmail(email) {
     
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-        return { isValid: false, message: 'Please enter a valid email address' };
+        return { isValid: false, message: t("validation.emailInvalid") };
     }
     
     return { isValid: true, message: '' };
@@ -28,21 +30,21 @@ export function validateUsername(username) {
     const trimmed = username.trim();
     
     if (!trimmed) {
-        return { isValid: false, message: 'Username is required' };
+        return { isValid: false, message: t("validation.usernameRequired") };
     }
     
     if (trimmed.length < 3) {
-        return { isValid: false, message: 'Username must be at least 3 characters' };
+        return { isValid: false, message: t("validation.usernameMin") };
     }
     
     if (trimmed.length > 20) {
-        return { isValid: false, message: 'Username must be less than 20 characters' };
+        return { isValid: false, message: t("validation.usernameMax") };
     }
     
     // Allow alphanumeric, underscore, and hyphen
     const usernameRegex = /^[a-zA-Z0-9_-]+$/;
     if (!usernameRegex.test(trimmed)) {
-        return { isValid: false, message: 'Username can only contain letters, numbers, underscores, and hyphens' };
+        return { isValid: false, message: t("validation.usernameChars") };
     }
     
     return { isValid: true, message: '' };
@@ -57,16 +59,16 @@ export function validatePassword(password) {
     if (!password) {
         return { 
             isValid: false, 
-            message: 'Password is required',
-            strength: { level: 0, label: '', percentage: 0 }
+            message: t("validation.passwordRequired"),
+            strength: { level: 0, label: "", percentage: 0 }
         };
     }
     
     if (password.length < 6) {
         return { 
             isValid: false, 
-            message: 'Password must be at least 6 characters',
-            strength: { level: 0, label: 'Too Short', percentage: 0 }
+            message: t("validation.passwordMin"),
+            strength: { level: 0, label: t("password.strength.tooShort"), percentage: 0 }
         };
     }
     
@@ -110,19 +112,19 @@ function calculatePasswordStrength(password) {
     let level, label, percentage;
     if (score <= 2) {
         level = 1;
-        label = 'Weak';
+        label = t("password.strength.weak");
         percentage = 25;
     } else if (score <= 4) {
         level = 2;
-        label = 'Fair';
+        label = t("password.strength.fair");
         percentage = 50;
     } else if (score <= 6) {
         level = 3;
-        label = 'Good';
+        label = t("password.strength.good");
         percentage = 75;
     } else {
         level = 4;
-        label = 'Strong';
+        label = t("password.strength.strong");
         percentage = 100;
     }
     

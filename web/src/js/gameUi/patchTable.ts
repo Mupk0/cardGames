@@ -1,4 +1,5 @@
 import type { CardCode, TableCards } from "../../gameTypes";
+import { t } from "../../i18n/i18n";
 import {
   createCardElement,
   createFaceDownCardElement,
@@ -45,7 +46,7 @@ function createTrumpContainer(
     const trumpCardDealt = deckSize === 0;
     if (trumpCardDealt) {
       trumpCardEl.classList.add("trump-card-dealt");
-      trumpCardEl.title = "Trump card has been dealt";
+      trumpCardEl.title = t("game.trumpDealtTitle");
     }
 
     trumpContainer.appendChild(trumpCardEl);
@@ -123,7 +124,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
   } else {
     const emptyDeck = document.createElement("div");
     emptyDeck.className = "empty-deck";
-    emptyDeck.textContent = "Empty";
+    emptyDeck.textContent = t("game.deckEmpty");
     deckCardStack.appendChild(emptyDeck);
   }
 

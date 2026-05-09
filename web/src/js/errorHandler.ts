@@ -1,8 +1,9 @@
 // Error Handler module
 // Centralized error handling, logging, and reporting
 
-import {log} from './utils';
-import {showError, showWarning} from './notifications';
+import { t } from "../i18n/i18n";
+import { log } from "./utils";
+import { showError, showWarning } from "./notifications";
 
 // Error categories
 export const ErrorCategory = {
@@ -99,45 +100,45 @@ function getUserFriendlyMessage(errorObj) {
     // Network errors
     if (category === ErrorCategory.NETWORK) {
         if (message.includes('Failed to fetch') || message.includes('NetworkError')) {
-            return 'Network connection failed. Please check your internet connection.';
+            return t("error.networkFailed");
         }
         if (message.includes('timeout')) {
-            return 'Request timed out. Please try again.';
+            return t("error.requestTimeout");
         }
         if (message.includes('WebSocket')) {
-            return 'Connection lost. Attempting to reconnect...';
+            return t("error.websocketLost");
         }
-        return 'Network error occurred. Please try again.';
+        return t("error.networkGeneric");
     }
     
     // Authentication errors
     if (category === ErrorCategory.AUTHENTICATION) {
         if (message.includes('expired') || message.includes('token')) {
-            return 'Your session has expired. Please log in again.';
+            return t("error.sessionExpired");
         }
         if (message.includes('unauthorized') || message.includes('forbidden')) {
-            return 'Authentication failed. Please log in again.';
+            return t("error.authFailed");
         }
-        return 'Authentication error. Please log in again.';
+        return t("error.authGeneric");
     }
     
     // Validation errors
     if (category === ErrorCategory.VALIDATION) {
-        return message || 'Invalid input. Please check your data.';
+        return message || t("error.validationGeneric");
     }
     
     // Game logic errors
     if (category === ErrorCategory.GAME_LOGIC) {
-        return message || 'Game action failed. Please try again.';
+        return message || t("error.gameGeneric");
     }
     
     // Rendering errors
     if (category === ErrorCategory.RENDERING) {
-        return 'Display error occurred. The page may need to be refreshed.';
+        return t("error.renderGeneric");
     }
     
     // Default: return original message or generic error
-    return message || 'An unexpected error occurred. Please try again.';
+    return message || t("error.unexpected");
 }
 
 /**
@@ -281,8 +282,8 @@ function createErrorFallback(componentName) {
     fallback.className = 'error-fallback';
     fallback.innerHTML = `
         <div class="error-fallback-icon">⚠️</div>
-        <div class="error-fallback-title">Error rendering ${componentName}</div>
-        <div class="error-fallback-message">Please refresh the page if the problem persists.</div>
+        <div class="error-fallback-title">${t("error.renderFallbackTitle", { component: componentName })}</div>
+        <div class="error-fallback-message">${t("error.renderFallbackBody")}</div>
     `;
     return fallback;
 }
