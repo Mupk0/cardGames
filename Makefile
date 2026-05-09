@@ -1,7 +1,10 @@
-.PHONY: help setup build web-build run test clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt vet swagger
+.PHONY: help setup build run test clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt vet swagger
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
+
+# golang-migrate CLI via go run (no global `migrate` install required; needs network on first run)
+MIGRATE_CLI ?= go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -35,8 +38,7 @@ build: web-build ## Build frontend and server binary
 	@go build -o server ./cmd/server
 	@echo "Build complete: ./server"
 
-run: ## Run the server (builds web if web/dist is missing; needs Node/npm)
-	@if [ ! -f web/dist/index.html ]; then $(MAKE) web-build; fi
+run: ## Run the server
 	@go run ./cmd/server
 
 test: ## Run tests
@@ -44,7 +46,6 @@ test: ## Run tests
 
 clean: ## Clean build artifacts
 	@rm -f server server.exe
-	@rm -rf web/dist
 	@lsof -t -i :8080 | xargs -r kill -9
 	@echo "Clean complete"
 
@@ -62,26 +63,22 @@ clean-db: ## Clean database (drops all tables) - WARNING: This will delete all d
 	@echo "✅ Database cleaned successfully"
 	@echo "Run 'make migrate' to recreate tables"
 
-migrate: ## Apply pending DB migrations (golang-migrate; needs migrate CLI on PATH)
-	@command -v migrate >/dev/null 2>&1 || { echo "Install migrate: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"; exit 1; }
+migrate: ## Apply pending DB migrations (golang-migrate via go run)
 	@echo "Running database migrations (DATABASE_URL)..."
-	@migrate -path migrations -database "$(DATABASE_URL)" up
+	@$(MIGRATE_CLI) -path migrations -database "$(DATABASE_URL)" up
 	@echo "✅ Migrations applied"
 
 migrate-down: ## Roll back the last migration (golang-migrate)
-	@command -v migrate >/dev/null 2>&1 || { echo "Install migrate: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"; exit 1; }
-	@migrate -path migrations -database "$(DATABASE_URL)" down 1
+	@$(MIGRATE_CLI) -path migrations -database "$(DATABASE_URL)" down 1
 
 migrate-version: ## Show current migration version (golang-migrate)
-	@command -v migrate >/dev/null 2>&1 || { echo "Install migrate: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"; exit 1; }
-	@migrate -path migrations -database "$(DATABASE_URL)" version
+	@$(MIGRATE_CLI) -path migrations -database "$(DATABASE_URL)" version
 
 migrate-status: ## List tables (psql)
 	@echo "Checking database schema..."
 	@psql "$(DATABASE_URL)" -c "\dt" || echo "Database not accessible"
 
 dev: ## Run in development mode with auto-reload (requires air: go install github.com/cosmtrek/air@latest)
-	@if [ ! -f web/dist/index.html ]; then $(MAKE) web-build; fi
 	@if command -v air > /dev/null; then \
 		air; \
 	else \

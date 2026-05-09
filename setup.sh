@@ -38,15 +38,11 @@ echo "📦 Creating database and user..."
 psql -U "$DB_USER" -h localhost -tc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'" | grep -q 1 || \
     psql -U "$DB_USER" -h localhost -c "CREATE DATABASE $DB_NAME"
 
-# Run migrations (golang-migrate; same as make migrate)
+# Run migrations (same as `make migrate`: go run golang-migrate, no global CLI)
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export DATABASE_URL="${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/${DB_NAME}?sslmode=disable}"
 echo "📝 Running database migrations..."
-if ! command -v migrate >/dev/null 2>&1; then
-    echo "❌ golang-migrate CLI not found. Install with:"
-    echo "   go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"
-    exit 1
-fi
-migrate -path migrations -database "$DATABASE_URL" up
+make -C "$ROOT_DIR" migrate
 echo "✅ Database migrations completed"
 
 echo ""

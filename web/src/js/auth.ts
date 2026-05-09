@@ -4,7 +4,6 @@
 import { apiUrl } from "../env";
 import { state, session } from './state';
 import { log } from './utils';
-import { connectWebSocket } from './websocket';
 import { updateAuthUI, syncConnectionBadge } from './ui';
 import { showError, showSuccess, showWarning } from './notifications';
 import { 
@@ -19,6 +18,13 @@ import {
     updatePasswordStrength
 } from './validation';
 import { withLoading, preventDoubleSubmission } from './loading';
+
+/** WebSocket connect after auth — dynamic import avoids auth ↔ websocket circular dependency (see lobby.ts). */
+function scheduleSocketConnect(): void {
+    void import('./websocket').then(({ connectWebSocket }) => {
+        connectWebSocket();
+    });
+}
 
 export async function register() {
     // Prevent double submission
@@ -52,7 +58,7 @@ export async function register() {
                 updateAuthUI(true);
                 log("✅ Registration successful");
                 showSuccess("Registration successful!");
-                connectWebSocket();
+                scheduleSocketConnect();
             } else {
                 showError("Registration failed: " + data.message);
             }
@@ -91,7 +97,7 @@ export async function login() {
                 updateAuthUI(true);
                 log("✅ Login successful");
                 showSuccess("Login successful!");
-                connectWebSocket();
+                scheduleSocketConnect();
             } else {
                 showError("Login failed: " + data.message);
             }
@@ -250,7 +256,7 @@ export async function restoreSession() {
         log("🔄 Restoring session...");
         state.sessionExpired = false;
         updateAuthUI(true);
-        connectWebSocket();
+        scheduleSocketConnect();
     }
 }
 
