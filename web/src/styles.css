@@ -542,6 +542,38 @@ body.card-dragging .card.draggable-card:not(:active) {
     cursor: grabbing;
 }
 
+/* Drag source hidden while native drag is active (avoid inline opacity/visibility) */
+.card.card-drag-source-hidden {
+    opacity: 0;
+    visibility: hidden;
+}
+
+/* Clone appended for DataTransfer.setDragImage — static layout only; API still requires the node */
+.drag-custom-image {
+    position: absolute;
+    top: -1000px;
+    opacity: 0.8;
+    transform: rotate(5deg);
+    pointer-events: none;
+}
+
+/* Fly-to-board clone: geometry from getBoundingClientRect via --flight-* (see dragDrop.ts) */
+.card-flight-clone {
+    position: fixed;
+    z-index: 10000;
+    left: var(--flight-left, 0);
+    top: var(--flight-top, 0);
+    width: var(--flight-w, auto);
+    height: var(--flight-h, auto);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: none;
+    transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        top 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transform: var(--flight-transform, none);
+}
+
 .card-value {
     font-size: var(--font-xl);
     font-weight: bold;

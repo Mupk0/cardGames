@@ -115,6 +115,16 @@ export function makeCardDraggable(cardElement, card, canSelect, isMyAttackTurn, 
 // Store reference to the dragged card element
 let draggedCardElement = null;
 
+const CLASS_DRAG_SOURCE_HIDDEN = 'card-drag-source-hidden';
+
+function hideDragSourceCard(el: HTMLElement) {
+    el.classList.add(CLASS_DRAG_SOURCE_HIDDEN);
+}
+
+function restoreDragSourceCard(el: HTMLElement) {
+    el.classList.remove(CLASS_DRAG_SOURCE_HIDDEN);
+}
+
 /**
  * Handle drag start event
  */
@@ -128,18 +138,13 @@ function handleDragStart(e, card) {
     
     // Create a custom drag image
     const cardElement = e.target;
-    dragImage = cardElement.cloneNode(true);
-    dragImage.style.position = 'absolute';
-    dragImage.style.top = '-1000px';
-    dragImage.style.opacity = '0.8';
-    dragImage.style.transform = 'rotate(5deg)';
-    dragImage.style.pointerEvents = 'none';
+    dragImage = cardElement.cloneNode(true) as HTMLElement;
+    dragImage.classList.add('drag-custom-image');
     document.body.appendChild(dragImage);
     e.dataTransfer.setDragImage(dragImage, cardElement.offsetWidth / 2, cardElement.offsetHeight / 2);
     
     // Hide the original card immediately when dragging starts
-    cardElement.style.opacity = '0';
-    cardElement.style.visibility = 'hidden';
+    hideDragSourceCard(cardElement);
     
     // Add dragging class to body for global styles
     document.body.classList.add('card-dragging');
@@ -155,9 +160,7 @@ function handleDragEnd() {
         // Check if card is still in hand (if not, it was successfully played)
         if (state.gameState.hand && state.gameState.hand.includes(draggedCard)) {
             // Card is still in hand - restore visibility (drop was cancelled or failed)
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
-            draggedCardElement.style.transform = '';
+            restoreDragSourceCard(draggedCardElement);
         } else {
             // Card was successfully played - keep it hidden
             // The server will update the hand and re-render will remove it
@@ -279,8 +282,7 @@ function handleDrop(e) {
         showWarning("Not your turn");
         // Restore card visibility if validation fails
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -289,8 +291,7 @@ function handleDrop(e) {
         showWarning("Game is finished");
         // Restore card visibility if validation fails
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -299,8 +300,7 @@ function handleDrop(e) {
         showWarning("You don't have this card");
         // Restore card visibility if validation fails
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -312,8 +312,7 @@ function handleDrop(e) {
         showWarning("Drop defending cards directly on attack cards");
         // Restore card visibility if validation fails
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -333,8 +332,7 @@ function handleDrop(e) {
                 showWarning(`You cannot attack with more cards than the defender has (${defenderHandSize} cards)`);
                 // Restore card visibility if validation fails
                 if (draggedCardElement) {
-                    draggedCardElement.style.opacity = '';
-                    draggedCardElement.style.visibility = '';
+                    restoreDragSourceCard(draggedCardElement);
                 }
                 return;
             }
@@ -357,8 +355,7 @@ function handleDrop(e) {
                 showWarning("You can only select cards with the same value (rank) as existing attack cards");
                 // Restore card visibility if validation fails
                 if (draggedCardElement) {
-                    draggedCardElement.style.opacity = '';
-                    draggedCardElement.style.visibility = '';
+                    restoreDragSourceCard(draggedCardElement);
                 }
                 return;
             }
@@ -389,8 +386,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     if (!isMyDefendTurn) {
         showWarning("Not your turn to defend");
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -398,8 +394,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     if (state.gameState.finished) {
         showWarning("Game is finished");
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -407,8 +402,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     if (!state.gameState.hand.includes(draggedCard)) {
         showWarning("You don't have this card");
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -418,8 +412,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     if (tableCards[attackCard]) {
         showWarning("This attack card is already defended");
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -429,8 +422,7 @@ export function handleDropOnAttackCard(attackCard, e) {
     if (!canBeatThis) {
         showWarning("This card cannot beat the attack card");
         if (draggedCardElement) {
-            draggedCardElement.style.opacity = '';
-            draggedCardElement.style.visibility = '';
+            restoreDragSourceCard(draggedCardElement);
         }
         return;
     }
@@ -457,16 +449,15 @@ export function handleDropOnAttackCard(attackCard, e) {
         if (handCards) {
             for (const cardEl of handCards) {
                 if (cardEl.getAttribute('data-card') === draggedCard) {
+                    const el = cardEl as HTMLElement;
                     // Temporarily show it to get position
-                    const wasHidden = cardEl.style.opacity === '0' || cardEl.style.visibility === 'hidden';
+                    const wasHidden = el.classList.contains(CLASS_DRAG_SOURCE_HIDDEN);
                     if (wasHidden) {
-                        cardEl.style.opacity = '1';
-                        cardEl.style.visibility = 'visible';
+                        restoreDragSourceCard(el);
                     }
-                    draggedRect = cardEl.getBoundingClientRect();
+                    draggedRect = el.getBoundingClientRect();
                     if (wasHidden) {
-                        cardEl.style.opacity = '0';
-                        cardEl.style.visibility = 'hidden';
+                        hideDragSourceCard(el);
                     }
                     break;
                 }
@@ -476,15 +467,13 @@ export function handleDropOnAttackCard(attackCard, e) {
         // Fallback: use the dragged card element's last known position
         if (!draggedRect && draggedCardElement) {
             // Restore visibility temporarily to get position
-            const wasHidden = draggedCardElement.style.opacity === '0';
+            const wasHidden = draggedCardElement.classList.contains(CLASS_DRAG_SOURCE_HIDDEN);
             if (wasHidden) {
-                draggedCardElement.style.opacity = '1';
-                draggedCardElement.style.visibility = 'visible';
+                restoreDragSourceCard(draggedCardElement);
             }
             draggedRect = draggedCardElement.getBoundingClientRect();
             if (wasHidden) {
-                draggedCardElement.style.opacity = '0';
-                draggedCardElement.style.visibility = 'hidden';
+                hideDragSourceCard(draggedCardElement);
             }
         }
         
@@ -492,17 +481,13 @@ export function handleDropOnAttackCard(attackCard, e) {
             const targetRect = attackCardEl.getBoundingClientRect();
             
             // Create a clone of the card for animation
-            const animatedCard = draggedCardElement.cloneNode(true);
-            animatedCard.style.position = 'fixed';
-            animatedCard.style.left = `${draggedRect.left}px`;
-            animatedCard.style.top = `${draggedRect.top}px`;
-            animatedCard.style.width = `${draggedRect.width}px`;
-            animatedCard.style.height = `${draggedRect.height}px`;
-            animatedCard.style.zIndex = '10000';
-            animatedCard.style.opacity = '1';
-            animatedCard.style.visibility = 'visible';
-            animatedCard.style.pointerEvents = 'none';
-            animatedCard.style.transition = 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)';
+            const animatedCard = draggedCardElement.cloneNode(true) as HTMLElement;
+            animatedCard.classList.add('card-flight-clone');
+            animatedCard.classList.remove(CLASS_DRAG_SOURCE_HIDDEN);
+            animatedCard.style.setProperty('--flight-left', `${draggedRect.left}px`);
+            animatedCard.style.setProperty('--flight-top', `${draggedRect.top}px`);
+            animatedCard.style.setProperty('--flight-w', `${draggedRect.width}px`);
+            animatedCard.style.setProperty('--flight-h', `${draggedRect.height}px`);
             document.body.appendChild(animatedCard);
             
             // Force reflow
@@ -510,9 +495,9 @@ export function handleDropOnAttackCard(attackCard, e) {
             
             // Animate to target position
             requestAnimationFrame(() => {
-                animatedCard.style.left = `${targetRect.left}px`;
-                animatedCard.style.top = `${targetRect.top + targetRect.height * 0.5}px`; // Position for defending card (50% down)
-                animatedCard.style.transform = 'scale(1)';
+                animatedCard.style.setProperty('--flight-left', `${targetRect.left}px`);
+                animatedCard.style.setProperty('--flight-top', `${targetRect.top + targetRect.height * 0.5}px`); // Position for defending card (50% down)
+                animatedCard.style.setProperty('--flight-transform', 'scale(1)');
                 
                 // After animation completes, update state and remove animated card
                 setTimeout(() => {
