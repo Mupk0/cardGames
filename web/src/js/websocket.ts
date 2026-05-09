@@ -1,6 +1,6 @@
-// WebSocket module — JSON wire today; swap encode/decode via @wsproto when migrating to protobuf.
+// WebSocket module — wire encode/decode live in @wsproto (single place to swap format).
 
-import { WS_PROTO_PLACEHOLDER } from "@wsproto";
+import { decodeServerWebSocketFrame, encodeClientMessage } from "@wsproto";
 import { gameWebSocketUrl } from "../env";
 import type { LobbyPlayer, ServerGameStatePayload } from "../gameTypes";
 import { SERVER_MESSAGE_TYPES } from "../wsConstants";
@@ -21,10 +21,6 @@ import { state } from "./state";
 import { syncConnectionBadge } from "./ui";
 import { log } from "./utils";
 import { resetRetryState, retryConnection } from "./websocketRetry";
-import { coerceWebSocketFrameBody, parseServerWebSocketPayload } from "./wsMessageParse";
-
-// Keeps `@wsproto` in the bundle graph until protobuf codegen replaces the stub.
-void WS_PROTO_PLACEHOLDER;
 
 /** Intentional WS close after proactive access-token refresh; onclose reconnects without backoff. */
 let reconnectAfterAccessTokenRefresh = false;
@@ -95,9 +91,9 @@ export function connectWebSocket(): void {
   };
 
   state.socket.onmessage = (event: MessageEvent) => {
-    const raw = coerceWebSocketFrameBody(event.data);
-    const parsed = parseServerWebSocketPayload(raw);
+    const parsed = decodeServerWebSocketFrame(event.data);
     if (!parsed.ok) {
+      const raw = String(event.data);
       handleErrorCentralized(
         new SyntaxError(`WebSocket payload: ${parsed.reason}`),
         ErrorCategory.NETWORK,
@@ -222,7 +218,7 @@ export function connectWebSocket(): void {
 
 export function sendMessage(message: ClientJSONMessage): boolean {
   if (state.socket && state.socket.readyState === WebSocket.OPEN) {
-    state.socket.send(JSON.stringify(message));
+    state.socket.send(encodeClientMessage(message));
     return true;
   }
   return false;

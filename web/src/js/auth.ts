@@ -1,8 +1,10 @@
 // Authentication module
 // Handles user registration, login, logout, and session management
 
+import { encodeClientMessage } from "@wsproto";
 import { apiUrl } from "../env";
 import { t } from "../i18n/i18n";
+import { CLIENT_MESSAGE_TYPES } from "../wsConstants";
 import { state, session } from "./state";
 import { log } from './utils';
 import { updateAuthUI, syncConnectionBadge } from './ui';
@@ -184,7 +186,7 @@ export function logout(isExpired = false) {
     
     // Send leave_lobby message to server (only if not expired, as connection may be closed)
     if (!isExpired && state.socket && state.socket.readyState === WebSocket.OPEN) {
-        state.socket.send(JSON.stringify({ type: "leave_lobby" }));
+        state.socket.send(encodeClientMessage({ type: CLIENT_MESSAGE_TYPES.LEAVE_LOBBY }));
     } else if (isExpired) {
         log("⚠️ Session expired - skipping leave_lobby message");
     } else {

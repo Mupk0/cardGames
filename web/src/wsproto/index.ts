@@ -1,12 +1,22 @@
 /**
- * Placeholder for generated Protocol Buffers client code (e.g. pbjs static module).
+ * WebSocket wire codec — single swap point for JSON vs generated codecs (e.g. protobuf).
+ * Message contract: docs/websocket_messages.md
  *
- * After codegen (see repo proto plan):
- * - Add generated module under this folder or import from `protobufjs`.
- * - Re-export encode/decode helpers here so `websocket.ts` can switch wire format
- *   without changing the rest of the app.
- *
- * Vite resolves `@wsproto` → this directory (see `vite.config.ts` / `tsconfig.json`).
+ * Vite resolves `@wsproto` → this module (see vite.config.ts / tsconfig.json).
  */
 
-export const WS_PROTO_PLACEHOLDER = true;
+import type { ClientJSONMessage } from "../wsConstants";
+import { coerceWebSocketFrameBody, parseServerWebSocketPayload } from "../js/wsMessageParse";
+import type { ParseServerWsResult } from "../js/wsMessageParse";
+
+export type { ParseServerWsResult, ParseServerWsFailureReason } from "../js/wsMessageParse";
+
+/** Serialize a client → server message for the current wire format (UTF-8 text JSON). */
+export function encodeClientMessage(message: ClientJSONMessage): string {
+  return JSON.stringify(message);
+}
+
+/** Parse an incoming server text frame body (same coercion as browser MessageEvent.data). */
+export function decodeServerWebSocketFrame(eventData: unknown): ParseServerWsResult {
+  return parseServerWebSocketPayload(coerceWebSocketFrameBody(eventData));
+}
