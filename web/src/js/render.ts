@@ -1,15 +1,32 @@
 // Rendering orchestration: composes DOM patches from state slices (see ./gameUi/, ./timers).
+//
+// Each patch function rebuilds a subtree from a plain data slice. To avoid the
+// cost of rebuilding identical subtrees on every WS update, slices are
+// memoized via `shouldApplySlice` (./gameUi/sliceCache). Timer-driven patches
+// stay unconditional because their visible output depends on `Date.now()`
+// even when the slice itself is stable.
 
 import { state } from "./state";
 import { withErrorBoundary } from "./errorHandler";
 import {
   hudSliceFromGameState,
   patchGameHudFromSlice,
+  type GameHudPatchSlice,
 } from "./gameUi/patchHud";
-import { patchGameTableFromSlice } from "./gameUi/patchTable";
-import { patchPlayerHandFromSlice } from "./gameUi/patchHand";
-import { patchOpponentsHandsFromSlice } from "./gameUi/patchOpponents";
+import {
+  patchGameTableFromSlice,
+  type GameTablePatchSlice,
+} from "./gameUi/patchTable";
+import {
+  patchPlayerHandFromSlice,
+  type GameHandPatchSlice,
+} from "./gameUi/patchHand";
+import {
+  patchOpponentsHandsFromSlice,
+  type OpponentsPatchSlice,
+} from "./gameUi/patchOpponents";
 import { getPlayerTurnFlags } from "./gameUi/playerTurn";
+import { shouldApplySlice } from "./gameUi/sliceCache";
 import {
   patchGameTimeDisplayFromSlice,
   patchTurnTimeDisplayFromSlice,
@@ -36,6 +53,8 @@ const renderGameInternal = () => {
     tableCardsToRender && Object.keys(tableCardsToRender).length > 0;
   const hasPendingAttacks = gs.pendingAttacks && gs.pendingAttacks.length > 0;
 
+  // Timers depend on wall-clock time, so they always re-render even when the
+  // slice is byte-identical to the previous one.
   patchGameTimeDisplayFromSlice({
     finished: gs.finished,
     gameStartTime: gs.gameStartTime,
@@ -51,11 +70,16 @@ const renderGameInternal = () => {
     turnElapsedTime: gs.turnElapsedTime,
   });
 
-  patchGameHudFromSlice(
-    hudSliceFromGameState(gs, state.playerId, hasCommittedCards)
+  const hudSlice: GameHudPatchSlice = hudSliceFromGameState(
+    gs,
+    state.playerId,
+    hasCommittedCards
   );
+  if (shouldApplySlice("hud", hudSlice)) {
+    patchGameHudFromSlice(hudSlice);
+  }
 
-  patchGameTableFromSlice({
+  const tableSlice: GameTablePatchSlice = {
     tableCardsToRender,
     pendingAttacks: gs.pendingAttacks || [],
     trumpCard: gs.trumpCard,
@@ -69,9 +93,12 @@ const renderGameInternal = () => {
     isMyDefendTurn,
     hasPendingAttacks: !!hasPendingAttacks,
     hasCommittedCards,
-  });
+  };
+  if (shouldApplySlice("table", tableSlice)) {
+    patchGameTableFromSlice(tableSlice);
+  }
 
-  patchPlayerHandFromSlice({
+  const handSlice: GameHandPatchSlice = {
     hand: gs.hand,
     pendingAttacks: gs.pendingAttacks || [],
     tableCardsToRender,
@@ -79,7 +106,10 @@ const renderGameInternal = () => {
     finished: gs.finished,
     isMyAttackTurn,
     isMyDefendTurn,
-  });
+  };
+  if (shouldApplySlice("hand", handSlice)) {
+    patchPlayerHandFromSlice(handSlice);
+  }
 };
 
 export const renderGame = withErrorBoundary(renderGameInternal, "GameRenderer");
@@ -91,12 +121,15 @@ const renderOpponentsHandsInternal = () => {
   }
 
   const gs = state.gameState;
-  patchOpponentsHandsFromSlice({
+  const slice: OpponentsPatchSlice = {
     players: gs.players,
     playerId: state.playerId,
     attackerId: gs.attackerId,
     pendingAttacks: gs.pendingAttacks || [],
-  });
+  };
+  if (shouldApplySlice("opponents", slice)) {
+    patchOpponentsHandsFromSlice(slice);
+  }
 };
 
 export const renderOpponentsHands = withErrorBoundary(

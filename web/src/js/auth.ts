@@ -18,6 +18,7 @@ import {
     updatePasswordStrength
 } from './validation';
 import { withLoading, preventDoubleSubmission } from './loading';
+import { resetSliceCache } from './gameUi/sliceCache';
 
 /** Refresh access JWT this many ms before `exp` so the server never sees an expired token on the socket. */
 const ACCESS_REFRESH_LEAD_MS = 60_000;
@@ -195,6 +196,10 @@ export function logout(isExpired = false) {
     state.username = '';
     state.gameState.gameId = null;
     state.isSearchingForGame = false;
+
+    // Drop memoized DOM-patch hashes so the next session re-renders from scratch
+    // instead of skipping based on a previous user's cached slice.
+    resetSliceCache();
     
     // Close WebSocket connection on logout
     if (state.socket) {
