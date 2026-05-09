@@ -1559,21 +1559,26 @@ body.card-dragging .card.draggable-card:not(:active) {
     height: var(--card-height);
 }
 
-.deck-stack-face--layer0 {
-    position: relative;
+/* Must beat .card.face-down { position: relative } so layers stack; margin off .card */
+.deck-card-stack .card.face-down.deck-stack-face {
+    margin: 0;
+}
+
+.deck-card-stack .card.face-down.deck-stack-face--layer0 {
+    position: absolute;
     top: 0;
     left: 0;
     z-index: 3;
 }
 
-.deck-stack-face--layer1 {
+.deck-card-stack .card.face-down.deck-stack-face--layer1 {
     position: absolute;
     top: 2px;
     left: 2px;
     z-index: 2;
 }
 
-.deck-stack-face--layer2 {
+.deck-card-stack .card.face-down.deck-stack-face--layer2 {
     position: absolute;
     top: 4px;
     left: 4px;
