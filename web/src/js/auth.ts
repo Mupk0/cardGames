@@ -19,6 +19,75 @@ import {
 } from './validation';
 import { withLoading, preventDoubleSubmission } from './loading';
 
+/** Refresh access JWT this many ms before `exp` so the server never sees an expired token on the socket. */
+const ACCESS_REFRESH_LEAD_MS = 60_000;
+/** If proactive refresh fails, retry once after this delay while the token is still valid. */
+const ACCESS_REFRESH_RETRY_MS = 30_000;
+
+let accessRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Decode JWT payload `exp` (seconds → ms). No signature verification — scheduling only. */
+function parseJwtExpMs(jwt: string): number | null {
+    const parts = jwt.split(".");
+    if (parts.length !== 3) {
+        return null;
+    }
+    try {
+        let b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        const pad = (4 - (b64.length % 4)) % 4;
+        b64 += "=".repeat(pad);
+        const json = atob(b64);
+        const payload = JSON.parse(json) as { exp?: number };
+        if (typeof payload.exp !== "number") {
+            return null;
+        }
+        return payload.exp * 1000;
+    } catch {
+        return null;
+    }
+}
+
+function clearAccessTokenRefreshSchedule(): void {
+    if (accessRefreshTimer !== null) {
+        clearTimeout(accessRefreshTimer);
+        accessRefreshTimer = null;
+    }
+}
+
+function scheduleAccessTokenRefresh(): void {
+    clearAccessTokenRefreshSchedule();
+    if (!state.authToken || !state.refreshToken || state.sessionExpired) {
+        return;
+    }
+    const expMs = parseJwtExpMs(state.authToken);
+    if (!expMs) {
+        return;
+    }
+    const delay = Math.max(0, expMs - Date.now() - ACCESS_REFRESH_LEAD_MS);
+    accessRefreshTimer = setTimeout(() => {
+        void runProactiveAccessRefresh();
+    }, delay);
+}
+
+async function runProactiveAccessRefresh(): Promise<void> {
+    accessRefreshTimer = null;
+    if (!state.authToken || !state.refreshToken || state.sessionExpired) {
+        return;
+    }
+    const renewed = await tryRefreshSession();
+    if (renewed) {
+        const { reconnectWebSocketAfterAccessRefresh } = await import("./websocket");
+        reconnectWebSocketAfterAccessRefresh();
+        return;
+    }
+    const expMs = parseJwtExpMs(state.authToken);
+    if (expMs && expMs > Date.now() + 15_000) {
+        accessRefreshTimer = setTimeout(() => {
+            void runProactiveAccessRefresh();
+        }, ACCESS_REFRESH_RETRY_MS);
+    }
+}
+
 /** WebSocket connect after auth — dynamic import avoids auth ↔ websocket circular dependency (see lobby.ts). */
 function scheduleSocketConnect(): void {
     void import('./websocket').then(({ connectWebSocket }) => {
@@ -55,6 +124,7 @@ export async function register() {
                 state.playerId = data.data.user_id;
                 state.username = data.data.username;
                 session.save();
+                scheduleAccessTokenRefresh();
                 updateAuthUI(true);
                 log("✅ Registration successful");
                 showSuccess("Registration successful!");
@@ -94,6 +164,7 @@ export async function login() {
                 state.playerId = data.data.user_id;
                 state.username = data.data.username;
                 session.save();
+                scheduleAccessTokenRefresh();
                 updateAuthUI(true);
                 log("✅ Login successful");
                 showSuccess("Login successful!");
@@ -106,6 +177,7 @@ export async function login() {
 }
 
 export function logout(isExpired = false) {
+    clearAccessTokenRefreshSchedule();
     state.sessionExpired = true;
     
     // Send leave_lobby message to server (only if not expired, as connection may be closed)
@@ -256,6 +328,7 @@ export async function restoreSession() {
         log("🔄 Restoring session...");
         state.sessionExpired = false;
         updateAuthUI(true);
+        scheduleAccessTokenRefresh();
         scheduleSocketConnect();
     }
 }
@@ -279,6 +352,7 @@ export async function tryRefreshSession() {
                 state.refreshToken = data.data.refresh_token;
             }
             session.save();
+            scheduleAccessTokenRefresh();
             return true;
         }
     } catch (e) {

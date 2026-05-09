@@ -25,6 +25,32 @@ import { resetRetryState, retryConnection } from "./websocketRetry";
 // Keeps `@wsproto` in the bundle graph until protobuf codegen replaces the stub.
 void WS_PROTO_PLACEHOLDER;
 
+/** Intentional WS close after proactive access-token refresh; onclose reconnects without backoff. */
+let reconnectAfterAccessTokenRefresh = false;
+
+/**
+ * Apply a new access token on the wire: server keeps the JWT from the handshake, so open sockets
+ * must reconnect. Uses a normal close so onclose skips exponential retry.
+ */
+export function reconnectWebSocketAfterAccessRefresh(): void {
+  resetRetryState();
+  const s = state.socket;
+  if (s && (s.readyState === WebSocket.OPEN || s.readyState === WebSocket.CONNECTING)) {
+    reconnectAfterAccessTokenRefresh = true;
+    s.close(1000, "access token refreshed");
+  } else {
+    connectWebSocket();
+  }
+}
+
+function takeReconnectAfterAccessTokenRefresh(): boolean {
+  if (!reconnectAfterAccessTokenRefresh) {
+    return false;
+  }
+  reconnectAfterAccessTokenRefresh = false;
+  return true;
+}
+
 interface ServerMessage {
   type: string;
   lobby_players?: unknown[];
@@ -98,6 +124,13 @@ export function connectWebSocket(): void {
     log("❌ Disconnected from server");
     state.isSearchingForGame = false;
     syncConnectionBadge();
+
+    if (takeReconnectAfterAccessTokenRefresh()) {
+      log("🔁 Reconnecting after access token refresh");
+      resetRetryState();
+      connectWebSocket();
+      return;
+    }
 
     if (event.code === 4003) {
       log("🔒 Session ended: signed in elsewhere (4003)");
