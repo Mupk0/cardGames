@@ -1,4 +1,4 @@
-.PHONY: help setup build run test clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt vet swagger
+.PHONY: help setup build run test clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt vet swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -26,12 +26,29 @@ swagger: ## Regenerate OpenAPI docs (swagger/swagger.json, swagger/swagger.yaml)
 	@go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./cmd/server/main.go -o ./swagger --parseDependency --parseInternal
 	@echo "Swagger docs updated under ./swagger"
 
+WEB_NPM_CHECK = cd web && (command -v npm >/dev/null 2>&1 || { echo "npm not found; install Node.js or run commands in web/ manually"; exit 1; })
+
 web-build: ## Build Vite frontend to web/dist (requires Node/npm)
 	@echo "Building web client..."
-	@cd web && (command -v npm >/dev/null 2>&1 || { echo "npm not found; install Node.js or build web manually"; exit 1; }) \
+	@$(WEB_NPM_CHECK) \
 		&& (test -d node_modules || npm install) \
 		&& npm run build
 	@echo "Web build complete: web/dist"
+
+web-lint: ## ESLint for web/ (npm ci + npm run lint)
+	@echo "Linting web client..."
+	@$(WEB_NPM_CHECK) && npm ci && npm run lint
+	@echo "Web lint complete"
+
+web-test: ## Vitest for web/ (npm ci + npm run test)
+	@echo "Testing web client..."
+	@$(WEB_NPM_CHECK) && npm ci && npm run test
+	@echo "Web tests complete"
+
+web-verify: ## npm ci once, then lint + test (use in CI; avoids double npm ci)
+	@echo "Verifying web client (lint + tests)..."
+	@$(WEB_NPM_CHECK) && npm ci && npm run lint && npm run test
+	@echo "Web verify complete"
 
 build: web-build ## Build frontend and server binary
 	@echo "Building server..."
