@@ -23,7 +23,11 @@ const (
 		WHERE gp.player_id = $1
 		LIMIT 1`
 	sqlGetActiveGames       = `SELECT id FROM games WHERE finished = false`
-	sqlLobbyList           = `SELECT player_id, ready FROM lobby`
+	sqlLobbyList           = `
+		SELECT l.player_id, l.ready, l.search_started_at, u.rating
+		FROM lobby l
+		INNER JOIN users u ON u.id = l.player_id
+		ORDER BY l.search_started_at ASC`
 	sqlUserExists          = `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`
 	sqlGetFinishedGames    = `SELECT id FROM games WHERE finished = true`
 	sqlUpdatePlayerConn    = `UPDATE players SET connected = $1, updated_at = now() WHERE id = $2`
@@ -37,9 +41,16 @@ const (
 			user_id = COALESCE(players.user_id, EXCLUDED.user_id),
 			updated_at = now()`
 	sqlLobbyUpsertRow = `
-		INSERT INTO lobby (player_id, ready, updated_at)
-		VALUES ($1, $2, now())
-		ON CONFLICT (player_id) DO UPDATE SET ready=$2, updated_at=now()`
+		INSERT INTO lobby (player_id, ready, updated_at, search_started_at)
+		VALUES ($1, $2, now(), CASE WHEN $2 THEN now() ELSE now() END)
+		ON CONFLICT (player_id) DO UPDATE SET
+			ready = EXCLUDED.ready,
+			updated_at = now(),
+			search_started_at = CASE
+				WHEN EXCLUDED.ready AND NOT lobby.ready THEN now()
+				WHEN EXCLUDED.ready THEN lobby.search_started_at
+				ELSE lobby.search_started_at
+			END`
 )
 
 type preparedStmts struct {

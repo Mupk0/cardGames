@@ -8,6 +8,7 @@ import (
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
+	"github.com/example/cardgame-backend/internal/rating"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/gorilla/websocket"
 )
@@ -252,6 +253,7 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 // updatePlayerStatistics updates win/loss statistics for all players in a game.
 // loserID is the player who lost (gets a loss), all others get wins.
 // Uses batched updates for better performance.
+// For exactly two players, Elo rating deltas are applied from the pre-game ratings.
 func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
 	// Collect all user ID mappings first
 	userIDMap := make(map[string]string) // playerID -> userID
@@ -264,6 +266,33 @@ func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
 		userIDMap[p.ID] = userID
 	}
 
+	ratingDeltas := make(map[string]int)
+	if len(gameState.Players) == 2 {
+		var winnerPID, loserPID string
+		for _, p := range gameState.Players {
+			if p.ID == loserID {
+				loserPID = p.ID
+			} else {
+				winnerPID = p.ID
+			}
+		}
+		winUID, wok := userIDMap[winnerPID]
+		loseUID, lok := userIDMap[loserPID]
+		if wok && lok {
+			wUser, errW := auth.GetUserByIDCached(db.GetConn(), winUID)
+			lUser, errL := auth.GetUserByIDCached(db.GetConn(), loseUID)
+			if errW == nil && errL == nil {
+				dw, dl := rating.DeltasAfterMatch(
+					wUser.Rating, lUser.Rating,
+					wUser.Wins+wUser.Losses,
+					lUser.Wins+lUser.Losses,
+				)
+				ratingDeltas[winUID] = dw
+				ratingDeltas[loseUID] = dl
+			}
+		}
+	}
+
 	// Build batched update map
 	updates := make(map[string]auth.UserStatUpdate)
 	for _, p := range gameState.Players {
@@ -272,18 +301,11 @@ func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
 			continue
 		}
 
+		rd := ratingDeltas[userID]
 		if p.ID == loserID {
-			// Loser gets a loss
-			updates[userID] = auth.UserStatUpdate{
-				Wins:   0,
-				Losses: 1,
-			}
+			updates[userID] = auth.UserStatUpdate{Wins: 0, Losses: 1, RatingDelta: rd}
 		} else {
-			// Others get wins
-			updates[userID] = auth.UserStatUpdate{
-				Wins:   1,
-				Losses: 0,
-			}
+			updates[userID] = auth.UserStatUpdate{Wins: 1, Losses: 0, RatingDelta: rd}
 		}
 	}
 
@@ -304,6 +326,11 @@ func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
 				} else {
 					if err := auth.IncrementWin(db.GetConn(), userID); err != nil {
 						util.LogError("Error incrementing win (fallback)", err, "player_id", p.ID, "user_id", userID)
+					}
+				}
+				if d := ratingDeltas[userID]; d != 0 {
+					if err := auth.ApplyRatingDelta(db.GetConn(), userID, d); err != nil {
+						util.LogError("Error applying rating delta (fallback)", err, "player_id", p.ID, "user_id", userID)
 					}
 				}
 			}

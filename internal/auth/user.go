@@ -17,17 +17,18 @@ import (
 
 const (
 	// SQL query to select all user fields
-	selectUserFields = `SELECT id, username, email, password_hash, wins, losses, created_at, updated_at FROM users`
-	// SQL query to insert a new user
+	selectUserFields = `SELECT id, username, email, password_hash, wins, losses, rating, created_at, updated_at FROM users`
+	// SQL query to insert a new user (default rating must match migrations and internal/rating.DefaultRating)
 	insertUserQuery = `
-		INSERT INTO users (id, username, email, password_hash, wins, losses, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, 0, 0, now(), now())
+		INSERT INTO users (id, username, email, password_hash, wins, losses, rating, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, 0, 0, 1500, now(), now())
 		RETURNING created_at, updated_at
 	`
 	// SQL query to increment wins
 	incrementWinQuery = `UPDATE users SET wins = wins + 1, updated_at = now() WHERE id = $1`
 	// SQL query to increment losses
 	incrementLossQuery = `UPDATE users SET losses = losses + 1, updated_at = now() WHERE id = $1`
+	applyRatingDeltaQuery = `UPDATE users SET rating = GREATEST(100, rating + $2), updated_at = now() WHERE id = $1`
 )
 
 // User represents a user account in the system with authentication and statistics.
@@ -38,6 +39,7 @@ type User struct {
 	PasswordHash string    // Bcrypt hashed password
 	Wins         int       // Number of games won
 	Losses       int       // Number of games lost
+	Rating       int       // Elo-style rating for matchmaking
 	CreatedAt    time.Time // Account creation timestamp
 	UpdatedAt    time.Time // Last update timestamp
 }
@@ -114,6 +116,7 @@ func scanUserFromRow(row *sql.Row) (*User, error) {
 		&user.PasswordHash,
 		&user.Wins,
 		&user.Losses,
+		&user.Rating,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
@@ -205,6 +208,19 @@ func IncrementWin(dbConn *sql.DB, userID string) error {
 // Updates the updated_at timestamp and invalidates the user cache.
 func IncrementLoss(dbConn *sql.DB, userID string) error {
 	return incrementUserStat(dbConn, userID, incrementLossQuery, "loss")
+}
+
+// ApplyRatingDelta adds delta to a user's rating (clamped at floor 100) and invalidates cache.
+func ApplyRatingDelta(dbConn *sql.DB, userID string, delta int) error {
+	ctx, cancel := db.WithTimeout()
+	defer cancel()
+
+	_, err := dbConn.ExecContext(ctx, applyRatingDeltaQuery, userID, delta)
+	if err != nil {
+		return fmt.Errorf("apply rating delta (userID=%s): %w", userID, err)
+	}
+	InvalidateUserCache(userID)
+	return nil
 }
 
 // GetUserIDFromPlayerID retrieves the user_id associated with a player_id.

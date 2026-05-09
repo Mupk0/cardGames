@@ -302,26 +302,26 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		case <-appCtx.Done():
 			return
 		case <-time.After(200 * time.Millisecond):
-			if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
+			gameIDs, err := lobby.TryStartGame()
+			if err != nil {
+				util.LogError("Error trying to start game", err)
+				return
+			}
+			for _, gameID := range gameIDs {
 				util.LogInfo("Game started, notifying all players", "game_id", gameID)
-				// Game started! Notify all players
-				// Load game to get the latest state (with attacker/defender set and pending attacks)
 				gameState, err := db.LoadGame(ctx, gameID)
 				if err != nil {
 					util.LogError("Error reloading game", err, "game_id", gameID)
-					return
+					continue
 				}
 				if gameState.Finished {
-					return
+					continue
 				}
-				// Initialize game state (will sync pending attacks from database)
 				ensureGameStateInitialized(gameID, gameState)
-				// Send new_game event to each player if connected
 				sendNewGameEvent(ctx, gameState, gameID)
-				// Broadcast lobby update after game starts (players removed from lobby)
+			}
+			if len(gameIDs) > 0 {
 				broadcastLobby(ctx)
-			} else if err != nil {
-				util.LogError("Error trying to start game", err)
 			}
 		}
 	}()

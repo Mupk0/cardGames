@@ -25,6 +25,7 @@ func handleGetUserInfo(ctx context.Context, playerID string) {
 			"email":    user.Email,
 			"wins":     user.Wins,
 			"losses":   user.Losses,
+			"rating":   user.Rating,
 		},
 	})
 }

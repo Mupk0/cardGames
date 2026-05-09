@@ -132,6 +132,7 @@ func GetLobbyPlayers(ctx context.Context) ([]map[string]interface{}, error) {
 		username := getUsernameForPlayerID(e.PlayerID)
 		wins := 0
 		losses := 0
+		ratingVal := e.Rating
 
 		userID, err := auth.GetUserIDFromPlayerIDCached(db.GetConn(), e.PlayerID)
 		if err == nil {
@@ -139,6 +140,7 @@ func GetLobbyPlayers(ctx context.Context) ([]map[string]interface{}, error) {
 			if err == nil {
 				wins = user.Wins
 				losses = user.Losses
+				ratingVal = user.Rating
 			}
 		}
 
@@ -148,6 +150,7 @@ func GetLobbyPlayers(ctx context.Context) ([]map[string]interface{}, error) {
 			"ready":    e.Ready,
 			"wins":     wins,
 			"losses":   losses,
+			"rating":   ratingVal,
 		})
 	}
 	return players, nil

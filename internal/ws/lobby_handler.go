@@ -13,6 +13,18 @@ import (
 // handleSetReady processes a player's ready status update in the lobby.
 // This is still supported for backward compatibility, but players are auto-ready when they connect.
 func handleSetReady(ctx context.Context, playerID string, ready bool) {
+	if ready {
+		activeID, err := GetActiveGameForPlayer(ctx, playerID)
+		if err != nil {
+			util.LogError("Error checking active game before set_ready", err, "player_id", playerID)
+			sendErrorToPlayer(ctx, playerID, "Could not verify game state; try again")
+			return
+		}
+		if activeID != "" {
+			sendErrorToPlayer(ctx, playerID, "You already have an active game. Finish it or rejoin before searching for a new match.")
+			return
+		}
+	}
 	if err := db.LobbyUpsert(ctx, playerID, ready); err != nil {
 		util.LogError("Error updating lobby status", err, "player_id", playerID, "ready", ready)
 	}
@@ -27,23 +39,25 @@ func handleSetReady(ctx context.Context, playerID string, ready bool) {
 		case <-appCtx.Done():
 			return
 		case <-time.After(200 * time.Millisecond):
-			if gameID, err := lobby.TryStartGame(); err == nil && gameID != "" {
+			gameIDs, err := lobby.TryStartGame()
+			if err != nil {
+				util.LogError("Error trying to start game from set_ready", err)
+				return
+			}
+			for _, gameID := range gameIDs {
 				util.LogInfo("Game started from set_ready", "game_id", gameID)
-				// Load game to get the latest state (with attacker/defender set)
 				gameState, err := db.LoadGame(ctx, gameID)
 				if err != nil {
 					util.LogError("Error reloading game", err, "game_id", gameID)
-					return
+					continue
 				}
 				if gameState.Finished {
-					return
+					continue
 				}
-				// Initialize game state (will sync pending attacks from database)
 				ensureGameStateInitialized(gameID, gameState)
-
-				// send new_game event to each player if connected
 				sendNewGameEvent(ctx, gameState, gameID)
-				// Broadcast lobby update after game starts (players removed from lobby)
+			}
+			if len(gameIDs) > 0 {
 				broadcastLobby(ctx)
 			}
 		}

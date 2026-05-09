@@ -112,14 +112,20 @@ export function handleUserInfo(data) {
     if (data.data) {
         const wins = parseInt(data.data.wins) || 0;
         const losses = parseInt(data.data.losses) || 0;
+        const rating = parseInt(data.data.rating, 10);
+        const ratingVal = Number.isFinite(rating) ? rating : 1500;
 
         const winsEl = document.getElementById("userWins");
         const lossesEl = document.getElementById("userLosses");
+        const ratingEl = document.getElementById("userRating");
 
         if (winsEl && lossesEl) {
             winsEl.textContent = `${wins}`;
             lossesEl.textContent = `${losses}`;
-            log(`📊 Statistics updated: ${wins} wins, ${losses} losses`);
+            if (ratingEl) {
+                ratingEl.textContent = `${ratingVal}`;
+            }
+            log(`📊 Statistics updated: ${wins} wins, ${losses} losses, rating ${ratingVal}`);
         }
     }
 }

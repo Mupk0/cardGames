@@ -13,8 +13,9 @@ import (
 // This is more efficient than calling IncrementWin/IncrementLoss individually for each user.
 // The updates map should contain userID -> update struct with wins and losses to add.
 type UserStatUpdate struct {
-	Wins   int // Number of wins to add (can be negative)
-	Losses int // Number of losses to add (can be negative)
+	Wins         int // Number of wins to add (can be negative)
+	Losses       int // Number of losses to add (can be negative)
+	RatingDelta  int // Added to rating after clamp at floor (Elo); zero if unchanged
 }
 
 // BatchUpdateUserStats performs batched updates of user statistics.
@@ -38,9 +39,9 @@ func BatchUpdateUserStats(dbConn *sql.DB, updates map[string]UserStatUpdate) err
 
 	for userID, update := range updates {
 		// Cast values explicitly in VALUES clause to avoid type inference issues
-		values = append(values, fmt.Sprintf("($%d::TEXT, $%d::INTEGER, $%d::INTEGER)", argIndex, argIndex+1, argIndex+2))
-		args = append(args, userID, update.Wins, update.Losses)
-		argIndex += 3
+		values = append(values, fmt.Sprintf("($%d::TEXT, $%d::INTEGER, $%d::INTEGER, $%d::INTEGER)", argIndex, argIndex+1, argIndex+2, argIndex+3))
+		args = append(args, userID, update.Wins, update.Losses, update.RatingDelta)
+		argIndex += 4
 	}
 
 	// Use PostgresSQL's UPDATE ... FROM VALUES approach for efficient batch updates
@@ -50,8 +51,9 @@ func BatchUpdateUserStats(dbConn *sql.DB, updates map[string]UserStatUpdate) err
 		SET 
 			wins = users.wins + v.wins,
 			losses = users.losses + v.losses,
+			rating = GREATEST(100, users.rating + v.rating_delta),
 			updated_at = now()
-		FROM (VALUES %s) AS v(user_id, wins, losses)
+		FROM (VALUES %s) AS v(user_id, wins, losses, rating_delta)
 		WHERE users.id = v.user_id
 	`, joinStrings(values, ", "))
 
