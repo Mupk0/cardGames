@@ -1,14 +1,16 @@
 // Lobby module
 // Handles lobby management, game search, and user statistics
 
-import { state, session } from './state.js';
-import { log } from './utils.js';
-import { sendMessage } from './websocket.js';
-import { logout } from './auth.js';
-import { startGameTimer } from './timers.js';
-import { showError, showWarning } from './notifications.js';
-import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading.js';
-import { syncConnectionBadge } from './ui.js';
+import type { LobbyPlayer } from "../gameTypes";
+import { applySearchButtonState } from "../widgets";
+import { state, session } from './state';
+import { log } from './utils';
+import { sendMessage } from './websocket';
+import { logout } from './auth';
+import { startGameTimer } from './timers';
+import { showError, showWarning } from './notifications';
+import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading';
+import { syncConnectionBadge } from './ui';
 
 export function loadUserStats() {
     if (!state.authToken) {
@@ -31,8 +33,9 @@ export function getActiveGame() {
     }
 }
 
-export function updateLobby(players) {
+export function updateLobby(players: LobbyPlayer[]) {
     const searchStatusEl = document.getElementById("searchStatus");
+    if (!searchStatusEl) return;
     const totalPlayersCounter = players.length;
     const readyPlayers = players.filter(p => p.ready);
     const readyPlayersCounter = readyPlayers.length;
@@ -58,20 +61,20 @@ export function handleNewGame(gameId) {
     startGameTimer();
     
     // Hide active game notice
-    document.getElementById("activeGameNotice").style.display = "none";
+    document.getElementById("activeGameNotice")?.classList.add("hidden");
     
     state.isSearchingForGame = false;
     // Reset search button loading state
     buttonStateManager.reset('searchBtn');
     // Hide search button since we're in an active game
-    updateSearchButton("", undefined, "none");
+    updateSearchButton({ text: "", hidden: true });
     syncConnectionBadge();
     
     // Clear search status
     document.getElementById("searchStatus").textContent = "✅ Game found! Starting...";
     
     document.getElementById("gameId").textContent = gameId;
-    document.getElementById("gameSection").style.display = "block";
+    document.getElementById("gameSection")?.classList.remove("hidden");
 }
 
 export function handleActiveGame(data) {
@@ -90,11 +93,11 @@ export function handleActiveGame(data) {
         }
 
         // Hide search button since we have an active game
-        updateSearchButton("", undefined, "none");
+        updateSearchButton({ text: "", hidden: true });
         syncConnectionBadge();
     } else {
         // No active game
-        state.gameId = null;
+        state.gameState.gameId = null;
         session.clearGame();
         state.isSearchingForGame = false;
         const activeGameNotice = document.getElementById("activeGameNotice");
@@ -103,7 +106,7 @@ export function handleActiveGame(data) {
         }
 
         // Show search button since there's no active game
-        updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+        updateSearchButton({ text: "🔍 Search Game", variant: "default", hidden: false });
         syncConnectionBadge();
     }
 }
@@ -157,13 +160,13 @@ export function handleError(data) {
     }
 }
 
-export function updateSearchButton(text, background, display) {
-    const searchBtn = document.getElementById("searchBtn");
-    if (searchBtn) {
-        if (text !== undefined) searchBtn.textContent = text;
-        if (background !== undefined) searchBtn.style.background = background;
-        if (display !== undefined) searchBtn.style.display = display;
-    }
+export function updateSearchButton(opts: {
+    text?: string;
+    variant?: "default" | "cancel";
+    hidden?: boolean;
+}): void {
+    const searchBtn = document.getElementById("searchBtn") as HTMLButtonElement | null;
+    applySearchButtonState(searchBtn, opts);
 }
 
 export function toggleSearch() {
@@ -171,7 +174,7 @@ export function toggleSearch() {
         stopSearch();
         return;
     }
-    startConnectWebSocket().then(_ => {
+    startConnectWebSocket().then(() => {
         log("WebSocket connection requested");
     });
     doStartSearch();
@@ -187,7 +190,7 @@ async function startConnectWebSocket() {
     if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
         log("⚠️ Not connected to server, connecting first...");
         // Import dynamically to avoid circular dependency
-        const { connectWebSocket: connect } = await import('./websocket.js');
+        const { connectWebSocket: connect } = await import('./websocket');
         connect();
         if (state.socket && state.socket.readyState === WebSocket.CLOSED) {
             log("❌ Failed to connect to server");
@@ -198,7 +201,7 @@ async function startConnectWebSocket() {
 function doStartSearch() {
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
         state.isSearchingForGame = true;
-        updateSearchButton("Cancel search", "#dc2626", "block");
+        updateSearchButton({ text: "Cancel search", variant: "cancel", hidden: false });
         const searchBtn = document.getElementById("searchBtn");
         if (searchBtn) {
             searchBtn.disabled = false;
@@ -224,7 +227,7 @@ export function stopSearch() {
     }
 
     buttonStateManager.reset("searchBtn");
-    updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+    updateSearchButton({ text: "🔍 Search Game", variant: "default", hidden: false });
     const searchBtn = document.getElementById("searchBtn");
     if (searchBtn) {
         searchBtn.disabled = false;
@@ -236,7 +239,7 @@ export function stopSearch() {
 
     // Hide game section when canceling search (if no active game)
     if (!state.gameState.gameId) {
-        document.getElementById("gameSection").style.display = "none";
+        document.getElementById("gameSection")?.classList.add("hidden");
     }
 }
 
@@ -267,7 +270,7 @@ export async function rejoinGame() {
                 // Already connected, show game section and request game state
                 if (state.gameState.gameId) {
                     log("🔄 Rejoining game: " + state.gameState.gameId);
-                    document.getElementById("gameSection").style.display = "block";
+                    document.getElementById("gameSection")?.classList.remove("hidden");
                     document.getElementById("gameId").textContent = state.gameState.gameId;
 
                     sendMessage({ type: "get_game_state", game_id: state.gameState.gameId });

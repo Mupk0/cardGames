@@ -1,4 +1,4 @@
-.PHONY: help setup build run test clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt vet swagger
+.PHONY: help setup build web-build run test clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt vet swagger
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -23,12 +23,20 @@ swagger: ## Regenerate OpenAPI docs (swagger/swagger.json, swagger/swagger.yaml)
 	@go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./cmd/server/main.go -o ./swagger --parseDependency --parseInternal
 	@echo "Swagger docs updated under ./swagger"
 
-build: ## Build the server binary
+web-build: ## Build Vite frontend to web/dist (requires Node/npm)
+	@echo "Building web client..."
+	@cd web && (command -v npm >/dev/null 2>&1 || { echo "npm not found; install Node.js or build web manually"; exit 1; }) \
+		&& (test -d node_modules || npm install) \
+		&& npm run build
+	@echo "Web build complete: web/dist"
+
+build: web-build ## Build frontend and server binary
 	@echo "Building server..."
 	@go build -o server ./cmd/server
 	@echo "Build complete: ./server"
 
-run: ## Run the server
+run: ## Run the server (builds web if web/dist is missing; needs Node/npm)
+	@if [ ! -f web/dist/index.html ]; then $(MAKE) web-build; fi
 	@go run ./cmd/server
 
 test: ## Run tests
@@ -36,6 +44,7 @@ test: ## Run tests
 
 clean: ## Clean build artifacts
 	@rm -f server server.exe
+	@rm -rf web/dist
 	@lsof -t -i :8080 | xargs -r kill -9
 	@echo "Clean complete"
 
@@ -72,6 +81,7 @@ migrate-status: ## List tables (psql)
 	@psql "$(DATABASE_URL)" -c "\dt" || echo "Database not accessible"
 
 dev: ## Run in development mode with auto-reload (requires air: go install github.com/cosmtrek/air@latest)
+	@if [ ! -f web/dist/index.html ]; then $(MAKE) web-build; fi
 	@if command -v air > /dev/null; then \
 		air; \
 	else \
@@ -96,5 +106,3 @@ vet: ## Run go vet
 	@echo "Running go vet..."
 	@go vet ./...
 	@echo "✅ Vet check complete"
-
-

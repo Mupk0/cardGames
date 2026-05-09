@@ -1,8 +1,8 @@
 // Rendering module
 // Handles all UI rendering functions
 
-import { state } from './state.js';
-import { log } from './utils.js';
+import { state } from './state';
+import { log } from './utils';
 import { 
     createCardElement, 
     createFaceDownCardElement, 
@@ -10,12 +10,12 @@ import {
     getSuitColor,
     parseCard,
     canBeatAnyAttackCard
-} from './cards.js';
-import { updateGameTimeDisplay } from './timers.js';
-import { playCard } from './game.js';
-import { showWarning } from './notifications.js';
-import { withErrorBoundary } from './errorHandler.js';
-import { makeCardDraggable, reinitDropZone, handleDropOnAttackCard } from './dragDrop.js';
+} from './cards';
+import { updateGameTimeDisplay } from './timers';
+import { playCard } from './game';
+import { showWarning } from './notifications';
+import { withErrorBoundary } from './errorHandler';
+import { makeCardDraggable, reinitDropZone, handleDropOnAttackCard } from './dragDrop';
 
 // Helper function to calculate player role and turn status
 function getPlayerTurnStatus() {
@@ -27,8 +27,9 @@ function getPlayerTurnStatus() {
     const isAttacker = state.gameState.attackerId === state.playerId;
     const isDefender = state.gameState.defenderId === state.playerId;
     const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
-    const isMyAttackTurn = isAttacker && isCurrentPlayer;
-    const isMyDefendTurn = isDefender && isCurrentPlayer;
+    const phase = state.gameState.phase;
+    const isMyAttackTurn = phase === "attack" && isAttacker && isCurrentPlayer;
+    const isMyDefendTurn = phase === "defend" && isDefender && isCurrentPlayer;
     
     return { isCurrentPlayer, isMyAttackTurn, isMyDefendTurn };
 }
@@ -99,7 +100,7 @@ const renderGameInternal = () => {
     }
     
     // Calculate player turn status once at the beginning
-    const { isCurrentPlayer, isMyAttackTurn, isMyDefendTurn } = getPlayerTurnStatus();
+    const { isMyAttackTurn, isMyDefendTurn } = getPlayerTurnStatus();
     
     // Use beaten cards snapshot if we're showing beaten cards, otherwise use current tableCards
     const tableCardsToRender = state.gameState.showBeatenCards && state.gameState.beatenCardsSnapshot 
@@ -123,15 +124,14 @@ const renderGameInternal = () => {
 
     // Update current player
     const currentPlayerEl = document.getElementById("currentPlayer");
-    if (state.gameState.currentPlayer === state.playerId) {
+    const isYouCurrent = state.gameState.currentPlayer === state.playerId;
+    currentPlayerEl.className = `info-value text-sm current-player-label ${isYouCurrent ? "current-player-label--self" : "current-player-label--other"}`;
+    if (isYouCurrent) {
         currentPlayerEl.textContent = "You (Your Turn!)";
-        currentPlayerEl.style.color = "#10b981";
     } else {
-        // Find username for current player
         const currentPlayer = state.gameState.players.find(p => p.id === state.gameState.currentPlayer);
         const displayName = currentPlayer ? (currentPlayer.username || state.gameState.currentPlayer) : state.gameState.currentPlayer;
         currentPlayerEl.textContent = displayName || "Waiting...";
-        currentPlayerEl.style.color = "#f59e0b";
     }
 
     // Update trump suit
@@ -147,7 +147,7 @@ const renderGameInternal = () => {
 
     // Update phase
     const phaseEl = document.getElementById("gamePhase");
-    phaseEl.className = "info-value";
+    phaseEl.className = "info-value phase-capitalize";
     if (state.gameState.phase) {
         phaseEl.textContent = state.gameState.phase;
         // Color code phase
@@ -197,21 +197,23 @@ const renderGameInternal = () => {
     // Update game time
     updateGameTimeDisplay();
 
-    // Show/hide Pick Up button
+    // Show/hide Pick Up button (defender may pick up in defend or pickup phase; server validates)
     const pickUpBtn = document.getElementById("pickUpBtn");
     const pickUpHint = document.getElementById("pickUpHint");
-    
-    if (isMyDefendTurn && hasCommittedCards && !state.gameState.finished) {
-        pickUpBtn.style.display = "inline-block";
-        pickUpHint.style.display = "block";
+    const isDefender = state.gameState.defenderId === state.playerId;
+    const showPickUp = isDefender && hasCommittedCards && !state.gameState.finished;
+
+    if (pickUpBtn && pickUpHint && showPickUp) {
+        pickUpBtn.classList.remove("hidden");
+        pickUpHint.classList.remove("hidden");
         if (state.gameState.phase === "pickup") {
             pickUpHint.textContent = "You can't defend. Click 'Pick Up Cards' to take all cards from the board.";
         } else {
             pickUpHint.textContent = "You can pick up all cards from the board instead of defending.";
         }
-    } else {
-        pickUpBtn.style.display = "none";
-        pickUpHint.style.display = "none";
+    } else if (pickUpBtn && pickUpHint) {
+        pickUpBtn.classList.add("hidden");
+        pickUpHint.classList.add("hidden");
     }
 
     // Update game status
@@ -246,26 +248,15 @@ const renderGameInternal = () => {
     }
     
     // Always show board (it now includes deck and trump card)
-    tableCardsContainer.style.display = "block";
+    tableCardsContainer.classList.remove("hidden");
     
     // Create deck and trump card section at the top of the board
     const deckTrumpSection = document.createElement("div");
-    deckTrumpSection.className = "deck-trump-section";
-    deckTrumpSection.style.position = "relative";
-    deckTrumpSection.style.display = "flex";
-    deckTrumpSection.style.justifyContent = "center";
-    deckTrumpSection.style.alignItems = "center";
-    deckTrumpSection.style.marginBottom = "20px";
-    deckTrumpSection.style.padding = "15px";
-    deckTrumpSection.style.background = "transparent";
-    deckTrumpSection.style.border = "none";
-    deckTrumpSection.style.minHeight = "140px"; // Ensure enough space for trump card underneath
-    
+    deckTrumpSection.className = "deck-trump-section deck-trump-section--board";
+
     // Deck visualization (face-down card stack)
     const deckContainer = document.createElement("div");
-    deckContainer.className = "deck-container";
-    deckContainer.style.position = "relative";
-    deckContainer.style.zIndex = "10"; // Deck on top
+    deckContainer.className = "deck-container deck-container--on-board";
     
     // Deck label removed per user request
     
@@ -278,38 +269,17 @@ const renderGameInternal = () => {
         const cardsToShow = Math.min(3, deckSize);
         for (let i = 0; i < cardsToShow; i++) {
             const faceDownCard = createFaceDownCardElement();
-            faceDownCard.style.position = i === 0 ? "relative" : "absolute";
-            faceDownCard.style.top = i === 0 ? "0" : `${i * 2}px`;
-            faceDownCard.style.left = i === 0 ? "0" : `${i * 2}px`;
-            faceDownCard.style.width = "70px";
-            faceDownCard.style.height = "100px";
-            faceDownCard.style.zIndex = cardsToShow - i;
+            faceDownCard.classList.add("deck-stack-face", `deck-stack-face--layer${i}`);
             deckCardStack.appendChild(faceDownCard);
         }
-        
+
         const deckSizeLabel = document.createElement("div");
         deckSizeLabel.textContent = `${deckSize}`;
-        deckSizeLabel.style.position = "absolute";
-        deckSizeLabel.style.top = "50%";
-        deckSizeLabel.style.left = "50%";
-        deckSizeLabel.style.transform = "translate(-50%, -50%)";
-        deckSizeLabel.style.color = "#e2e8f0";
-        deckSizeLabel.style.fontSize = "18px";
-        deckSizeLabel.style.fontWeight = "bold";
-        deckSizeLabel.style.zIndex = "10";
-        deckSizeLabel.style.textShadow = "0 0 4px rgba(0, 0, 0, 0.8)";
+        deckSizeLabel.className = "deck-size-label";
         deckCardStack.appendChild(deckSizeLabel);
     } else {
         const emptyDeck = document.createElement("div");
-        emptyDeck.style.width = "70px";
-        emptyDeck.style.height = "100px";
-        emptyDeck.style.border = "2px dashed #475569";
-        emptyDeck.style.borderRadius = "8px";
-        emptyDeck.style.display = "flex";
-        emptyDeck.style.alignItems = "center";
-        emptyDeck.style.justifyContent = "center";
-        emptyDeck.style.color = "#64748b";
-        emptyDeck.style.fontSize = "12px";
+        emptyDeck.className = "empty-deck";
         emptyDeck.textContent = "Empty";
         deckCardStack.appendChild(emptyDeck);
     }
@@ -320,13 +290,7 @@ const renderGameInternal = () => {
     // Trump card visualization - positioned underneath the deck, sliding out to the right
     if (state.gameState.trumpCard || state.gameState.trumpSuit) {
         const trumpContainer = createTrumpContainer();
-        trumpContainer.style.position = "absolute";
-        // Position relative to deck center, offset to right and down to show card sliding out
-        trumpContainer.style.left = "50%";
-        trumpContainer.style.top = "50%";
-        // Combine translation (positioning) with rotation (from CSS)
-        trumpContainer.style.transform = "translate(calc(-50% + 50px), calc(-50% + 25px)) rotate(-5deg)";
-        trumpContainer.style.zIndex = "1"; // Behind the deck
+        trumpContainer.classList.add("trump-container--under-deck");
         deckTrumpSection.appendChild(trumpContainer);
     }
     
@@ -344,17 +308,10 @@ const renderGameInternal = () => {
         if (hasPendingAttacks) {
             log(`📋 Displaying ${state.gameState.pendingAttacks.length} pending attack card(s) on board`);
             const pendingSection = document.createElement("div");
-            pendingSection.style.marginBottom = "20px";
-            pendingSection.style.padding = "15px";
-            pendingSection.style.background = "transparent";
-            pendingSection.style.border = "none";
-            
+            pendingSection.className = "board-card-area board-card-area--pending";
+
             const pendingCardsContainer = document.createElement("div");
-            pendingCardsContainer.style.display = "flex";
-            pendingCardsContainer.style.flexWrap = "wrap";
-            pendingCardsContainer.style.gap = "15px";
-            pendingCardsContainer.style.justifyContent = "center";
-            pendingCardsContainer.style.marginLeft = "15px";
+            pendingCardsContainer.className = "board-cards-row board-cards-row--pending";
             
             state.gameState.pendingAttacks.forEach(card => {
                 const cardEl = createCardElement(card, state.gameState.trumpSuit);
@@ -369,18 +326,10 @@ const renderGameInternal = () => {
         // Show committed cards on board (attack/defend pairs) - defending cards above attacking cards
         if (hasCommittedCards) {
             const committedSection = document.createElement("div");
-            committedSection.style.marginTop = hasPendingAttacks ? "20px" : "0";
-            committedSection.style.padding = "15px";
-            committedSection.style.background = "transparent";
-            committedSection.style.border = "none";
-            
+            committedSection.className = `board-card-area board-card-area--committed${hasPendingAttacks ? " board-card-area--after-pending" : ""}`;
+
             const committedCardsContainer = document.createElement("div");
-            committedCardsContainer.style.display = "flex";
-            committedCardsContainer.style.flexWrap = "wrap";
-            committedCardsContainer.style.gap = "15px";
-            committedCardsContainer.style.justifyContent = "center";
-            committedCardsContainer.style.alignItems = "flex-start";
-            committedCardsContainer.style.marginRight = "20px"; // Move cards right by 20px
+            committedCardsContainer.className = "board-cards-row board-cards-row--committed";
             
             // Log for debugging
             if (state.gameState.showBeatenCards) {
@@ -390,11 +339,6 @@ const renderGameInternal = () => {
             Object.entries(tableCardsToRender).forEach(([attackCard, defendCard]) => {
                 const pairWrapper = document.createElement("div");
                 pairWrapper.className = "table-card-pair";
-                pairWrapper.style.position = "relative";
-                pairWrapper.style.display = "flex";
-                pairWrapper.style.flexDirection = "column";
-                pairWrapper.style.alignItems = "center";
-                pairWrapper.style.justifyContent = "flex-start";
                 
                 // Attack card at the bottom
                 const attackCardEl = createCardElement(attackCard, state.gameState.trumpSuit);
@@ -405,11 +349,7 @@ const renderGameInternal = () => {
                 if (defendCard) {
                     const defendCardEl = createCardElement(defendCard, state.gameState.trumpSuit);
                     styleCardElement(defendCardEl, true); // Use table size
-                    defendCardEl.style.position = "absolute";
-                    defendCardEl.style.zIndex = "2"; // Ensure defending card is on top
-                    // Position to overlap the attacking card (moved down another 50% from previous position)
-                    // Move down by 50% of card height (50px for 100px card)
-                    defendCardEl.style.top = "50%";
+                    defendCardEl.classList.add("defend-card-overlay");
                     pairWrapper.appendChild(defendCardEl);
                 }
                 
@@ -489,7 +429,7 @@ const renderGameInternal = () => {
     handEl.innerHTML = "";
     
     if (state.gameState.hand.length === 0) {
-        handEl.innerHTML = "<div style='color: #94a3b8;'>No cards</div>";
+        handEl.innerHTML = "<div class=\"hand-empty\">No cards</div>";
     } else {
         // Use the already calculated turn status from the top of the function
         state.gameState.hand.forEach(card => {
@@ -519,7 +459,7 @@ const renderGameInternal = () => {
                 }
                 } else if (isMyDefendTurn) {
                     const undefendedAttackCards = Object.entries(tableCardsToRender || {})
-                        .filter(([_, defendCard]) => !defendCard)
+                        .filter(([, defendCard]) => !defendCard)
                         .map(([attackCard]) => attackCard);
                 
                 if (undefendedAttackCards.length > 0) {
@@ -528,21 +468,16 @@ const renderGameInternal = () => {
                         canSelect = true;
                     } else {
                         canSelect = false;
-                        cardDiv.style.opacity = "0.3";
-                        cardDiv.style.filter = "grayscale(70%)";
-                        cardDiv.style.cursor = "not-allowed";
+                        cardDiv.classList.add("hand-card--unplayable");
                     }
                 } else {
                     canSelect = true;
                 }
             }
-            
+
             if (!canSelect && (isMyAttackTurn || isMyDefendTurn)) {
-                if (!cardDiv.style.opacity || cardDiv.style.opacity === "1") {
-                    cardDiv.style.opacity = "0.5";
-                }
-                if (!cardDiv.style.cursor || cardDiv.style.cursor !== "not-allowed") {
-                    cardDiv.style.cursor = "not-allowed";
+                if (!cardDiv.classList.contains("hand-card--unplayable")) {
+                    cardDiv.classList.add("hand-card--muted");
                 }
             }
             
@@ -598,29 +533,17 @@ const renderOpponentsHandsInternal = () => {
     
     opponents.forEach(opponent => {
         const opponentDiv = document.createElement("div");
-        opponentDiv.style.marginBottom = "20px";
-        opponentDiv.style.padding = "15px";
-        opponentDiv.style.background = "#0f172a";
-        opponentDiv.style.borderRadius = "8px";
-        opponentDiv.style.border = "1px solid #334155";
-        opponentDiv.style.textAlign = "center";
-        
-        // Opponent name and card count
+        opponentDiv.className = "opponent-panel";
+
         const opponentHeader = document.createElement("div");
-        opponentHeader.style.display = "flex";
-        opponentHeader.style.justifyContent = "center";
-        opponentHeader.style.alignItems = "center";
-        opponentHeader.style.gap = "10px";
-        opponentHeader.style.marginBottom = "10px";
-        
+        opponentHeader.className = "opponent-header";
+
         const opponentName = document.createElement("div");
-        opponentName.style.fontWeight = "bold";
-        opponentName.style.color = "#e2e8f0";
+        opponentName.className = "opponent-name";
         opponentName.textContent = opponent.username || opponent.id;
-        
+
         const cardCount = document.createElement("div");
-        cardCount.style.color = "#94a3b8";
-        cardCount.style.fontSize = "14px";
+        cardCount.className = "opponent-count";
         let handSize = opponent.hand_size !== undefined ? opponent.hand_size : 0;
         
         // If this opponent is the attacker and has pending attacks, subtract those from displayed hand size
@@ -636,19 +559,12 @@ const renderOpponentsHandsInternal = () => {
         
         // Face-down cards
         const cardsContainer = document.createElement("div");
-        cardsContainer.className = "hand-container";
-        cardsContainer.style.display = "flex";
-        cardsContainer.style.flexWrap = "wrap";
-        cardsContainer.style.gap = "8px";
-        cardsContainer.style.justifyContent = "center";
-        
+        cardsContainer.className = "hand-container opponent-hand";
+
         const displayedHandSize = handSize;
         for (let i = 0; i < displayedHandSize; i++) {
             const faceDownCard = createFaceDownCardElement();
-            faceDownCard.style.width = "70px";
-            faceDownCard.style.height = "100px";
-            faceDownCard.style.cursor = "default";
-            faceDownCard.style.pointerEvents = "none";
+            faceDownCard.classList.add("opponent-face-down");
             cardsContainer.appendChild(faceDownCard);
         }
         

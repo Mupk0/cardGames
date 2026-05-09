@@ -1,10 +1,10 @@
 // WebSocket Retry Logic module
 // Handles reconnection logic with exponential backoff
 
-import { state } from './state.js';
-import { log } from './utils.js';
-import { handleError, ErrorCategory, ErrorSeverity } from './errorHandler.js';
-import { showWarning, showInfo } from './notifications.js';
+import { state } from './state';
+import { log } from './utils';
+import { handleError, ErrorCategory, ErrorSeverity } from './errorHandler';
+import { showWarning, showInfo } from './notifications';
 
 // Retry configuration
 const RETRY_CONFIG = {

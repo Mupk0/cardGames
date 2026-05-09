@@ -182,7 +182,7 @@ export function updatePasswordStrength(fieldId, strength) {
     // Update strength bar
     const strengthBar = strengthContainer.querySelector('.strength-bar-fill');
     if (strengthBar) {
-        strengthBar.style.width = `${strength.percentage}%`;
+        strengthBar.style.setProperty("--strength-pct", `${strength.percentage}%`);
         strengthBar.className = `strength-bar-fill strength-${strength.level}`;
     }
     

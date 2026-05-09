@@ -142,8 +142,12 @@ func main() {
 	// WebSocket (will check auth in handler)
 	mux.HandleFunc("/ws", ws.WebSocketHandler)
 
-	// Serve static web client files
-	fs := http.FileServer(http.Dir("./web"))
+	// Serve Vite-built client when web/dist exists; otherwise ./web (dev without frontend build)
+	staticDir := "./web"
+	if st, err := os.Stat("./web/dist/index.html"); err == nil && !st.IsDir() {
+		staticDir = "./web/dist"
+	}
+	fs := http.FileServer(http.Dir(staticDir))
 	mux.Handle("/", fs)
 
 	// Apply middleware chain: RequestID -> MaxBodySize -> CORS

@@ -20,14 +20,6 @@ const ICONS = {
     [NotificationType.INFO]: 'ℹ️'
 };
 
-// Colors for each notification type
-const COLORS = {
-    [NotificationType.SUCCESS]: '#10b981',
-    [NotificationType.ERROR]: '#ef4444',
-    [NotificationType.WARNING]: '#f59e0b',
-    [NotificationType.INFO]: '#3b82f6'
-};
-
 /**
  * Creates the toast container if it doesn't exist
  */
@@ -73,10 +65,7 @@ function createToast(message, type = NotificationType.INFO) {
     toast.appendChild(icon);
     toast.appendChild(messageEl);
     toast.appendChild(closeBtn);
-    
-    // Set color based on type
-    toast.style.borderLeftColor = COLORS[type] || COLORS[NotificationType.INFO];
-    
+
     return toast;
 }
 

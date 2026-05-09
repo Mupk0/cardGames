@@ -1,9 +1,9 @@
 // UI update functions module
 // Handles UI state updates and DOM manipulation
 
-import { state } from './state.js';
+import { state } from './state';
 
-export function updateAuthUI(isLoggedIn) {
+export function updateAuthUI(isLoggedIn: boolean): void {
     const loginForm = document.getElementById("loginForm");
     const registerForm = document.getElementById("registerForm");
     const userInfo = document.getElementById("userInfo");
@@ -38,7 +38,7 @@ export function updateAuthUI(isLoggedIn) {
     }
 }
 
-export function updateConnectionStatus(connected, isSearching = false) {
+export function updateConnectionStatus(connected: boolean, isSearching = false): void {
     const statusEl = document.getElementById("connectionStatus");
     if (!statusEl) return;
     if (connected) {
@@ -60,10 +60,10 @@ export function syncConnectionBadge() {
     updateConnectionStatus(connected, state.isSearchingForGame);
 }
 
-export function toggleGameInfo() {
+export function toggleGameInfo(): void {
     const gameInfoContainer = document.getElementById("gameInfoContainer");
     const toggleBtn = document.getElementById("toggleGameInfoBtn");
-    
+
     if (gameInfoContainer && toggleBtn) {
         const isVisible = !gameInfoContainer.classList.contains("hidden");
         if (isVisible) {
@@ -72,6 +72,7 @@ export function toggleGameInfo() {
             gameInfoContainer.classList.remove("hidden");
         }
         toggleBtn.textContent = isVisible ? "Show Info" : "Hide Info";
+        toggleBtn.setAttribute("aria-expanded", isVisible ? "false" : "true");
     }
 }
 

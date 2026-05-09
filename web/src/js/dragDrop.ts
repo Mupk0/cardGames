@@ -1,13 +1,13 @@
 // Drag and Drop module
 // Handles drag-and-drop functionality for cards
 
-import { state } from './state.js';
-import { playCard } from './game.js';
-import { canBeatAnyAttackCard, canBeat, parseCard } from './cards.js';
-import { showWarning } from './notifications.js';
-import { renderGame } from './render.js';
+import { state } from './state';
+import { playCard } from './game';
+import { canBeat, parseCard } from './cards';
+import { showWarning } from './notifications';
+import { renderGame } from './render';
 
-let draggedCard = null;
+let draggedCard: string | null = null;
 let dragImage = null;
 
 let dropZoneInitialized = false;
@@ -148,7 +148,7 @@ function handleDragStart(e, card) {
 /**
  * Handle drag end event
  */
-function handleDragEnd(e) {
+function handleDragEnd() {
     // Only restore card if drop was not successful (card wasn't played)
     // If drop was successful, the card should remain hidden
     if (draggedCardElement && draggedCard) {
@@ -220,7 +220,7 @@ function handleDragEnter(e) {
 /**
  * Handle drag leave event
  */
-function handleDragLeave(e) {
+function handleDragLeave() {
     // No visual feedback - removed per user request
 }
 

@@ -1,12 +1,12 @@
 // Authentication module
 // Handles user registration, login, logout, and session management
 
-import { state, session } from './state.js';
-import { log } from './utils.js';
-import { connectWebSocket } from './websocket.js';
-import { updateAuthUI, syncConnectionBadge } from './ui.js';
-import { showError, showSuccess, showWarning } from './notifications.js';
-import { handleError, ErrorCategory, ErrorSeverity } from './errorHandler.js';
+import { apiUrl } from "../env";
+import { state, session } from './state';
+import { log } from './utils';
+import { connectWebSocket } from './websocket';
+import { updateAuthUI, syncConnectionBadge } from './ui';
+import { showError, showSuccess, showWarning } from './notifications';
 import { 
     validateLoginForm, 
     validateRegisterForm, 
@@ -17,19 +17,12 @@ import {
     validatePassword,
     showFieldError,
     updatePasswordStrength
-} from './validation.js';
-import { withLoading, preventDoubleSubmission } from './loading.js';
+} from './validation';
+import { withLoading, preventDoubleSubmission } from './loading';
 
-// Debounced register function to prevent multiple submissions
-let registerDebounceTimer = null;
 export async function register() {
     // Prevent double submission
     return preventDoubleSubmission('register', async () => {
-        // Clear any existing debounce timer
-        if (registerDebounceTimer) {
-            clearTimeout(registerDebounceTimer);
-        }
-        
         // Validate form before submission
         const validation = validateRegisterForm();
         if (!validation.isValid) {
@@ -42,7 +35,7 @@ export async function register() {
         
         // Use loading utility to manage button state
         return withLoading('registerBtn', async () => {
-            const response = await fetch("/api/register", {
+            const response = await fetch(apiUrl("/api/register"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword })
@@ -67,16 +60,9 @@ export async function register() {
     });
 }
 
-// Debounced login function to prevent multiple submissions
-let loginDebounceTimer = null;
 export async function login() {
     // Prevent double submission
     return preventDoubleSubmission('login', async () => {
-        // Clear any existing debounce timer
-        if (loginDebounceTimer) {
-            clearTimeout(loginDebounceTimer);
-        }
-        
         // Validate form before submission
         const validation = validateLoginForm();
         if (!validation.isValid) {
@@ -88,7 +74,7 @@ export async function login() {
         
         // Use loading utility to manage button state
         return withLoading('loginBtn', async () => {
-            const response = await fetch("/api/login", {
+            const response = await fetch(apiUrl("/api/login"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ username: loginUsername, password: loginPassword })
@@ -274,7 +260,7 @@ export async function tryRefreshSession() {
         return false;
     }
     try {
-        const response = await fetch("/api/refresh", {
+        const response = await fetch(apiUrl("/api/refresh"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "same-origin",

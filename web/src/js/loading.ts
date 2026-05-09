@@ -165,7 +165,7 @@ export function showLoadingOverlay(containerId = null, message = 'Loading...') {
         </div>
     `;
     
-    container.style.position = 'relative';
+    container.classList.add("loading-overlay-parent");
     container.appendChild(overlay);
     
     return overlayId;
@@ -178,7 +178,11 @@ export function showLoadingOverlay(containerId = null, message = 'Loading...') {
 export function hideLoadingOverlay(overlayId) {
     const overlay = document.getElementById(overlayId);
     if (overlay) {
+        const parent = overlay.parentElement;
         overlay.remove();
+        if (parent && !parent.querySelector(".loading-overlay")) {
+            parent.classList.remove("loading-overlay-parent");
+        }
     }
 }
 
@@ -203,7 +207,7 @@ export function showProgress(containerId, percentage, message = null) {
         progressEl.className = 'progress-indicator';
         progressEl.innerHTML = `
             <div class="progress-bar">
-                <div class="progress-bar-fill" style="width: 0%"></div>
+                <div class="progress-bar-fill"></div>
             </div>
             <div class="progress-message"></div>
         `;
@@ -214,7 +218,7 @@ export function showProgress(containerId, percentage, message = null) {
     const progressMessage = progressEl.querySelector('.progress-message');
     
     if (progressBarFill) {
-        progressBarFill.style.width = `${Math.min(100, Math.max(0, percentage))}%`;
+        progressBarFill.style.setProperty("--progress-pct", `${Math.min(100, Math.max(0, percentage))}%`);
     }
     
     if (progressMessage && message) {

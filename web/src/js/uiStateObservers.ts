@@ -1,9 +1,9 @@
 // UI State Observers
 // Sets up automatic UI updates based on state changes
 
-import { stateManager } from './state.js';
-import { observeState, observeVisibility, observeClass, ObserverManager } from './stateObservers.js';
-import {updateAuthUI, syncConnectionBadge} from './ui.js';
+import { stateManager } from './state';
+import { ObserverManager } from './stateObservers';
+import {updateAuthUI, syncConnectionBadge} from './ui';
 
 // Global observer manager for UI updates
 const uiObservers = new ObserverManager();
@@ -92,11 +92,6 @@ export function initUIStateObservers() {
         uiObservers.observe('gameState.finished', updateEndTurnVisibility, true);
     }
     
-    // Observe game phase changes
-    uiObservers.observe('gameState.phase', (phase) => {
-        // Phase-specific UI updates can be added here
-    }, true);
-    
     // Observe game finished state
     uiObservers.observe('gameState.finished', (finished) => {
         const giveUpBtn = document.getElementById("giveUpBtn");
@@ -121,15 +116,13 @@ export function initUIStateObservers() {
                 }
                 
                 const defenderId = gameState.defenderId;
-                const currentPlayer = gameState.currentPlayer;
                 const tableCards = gameState.tableCards || {};
                 const finished = gameState.finished || false;
                 
                 const isDefender = defenderId === playerId;
-                const isCurrentPlayer = currentPlayer === playerId;
                 const hasCommittedCards = Object.keys(tableCards).length > 0;
                 
-                if (isDefender && isCurrentPlayer && hasCommittedCards && !finished) {
+                if (isDefender && hasCommittedCards && !finished) {
                     pickUpBtn.classList.remove('hidden');
                 } else {
                     pickUpBtn.classList.add('hidden');
@@ -142,7 +135,6 @@ export function initUIStateObservers() {
         
         // Observe all relevant paths
         uiObservers.observe('gameState.defenderId', updatePickUpVisibility, true);
-        uiObservers.observe('gameState.currentPlayer', updatePickUpVisibility, true);
         uiObservers.observe('gameState.tableCards', updatePickUpVisibility, true);
         uiObservers.observe('gameState.finished', updatePickUpVisibility, true);
     }

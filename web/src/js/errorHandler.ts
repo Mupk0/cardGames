@@ -1,8 +1,8 @@
 // Error Handler module
 // Centralized error handling, logging, and reporting
 
-import {log} from './utils.js';
-import {showError, showWarning} from './notifications.js';
+import {log} from './utils';
+import {showError, showWarning} from './notifications';
 
 // Error categories
 export const ErrorCategory = {

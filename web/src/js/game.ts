@@ -1,19 +1,20 @@
 // Game logic module
 // Handles game state updates and game actions
 
-import {session, state} from './state.js';
-import {log} from './utils.js';
-import {sendMessage} from './websocket.js';
-import {parseCard} from './cards.js';
-import {startGameTimer, stopGameTimer, updateGameTimeDisplay, updateTurnTimeDisplay} from './timers.js';
-import {renderGame, renderOpponentsHands} from './render.js';
-import {loadUserStats, updateSearchButton} from './lobby.js';
-import { syncConnectionBadge } from './ui.js';
-import {showError, showInfo, showSuccess, showWarning} from './notifications.js';
-import {ErrorCategory, withErrorHandling} from './errorHandler.js';
-import {buttonStateManager, preventDoubleSubmission} from './loading.js';
+import type { ServerGameStatePayload } from "../gameTypes";
+import {session, state} from './state';
+import {log} from './utils';
+import {sendMessage} from './websocket';
+import {parseCard} from './cards';
+import {startGameTimer, stopGameTimer, updateGameTimeDisplay, updateTurnTimeDisplay} from './timers';
+import {renderGame, renderOpponentsHands} from './render';
+import {loadUserStats, updateSearchButton} from './lobby';
+import { syncConnectionBadge } from './ui';
+import {showError, showInfo, showSuccess, showWarning} from './notifications';
+import {ErrorCategory, withErrorHandling} from './errorHandler';
+import {buttonStateManager, preventDoubleSubmission} from './loading';
 
-const updateGameStateInternal = (data) => {
+const updateGameStateInternal = (data: ServerGameStatePayload) => {
     // Update finished status
     if (data.finished !== undefined) {
         state.gameState.finished = data.finished;
@@ -77,7 +78,14 @@ const updateGameStateInternal = (data) => {
         state.gameState.trumpSuit = parsed.suit;
     }
     if (data.last_defended_pair !== undefined) {
-        state.gameState.lastDefendedPair = { [data.last_defended_pair.attack_card]: data.last_defended_pair.defend_card };
+        if (data.last_defended_pair) {
+            state.gameState.lastDefendedPair = {
+                attackCard: data.last_defended_pair.attack_card,
+                defendCard: data.last_defended_pair.defend_card,
+            };
+        } else {
+            state.gameState.lastDefendedPair = null;
+        }
     }
     // Handle table cards with delay for showing beaten cards
     if (data.table_cards !== undefined) {
@@ -88,7 +96,10 @@ const updateGameStateInternal = (data) => {
         // This handles the case where server sends clear immediately after all cards are defended
         // Store a snapshot of the beaten cards BEFORE clearing, including last defended pair info
         const snapshot = JSON.parse(JSON.stringify(previousTableCards));
-        const beatenCardsSnapshot = {...snapshot, ...state.gameState.lastDefendedPair}
+        const pair = state.gameState.lastDefendedPair;
+        const beatenCardsSnapshot = pair
+            ? { ...snapshot, [pair.attackCard]: pair.defendCard }
+            : { ...snapshot };
         
         // Check if all cards were just defended (transition from some undefended to all defended)
         const previousHasCards = Object.keys(previousTableCards).length > 0;
@@ -242,7 +253,7 @@ const updateGameStateInternal = (data) => {
                 
                 // Show search button since game is finished
                 state.isSearchingForGame = false;
-                updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+                updateSearchButton({ text: "🔍 Search Game", variant: "default", hidden: false });
                 syncConnectionBadge();
                 
                 // Reset game state
@@ -305,7 +316,7 @@ const updateGameStateInternal = (data) => {
             state.gameState.finished = false;
             // Reset search button and show it (game is finished)
             state.isSearchingForGame = false;
-            updateSearchButton("🔍 Search Game", "#3b82f6", "block");
+            updateSearchButton({ text: "🔍 Search Game", variant: "default", hidden: false });
             syncConnectionBadge();
             const searchStatus = document.getElementById("searchStatus");
             if (searchStatus) {
@@ -341,7 +352,7 @@ const updateGameStateInternal = (data) => {
         
         // Hide search button since we're in an active game
         state.isSearchingForGame = false;
-        updateSearchButton(undefined, undefined, "none");
+        updateSearchButton({ hidden: true });
         syncConnectionBadge();
         
         if (data.current_player !== undefined) {
@@ -429,7 +440,7 @@ export function playCard(card, attackCard = null) {
             // If no attack card specified, find an undefended attack card
             if (!targetAttackCard) {
                 const undefendedCards = Object.entries(state.gameState.tableCards)
-                    .filter(([_, defendCard]) => !defendCard)
+                    .filter(([, defendCard]) => !defendCard)
                     .map(([attackCard]) => attackCard);
                 
                 if (undefendedCards.length === 0) {

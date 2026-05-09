@@ -1,8 +1,8 @@
 // State observers module
 // Provides convenient hooks and utilities for observing state changes
 
-import { stateManager } from './state.js';
-import { log } from './utils.js';
+import { stateManager } from './state';
+import { log } from './utils';
 
 /**
  * Creates a state observer that automatically updates a DOM element

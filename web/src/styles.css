@@ -190,7 +190,7 @@ button:disabled {
 
 .strength-bar-fill {
     height: 100%;
-    width: 0%;
+    width: var(--strength-pct, 0%);
     transition: width 0.3s ease, background-color 0.3s ease;
     border-radius: 2px;
 }
@@ -1303,6 +1303,7 @@ body.card-dragging .card.draggable-card:not(:active) {
 
 .progress-bar-fill {
     height: 100%;
+    width: var(--progress-pct, 0%);
     background: var(--color-info);
     transition: width 0.3s ease;
     border-radius: 4px;
@@ -1332,4 +1333,395 @@ body.card-dragging .card.draggable-card:not(:active) {
         gap: var(--spacing-lg);
         flex-direction: column;
     }
+}
+
+/* ---- Layout & a11y (migrated from inline HTML) ---- */
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+.skip-link:focus {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--color-info);
+    color: white;
+    border-radius: var(--radius-md);
+    z-index: 10001;
+}
+
+.section--flex-fill {
+    flex: 1;
+    min-width: 300px;
+}
+
+.user-stats {
+    margin-top: 10px;
+    font-size: var(--font-sm);
+    color: var(--color-text-secondary);
+}
+.user-stats__wins {
+    color: var(--color-success);
+}
+.user-stats__losses {
+    color: var(--color-error);
+}
+.user-stats__rating {
+    color: #38bdf8;
+}
+.user-stats__gap {
+    margin-left: 15px;
+}
+
+.btn {
+    cursor: pointer;
+    font-weight: bold;
+    border: none;
+    border-radius: var(--radius-md);
+}
+.btn--logout {
+    margin-top: 10px;
+}
+.btn--rejoin {
+    background: var(--color-success);
+    color: white;
+    padding: 8px 16px;
+}
+.btn--muted {
+    background: #475569;
+    color: white;
+    padding: 6px 12px;
+    font-size: 12px;
+}
+.btn--sm {
+    font-size: 12px;
+}
+.btn--danger {
+    background: #dc2626;
+    color: white;
+    padding: 10px 20px;
+    margin-right: 10px;
+}
+.btn--success {
+    background: var(--color-success);
+    color: white;
+    padding: 10px 20px;
+    margin-right: 10px;
+}
+.btn--warning {
+    background: var(--color-warning);
+    color: white;
+    padding: 10px 20px;
+}
+
+.active-game-notice {
+    background: #065f46;
+    border-radius: var(--radius-lg);
+    border: 2px solid var(--color-success);
+}
+.active-game-notice__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+}
+.active-game-notice__desc {
+    color: #d1fae5;
+}
+
+.game-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+.game-section-header__title {
+    margin: 0;
+}
+
+.info-value--mono {
+    font-size: 14px;
+}
+.game-time-display {
+    font-size: 16px;
+    font-weight: bold;
+    color: var(--color-success);
+}
+.turn-time-display {
+    font-size: 18px;
+    font-weight: bold;
+    color: var(--color-info);
+}
+.phase-capitalize {
+    text-transform: capitalize;
+}
+
+.opponents-hands {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid #334155;
+}
+.opponents-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+
+.table-cards-wrap {
+    margin: 20px 0;
+    padding: 15px;
+    background: transparent;
+    border: none;
+}
+
+.game-subsection {
+    padding-top: 20px;
+    border-top: 1px solid var(--color-bg-tertiary);
+}
+
+.app-log {
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.hand-empty {
+    color: var(--color-text-secondary);
+}
+
+/* ---- Search button (lobby) — colors in CSS, not inline ---- */
+#searchBtn.search-btn--default {
+    background: var(--color-info);
+    color: #fff;
+}
+#searchBtn.search-btn--cancel {
+    background: var(--color-error);
+    color: #fff;
+}
+
+/* ---- Board / deck (render.ts) ---- */
+.deck-trump-section.deck-trump-section--board {
+    position: relative;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: transparent;
+    border: none;
+    min-height: 140px;
+    gap: 0;
+}
+
+.deck-container.deck-container--on-board {
+    position: relative;
+    z-index: 10;
+}
+
+.deck-stack-face {
+    width: var(--card-width);
+    height: var(--card-height);
+}
+
+.deck-stack-face--layer0 {
+    position: relative;
+    top: 0;
+    left: 0;
+    z-index: 3;
+}
+
+.deck-stack-face--layer1 {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    z-index: 2;
+}
+
+.deck-stack-face--layer2 {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    z-index: 1;
+}
+
+.trump-container.trump-container--under-deck {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(calc(-50% + 50px), calc(-50% + 25px)) rotate(-5deg);
+    z-index: 1;
+}
+
+.board-card-area--pending {
+    margin-bottom: 20px;
+    padding: 15px;
+    background: transparent;
+    border: none;
+}
+
+.board-card-area--committed {
+    padding: 15px;
+    background: transparent;
+    border: none;
+}
+
+.board-card-area--after-pending {
+    margin-top: 20px;
+}
+
+.board-cards-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.board-cards-row--pending {
+    margin-left: 15px;
+}
+
+.board-cards-row--committed {
+    margin-right: 20px;
+}
+
+.defend-card-overlay {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--card-height) * 0.5);
+    transform: translateX(-50%);
+    z-index: 2;
+}
+
+.current-player-label--self {
+    color: var(--color-success);
+}
+
+.current-player-label--other {
+    color: var(--color-warning);
+}
+
+.turn-time-display.turn-time-display--normal {
+    color: var(--color-info);
+    font-weight: bold;
+    animation: none;
+}
+
+.turn-time-display.turn-time-display--warn {
+    color: var(--color-warning);
+    font-weight: bold;
+    animation: none;
+}
+
+.turn-time-display.turn-time-display--critical {
+    color: var(--color-error);
+    font-weight: bold;
+    animation: pulse-turn 1s infinite;
+}
+
+@keyframes pulse-turn {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.65;
+    }
+}
+
+.hand-card--unplayable {
+    opacity: 0.3;
+    filter: grayscale(70%);
+    cursor: not-allowed;
+}
+
+.hand-card--muted {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.opponent-panel {
+    margin-bottom: 20px;
+    padding: 15px;
+    background: #0f172a;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    text-align: center;
+}
+
+.opponent-header {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.opponent-name {
+    font-weight: bold;
+    color: var(--color-text-primary);
+}
+
+.opponent-count {
+    color: var(--color-text-secondary);
+    font-size: 14px;
+}
+
+.opponent-hand {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+}
+
+.opponent-face-down {
+    width: var(--card-width);
+    height: var(--card-height);
+    cursor: default;
+    pointer-events: none;
+}
+
+.card-suit-symbols-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 25px 15px;
+    justify-content: center;
+    align-content: center;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+}
+
+.card-suit-cell {
+    font-size: 16px;
+    line-height: 1;
+    width: 20px;
+    text-align: center;
+}
+
+.card-back-pattern {
+    width: 100%;
+    height: 100%;
+    background-image: repeating-linear-gradient(
+        45deg,
+        transparent,
+        transparent 10px,
+        rgba(255, 255, 255, 0.1) 10px,
+        rgba(255, 255, 255, 0.1) 20px
+    );
+}
+
+.card-back-symbol {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.loading-overlay-parent {
+    position: relative;
 }

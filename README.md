@@ -136,7 +136,7 @@ make build
 │   └── ws/               # WebSocket: соединение, лобби, ходы, таймауты
 ├── migrations/           # golang-migrate: *.up.sql / *.down.sql
 ├── swagger/              # Сгенерированный OpenAPI (make swagger)
-├── web/                  # Веб-клиент (статика)
+├── web/                  # Веб-клиент: Vite + TypeScript → web/dist (раздаётся Go, если dist есть)
 └── docs/                 # Документация (ссылки выше)
 ```
 
@@ -147,8 +147,9 @@ make migrate            # применить миграции (нужен migrat
 make migrate-version    # текущая версия миграций (golang-migrate)
 make migrate-down       # откатить последнюю миграцию
 make migrate-status     # список таблиц (psql)
-make build              # собрать бинарник
-make run              # go run ./cmd/server
+make web-build          # собрать фронт в web/dist (Node/npm)
+make build              # web-build + собрать бинарник server
+make run                # при отсутствии web/dist — web-build, затем go run ./cmd/server
 make dev              # air, если установлен
 make test             # go test ./...
 make fmt              # gofmt
@@ -156,6 +157,13 @@ make vet              # go vet
 make lint             # golangci-lint, если установлен
 make swagger          # обновить swagger/
 ```
+
+Фронтенд в режиме разработки (HMR): в одном терминале `go run ./cmd/server` (или `make run`), в другом — `cd web && npm install && npm run dev` и открыть **http://localhost:5173** (запросы к API и WebSocket проксируются на сервер по умолчанию `127.0.0.1:8080`).
+
+**Продакшен-сборка фронта (`npm run build` в `web/`):** если API и WebSocket живут на другом хосте, задайте переменные Vite (в `.env.production` или окружении CI):
+
+- `VITE_API_ORIGIN` — полный HTTP(S)-origin без завершающего слэша, например `https://api.example.com`. К нему дописываются пути `/api/...`. Пустое значение — тот же origin, что у страницы (удобно, когда статика и API с одного хоста).
+- `VITE_WS_ORIGIN` — origin для WebSocket без пути, например `wss://api.example.com`; к нему добавляется `/ws?token=...`. Если не задано, используется `ws(s)://` + `location.host` страницы.
 
 ```bash
 make clean-db   # осторожно: удаляет таблицы

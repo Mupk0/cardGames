@@ -2,19 +2,19 @@
 // Handles card parsing, validation, and rendering
 
 // CardValueOrder maps card values to their numeric order for comparison (matches backend)
-export const CardValueOrder = {
+export const CardValueOrder: Record<string, number> = {
     "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9,
     "10": 10, "J": 11, "Q": 12, "K": 13, "A": 14
 };
 
-export function parseCard(cardString) {
+export function parseCard(cardString: string): { value: string; suit: string } {
     // Card format: "AS", "10H", "KD", "2C", etc.
     const suit = cardString.slice(-1); // Last character
     const value = cardString.slice(0, -1); // Everything except last character
     return { value, suit };
 }
 
-export function getSuitSymbol(suit) {
+export function getSuitSymbol(suit: string): string {
     const suits = {
         'S': '♠', // Spades
         'H': '♥', // Hearts
@@ -24,11 +24,11 @@ export function getSuitSymbol(suit) {
     return suits[suit] || suit;
 }
 
-export function getSuitColor(suit) {
+export function getSuitColor(suit: string): "red" | "black" {
     return (suit === 'H' || suit === 'D') ? 'red' : 'black';
 }
 
-export function formatCardValue(value) {
+export function formatCardValue(value: string): string {
     // Format card values for display using Russian Cyrillic letters
     const valueMap = {
         'A': 'Т', // Туз (Ace)
@@ -39,7 +39,7 @@ export function formatCardValue(value) {
     return valueMap[value] || value;
 }
 
-export function createCardElement(cardString, trumpSuit = null) {
+export function createCardElement(cardString: string, trumpSuit: string | null = null): HTMLDivElement {
     const { value, suit } = parseCard(cardString);
     const suitSymbol = getSuitSymbol(suit);
     const suitColor = getSuitColor(suit);
@@ -86,33 +86,17 @@ export function createCardElement(cardString, trumpSuit = null) {
     if (isNumeric && numericValue >= 2 && numericValue <= 10) {
         // For number cards (6-10), show suit symbols arranged on the card
         const symbolsContainer = document.createElement("div");
-        symbolsContainer.className = "card-suit-symbols";
-        
-        // Arrange suit symbols in a pattern similar to Russian cards
-        const symbols = [];
+        symbolsContainer.className = "card-suit-symbols card-suit-symbols-grid";
+
+        const symbols: string[] = [];
         for (let i = 0; i < numericValue; i++) {
             symbols.push(suitSymbol);
         }
-        
-        // Create a more natural arrangement
-        symbolsContainer.style.display = "flex";
-        symbolsContainer.style.flexWrap = "wrap";
-        symbolsContainer.style.gap = "6px 8px";
-        symbolsContainer.style.padding = "25px 15px";
-        symbolsContainer.style.justifyContent = "center";
-        symbolsContainer.style.alignContent = "center";
-        symbolsContainer.style.width = "100%";
-        symbolsContainer.style.height = "100%";
-        symbolsContainer.style.boxSizing = "border-box";
-        
-        symbols.forEach(symbol => {
+
+        symbols.forEach((symbol) => {
             const symbolEl = document.createElement("div");
             symbolEl.textContent = symbol;
-            symbolEl.className = suitColor;
-            symbolEl.style.fontSize = "16px";
-            symbolEl.style.lineHeight = "1";
-            symbolEl.style.width = "20px";
-            symbolEl.style.textAlign = "center";
+            symbolEl.className = `card-suit-cell ${suitColor}`;
             symbolsContainer.appendChild(symbolEl);
         });
         
@@ -144,25 +128,17 @@ export function createCardElement(cardString, trumpSuit = null) {
     return cardDiv;
 }
 
-export function createFaceDownCardElement() {
+export function createFaceDownCardElement(): HTMLDivElement {
     const cardDiv = document.createElement("div");
     cardDiv.className = "card face-down";
     
     // Create card back pattern
     const pattern = document.createElement("div");
-    pattern.className = "absolute";
-    pattern.style.width = "100%";
-    pattern.style.height = "100%";
-    pattern.style.backgroundImage = "repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.1) 10px, rgba(255,255,255,0.1) 20px)";
+    pattern.className = "absolute card-back-pattern";
     cardDiv.appendChild(pattern);
-    
-    // Add card back symbol/design
+
     const backSymbol = document.createElement("div");
-    backSymbol.className = "absolute flex flex-center";
-    backSymbol.style.top = "50%";
-    backSymbol.style.left = "50%";
-    backSymbol.style.transform = "translate(-50%, -50%)";
-    backSymbol.className += " text-3xl opacity-80";
+    backSymbol.className = "absolute flex flex-center card-back-symbol text-3xl opacity-80";
     backSymbol.textContent = "🂠";
     cardDiv.appendChild(backSymbol);
     
@@ -170,7 +146,7 @@ export function createFaceDownCardElement() {
 }
 
 // canBeat checks if a defending card can beat an attacking card (matches backend logic)
-export function canBeat(attackingCard, defendingCard, trumpSuit) {
+export function canBeat(attackingCard: string, defendingCard: string, trumpSuit: string | null): boolean {
     const attackParsed = parseCard(attackingCard);
     const defendParsed = parseCard(defendingCard);
     
@@ -213,7 +189,11 @@ export function canBeat(attackingCard, defendingCard, trumpSuit) {
 }
 
 // canBeatAnyAttackCard checks if a card can beat any of the undefended attack cards
-export function canBeatAnyAttackCard(card, undefendedAttackCards, trumpSuit) {
+export function canBeatAnyAttackCard(
+    card: string,
+    undefendedAttackCards: string[],
+    trumpSuit: string | null
+): boolean {
     if (!undefendedAttackCards || undefendedAttackCards.length === 0) {
         return false;
     }

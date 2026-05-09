@@ -1,0 +1,50 @@
+/**
+ * JSON WebSocket message type strings (client → server and server → client).
+ * When migrating to Protocol Buffers, keep names aligned with `proto/cardgame.proto`
+ * and import generated codecs from `@wsproto`.
+ */
+
+export const CLIENT_MESSAGE_TYPES = {
+  SET_READY: "set_ready",
+  PLAY_CARD: "play_card",
+  END_TURN: "end_turn",
+  GET_GAME_STATE: "get_game_state",
+  GIVE_UP: "give_up",
+  PICKUP: "pickup",
+  LEAVE_LOBBY: "leave_lobby",
+  GET_USER_INFO: "get_user_info",
+  GET_ACTIVE_GAME: "get_active_game",
+} as const;
+
+export const SERVER_MESSAGE_TYPES = {
+  LOBBY_UPDATE: "lobby_update",
+  NEW_GAME: "new_game",
+  GAME_STATE: "game_state",
+  ERROR: "error",
+  USER_INFO: "user_info",
+  ACTIVE_GAME: "active_game",
+} as const;
+
+export type ClientMessageType =
+  (typeof CLIENT_MESSAGE_TYPES)[keyof typeof CLIENT_MESSAGE_TYPES];
+
+export type ServerMessageType =
+  (typeof SERVER_MESSAGE_TYPES)[keyof typeof SERVER_MESSAGE_TYPES];
+
+/** Outgoing JSON messages (current wire format). */
+export type ClientJSONMessage =
+  | { type: typeof CLIENT_MESSAGE_TYPES.SET_READY; ready: boolean | string }
+  | {
+      type: typeof CLIENT_MESSAGE_TYPES.PLAY_CARD;
+      card: string;
+      card_index?: number;
+      defending_card?: string;
+      attack_card?: string;
+    }
+  | { type: typeof CLIENT_MESSAGE_TYPES.END_TURN }
+  | { type: typeof CLIENT_MESSAGE_TYPES.GET_GAME_STATE; game_id?: string }
+  | { type: typeof CLIENT_MESSAGE_TYPES.GIVE_UP }
+  | { type: typeof CLIENT_MESSAGE_TYPES.PICKUP }
+  | { type: typeof CLIENT_MESSAGE_TYPES.LEAVE_LOBBY }
+  | { type: typeof CLIENT_MESSAGE_TYPES.GET_USER_INFO }
+  | { type: typeof CLIENT_MESSAGE_TYPES.GET_ACTIVE_GAME };
