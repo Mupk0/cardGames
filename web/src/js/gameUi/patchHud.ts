@@ -1,0 +1,183 @@
+import type { GamePlayer } from "../../gameTypes";
+import type { GameStateShape } from "../state";
+import { getSuitColor, getSuitSymbol } from "../cards";
+
+export interface GameHudPatchSlice {
+  round: number;
+  deckSize: number | undefined;
+  currentPlayer: string | null;
+  playerId: string;
+  players: GamePlayer[];
+  trumpSuit: string | null;
+  phase: string;
+  attackerId: string | null;
+  defenderId: string | null;
+  finished: boolean;
+  winner: string | null;
+  hasCommittedCards: boolean;
+}
+
+/** Patch round, deck, roles, phase, trump, pick-up affordance, and win/loss status from a state slice. */
+export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
+  const roundEl = document.getElementById("round");
+  if (roundEl) {
+    roundEl.textContent = `Round ${slice.round + 1}`;
+  }
+
+  const deckSizeEl = document.getElementById("deckSize");
+  if (deckSizeEl) {
+    if (slice.deckSize !== undefined) {
+      deckSizeEl.textContent = `${slice.deckSize} cards`;
+    } else {
+      deckSizeEl.textContent = "-";
+    }
+  }
+
+  const currentPlayerEl = document.getElementById("currentPlayer");
+  if (currentPlayerEl) {
+    const isYouCurrent = slice.currentPlayer === slice.playerId;
+    currentPlayerEl.className = `info-value text-sm current-player-label ${isYouCurrent ? "current-player-label--self" : "current-player-label--other"}`;
+    if (isYouCurrent) {
+      currentPlayerEl.textContent = "You (Your Turn!)";
+    } else {
+      const currentPlayer = slice.players.find((p) => p.id === slice.currentPlayer);
+      const displayName = currentPlayer
+        ? currentPlayer.username || slice.currentPlayer
+        : slice.currentPlayer;
+      currentPlayerEl.textContent = displayName || "Waiting...";
+    }
+  }
+
+  const trumpSuitEl = document.getElementById("trumpSuit");
+  if (trumpSuitEl) {
+    if (slice.trumpSuit) {
+      const suitSymbol = getSuitSymbol(slice.trumpSuit);
+      const suitColor = getSuitColor(slice.trumpSuit);
+      trumpSuitEl.textContent = suitSymbol;
+      trumpSuitEl.className = `card-suit ${suitColor}`;
+    } else {
+      trumpSuitEl.textContent = "-";
+    }
+  }
+
+  const phaseEl = document.getElementById("gamePhase");
+  if (phaseEl) {
+    phaseEl.className = "info-value phase-capitalize";
+    if (slice.phase) {
+      phaseEl.textContent = slice.phase;
+      if (slice.phase === "attack") {
+        phaseEl.classList.add("phase-attack");
+      } else if (slice.phase === "defend") {
+        phaseEl.classList.add("phase-defend");
+      } else if (slice.phase === "pickup") {
+        phaseEl.classList.add("phase-pickup");
+      }
+    } else {
+      phaseEl.textContent = "-";
+    }
+  }
+
+  const attackerEl = document.getElementById("attacker");
+  if (attackerEl) {
+    attackerEl.className = "info-value";
+    if (slice.attackerId) {
+      const attacker = slice.players.find((p) => p.id === slice.attackerId);
+      const attackerName = attacker
+        ? attacker.username || slice.attackerId
+        : slice.attackerId;
+      attackerEl.textContent = slice.attackerId === slice.playerId ? "You" : attackerName;
+      if (slice.attackerId === slice.playerId) {
+        attackerEl.classList.add("current-player");
+      } else {
+        attackerEl.classList.add("attacker");
+      }
+    } else {
+      attackerEl.textContent = "-";
+    }
+  }
+
+  const defenderEl = document.getElementById("defender");
+  if (defenderEl) {
+    defenderEl.className = "info-value";
+    if (slice.defenderId) {
+      const defender = slice.players.find((p) => p.id === slice.defenderId);
+      const defenderName = defender
+        ? defender.username || slice.defenderId
+        : slice.defenderId;
+      defenderEl.textContent = slice.defenderId === slice.playerId ? "You" : defenderName;
+      if (slice.defenderId === slice.playerId) {
+        defenderEl.classList.add("current-player");
+      } else {
+        defenderEl.classList.add("defender");
+      }
+    } else {
+      defenderEl.textContent = "-";
+    }
+  }
+
+  const pickUpBtn = document.getElementById("pickUpBtn");
+  const pickUpHint = document.getElementById("pickUpHint");
+  const isDefender = slice.defenderId === slice.playerId;
+  const showPickUp = isDefender && slice.hasCommittedCards && !slice.finished;
+
+  if (pickUpBtn && pickUpHint && showPickUp) {
+    pickUpBtn.classList.remove("hidden");
+    pickUpHint.classList.remove("hidden");
+    if (slice.phase === "pickup") {
+      pickUpHint.textContent =
+        "You can't defend. Click 'Pick Up Cards' to take all cards from the board.";
+    } else {
+      pickUpHint.textContent =
+        "You can pick up all cards from the board instead of defending.";
+    }
+  } else if (pickUpBtn && pickUpHint) {
+    pickUpBtn.classList.add("hidden");
+    pickUpHint.classList.add("hidden");
+  }
+
+  const statusEl = document.getElementById("gameStatus");
+  const giveUpBtn = document.getElementById("giveUpBtn");
+  if (statusEl) {
+    statusEl.className = "info-value";
+    if (slice.finished) {
+      statusEl.textContent =
+        slice.winner === slice.playerId ? "You Lost (Durak) 😔" : "You Won! 🏆";
+      if (slice.winner === slice.playerId) {
+        statusEl.classList.add("status-lost");
+      } else {
+        statusEl.classList.add("status-won");
+      }
+      if (giveUpBtn) {
+        giveUpBtn.disabled = true;
+      }
+    } else {
+      statusEl.textContent = "In Progress";
+      statusEl.classList.add("status-progress");
+      if (giveUpBtn) {
+        giveUpBtn.disabled = false;
+      }
+    }
+  }
+}
+
+/** Build HUD slice from full game state + layout flags. */
+export function hudSliceFromGameState(
+  gameState: GameStateShape,
+  playerId: string,
+  hasCommittedCards: boolean
+): GameHudPatchSlice {
+  return {
+    round: gameState.round,
+    deckSize: gameState.deckSize,
+    currentPlayer: gameState.currentPlayer,
+    playerId,
+    players: gameState.players,
+    trumpSuit: gameState.trumpSuit,
+    phase: gameState.phase,
+    attackerId: gameState.attackerId,
+    defenderId: gameState.defenderId,
+    finished: gameState.finished,
+    winner: gameState.winner,
+    hasCommittedCards,
+  };
+}

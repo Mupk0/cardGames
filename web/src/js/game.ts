@@ -13,6 +13,7 @@ import { syncConnectionBadge } from './ui';
 import {showError, showInfo, showSuccess, showWarning} from './notifications';
 import {ErrorCategory, withErrorHandling} from './errorHandler';
 import {buttonStateManager, preventDoubleSubmission} from './loading';
+import { registerHandPlayHandler } from './handPlayAction';
 
 const updateGameStateInternal = (data: ServerGameStatePayload) => {
     // Update finished status
@@ -594,3 +595,5 @@ export function giveUp() {
         }, 1000);
     });
 }
+
+registerHandPlayHandler(playCard);

@@ -1,7 +1,6 @@
 // Lobby module
 // Handles lobby management, game search, and user statistics
 
-import type { LobbyPlayer } from "../gameTypes";
 import { applySearchButtonState } from "../widgets";
 import { state, session } from './state';
 import { log } from './utils';
@@ -33,19 +32,7 @@ export function getActiveGame() {
     }
 }
 
-export function updateLobby(players: LobbyPlayer[]) {
-    const searchStatusEl = document.getElementById("searchStatus");
-    if (!searchStatusEl) return;
-    const totalPlayersCounter = players.length;
-    const readyPlayers = players.filter(p => p.ready);
-    const readyPlayersCounter = readyPlayers.length;
-    
-    if (readyPlayersCounter === 0) {
-        searchStatusEl.textContent = `${totalPlayersCounter} total online`;
-    } else {
-        searchStatusEl.textContent = `🔍 ${readyPlayersCounter} searching for game`;
-    }
-}
+export { patchLobbySearchStatusFromPlayers as updateLobby } from './gameUi/patchLobbySearch';
 
 export function handleNewGame(gameId) {
     log(`🎮 Game found! Starting game: ${gameId}`);

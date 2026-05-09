@@ -17,60 +17,92 @@ export function formatGameTime(seconds) {
     }
 }
 
-export function updateGameTimeDisplay() {
-    const gameTimeEl = document.getElementById("gameTime");
+export interface GameTimeDisplaySlice {
+    finished: boolean;
+    gameStartTime: number | null;
+    elapsedTime: number;
+}
+
+/** Patch #gameTime from an explicit slice (no global state read). */
+export function patchGameTimeDisplayFromSlice(
+    slice: GameTimeDisplaySlice,
+    gameTimeEl: HTMLElement | null = document.getElementById("gameTime")
+) {
     if (!gameTimeEl) return;
-    
-    if (state.gameState.gameStartTime && !state.gameState.finished) {
-        // Calculate elapsed time from start time
-        const elapsed = Math.floor((Date.now() - state.gameState.gameStartTime) / 1000);
+
+    if (slice.gameStartTime && !slice.finished) {
+        const elapsed = Math.floor((Date.now() - slice.gameStartTime) / 1000);
         gameTimeEl.textContent = formatGameTime(elapsed);
-    } else if (state.gameState.elapsedTime !== undefined && state.gameState.elapsedTime > 0) {
-        // Use server-provided elapsed time (for finished games or initial load)
-        gameTimeEl.textContent = formatGameTime(state.gameState.elapsedTime);
+    } else if (slice.elapsedTime !== undefined && slice.elapsedTime > 0) {
+        gameTimeEl.textContent = formatGameTime(slice.elapsedTime);
     } else {
         gameTimeEl.textContent = "00:00";
     }
 }
 
-export function updateTurnTimeDisplay() {
-    const turnTimeEl = document.getElementById("turnTime");
-    const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
+export function updateGameTimeDisplay() {
+    patchGameTimeDisplayFromSlice({
+        finished: state.gameState.finished,
+        gameStartTime: state.gameState.gameStartTime,
+        elapsedTime: state.gameState.elapsedTime,
+    });
+}
+
+export interface TurnTimeDisplaySlice {
+    finished: boolean;
+    currentPlayer: string | null;
+    playerId: string;
+    lastTurnElapsedTimeUpdate: number | null;
+    lastTurnElapsedTime: number;
+    turnElapsedTime: number;
+}
+
+/** Patch #turnTime visibility and countdown from an explicit slice. */
+export function patchTurnTimeDisplayFromSlice(
+    slice: TurnTimeDisplaySlice,
+    turnTimeEl: HTMLElement | null = document.getElementById("turnTime")
+) {
+    const turnTimeContainer = turnTimeEl ? turnTimeEl.closest(".info-item") : null;
     if (!turnTimeEl) return;
-    
-    // Only show turn countdown if it's the logged-in user's turn
-    const isMyTurn = state.gameState.currentPlayer === state.playerId;
-    
-    if (!state.gameState.finished && state.gameState.currentPlayer && isMyTurn) {
-        // Show turn time for current player (only if it's your turn)
+
+    const isMyTurn = slice.currentPlayer === slice.playerId;
+
+    if (!slice.finished && slice.currentPlayer && isMyTurn) {
         if (turnTimeContainer) {
             turnTimeContainer.classList.remove("hidden");
         }
-        
-        // Calculate elapsed time
+
         let elapsed = 0;
-        if (state.gameState.lastTurnElapsedTimeUpdate && state.gameState.lastTurnElapsedTime !== undefined) {
-            // Calculate elapsed time from last backend value + time since last update
-            const timeSinceLastUpdate = Math.floor((Date.now() - state.gameState.lastTurnElapsedTimeUpdate) / 1000);
-            elapsed = state.gameState.lastTurnElapsedTime + timeSinceLastUpdate;
-        } else if (state.gameState.turnElapsedTime !== undefined && state.gameState.turnElapsedTime >= 0) {
-            // Use server-provided turn elapsed time directly
-            elapsed = state.gameState.turnElapsedTime;
+        if (
+            slice.lastTurnElapsedTimeUpdate &&
+            slice.lastTurnElapsedTime !== undefined
+        ) {
+            const timeSinceLastUpdate = Math.floor(
+                (Date.now() - slice.lastTurnElapsedTimeUpdate) / 1000
+            );
+            elapsed = slice.lastTurnElapsedTime + timeSinceLastUpdate;
+        } else if (
+            slice.turnElapsedTime !== undefined &&
+            slice.turnElapsedTime >= 0
+        ) {
+            elapsed = slice.turnElapsedTime;
         }
-        
-        // Calculate remaining time (countdown)
+
         const remaining = Math.max(0, TURN_TIMEOUT_SECONDS - elapsed);
-        
-        // Format as MM:SS or SS
+
         if (remaining >= 60) {
             const minutes = Math.floor(remaining / 60);
             const seconds = remaining % 60;
-            turnTimeEl.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+            turnTimeEl.textContent = `${minutes}:${seconds.toString().padStart(2, "0")}`;
         } else {
             turnTimeEl.textContent = `${remaining}s`;
         }
-        
-        turnTimeEl.classList.remove("turn-time-display--normal", "turn-time-display--warn", "turn-time-display--critical");
+
+        turnTimeEl.classList.remove(
+            "turn-time-display--normal",
+            "turn-time-display--warn",
+            "turn-time-display--critical"
+        );
         if (remaining <= 5) {
             turnTimeEl.classList.add("turn-time-display--critical");
         } else if (remaining <= 10) {
@@ -79,11 +111,21 @@ export function updateTurnTimeDisplay() {
             turnTimeEl.classList.add("turn-time-display--normal");
         }
     } else {
-        // Not your turn, no current player, or game finished - hide turn time
         if (turnTimeContainer) {
             turnTimeContainer.classList.add("hidden");
         }
     }
+}
+
+export function updateTurnTimeDisplay() {
+    patchTurnTimeDisplayFromSlice({
+        finished: state.gameState.finished,
+        currentPlayer: state.gameState.currentPlayer,
+        playerId: state.playerId,
+        lastTurnElapsedTimeUpdate: state.gameState.lastTurnElapsedTimeUpdate,
+        lastTurnElapsedTime: state.gameState.lastTurnElapsedTime,
+        turnElapsedTime: state.gameState.turnElapsedTime,
+    });
 }
 
 export function startGameTimer() {
