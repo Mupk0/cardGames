@@ -31,6 +31,18 @@ export function parseServerWebSocketPayload(raw: string): ParseServerWsResult {
   return { ok: true, data: obj as Record<string, unknown> & { type: string } };
 }
 
+/**
+ * Same coercion as `websocket.ts` `onmessage` before JSON parse (`String(event.data)`).
+ */
+export function coerceWebSocketFrameBody(data: unknown): string {
+  return String(data);
+}
+
+/** Normalize + parse an incoming text frame body (testable mirror of the WS handler). */
+export function parseIncomingWebSocketFrame(data: unknown): ParseServerWsResult {
+  return parseServerWebSocketPayload(coerceWebSocketFrameBody(data));
+}
+
 export type ServerMessageRoute =
   | keyof typeof SERVER_MESSAGE_TYPES
   | "unknown";

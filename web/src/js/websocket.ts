@@ -21,7 +21,7 @@ import { state } from "./state";
 import { syncConnectionBadge } from "./ui";
 import { log } from "./utils";
 import { resetRetryState, retryConnection } from "./websocketRetry";
-import { parseServerWebSocketPayload } from "./wsMessageParse";
+import { coerceWebSocketFrameBody, parseServerWebSocketPayload } from "./wsMessageParse";
 
 // Keeps `@wsproto` in the bundle graph until protobuf codegen replaces the stub.
 void WS_PROTO_PLACEHOLDER;
@@ -95,7 +95,7 @@ export function connectWebSocket(): void {
   };
 
   state.socket.onmessage = (event: MessageEvent) => {
-    const raw = String(event.data);
+    const raw = coerceWebSocketFrameBody(event.data);
     const parsed = parseServerWebSocketPayload(raw);
     if (!parsed.ok) {
       handleErrorCentralized(

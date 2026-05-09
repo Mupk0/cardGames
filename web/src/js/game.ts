@@ -15,6 +15,56 @@ import {ErrorCategory, withErrorHandling} from './errorHandler';
 import {buttonStateManager, preventDoubleSubmission} from './loading';
 import { registerHandPlayHandler } from './handPlayAction';
 
+export type PlayTurnContext = {
+    phase: string;
+    attackerId: string | null;
+    defenderId: string | null;
+    currentPlayer: string | null;
+    playerId: string;
+};
+
+/** Pure: whether it is this player's attack/defend turn (same rules as `playCard`). */
+export function computePlayTurnFlags(ctx: PlayTurnContext): {
+    isAttacker: boolean;
+    isDefender: boolean;
+    isCurrentPlayer: boolean;
+    isMyAttackTurn: boolean;
+    isMyDefendTurn: boolean;
+} {
+    const isAttacker = ctx.attackerId === ctx.playerId;
+    const isDefender = ctx.defenderId === ctx.playerId;
+    const isCurrentPlayer = ctx.currentPlayer === ctx.playerId;
+    return {
+        isAttacker,
+        isDefender,
+        isCurrentPlayer,
+        isMyAttackTurn: ctx.phase === "attack" && isAttacker && isCurrentPlayer,
+        isMyDefendTurn: ctx.phase === "defend" && isDefender && isCurrentPlayer,
+    };
+}
+
+/** Pure: attack keys on the table that are not defended yet (empty / null / undefined defend slot). */
+export function listUndefendedAttackCards(
+    tableCards: Record<string, string | null | undefined> | null | undefined
+): string[] {
+    if (!tableCards) return [];
+    return Object.entries(tableCards)
+        .filter(([, defendCard]) => !defendCard)
+        .map(([attackCard]) => attackCard);
+}
+
+/** Pure: committed + pending + one new attack card vs defender hand size. */
+export function attackWouldExceedDefenderHandSize(opts: {
+    tableCards: Record<string, unknown> | null | undefined;
+    pendingAttacks: readonly string[] | null | undefined;
+    defenderHandSize: number;
+}): boolean {
+    const committed = opts.tableCards ? Object.keys(opts.tableCards).length : 0;
+    const pending = opts.pendingAttacks?.length ?? 0;
+    const totalAttackCards = committed + pending + 1;
+    return totalAttackCards > opts.defenderHandSize;
+}
+
 const updateGameStateInternal = (data: ServerGameStatePayload) => {
     // Update finished status
     if (data.finished !== undefined) {
@@ -385,12 +435,13 @@ export function playCard(card, attackCard = null) {
             return;
         }
 
-        // Check if it's player's turn based on phase and current player
-        const isAttacker = state.gameState.attackerId === state.playerId;
-        const isDefender = state.gameState.defenderId === state.playerId;
-        const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
-        const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
-        const isMyDefendTurn = state.gameState.phase === "defend" && isDefender && isCurrentPlayer;
+        const { isMyAttackTurn, isMyDefendTurn } = computePlayTurnFlags({
+            phase: state.gameState.phase,
+            attackerId: state.gameState.attackerId,
+            defenderId: state.gameState.defenderId,
+            currentPlayer: state.gameState.currentPlayer,
+            playerId: state.playerId,
+        });
         
         if (!isMyAttackTurn && !isMyDefendTurn) {
             showWarning("Not your turn");
@@ -412,12 +463,14 @@ export function playCard(card, attackCard = null) {
             // Rule: Attacker cannot play more cards than defender has
             const defender = state.gameState.players?.find(p => p.id === state.gameState.defenderId);
             if (defender) {
-                const currentPending = state.gameState.pendingAttacks?.length || 0;
-                const currentCommitted = Object.keys(state.gameState.tableCards || {}).length;
-                const totalAttackCards = currentCommitted + currentPending + 1; // +1 for this new card
                 const defenderHandSize = defender.hand_size !== undefined ? defender.hand_size : (defender.hand?.length || 0);
-                
-                if (totalAttackCards > defenderHandSize) {
+                if (
+                    attackWouldExceedDefenderHandSize({
+                        tableCards: state.gameState.tableCards,
+                        pendingAttacks: state.gameState.pendingAttacks,
+                        defenderHandSize,
+                    })
+                ) {
                     showWarning(`You cannot attack with more cards than the defender has (${defenderHandSize} cards)`);
                     return;
                 }
@@ -440,9 +493,7 @@ export function playCard(card, attackCard = null) {
             
             // If no attack card specified, find an undefended attack card
             if (!targetAttackCard) {
-                const undefendedCards = Object.entries(state.gameState.tableCards)
-                    .filter(([, defendCard]) => !defendCard)
-                    .map(([attackCard]) => attackCard);
+                const undefendedCards = listUndefendedAttackCards(state.gameState.tableCards);
                 
                 if (undefendedCards.length === 0) {
                     showWarning("No attack cards to defend");
@@ -471,9 +522,13 @@ export function endTurn() {
             return;
         }
 
-        const isAttacker = state.gameState.attackerId === state.playerId;
-        const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
-        const isMyAttackTurn = state.gameState.phase === "attack" && isAttacker && isCurrentPlayer;
+        const { isMyAttackTurn } = computePlayTurnFlags({
+            phase: state.gameState.phase,
+            attackerId: state.gameState.attackerId,
+            defenderId: state.gameState.defenderId,
+            currentPlayer: state.gameState.currentPlayer,
+            playerId: state.playerId,
+        });
 
         if (!isMyAttackTurn) {
             showWarning("You can only end turn when it's your turn to attack");
