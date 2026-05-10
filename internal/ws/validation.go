@@ -184,15 +184,15 @@ func ValidateMessageType(msg WebSocketMessage) error {
 	}
 
 	validTypes := map[string]bool{
-		"set_ready":         true,
-		"play_card":         true,
-		"end_turn":          true,
-		"get_game_state":    true,
-		"give_up":           true,
-		"pickup":            true,
-		"leave_lobby":       true,
-		"get_user_info":     true,
-		"get_active_game":   true,
+		"set_ready":       true,
+		"play_card":       true,
+		"end_turn":        true,
+		"get_game_state":  true,
+		"give_up":         true,
+		"pickup":          true,
+		"leave_lobby":     true,
+		"get_user_info":   true,
+		"get_active_game": true,
 	}
 
 	if !validTypes[msgType] {

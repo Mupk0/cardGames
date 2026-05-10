@@ -13,9 +13,9 @@ import (
 // This is more efficient than calling IncrementWin/IncrementLoss individually for each user.
 // The updates map should contain userID -> update struct with wins and losses to add.
 type UserStatUpdate struct {
-	Wins         int // Number of wins to add (can be negative)
-	Losses       int // Number of losses to add (can be negative)
-	RatingDelta  int // Added to rating after clamp at floor (Elo); zero if unchanged
+	Wins        int // Number of wins to add (can be negative)
+	Losses      int // Number of losses to add (can be negative)
+	RatingDelta int // Added to rating after clamp at floor (Elo); zero if unchanged
 }
 
 // BatchUpdateUserStats performs batched updates of user statistics.

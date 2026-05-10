@@ -158,3 +158,68 @@ func TestCanBeat(t *testing.T) {
 	}
 }
 
+func TestGenerateDeck_sizeAndUniques(t *testing.T) {
+	deck := GenerateDeck()
+	if len(deck) != 52 {
+		t.Fatalf("len = %d", len(deck))
+	}
+	seen := make(map[string]struct{}, 52)
+	for _, c := range deck {
+		if len(c) < 2 {
+			t.Fatalf("bad card %q", c)
+		}
+		seen[c] = struct{}{}
+	}
+	if len(seen) != 52 {
+		t.Fatal("duplicate cards in deck")
+	}
+}
+
+func TestGetCardSuit(t *testing.T) {
+	tests := []struct{ card, want string }{
+		{"AS", "S"},
+		{"10H", "H"},
+		{"", ""},
+		{"A", ""},
+	}
+	for _, tt := range tests {
+		if got := GetCardSuit(tt.card); got != tt.want {
+			t.Fatalf("GetCardSuit(%q) = %q want %q", tt.card, got, tt.want)
+		}
+	}
+}
+
+func TestGetCardValue(t *testing.T) {
+	tests := []struct{ card, want string }{
+		{"AS", "A"},
+		{"10H", "10"},
+		{"KD", "K"},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		if got := GetCardValue(tt.card); got != tt.want {
+			t.Fatalf("GetCardValue(%q) = %q want %q", tt.card, got, tt.want)
+		}
+	}
+}
+
+func TestIsTrump(t *testing.T) {
+	if !IsTrump("2S", "S") {
+		t.Fatal("2S is trump when trump is S")
+	}
+	if IsTrump("2H", "S") {
+		t.Fatal("2H is not trump when trump is S")
+	}
+}
+
+func TestSelectTrumpCard(t *testing.T) {
+	trump, d := SelectTrumpCard(nil)
+	if trump != "" || d != nil {
+		t.Fatalf("empty deck: trump=%q", trump)
+	}
+	deck := []string{"AS", "KD", "2C"}
+	trump, out := SelectTrumpCard(deck)
+	if trump != "2C" || len(out) != 3 {
+		t.Fatalf("trump=%q len=%d", trump, len(out))
+	}
+}

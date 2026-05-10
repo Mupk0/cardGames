@@ -481,10 +481,10 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 
 // LobbyEntry represents a player's status in the lobby.
 type LobbyEntry struct {
-	PlayerID         string    // Player's unique identifier (same as user id)
-	Ready            bool      // Whether player has marked themselves as ready
-	SearchStartedAt  time.Time // When the current search session started (widens match range over time)
-	Rating           int       // Cached rating from users.rating for matchmaking
+	PlayerID        string    // Player's unique identifier (same as user id)
+	Ready           bool      // Whether player has marked themselves as ready
+	SearchStartedAt time.Time // When the current search session started (widens match range over time)
+	Rating          int       // Cached rating from users.rating for matchmaking
 }
 
 // LobbyUpsert adds or updates a player's lobby entry.

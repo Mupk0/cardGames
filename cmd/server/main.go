@@ -47,11 +47,11 @@ func main() {
 
 	// Initialize JWT with secrets, TTLs, and key IDs for access tokens
 	auth.InitJWT(auth.JWTOptions{
-		CurrentSecret:     cfg.JWTSecret,
-		PreviousSecret:    cfg.JWTSecretPrevious,
-		AccessTokenTTL:    cfg.AccessTokenTTL,
-		CurrentKeyID:      "current",
-		PreviousKeyID:     "previous",
+		CurrentSecret:  cfg.JWTSecret,
+		PreviousSecret: cfg.JWTSecretPrevious,
+		AccessTokenTTL: cfg.AccessTokenTTL,
+		CurrentKeyID:   "current",
+		PreviousKeyID:  "previous",
 	})
 
 	// Refresh token lifetime for opaque tokens
@@ -118,7 +118,7 @@ func main() {
 	ws.StartGameStateCleanup()
 
 	// Create rate limiters
-	authRateLimiter := util.NewRateLimiter(5, time.Minute)        // register / login
+	authRateLimiter := util.NewRateLimiter(5, time.Minute)     // register / login
 	refreshRateLimiter := util.NewRateLimiter(30, time.Minute) // refresh endpoint
 
 	mux := http.NewServeMux()

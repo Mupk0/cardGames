@@ -22,18 +22,18 @@ const (
 		INNER JOIN games g ON g.id = gp.game_id AND NOT g.finished
 		WHERE gp.player_id = $1
 		LIMIT 1`
-	sqlGetActiveGames       = `SELECT id FROM games WHERE finished = false`
-	sqlLobbyList           = `
+	sqlGetActiveGames = `SELECT id FROM games WHERE finished = false`
+	sqlLobbyList      = `
 		SELECT l.player_id, l.ready, l.search_started_at, u.rating
 		FROM lobby l
 		INNER JOIN users u ON u.id = l.player_id
 		ORDER BY l.search_started_at ASC`
-	sqlUserExists          = `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`
-	sqlGetFinishedGames    = `SELECT id FROM games WHERE finished = true`
-	sqlUpdatePlayerConn    = `UPDATE players SET connected = $1, updated_at = now() WHERE id = $2`
-	sqlLobbyRemove         = `DELETE FROM lobby WHERE player_id=$1`
+	sqlUserExists           = `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`
+	sqlGetFinishedGames     = `SELECT id FROM games WHERE finished = true`
+	sqlUpdatePlayerConn     = `UPDATE players SET connected = $1, updated_at = now() WHERE id = $2`
+	sqlLobbyRemove          = `DELETE FROM lobby WHERE player_id=$1`
 	sqlRemovePlayerFromGame = `DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`
-	sqlLobbyEnsurePlayer = `
+	sqlLobbyEnsurePlayer    = `
 		INSERT INTO players (id, connected, user_id, updated_at)
 		VALUES ($1, true, $2, now())
 		ON CONFLICT (id) DO UPDATE SET 
@@ -54,18 +54,18 @@ const (
 )
 
 type preparedStmts struct {
-	loadGameMeta          *sql.Stmt
-	loadGamePlayers       *sql.Stmt
+	loadGameMeta           *sql.Stmt
+	loadGamePlayers        *sql.Stmt
 	getActiveGameForPlayer *sql.Stmt
-	getActiveGames        *sql.Stmt
-	lobbyList             *sql.Stmt
-	userExists            *sql.Stmt
-	getFinishedGames      *sql.Stmt
-	updatePlayerConn      *sql.Stmt
-	lobbyRemove           *sql.Stmt
-	removePlayerFromGame  *sql.Stmt
-	lobbyEnsurePlayer     *sql.Stmt
-	lobbyUpsertRow        *sql.Stmt
+	getActiveGames         *sql.Stmt
+	lobbyList              *sql.Stmt
+	userExists             *sql.Stmt
+	getFinishedGames       *sql.Stmt
+	updatePlayerConn       *sql.Stmt
+	lobbyRemove            *sql.Stmt
+	removePlayerFromGame   *sql.Stmt
+	lobbyEnsurePlayer      *sql.Stmt
+	lobbyUpsertRow         *sql.Stmt
 }
 
 var pstmts preparedStmts

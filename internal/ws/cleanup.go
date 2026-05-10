@@ -152,7 +152,7 @@ func cleanupFinishedGames() {
 // logGameStateMetrics logs current game state metrics
 func logGameStateMetrics() {
 	metrics := GetGameStateMetrics()
-	
+
 	// Get runtime memory stats
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
@@ -168,4 +168,3 @@ func logGameStateMetrics() {
 		"runtime_num_gc", m.NumGC,
 	)
 }
-

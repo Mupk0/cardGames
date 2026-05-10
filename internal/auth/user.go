@@ -27,7 +27,7 @@ const (
 	// SQL query to increment wins
 	incrementWinQuery = `UPDATE users SET wins = wins + 1, updated_at = now() WHERE id = $1`
 	// SQL query to increment losses
-	incrementLossQuery = `UPDATE users SET losses = losses + 1, updated_at = now() WHERE id = $1`
+	incrementLossQuery    = `UPDATE users SET losses = losses + 1, updated_at = now() WHERE id = $1`
 	applyRatingDeltaQuery = `UPDATE users SET rating = GREATEST(100, rating + $2), updated_at = now() WHERE id = $1`
 )
 

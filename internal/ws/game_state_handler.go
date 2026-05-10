@@ -44,7 +44,7 @@ func handleGetActiveGame(ctx context.Context, playerID string) {
 		return
 	}
 
-		sendToPlayer(ctx, playerID, map[string]interface{}{
+	sendToPlayer(ctx, playerID, map[string]interface{}{
 		"type": "active_game",
 		"data": map[string]interface{}{
 			"game_id": gameID,

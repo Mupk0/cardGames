@@ -1,10 +1,15 @@
-.PHONY: help setup build run test clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt vet swagger web-build web-lint web-test web-verify
+.PHONY: help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
 
+# Go packages for test/vet (excludes tagged-only packages under internal/integration)
+GO_PKGS ?= ./cmd/... ./internal/...
+
 # golang-migrate CLI via go run (no global `migrate` install required; needs network on first run)
 MIGRATE_CLI ?= go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
+
+GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.1.6
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -58,8 +63,11 @@ build: web-build ## Build frontend and server binary
 run: ## Run the server
 	@go run ./cmd/server
 
-test: ## Run tests
-	@go test ./...
+test: ## Run Go tests (cmd + internal; skips integration tag by default)
+	@go test $(GO_PKGS) -count=1
+
+test-integration: ## Integration tests with -tags integration (needs DATABASE_URL; run migrate first)
+	@go test -tags integration -count=1 ./internal/integration/...
 
 clean: ## Clean build artifacts
 	@rm -f server server.exe
@@ -104,19 +112,31 @@ dev: ## Run in development mode with auto-reload (requires air: go install githu
 		go run ./cmd/server; \
 	fi
 
-lint: ## Run linter (requires golangci-lint)
-	@if command -v golangci-lint > /dev/null; then \
-		golangci-lint run; \
-	else \
-		echo "golangci-lint not installed. Install with: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest"; \
-	fi
+lint: ## Run golangci-lint (pinned via go run)
+	@$(GOLANGCI_LINT) run ./...
 
 fmt: ## Format Go code
 	@echo "Formatting Go code..."
 	@gofmt -s -w .
 	@echo "✅ Formatting complete"
 
+fmt-check: ## Fail if gofmt would change Go sources under cmd, internal, swagger, integration
+	@files=$$(gofmt -l cmd internal swagger internal/integration 2>/dev/null); \
+	if [ -n "$$files" ]; then echo "gofmt needed on:"; echo "$$files"; exit 1; fi
+	@echo "✅ gofmt check passed"
+
 vet: ## Run go vet
 	@echo "Running go vet..."
-	@go vet ./...
+	@go vet $(GO_PKGS)
 	@echo "✅ Vet check complete"
+
+mod-verify: ## Verify go.sum against module downloads
+	@go mod verify
+	@echo "✅ go mod verify passed"
+
+go-build-check: ## Compile server (pulls in swagger and internal packages)
+	@go build -o /dev/null ./cmd/server
+	@echo "✅ go build ./cmd/server passed"
+
+go-verify: fmt-check mod-verify vet lint test go-build-check ## CI-style Go checks (fmt, modules, vet, lint, tests, compile)
+	@echo "✅ go-verify complete"

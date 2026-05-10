@@ -59,9 +59,9 @@ func InitJWT(opts JWTOptions) {
 
 // Claims represents the JWT access token claims.
 type Claims struct {
-	UserID         string `json:"user_id"`
-	Username       string `json:"username"`
-	AuthSessionID  int64  `json:"auth_sid"`
+	UserID        string `json:"user_id"`
+	Username      string `json:"username"`
+	AuthSessionID int64  `json:"auth_sid"`
 	jwt.RegisteredClaims
 }
 

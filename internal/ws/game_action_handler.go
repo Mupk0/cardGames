@@ -99,4 +99,3 @@ func handleGiveUp(ctx context.Context, playerID string) {
 
 	util.LogInfo("Give up processed", "player_id", playerID, "game_id", gameID)
 }
-

@@ -70,4 +70,3 @@ func marshalTableCards(table map[string]string) ([]byte, error) {
 	}
 	return out, nil
 }
-

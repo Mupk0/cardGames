@@ -17,7 +17,7 @@ func handleGetUserInfo(ctx context.Context, playerID string) {
 		return
 	}
 
-		sendToPlayer(ctx, playerID, map[string]interface{}{
+	sendToPlayer(ctx, playerID, map[string]interface{}{
 		"type": "user_info",
 		"data": map[string]interface{}{
 			"user_id":  user.ID,
@@ -29,4 +29,3 @@ func handleGetUserInfo(ctx context.Context, playerID string) {
 		},
 	})
 }
-

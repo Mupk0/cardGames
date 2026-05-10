@@ -142,7 +142,7 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 		// Count total attack cards: committed + pending + this new card
 		totalAttackCards := len(gs.attackCards) + len(gs.pendingAttacks) + 1
 		defenderHandSize := len(defender.Hand)
-		
+
 		if totalAttackCards > defenderHandSize {
 			gs.Unlock()
 			sendErrorToPlayer(ctx, playerID, fmt.Sprintf("You cannot attack with more cards than the defender has (%d cards)", defenderHandSize))
