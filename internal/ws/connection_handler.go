@@ -766,5 +766,7 @@ func extractPlayerID(r *http.Request) (string, string, error) {
 	}
 
 	util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)
+	// Note: prefer sending the token via Authorization header over the query string —
+	// query parameters are recorded in server access logs and browser history.
 	return claims.UserID, tokenString, nil
 }

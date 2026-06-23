@@ -43,6 +43,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 	dbURL := getenv("DATABASE_URL")
 	if dbURL == "" {
 		dbURL = "postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable"
+		// Intentional dev-only default — production must set DATABASE_URL explicitly.
 	}
 
 	if !strings.HasPrefix(dbURL, "postgres://") && !strings.HasPrefix(dbURL, "postgresql://") {
@@ -142,13 +143,13 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 
 	wsMaxMsgPerSec := 20.0
 	if v := strings.TrimSpace(getenv("WS_MAX_MESSAGES_PER_SEC")); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
 			wsMaxMsgPerSec = f
 		}
 	}
 	wsMsgBurst := 40
 	if v := strings.TrimSpace(getenv("WS_MESSAGE_BURST")); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			wsMsgBurst = n
 		}
 	}

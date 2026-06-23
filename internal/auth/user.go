@@ -146,7 +146,9 @@ func GetUserByUsername(dbConn *sql.DB, username string) (*User, error) {
 	row := dbConn.QueryRowContext(ctx, query, username)
 	user, err := scanUserFromRow(row)
 	if err != nil {
-		return nil, fmt.Errorf("get user by username (username=%s): %w", username, err)
+		// Don't include the username in the error message to avoid leaking
+		// information about which usernames exist in the system.
+		return nil, fmt.Errorf("get user by username: %w", err)
 	}
 	return user, nil
 }

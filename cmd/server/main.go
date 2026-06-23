@@ -150,10 +150,12 @@ func main() {
 	fs := http.FileServer(http.Dir(staticDir))
 	mux.Handle("/", fs)
 
-	// Apply middleware chain: RequestID -> MaxBodySize -> CORS
-	handler := util.RequestIDMiddleware(
-		util.MaxBodySizeMiddleware(cfg.MaxRequestBodySize)(
-			util.CORSMiddleware(cfg.AllowedOrigins)(mux),
+	// Apply middleware chain: SecurityHeaders -> RequestID -> MaxBodySize -> CORS
+	handler := util.SecurityHeadersMiddleware(
+		util.RequestIDMiddleware(
+			util.MaxBodySizeMiddleware(cfg.MaxRequestBodySize)(
+				util.CORSMiddleware(cfg.AllowedOrigins)(mux),
+			),
 		),
 	)
 	util.LogInfo("Max request body size configured",

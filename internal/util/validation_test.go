@@ -81,10 +81,14 @@ func TestValidateUsername(t *testing.T) {
 }
 
 func TestValidatePassword(t *testing.T) {
-	if err := ValidatePassword("secret1"); err != nil {
+	if err := ValidatePassword("secret12"); err != nil {
 		t.Fatal(err)
 	}
 	if err := ValidatePassword("short"); err == nil {
-		t.Fatal("want error")
+		t.Fatal("want error for too-short password")
+	}
+	tooLong := string(make([]byte, MaxPasswordLength+1))
+	if err := ValidatePassword(tooLong); err == nil {
+		t.Fatal("want error for too-long password")
 	}
 }

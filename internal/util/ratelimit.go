@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// maxRateLimiterKeys caps the number of tracked IPs to prevent unbounded memory growth.
+const maxRateLimiterKeys = 10_000
+
 // RateLimiter provides simple in-memory rate limiting.
 type RateLimiter struct {
 	mu       sync.Mutex
@@ -22,7 +25,6 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 		limit:    limit,
 		window:   window,
 	}
-	// Cleanup old entries periodically
 	go rl.cleanup()
 	return rl
 }
@@ -36,50 +38,50 @@ func (rl *RateLimiter) Allow(key string) bool {
 	now := time.Now()
 	cutoff := now.Add(-rl.window)
 
-	// Get existing requests for this key
-	requests, exists := rl.requests[key]
-	if !exists {
-		requests = []time.Time{}
-	}
+	requests := rl.requests[key]
 
-	// Remove requests outside the time window
-	var validRequests []time.Time
-	for _, reqTime := range requests {
-		if reqTime.After(cutoff) {
-			validRequests = append(validRequests, reqTime)
+	// Remove requests outside the time window.
+	valid := requests[:0]
+	for _, t := range requests {
+		if t.After(cutoff) {
+			valid = append(valid, t)
 		}
 	}
 
-	// Check if limit is exceeded
-	if len(validRequests) >= rl.limit {
+	if len(valid) >= rl.limit {
+		rl.requests[key] = valid
 		return false
 	}
 
-	// Add current request
-	validRequests = append(validRequests, now)
-	rl.requests[key] = validRequests
+	// Refuse to track more unique keys than the cap to prevent memory exhaustion.
+	if _, exists := rl.requests[key]; !exists && len(rl.requests) >= maxRateLimiterKeys {
+		return false
+	}
+
+	rl.requests[key] = append(valid, now)
 	return true
 }
 
-// cleanup periodically removes old entries to prevent memory leaks.
+// cleanup periodically removes stale entries without holding the lock across the full scan.
 func (rl *RateLimiter) cleanup() {
-	ticker := time.NewTicker(5 * time.Minute)
+	ticker := time.NewTicker(2 * time.Minute)
 	defer ticker.Stop()
 
 	for range ticker.C {
-		rl.mu.Lock()
 		cutoff := time.Now().Add(-rl.window)
+
+		rl.mu.Lock()
 		for key, requests := range rl.requests {
-			var validRequests []time.Time
-			for _, reqTime := range requests {
-				if reqTime.After(cutoff) {
-					validRequests = append(validRequests, reqTime)
+			var valid []time.Time
+			for _, t := range requests {
+				if t.After(cutoff) {
+					valid = append(valid, t)
 				}
 			}
-			if len(validRequests) == 0 {
+			if len(valid) == 0 {
 				delete(rl.requests, key)
 			} else {
-				rl.requests[key] = validRequests
+				rl.requests[key] = valid
 			}
 		}
 		rl.mu.Unlock()

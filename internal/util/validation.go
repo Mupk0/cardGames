@@ -24,7 +24,9 @@ const (
 	// MaxUsernameLength is the maximum username length
 	MaxUsernameLength = 20
 	// MinPasswordLength is the minimum password length
-	MinPasswordLength = 6
+	MinPasswordLength = 8
+	// MaxPasswordLength prevents bcrypt DoS (bcrypt silently truncates at 72 bytes)
+	MaxPasswordLength = 72
 	// MaxGameIDLength is the maximum game ID length
 	MaxGameIDLength = 100
 )
@@ -111,6 +113,9 @@ func ValidatePassword(password string) error {
 	}
 	if len(password) < MinPasswordLength {
 		return fmt.Errorf("password must be at least %d characters long", MinPasswordLength)
+	}
+	if len(password) > MaxPasswordLength {
+		return fmt.Errorf("password must be at most %d characters long", MaxPasswordLength)
 	}
 	return nil
 }
