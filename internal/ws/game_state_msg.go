@@ -22,7 +22,8 @@ type GameStateMessage struct {
 	TrumpCard        string            `json:"trump_card"` // The actual trump card (last card in deck)
 	DeckSize         int               `json:"deck_size"`
 	TableCards       map[string]string `json:"table_cards"`
-	PendingAttacks   []string          `json:"pending_attacks"`
+	PendingAttacks   []string          `json:"pending_attacks"`       // Selected but not yet played cards; sent to the attacker only
+	PendingCount     int               `json:"pending_attacks_count"` // Number of selected cards; sent to both players
 	Players          []PlayerInfo      `json:"players"`
 	Finished         bool              `json:"finished"`
 	Winner           string            `json:"winner"`

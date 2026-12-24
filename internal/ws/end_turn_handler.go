@@ -127,6 +127,8 @@ func handleEndTurn(ctx context.Context, playerID string) {
 		return
 	}
 
+	gs.recordPlayedTurn(playerID)
+
 	// Check win condition: if player has no cards and defender can't beat, they win
 	if len(player.Hand) == 0 {
 		if !defenderCanBeatAttack(gs, gameState, defender) && checkDurakWinCondition(ctx, gameState, gameID) {

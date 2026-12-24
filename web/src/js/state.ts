@@ -15,6 +15,7 @@ export interface GameStateShape {
   trumpSuit: string | null;
   tableCards: TableCards;
   pendingAttacks: CardCode[];
+  pendingAttacksCount: number;
   players: GamePlayer[];
   finished: boolean;
   winner: string | null;
@@ -66,6 +67,7 @@ function emptyGameState(): GameStateShape {
     trumpSuit: null,
     tableCards: {},
     pendingAttacks: [],
+    pendingAttacksCount: 0,
     players: [],
     finished: false,
     winner: null,

@@ -51,7 +51,11 @@ const renderGameInternal = () => {
 
   const hasCommittedCards =
     tableCardsToRender && Object.keys(tableCardsToRender).length > 0;
-  const hasPendingAttacks = gs.pendingAttacks && gs.pendingAttacks.length > 0;
+  // The opponent's selected cards are hidden until they end the turn: only the number is known
+  const hiddenPendingCount =
+    gs.attackerId !== state.playerId ? gs.pendingAttacksCount : 0;
+  const hasPendingAttacks =
+    gs.pendingAttacks?.length > 0 || hiddenPendingCount > 0;
 
   // Timers depend on wall-clock time, so they always re-render even when the
   // slice is byte-identical to the previous one.
@@ -82,6 +86,7 @@ const renderGameInternal = () => {
   const tableSlice: GameTablePatchSlice = {
     tableCardsToRender,
     pendingAttacks: gs.pendingAttacks || [],
+    hiddenPendingCount,
     trumpCard: gs.trumpCard,
     trumpSuit: gs.trumpSuit,
     deckSize: gs.deckSize,
@@ -91,7 +96,7 @@ const renderGameInternal = () => {
     currentPlayer: gs.currentPlayer,
     finished: gs.finished,
     isMyDefendTurn,
-    hasPendingAttacks: !!hasPendingAttacks,
+    hasPendingAttacks,
     hasCommittedCards,
   };
   if (shouldApplySlice("table", tableSlice)) {
@@ -125,7 +130,7 @@ const renderOpponentsHandsInternal = () => {
     players: gs.players,
     playerId: state.playerId,
     attackerId: gs.attackerId,
-    pendingAttacks: gs.pendingAttacks || [],
+    pendingAttacksCount: gs.pendingAttacksCount,
   };
   if (shouldApplySlice("opponents", slice)) {
     patchOpponentsHandsFromSlice(slice);

@@ -14,7 +14,6 @@ import (
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/lobby"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/gorilla/websocket"
 	"golang.org/x/time/rate"
@@ -270,38 +269,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	// Broadcast lobby update to all connected players
 	broadcastLobby(ctx)
 	// Try to start a game if enough players are ready
-	// Use a goroutine to avoid blocking the connection handler
-	go func() {
-		// Small delay to ensure both players are fully connected
-		select {
-		case <-ctx.Done():
-			return
-		case <-appCtx.Done():
-			return
-		case <-time.After(200 * time.Millisecond):
-			gameIDs, err := lobby.TryStartGame()
-			if err != nil {
-				util.LogError("Error trying to start game", err)
-				return
-			}
-			for _, gameID := range gameIDs {
-				util.LogInfo("Game started, notifying all players", "game_id", gameID)
-				gameState, err := db.LoadGame(ctx, gameID)
-				if err != nil {
-					util.LogError("Error reloading game", err, "game_id", gameID)
-					continue
-				}
-				if gameState.Finished {
-					continue
-				}
-				ensureGameStateInitialized(gameID, gameState)
-				sendNewGameEvent(ctx, gameState, gameID)
-			}
-			if len(gameIDs) > 0 {
-				broadcastLobby(ctx)
-			}
-		}
-	}()
+	startMatchesSoon()
 	// Subscribe for events
 	subscribeForWebSocketEvents(ctx, conn, playerID)
 }

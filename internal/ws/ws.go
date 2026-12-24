@@ -266,6 +266,12 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 	gs.Unlock()
 	gameStates.Unlock()
 
+	// The opponent must not see the selected cards until the attacker ends the turn, only their number.
+	pendingCount := len(pendingAttacks)
+	if playerID != gameState.AttackerID {
+		pendingAttacks = []string{}
+	}
+
 	// Build players list with usernames and hand sizes (using optimized structure)
 	players := make([]PlayerInfo, 0, len(gameState.Players))
 	for _, p := range gameState.Players {
@@ -290,6 +296,7 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 		gs,
 	)
 	gs.Unlock()
+	msg.PendingCount = pendingCount
 
 	// Send using optimized message structure
 	sendGameStateMessage(playerID, msg)

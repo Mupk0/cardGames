@@ -314,6 +314,8 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 		return
 	}
 
+	gs.recordPlayedTurn(playerID)
+
 	// Once the attack is beaten and hands are refilled, either player may be out of cards:
 	// the attacker as well, if they attacked with their last ones.
 	if allDefended && checkDurakWinCondition(ctx, gameState, gameID) {
@@ -404,6 +406,8 @@ func handlePickup(ctx context.Context, playerID string) {
 		return
 	}
 
+	gs.recordPlayedTurn(playerID)
+
 	// Check win condition
 	if checkDurakWinCondition(ctx, gameState, gameID) {
 		return
@@ -415,7 +419,7 @@ func handlePickup(ctx context.Context, playerID string) {
 	}
 }
 
-// declareDraw finishes the game as a draw: the deck is empty and both players are out of cards.
+// declareDraw finishes the game as a draw: both players are out of cards or have left the game.
 func declareDraw(ctx context.Context, gameState *db.GameModel, gameID string) {
 	if err := finishGame(ctx, gameID, gameState, ""); err != nil {
 		util.LogError("Error saving draw game", err, "game_id", gameID)
@@ -442,14 +446,19 @@ func checkDurakWinCondition(ctx context.Context, gameState *db.GameModel, gameID
 		return false
 	}
 
+	declareLoser(ctx, gameState, gameID, loserID)
+	return true
+}
+
+// declareLoser finishes the game with the given loser and sends the result to the players.
+func declareLoser(ctx context.Context, gameState *db.GameModel, gameID, loserID string) {
 	if err := finishGame(ctx, gameID, gameState, loserID); err != nil {
 		util.LogError("Error saving finished game", err, "game_id", gameID, "loser_id", loserID)
-		return true
+		return
 	}
 	for _, p := range gameState.Players {
 		broadcastGameState(ctx, p.ID, gameID)
 	}
-	return true
 }
 
 // dealCardsToPlayers deals cards from the deck to all players until each has at least MinHandSize cards.

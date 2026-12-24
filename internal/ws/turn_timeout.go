@@ -15,6 +15,9 @@ var (
 	timeoutCheckerMutex   sync.Mutex
 )
 
+// maxMissedTurns is how many turns in a row a player may miss before the game is considered abandoned.
+const maxMissedTurns = 3
+
 // StartTurnTimeoutChecker starts a background goroutine that periodically checks for turn timeouts
 func StartTurnTimeoutChecker() {
 	timeoutCheckerMutex.Lock()
@@ -116,6 +119,12 @@ func handleTurnTimeout(ctx context.Context, gameID string) {
 
 	currentPlayerID := gameState.CurrentPlayerID
 
+	gs, _ := ensureGameStateInitialized(gameID, gameState)
+	if gs.missedTurnCount(currentPlayerID)+1 >= maxMissedTurns {
+		finishAbandonedGame(ctx, gameID, gameState, gs)
+		return
+	}
+
 	// Handle based on phase
 	switch gameState.Phase {
 	case gameLogic.PhaseDefend, gameLogic.PhasePickup:
@@ -131,6 +140,25 @@ func handleTurnTimeout(ctx context.Context, gameID string) {
 			handleAttackerTimeout(ctx, gameID, gameState)
 		}
 	}
+}
+
+// finishAbandonedGame ends the game when the current player has missed too many turns in a row.
+// The absent player loses. If the opponent has been away for as long, nobody has won: it is a draw.
+func finishAbandonedGame(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
+	absentID := gameState.CurrentPlayerID
+	bothAbsent := true
+	for _, p := range gameState.Players {
+		if p.ID != absentID && gs.missedTurnCount(p.ID) < maxMissedTurns-1 {
+			bothAbsent = false
+		}
+	}
+
+	util.LogInfo("Game abandoned", "game_id", gameID, "absent_player", absentID, "both_absent", bothAbsent)
+	if bothAbsent {
+		declareDraw(ctx, gameState, gameID)
+		return
+	}
+	declareLoser(ctx, gameState, gameID, absentID)
 }
 
 // handleDefenderTimeout automatically picks up cards for the defender
@@ -214,6 +242,7 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 		util.LogError("Error saving game after defender timeout", err, "game_id", gameID)
 		return
 	}
+	gs.recordMissedTurn(gameState.DefenderID)
 
 	// Check win condition
 	if checkDurakWinCondition(ctx, gameState, gameID) {
@@ -268,6 +297,7 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	}
 	nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
 
+	absentAttackerID := gameState.AttackerID
 	gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
 	gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
 	gameState.CurrentPlayerID = gameState.AttackerID
@@ -277,13 +307,14 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	// Deal cards from deck to players after turn ends
 	dealCardsToPlayers(gameState)
 
-	util.LogInfo("Attacker skipped turn due to timeout", "game_id", gameID, "old_attacker", gameState.AttackerID)
+	util.LogInfo("Attacker skipped turn due to timeout", "game_id", gameID, "old_attacker", absentAttackerID)
 
 	// Save game state
 	if err := persistGame(ctx, gameID, gameState); err != nil {
 		util.LogError("Error saving game after attacker timeout", err, "game_id", gameID)
 		return
 	}
+	gs.recordMissedTurn(absentAttackerID)
 
 	// Check win condition
 	if checkDurakWinCondition(ctx, gameState, gameID) {

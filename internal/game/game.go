@@ -3,9 +3,10 @@
 package game
 
 import (
-	"math/rand"
+	crand "crypto/rand"
+	"encoding/binary"
+	"math/rand/v2"
 	"strings"
-	"time"
 )
 
 const (
@@ -13,10 +14,18 @@ const (
 	CardSuits = "SHDC" // Spades, Hearts, Diamonds, Clubs
 )
 
-var (
-	// rng is a thread-safe random number generator for shuffling decks
-	rng = rand.New(rand.NewSource(time.Now().UnixNano()))
-)
+// cryptoSource is a rand.Source backed by the operating system's secure generator, so the order of a
+// deck cannot be predicted from earlier games. It has no state and is safe for concurrent use.
+type cryptoSource struct{}
+
+func (cryptoSource) Uint64() uint64 {
+	var b [8]byte
+	_, _ = crand.Read(b[:]) // never returns an error since Go 1.24
+	return binary.NativeEndian.Uint64(b[:])
+}
+
+// rng shuffles decks.
+var rng = rand.New(cryptoSource{})
 
 // CardValueOrder maps card values to their numeric order for comparison
 var CardValueOrder = map[string]int{

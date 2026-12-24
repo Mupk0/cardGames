@@ -75,6 +75,8 @@ function createTrumpContainer(
 export interface GameTablePatchSlice {
   tableCardsToRender: TableCards;
   pendingAttacks: CardCode[];
+  /** Opponent's selected cards, shown face down */
+  hiddenPendingCount: number;
   trumpCard: string | null;
   trumpSuit: string | null;
   deckSize: number;
@@ -167,6 +169,11 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
       styleCardElement(cardEl, true);
       pendingCardsContainer.appendChild(cardEl);
     });
+    for (let i = 0; i < slice.hiddenPendingCount; i++) {
+      const cardEl = createFaceDownCardElement();
+      styleCardElement(cardEl, true);
+      pendingCardsContainer.appendChild(cardEl);
+    }
 
     pendingSection.appendChild(pendingCardsContainer);
     tableCardsEl.appendChild(pendingSection);

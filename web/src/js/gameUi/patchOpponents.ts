@@ -1,4 +1,4 @@
-import type { CardCode, GamePlayer } from "../../gameTypes";
+import type { GamePlayer } from "../../gameTypes";
 import { tc } from "../../i18n/i18n";
 import { createFaceDownCardElement } from "../cards";
 
@@ -6,7 +6,7 @@ export interface OpponentsPatchSlice {
   players: GamePlayer[];
   playerId: string;
   attackerId: string | null;
-  pendingAttacks: CardCode[];
+  pendingAttacksCount: number;
 }
 
 /** Rebuild opponent panels (names + face-down hand) from a state slice. */
@@ -44,12 +44,8 @@ export function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
     cardCount.className = "opponent-count";
     let handSize = opponent.hand_size !== undefined ? opponent.hand_size : 0;
 
-    if (
-      slice.attackerId === opponent.id &&
-      slice.pendingAttacks &&
-      slice.pendingAttacks.length > 0
-    ) {
-      handSize = Math.max(0, handSize - slice.pendingAttacks.length);
+    if (slice.attackerId === opponent.id) {
+      handSize = Math.max(0, handSize - slice.pendingAttacksCount);
     }
 
     cardCount.textContent = tc(

@@ -16,6 +16,7 @@ function slice(over: Partial<GameStateShape>): GameStateShape {
     trumpSuit: null,
     tableCards: {},
     pendingAttacks: [],
+    pendingAttacksCount: 0,
     players: [],
     finished: false,
     winner: null,

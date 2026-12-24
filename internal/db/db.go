@@ -567,6 +567,7 @@ func LobbyList(ctx context.Context) ([]LobbyEntry, error) {
 		return cached, nil
 	}
 
+	version := lobbyListCacheVersion()
 	rows, err := queryLobbyList(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("lobby list: query lobby: %w", err)
@@ -586,7 +587,7 @@ func LobbyList(ctx context.Context) ([]LobbyEntry, error) {
 		return nil, fmt.Errorf("lobby list: rows error: %w", err)
 	}
 
-	storeLobbyListCache(res)
+	storeLobbyListCache(res, version)
 	return res, nil
 }
 

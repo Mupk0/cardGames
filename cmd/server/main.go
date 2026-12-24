@@ -114,6 +114,9 @@ func main() {
 	// Start turn timeout checker
 	ws.StartTurnTimeoutChecker()
 
+	// Start periodic matchmaking
+	ws.StartMatchmaker()
+
 	// Start game state cleanup goroutine
 	ws.StartGameStateCleanup()
 

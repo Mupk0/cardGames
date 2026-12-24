@@ -3,10 +3,8 @@ package ws
 
 import (
 	"context"
-	"time"
 
 	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/lobby"
 	"github.com/example/cardgame-backend/internal/util"
 )
 
@@ -30,38 +28,7 @@ func handleSetReady(ctx context.Context, playerID string, ready bool) {
 	}
 	broadcastLobby(ctx)
 	// Try to start game if enough players are ready
-	// Use a goroutine to avoid blocking message handling
-	go func() {
-		// Small delay to ensure both players are fully connected
-		select {
-		case <-ctx.Done():
-			return
-		case <-appCtx.Done():
-			return
-		case <-time.After(200 * time.Millisecond):
-			gameIDs, err := lobby.TryStartGame()
-			if err != nil {
-				util.LogError("Error trying to start game from set_ready", err)
-				return
-			}
-			for _, gameID := range gameIDs {
-				util.LogInfo("Game started from set_ready", "game_id", gameID)
-				gameState, err := db.LoadGame(ctx, gameID)
-				if err != nil {
-					util.LogError("Error reloading game", err, "game_id", gameID)
-					continue
-				}
-				if gameState.Finished {
-					continue
-				}
-				ensureGameStateInitialized(gameID, gameState)
-				sendNewGameEvent(ctx, gameState, gameID)
-			}
-			if len(gameIDs) > 0 {
-				broadcastLobby(ctx)
-			}
-		}
-	}()
+	startMatchesSoon()
 }
 
 // handleLeaveLobby removes player from lobby immediately.

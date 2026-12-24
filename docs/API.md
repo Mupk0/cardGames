@@ -275,7 +275,8 @@
 | `trump_card` | string | Козырь |
 | `deck_size` | number | Размер колоды |
 | `table_cards` | object | Карта атаки → карта защиты (или пусто, если ещё не отбита) |
-| `pending_attacks` | string[] | Атаки в подвешенном состоянии |
+| `pending_attacks` | string[] | Карты, выбранные атакующим до `end_turn`. Приходят только ему, защитнику — пустой массив |
+| `pending_attacks_count` | number | Количество выбранных карт, приходит обоим |
 | `players` | array | `{ "id", "username", "hand_size" }` |
 | `finished` | boolean | Партия окончена |
 | `winner` | string | id победителя (если применимо) |

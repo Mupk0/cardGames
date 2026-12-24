@@ -16,6 +16,7 @@ import (
 
 	"github.com/example/cardgame-backend/internal/db"
 	gameLogic "github.com/example/cardgame-backend/internal/game"
+	"github.com/example/cardgame-backend/internal/lobby"
 	"github.com/gorilla/websocket"
 )
 
@@ -119,6 +120,17 @@ func (tb *table) wantFinished(loserID string) {
 	if g := tb.load(); !g.Finished || g.Phase != gameLogic.PhaseFinished || g.WinnerID != loserID {
 		tb.t.Errorf("finished=%v phase=%s loser=%q, want loser %q", g.Finished, g.Phase, g.WinnerID, loserID)
 	}
+}
+
+// expireTurn runs the timeout check as if the current turn had started elapsed ago.
+func (tb *table) expireTurn(elapsed time.Duration) {
+	tb.t.Helper()
+	g := tb.load()
+	g.TurnStartTime = time.Now().UTC().Add(-elapsed)
+	if err := db.SaveGame(context.Background(), g); err != nil {
+		tb.t.Fatal(err)
+	}
+	checkGameTimeout(context.Background(), tb.id)
 }
 
 // readError returns the text of the next message, which must be an error.
@@ -327,20 +339,11 @@ func TestPickup(t *testing.T) {
 
 func TestTurnTimeout(t *testing.T) {
 	ctx := context.Background()
-	expire := func(t *testing.T, tb *table, elapsed time.Duration) {
-		t.Helper()
-		g := tb.load()
-		g.TurnStartTime = time.Now().UTC().Add(-elapsed)
-		if err := db.SaveGame(ctx, g); err != nil {
-			t.Fatal(err)
-		}
-		checkGameTimeout(ctx, tb.id)
-	}
 	limit := wsConfig.TurnTimeoutDuration
 
 	t.Run("nothing happens before the limit", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}, pending: []string{"6S"}})
-		expire(t, tb, limit-5*time.Second)
+		tb.expireTurn(limit - 5*time.Second)
 		if g := tb.load(); len(g.PendingAttacks) != 1 || g.CurrentRound != 0 {
 			t.Errorf("pending=%v round=%d", g.PendingAttacks, g.CurrentRound)
 		}
@@ -348,7 +351,7 @@ func TestTurnTimeout(t *testing.T) {
 	})
 	t.Run("the attacker loses the turn but keeps the cards", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"6S", "6C"}, defender: []string{"7S"}, pending: []string{"6S"}})
-		expire(t, tb, limit+time.Second)
+		tb.expireTurn(limit + time.Second)
 		tb.wantHand(tb.attacker, "6S", "6C")
 		tb.wantTurn(gameLogic.PhaseAttack, tb.defender, tb.defender)
 		g := tb.load()
@@ -365,7 +368,7 @@ func TestTurnTimeout(t *testing.T) {
 				attacker: []string{"9D"}, defender: []string{"8D"}, phase: phase,
 				table: map[string]string{"6S": "7S", "6C": ""},
 			})
-			expire(t, tb, limit+time.Second)
+			tb.expireTurn(limit + time.Second)
 			tb.wantHand(tb.defender, "8D", "6S", "7S", "6C")
 			tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
 			if g := tb.load(); len(g.TableCards) != 0 {
@@ -376,7 +379,7 @@ func TestTurnTimeout(t *testing.T) {
 	t.Run("the table is restored after a restart", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"9D"}, defender: []string{"8D"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""}})
 		clearGameState(tb.id)
-		expire(t, tb, limit+time.Second)
+		tb.expireTurn(limit + time.Second)
 		tb.wantHand(tb.defender, "8D", "6S")
 	})
 	t.Run("a finished game is left alone", func(t *testing.T) {
@@ -386,6 +389,143 @@ func TestTurnTimeout(t *testing.T) {
 		checkGameTimeout(ctx, tb.id)
 		tb.wantFinished(tb.attacker)
 	})
+}
+
+func TestAbandonedGame(t *testing.T) {
+	ctx := context.Background()
+	timeout := wsConfig.TurnTimeoutDuration + time.Second
+	hands := func() setup {
+		return setup{attacker: []string{"6S", "6C", "6D"}, defender: []string{"7S", "8D", "9D"}}
+	}
+
+	t.Run("the absent player loses", func(t *testing.T) {
+		tb := newTable(t, hands())
+		tb.expireTurn(timeout) // skips the attack
+		for _, card := range []string{"7S", "8D"} {
+			if tb.load().Finished {
+				t.Fatal("finished too early")
+			}
+			tb.play(tb.defender, card, "")
+			handleEndTurn(ctx, tb.defender)
+			tb.expireTurn(timeout) // has to pick up
+		}
+		tb.wantFinished(tb.attacker)
+		if l, w := loadStats(t, tb.attacker), loadStats(t, tb.defender); l.losses != 1 || w.wins != 1 {
+			t.Errorf("loser %+v, winner %+v", l, w)
+		}
+	})
+	t.Run("draw when both players left", func(t *testing.T) {
+		tb := newTable(t, hands())
+		for i := 1; i <= 2*maxMissedTurns-1; i++ {
+			if tb.load().Finished {
+				t.Fatalf("finished before timeout %d", i)
+			}
+			tb.expireTurn(timeout)
+		}
+		tb.wantFinished("")
+		for _, id := range []string{tb.attacker, tb.defender} {
+			if got := loadStats(t, id); got != (stats{0, 0, 1500}) {
+				t.Errorf("stats = %+v", got)
+			}
+			if active, err := db.GetActiveGameForPlayer(ctx, id); err != nil || active != "" {
+				t.Errorf("active game = %q, %v: the player cannot start a new one", active, err)
+			}
+		}
+	})
+	t.Run("a played turn resets the counter", func(t *testing.T) {
+		tb := newTable(t, hands())
+		tb.expireTurn(timeout) // the attacker misses one turn
+		tb.play(tb.defender, "7S", "")
+		handleEndTurn(ctx, tb.defender)
+		tb.expireTurn(timeout) // and another one
+		tb.play(tb.defender, "8D", "")
+		handleEndTurn(ctx, tb.defender)
+		handlePickup(ctx, tb.attacker) // but then returns
+		tb.expireTurn(timeout)         // the defender misses one
+		tb.expireTurn(timeout)
+		if tb.load().Finished {
+			t.Error("the game must go on: the attacker did not miss three turns in a row")
+		}
+	})
+	t.Run("selecting a card is not a played turn", func(t *testing.T) {
+		tb := newTable(t, hands())
+		tb.play(tb.attacker, "6S", "")
+		gs, _ := ensureGameStateInitialized(tb.id, tb.load())
+		gs.recordMissedTurn(tb.attacker)
+		tb.play(tb.attacker, "6C", "")
+		if got := gs.missedTurnCount(tb.attacker); got != 1 {
+			t.Errorf("after selecting: missed turns = %d, want 1", got)
+		}
+		handleEndTurn(ctx, tb.attacker)
+		if got := gs.missedTurnCount(tb.attacker); got != 0 {
+			t.Errorf("after ending the turn: missed turns = %d, want 0", got)
+		}
+	})
+}
+
+func TestSelectedCardsAreHiddenFromOpponent(t *testing.T) {
+	tb := newTable(t, setup{attacker: []string{"6S", "6C"}, defender: []string{"7S", "8D"}})
+	tb.play(tb.attacker, "6S", "")
+
+	if msg := readState(t, tb.attackerConn); !reflect.DeepEqual(msg.PendingAttacks, []string{"6S"}) || msg.PendingCount != 1 {
+		t.Errorf("attacker sees %v (%d)", msg.PendingAttacks, msg.PendingCount)
+	}
+	_ = tb.defenderConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, raw, err := tb.defenderConn.ReadMessage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(raw); strings.Contains(s, `"6S"`) || !strings.Contains(s, `"pending_attacks":[]`) || !strings.Contains(s, `"pending_attacks_count":1`) {
+		t.Errorf("defender receives %s", s)
+	}
+
+	handleEndTurn(context.Background(), tb.attacker)
+	if msg := readState(t, tb.defenderConn); len(msg.TableCards) != 1 || msg.PendingCount != 0 {
+		t.Errorf("after the turn: table %v, pending %d", msg.TableCards, msg.PendingCount)
+	}
+}
+
+// TestMatchmakerPairsWaitingPlayers checks that a pair is found once the rating window has widened,
+// although nothing happens in the lobby meanwhile.
+func TestMatchmakerPairsWaitingPlayers(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	var conns []*websocket.Conn
+	for _, rating := range []int{1500, 1700} {
+		id := createUser(t)
+		conns = append(conns, attachConn(t, id))
+		t.Cleanup(func() {
+			_, _ = db.Conn.Exec(`DELETE FROM games WHERE id IN (SELECT game_id FROM game_players WHERE player_id = $1)`, id)
+			_ = db.LobbyRemove(context.Background(), id)
+		})
+		if err := db.LobbyUpsert(ctx, id, true); err != nil {
+			t.Fatal(err)
+		}
+		// A difference of 200 is allowed after 30 seconds.
+		if _, err := db.Conn.Exec(`UPDATE lobby SET search_started_at = now() - interval '28 seconds' WHERE player_id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Conn.Exec(`UPDATE users SET rating = $2 WHERE id = $1`, id, rating); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if started, err := lobby.TryStartGame(); err != nil || len(started) != 0 {
+		t.Fatalf("started = %v, %v: want no match yet", started, err)
+	}
+	go func() {
+		defer close(stopped)
+		runMatchmaker(ctx)
+	}()
+	defer func() { cancel(); <-stopped }()
+
+	for _, c := range conns {
+		_ = c.SetReadDeadline(time.Now().Add(6 * time.Second))
+		_, raw, err := c.ReadMessage()
+		if err != nil || !strings.Contains(string(raw), `"new_game"`) {
+			t.Fatalf("message = %s, %v: want new_game", raw, err)
+		}
+	}
 }
 
 func TestGiveUp(t *testing.T) {

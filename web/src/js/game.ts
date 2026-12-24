@@ -218,6 +218,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         }
     }
     if (data.pending_attacks) state.gameState.pendingAttacks = data.pending_attacks;
+    if (data.pending_attacks_count !== undefined) state.gameState.pendingAttacksCount = data.pending_attacks_count;
     if (data.players) state.gameState.players = data.players;
     if (data.winner !== undefined) state.gameState.winner = data.winner;
     

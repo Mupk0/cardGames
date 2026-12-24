@@ -26,6 +26,33 @@ type GameState struct {
 	round            int
 	lastDefendAttack string // Last attack card that was defended
 	lastDefendCard   string // Last card used to defend
+
+	// missedTurns counts consecutive timeouts per player. It is not persisted: after a server restart
+	// players get a fresh chance to return.
+	missedTurns map[string]int
+}
+
+func (gs *GameState) missedTurnCount(playerID string) int {
+	gs.Lock()
+	defer gs.Unlock()
+	return gs.missedTurns[playerID]
+}
+
+func (gs *GameState) recordMissedTurn(playerID string) {
+	gs.Lock()
+	defer gs.Unlock()
+	if gs.missedTurns == nil {
+		gs.missedTurns = make(map[string]int)
+	}
+	gs.missedTurns[playerID]++
+}
+
+// recordPlayedTurn is called for real moves only. Selecting an attack card without ending the turn
+// does not count, otherwise a player could stall the game forever.
+func (gs *GameState) recordPlayedTurn(playerID string) {
+	gs.Lock()
+	defer gs.Unlock()
+	delete(gs.missedTurns, playerID)
 }
 
 // SafeConnect wraps a WebSocket connection with thread-safe access.

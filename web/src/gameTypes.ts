@@ -39,7 +39,9 @@ export interface ServerGameStatePayload {
   phase?: string;
   trump_card?: string | null;
   table_cards?: TableCards;
+  /** Selected cards that are not played yet; empty for the defender. */
   pending_attacks?: CardCode[];
+  pending_attacks_count?: number;
   players?: GamePlayer[];
   winner?: string | null;
   elapsed_time?: number;
