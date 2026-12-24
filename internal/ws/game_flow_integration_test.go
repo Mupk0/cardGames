@@ -544,7 +544,7 @@ func TestGiveUp(t *testing.T) {
 
 func TestStateIsPrivate(t *testing.T) {
 	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D", "KC"}, deck: []string{"3C", "2H"}})
-	broadcastGameState(context.Background(), tb.attacker, tb.id)
+	sendCurrentGameState(context.Background(), tb.attacker, tb.id)
 
 	_ = tb.attackerConn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	_, raw, err := tb.attackerConn.ReadMessage()

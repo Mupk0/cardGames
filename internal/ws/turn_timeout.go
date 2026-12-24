@@ -18,6 +18,10 @@ var (
 // maxMissedTurns is how many turns in a row a player may miss before the game is considered abandoned.
 const maxMissedTurns = 3
 
+// timeoutSlots limits how many expired games are handled at once, so that players' actions always have
+// free database connections (see db.ConnectionPoolMaxOpen).
+var timeoutSlots = make(chan struct{}, 8)
+
 // StartTurnTimeoutChecker starts a background goroutine that periodically checks for turn timeouts
 func StartTurnTimeoutChecker() {
 	timeoutCheckerMutex.Lock()
@@ -49,38 +53,37 @@ func runTurnTimeoutChecker() {
 	}
 }
 
-// checkAllGamesForTimeout checks all active games for turn timeouts
+// checkAllGamesForTimeout starts handling of all expired turns. It does not wait for the results, so a
+// slow game delays neither the others nor the next check.
 func checkAllGamesForTimeout() {
-	// Create context for database operations
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
 
-	// Get all active games from the database
-	activeGameIDs, err := db.GetActiveGames()
+	gameIDs, err := db.GetExpiredGames(ctx, time.Now().Add(-wsConfig.TurnTimeoutDuration))
 	if err != nil {
-		util.LogWarn("Error getting active games for timeout check", "error", err)
+		util.LogWarn("Error getting expired games for timeout check", "error", err)
 		return
 	}
 
-	// Check each active game
-	for _, gameID := range activeGameIDs {
-		checkGameTimeout(ctx, gameID)
+	for _, gameID := range gameIDs {
+		select {
+		case <-appCtx.Done():
+			return
+		case timeoutSlots <- struct{}{}:
+		}
+		goBackground(func() {
+			defer func() { <-timeoutSlots }()
+			ctx, cancel := db.WithTimeout()
+			defer cancel()
+			checkGameTimeout(ctx, gameID)
+		})
 	}
 }
 
 // checkGameTimeout ends the current turn if its time is up.
 func checkGameTimeout(ctx context.Context, gameID string) {
-	gameState, err := db.LoadGame(ctx, gameID)
-	if err != nil {
-		util.LogWarn("Error loading game for timeout check", "game_id", gameID, "error", err)
-		return
-	}
-	if !turnExpired(gameState) {
-		return
-	}
-
-	// Do not wait for an action in progress: it may be the missing move, and other games are waiting
-	// for this check. If the turn is still expired, the next tick will handle it.
+	// Do not wait for an action in progress: it may be the missing move. If the turn is still expired,
+	// the next check will handle it.
 	unlock, ok := tryLockGame(gameID)
 	if !ok {
 		return
@@ -88,9 +91,9 @@ func checkGameTimeout(ctx context.Context, gameID string) {
 	defer unlock()
 
 	// The player may have moved before the lock was taken.
-	gameState, err = db.LoadGame(ctx, gameID)
+	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
-		util.LogError("Error reloading game for timeout handling", err, "game_id", gameID)
+		util.LogError("Error loading game for timeout handling", err, "game_id", gameID)
 		return
 	}
 	if !turnExpired(gameState) {
@@ -229,7 +232,7 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 	}
 }
 
@@ -286,6 +289,6 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 	}
 }

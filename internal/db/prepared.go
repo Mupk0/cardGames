@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 // Hot-path SQL (also used if preparation fails in tests — not used; preparation is mandatory at startup).
@@ -22,8 +23,8 @@ const (
 		INNER JOIN games g ON g.id = gp.game_id AND NOT g.finished
 		WHERE gp.player_id = $1
 		LIMIT 1`
-	sqlGetActiveGames = `SELECT id FROM games WHERE finished = false`
-	sqlLobbyList      = `
+	sqlGetExpiredGames = `SELECT id FROM games WHERE finished = false AND turn_start_time <= $1`
+	sqlLobbyList       = `
 		SELECT l.player_id, l.ready, l.search_started_at, u.rating
 		FROM lobby l
 		INNER JOIN users u ON u.id = l.player_id
@@ -55,7 +56,7 @@ type preparedStmts struct {
 	loadGameMeta           *sql.Stmt
 	loadGamePlayers        *sql.Stmt
 	getActiveGameForPlayer *sql.Stmt
-	getActiveGames         *sql.Stmt
+	getExpiredGames        *sql.Stmt
 	lobbyList              *sql.Stmt
 	userExists             *sql.Stmt
 	updatePlayerConn       *sql.Stmt
@@ -79,7 +80,7 @@ func PrepareStatements(ctx context.Context) error {
 		{&pstmts.loadGameMeta, sqlLoadGameMeta},
 		{&pstmts.loadGamePlayers, sqlLoadGamePlayers},
 		{&pstmts.getActiveGameForPlayer, sqlGetActiveGameForPlayer},
-		{&pstmts.getActiveGames, sqlGetActiveGames},
+		{&pstmts.getExpiredGames, sqlGetExpiredGames},
 		{&pstmts.lobbyList, sqlLobbyList},
 		{&pstmts.userExists, sqlUserExists},
 		{&pstmts.updatePlayerConn, sqlUpdatePlayerConn},
@@ -112,7 +113,7 @@ func closePreparedStatements() {
 	closeStmt(pstmts.loadGameMeta)
 	closeStmt(pstmts.loadGamePlayers)
 	closeStmt(pstmts.getActiveGameForPlayer)
-	closeStmt(pstmts.getActiveGames)
+	closeStmt(pstmts.getExpiredGames)
 	closeStmt(pstmts.lobbyList)
 	closeStmt(pstmts.userExists)
 	closeStmt(pstmts.updatePlayerConn)
@@ -145,11 +146,11 @@ func queryGetActiveGameForPlayer(ctx context.Context, playerID string) (*sql.Row
 	return Conn.QueryContext(ctx, sqlGetActiveGameForPlayer, playerID)
 }
 
-func queryGetActiveGames(ctx context.Context) (*sql.Rows, error) {
-	if pstmts.getActiveGames != nil {
-		return pstmts.getActiveGames.QueryContext(ctx)
+func queryGetExpiredGames(ctx context.Context, startedBefore time.Time) (*sql.Rows, error) {
+	if pstmts.getExpiredGames != nil {
+		return pstmts.getExpiredGames.QueryContext(ctx, startedBefore)
 	}
-	return Conn.QueryContext(ctx, sqlGetActiveGames)
+	return Conn.QueryContext(ctx, sqlGetExpiredGames, startedBefore)
 }
 
 func queryLobbyList(ctx context.Context) (*sql.Rows, error) {

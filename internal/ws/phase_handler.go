@@ -170,7 +170,7 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 
 	// Broadcast game state to show pending cards
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 	}
 }
 
@@ -325,7 +325,7 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 	}
 }
 
@@ -414,7 +414,7 @@ func handlePickup(ctx context.Context, playerID string) {
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 	}
 }
 
@@ -425,7 +425,7 @@ func declareDraw(ctx context.Context, gameState *db.GameModel, gameID string) {
 		return
 	}
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 	}
 	util.LogInfo("Draw game finished", "game_id", gameID)
 }
@@ -456,7 +456,7 @@ func declareLoser(ctx context.Context, gameState *db.GameModel, gameID, loserID 
 		return
 	}
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 	}
 }
 

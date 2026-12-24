@@ -302,7 +302,8 @@ func SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) er
 		})
 	}
 
-	// Batch insert/update players using VALUES clause
+	// Create missing players. Existing ones are not changed by a move: the connected flag in the model may
+	// be outdated, it is maintained by UpdatePlayerConnected.
 	if len(playerDataList) > 0 {
 		// Build VALUES clause for players
 		playerValues := make([]string, 0, len(playerDataList))
@@ -317,10 +318,7 @@ func SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) er
 
 		playerQuery := fmt.Sprintf(`
             INSERT INTO players (id, connected, user_id) VALUES %s
-            ON CONFLICT (id) DO UPDATE SET 
-                connected = EXCLUDED.connected,
-                user_id = COALESCE(players.user_id, EXCLUDED.user_id),
-                updated_at = now()
+            ON CONFLICT (id) DO NOTHING
         `, joinStrings(playerValues, ", "))
 
 		_, err = tx.ExecContext(ctx, playerQuery, playerArgs...)
@@ -359,7 +357,6 @@ func SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) er
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("save game: commit (gameID=%s): %w", game.ID, err)
 	}
-	InvalidateActiveGameListCache()
 	return nil
 }
 
@@ -631,7 +628,6 @@ func ResetAllConnections() error {
 	}
 
 	invalidateLobbyListCache()
-	InvalidateActiveGameListCache()
 	util.LogInfo("Reset all player connections and cleared lobby")
 	return nil
 }
@@ -692,18 +688,11 @@ func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error
 	return gameID, nil
 }
 
-// GetActiveGames returns all active (non-finished) game IDs from the database.
-func GetActiveGames() ([]string, error) {
-	if cached, ok := activeGameIDsCachedCopy(); ok {
-		return cached, nil
-	}
-
-	ctx, cancel := WithTimeout()
-	defer cancel()
-
-	rows, err := queryGetActiveGames(ctx)
+// GetExpiredGames returns ids of unfinished games whose current turn started at or before startedBefore.
+func GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error) {
+	rows, err := queryGetExpiredGames(ctx, startedBefore.UTC())
 	if err != nil {
-		return nil, fmt.Errorf("get active games: query: %w", err)
+		return nil, fmt.Errorf("get expired games: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -711,19 +700,13 @@ func GetActiveGames() ([]string, error) {
 	for rows.Next() {
 		var gameID string
 		if err := rows.Scan(&gameID); err != nil {
-			return nil, fmt.Errorf("get active games: scan game ID: %w", err)
-		}
-		if err := util.ValidateGameID(gameID); err != nil {
-			return nil, fmt.Errorf("get active games: invalid game id %q: %w", gameID, err)
+			return nil, fmt.Errorf("get expired games: scan: %w", err)
 		}
 		gameIDs = append(gameIDs, gameID)
 	}
-
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("get active games: rows error: %w", err)
+		return nil, fmt.Errorf("get expired games: rows: %w", err)
 	}
-
-	storeActiveGameIDsCache(gameIDs)
 	return gameIDs, nil
 }
 

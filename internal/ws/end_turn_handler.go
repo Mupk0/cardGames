@@ -140,7 +140,7 @@ func handleEndTurn(ctx context.Context, playerID string) {
 	// Broadcast game state
 	util.LogDebug("Broadcasting game state to all players", "game_id", gameID)
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 	}
 	util.LogInfo("End turn completed successfully", "player_id", playerID, "game_id", gameID)
 }

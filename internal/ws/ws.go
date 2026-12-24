@@ -172,31 +172,30 @@ func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
 	return nil
 }
 
-// sendCurrentGameState is broadcastGameState for callers that do not hold the game lock.
+// sendCurrentGameState loads the game and sends it to a player. The caller must not hold the game lock.
 func sendCurrentGameState(ctx context.Context, playerID, gameID string) {
 	unlock := lockGame(gameID)
 	defer unlock()
-	broadcastGameState(ctx, playerID, gameID)
-}
-
-// broadcastGameState sends the current game state to a specific player.
-// It loads the game from the database and sends all relevant information including
-// players, current round, table cards, and the player's hand. The in-memory state is not used.
-//
-// The caller must hold the game lock, otherwise an older state may arrive after a newer one.
-func broadcastGameState(ctx context.Context, playerID, gameID string) {
-	// Check for context cancellation
-	select {
-	case <-ctx.Done():
-		util.LogDebug("Context cancelled, skipping broadcast", "player_id", playerID, "game_id", gameID)
-		return
-	default:
-	}
-
 	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogError("Error loading game for broadcast", err, "player_id", playerID, "game_id", gameID)
 		return
+	}
+	broadcastGameState(ctx, playerID, gameState)
+}
+
+// broadcastGameState sends the current game state to a specific player.
+// gameState must be exactly what is stored in the database: just loaded, or just saved with
+// persistGame or finishGame and not changed since.
+//
+// The caller must hold the game lock, otherwise an older state may arrive after a newer one.
+func broadcastGameState(ctx context.Context, playerID string, gameState *db.GameModel) {
+	// Check for context cancellation
+	select {
+	case <-ctx.Done():
+		util.LogDebug("Context cancelled, skipping broadcast", "player_id", playerID, "game_id", gameState.ID)
+		return
+	default:
 	}
 
 	// Get current player's hand
@@ -226,7 +225,7 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 		})
 	}
 
-	msg := buildGameStateMessage(gameID, player.Hand, gameState, tableCards, pendingAttacks, players)
+	msg := buildGameStateMessage(gameState.ID, player.Hand, gameState, tableCards, pendingAttacks, players)
 	msg.PendingCount = len(gameState.PendingAttacks)
 	sendGameStateMessage(playerID, msg)
 }

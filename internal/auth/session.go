@@ -4,7 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 )
+
+// sessionCacheTTL limits how long a replaced session is accepted if auth_session_id was changed outside
+// of this process. A login handled by this process takes effect at once.
+const sessionCacheTTL = 30 * time.Second
 
 // BumpAuthSessionID increments the user's auth session counter (invalidates older JWTs) and returns the new value.
 func BumpAuthSessionID(ctx context.Context, dbConn *sql.DB, userID string) (int64, error) {
@@ -14,8 +19,10 @@ func BumpAuthSessionID(ctx context.Context, dbConn *sql.DB, userID string) (int6
 		userID,
 	).Scan(&sid)
 	if err != nil {
+		getCache().removeSession(userID) // the update may have been applied anyway
 		return 0, fmt.Errorf("bump auth session: %w", err)
 	}
+	getCache().setSession(userID, sid)
 	InvalidateUserCache(userID)
 	return sid, nil
 }
@@ -33,11 +40,17 @@ func GetAuthSessionID(ctx context.Context, dbConn *sql.DB, userID string) (int64
 	return sid, nil
 }
 
-// ValidateAccessSession returns an error if claimSessionID does not match the stored session id for the user.
+// ValidateAccessSession returns an error if claimSessionID does not match the current session id of the user.
+// It is called for every WebSocket message, so the id is cached.
 func ValidateAccessSession(ctx context.Context, dbConn *sql.DB, userID string, claimSessionID int64) error {
-	current, err := GetAuthSessionID(ctx, dbConn, userID)
-	if err != nil {
-		return err
+	cache := getCache()
+	current, found := cache.getSession(userID)
+	if !found {
+		var err error
+		if current, err = GetAuthSessionID(ctx, dbConn, userID); err != nil {
+			return err
+		}
+		cache.setSession(userID, current)
 	}
 	if current != claimSessionID {
 		return fmt.Errorf("access token session mismatch")

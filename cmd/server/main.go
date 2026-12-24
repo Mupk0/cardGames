@@ -120,6 +120,9 @@ func main() {
 	// Start game state cleanup goroutine
 	ws.StartGameStateCleanup()
 
+	// Delete expired refresh tokens periodically
+	auth.StartRefreshTokenCleanup(appCtx)
+
 	// Create rate limiters
 	authRateLimiter := util.NewRateLimiter(5, time.Minute)     // register / login
 	refreshRateLimiter := util.NewRateLimiter(30, time.Minute) // refresh endpoint

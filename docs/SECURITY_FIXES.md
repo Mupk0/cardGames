@@ -15,7 +15,7 @@
 - **`JWT_SECRET`**: минимум 32 символа; в **production** (`ENV` / `ENVIRONMENT` = `production`) пустой секрет недопустим — см. `internal/util/config.go`, `internal/auth/jwt.go`.
 - **`JWT_SECRET_PREVIOUS`**: опционально, для перекрывающей ротации HMAC; валидатор учитывает заголовок токена **`kid`** (`current` / `previous`).
 - Access JWT **короткоживущий** (по умолчанию 15 минут, **`ACCESS_TOKEN_TTL`** в секундах).
-- В claims есть **`auth_sid`**; значение должно совпадать с **`users.auth_session_id`**. При новом логине сессия инкрементируется (`internal/auth/session.go`), старые access для прежнего `auth_sid` перестают приниматься.
+- В claims есть **`auth_sid`**; значение должно совпадать с **`users.auth_session_id`**. При новом логине сессия инкрементируется (`internal/auth/session.go`), старые access для прежнего `auth_sid` сразу перестают приниматься. Текущее значение кэшируется в памяти на 30 секунд; новый логин обновляет кэш немедленно, а ручное изменение в БД подействует в течение этого времени.
 - **`POST /api/refresh`**: обмен opaque **refresh_token** на новую пару access + refresh (ротация в БД). Rate limit **30/мин/IP** — `cmd/server/main.go`, `internal/auth/handlers.go`, `internal/auth/refresh.go`.
 
 ### Валидация входных данных

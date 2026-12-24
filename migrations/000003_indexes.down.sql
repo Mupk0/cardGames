@@ -1,0 +1,21 @@
+CREATE INDEX idx_users_username ON users(username);
+CREATE INDEX idx_users_email ON users(email);
+CREATE INDEX idx_users_wins ON users(wins DESC);
+CREATE INDEX idx_users_losses ON users(losses DESC);
+CREATE INDEX idx_game_players_game_id ON game_players(game_id);
+CREATE INDEX idx_game_players_player_id ON game_players(player_id);
+CREATE INDEX idx_games_trump_suit ON games(trump_suit);
+CREATE INDEX idx_games_phase ON games(phase);
+CREATE INDEX idx_games_deck ON games USING gin(deck);
+CREATE INDEX idx_games_pending_attacks ON games USING gin(pending_attacks);
+CREATE INDEX idx_games_discarded_cards ON games USING gin(discarded_cards);
+CREATE INDEX idx_games_finished ON games(finished) WHERE finished = false;
+CREATE INDEX idx_lobby_ready ON lobby(ready) WHERE ready = true;
+CREATE INDEX idx_players_connected ON players(connected) WHERE connected = true;
+CREATE INDEX idx_games_attacker_id ON games(attacker_id) WHERE attacker_id IS NOT NULL;
+CREATE INDEX idx_games_defender_id ON games(defender_id) WHERE defender_id IS NOT NULL;
+CREATE INDEX idx_games_id_finished_true ON games(id) WHERE finished = true;
+CREATE INDEX idx_game_players_player_covering ON game_players(player_id) INCLUDE (game_id);
+CREATE INDEX idx_lobby_ready_player ON lobby(ready, player_id) WHERE ready = true;
+
+DROP INDEX IF EXISTS idx_refresh_tokens_token_hash;

@@ -20,12 +20,19 @@ type cachedUserIDEntry struct {
 	expiresAt time.Time
 }
 
+// cachedSessionEntry represents the current auth_session_id of a user with expiration time.
+type cachedSessionEntry struct {
+	sessionID int64
+	expiresAt time.Time
+}
+
 // userCache provides thread-safe caching for user lookups with TTL.
 type userCache struct {
 	mu              sync.RWMutex
 	usersByID       map[string]*cachedUserEntry
 	usersByUsername map[string]*cachedUserEntry
 	playerToUserID  map[string]*cachedUserIDEntry
+	sessions        map[string]cachedSessionEntry
 	defaultTTL      time.Duration
 	cleanupInterval time.Duration
 	stopCleanup     chan struct{}
@@ -61,6 +68,7 @@ func initUserCache() {
 		usersByID:       make(map[string]*cachedUserEntry),
 		usersByUsername: make(map[string]*cachedUserEntry),
 		playerToUserID:  make(map[string]*cachedUserIDEntry),
+		sessions:        make(map[string]cachedSessionEntry),
 		defaultTTL:      defaultCacheTTL,
 		cleanupInterval: defaultCleanupInterval,
 		stopCleanup:     make(chan struct{}),
@@ -247,6 +255,33 @@ func InvalidateUserCache(userID string) {
 	cache.removeUserFromCache(userID)
 }
 
+func (c *userCache) getSession(userID string) (int64, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	entry, exists := c.sessions[userID]
+	if !exists || isExpired(entry.expiresAt) {
+		return 0, false
+	}
+	return entry.sessionID, true
+}
+
+// setSession stores the session id. Ids only grow, so a smaller one was read before a newer login and
+// must not replace it.
+func (c *userCache) setSession(userID string, sessionID int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if sessionID < c.sessions[userID].sessionID {
+		return
+	}
+	c.sessions[userID] = cachedSessionEntry{sessionID: sessionID, expiresAt: time.Now().Add(sessionCacheTTL)}
+}
+
+func (c *userCache) removeSession(userID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.sessions, userID)
+}
+
 // cleanupExpiredEntries removes all expired entries from the cache maps.
 func (c *userCache) cleanupExpiredEntries() {
 	c.mu.Lock()
@@ -270,6 +305,12 @@ func (c *userCache) cleanupExpiredEntries() {
 	for playerID, entry := range c.playerToUserID {
 		if isExpired(entry.expiresAt) {
 			delete(c.playerToUserID, playerID)
+		}
+	}
+
+	for userID, entry := range c.sessions {
+		if isExpired(entry.expiresAt) {
+			delete(c.sessions, userID)
 		}
 	}
 }

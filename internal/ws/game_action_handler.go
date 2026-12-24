@@ -69,7 +69,7 @@ func handleGiveUp(ctx context.Context, playerID string) {
 			return
 		case <-time.After(50 * time.Millisecond):
 		}
-		broadcastGameState(ctx, p.ID, gameID)
+		broadcastGameState(ctx, p.ID, gameState)
 		util.LogDebug("Broadcasting final state", "game_id", gameID, "player_id", p.ID)
 	}
 	// Broadcast lobby update to all remaining connected players
