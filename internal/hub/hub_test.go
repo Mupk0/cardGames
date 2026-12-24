@@ -38,7 +38,7 @@ func open(t *testing.T) (server, client *websocket.Conn) {
 func add(t *testing.T, h *Hub, playerID, ip string) (*Conn, *websocket.Conn) {
 	t.Helper()
 	server, client := open(t)
-	c, _ := h.Add(playerID, server, "", ip)
+	c, _ := h.Add(playerID, server, "", 1, ip)
 	return c, client
 }
 
@@ -172,7 +172,7 @@ func TestCompressedMessagesArriveUnchanged(t *testing.T) {
 		}
 		defer func() { _ = c.Close() }()
 		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-		h.Add(string(rune('a'+i)), <-accepted, "", "ip")
+		h.Add(string(rune('a'+i)), <-accepted, "", 1, "ip")
 		clients = append(clients, c)
 	}
 	long, short := strings.Repeat("long ", minCompressedSize), "short"
@@ -188,5 +188,24 @@ func TestCompressedMessagesArriveUnchanged(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestOlderLoginDoesNotReplaceNewer(t *testing.T) {
+	h := New(time.Second, 0)
+	connect := func(session int64) (current, replaced *Conn) {
+		server, _ := open(t)
+		return h.Add("a", server, "", session, "ip")
+	}
+	newer, _ := connect(2)
+	late, refused := connect(1)
+	if late != nil || refused == nil || refused.Session != 1 {
+		t.Errorf("the late connection: %+v, %+v", late, refused)
+	}
+	if h.Get("a") != newer || h.byIP["ip"] != 1 {
+		t.Error("the newer connection was replaced")
+	}
+	if again, replaced := connect(2); again == nil || replaced != newer {
+		t.Error("the same login must be able to reconnect")
 	}
 }

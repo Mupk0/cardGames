@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/hub"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
@@ -54,13 +55,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	clientIP := util.RequestIP(r)
 
-	playerID, token, err := s.authenticate(r)
+	claims, token, err := s.authenticate(r)
 	if err != nil {
 		telemetry.WebSocketRefused.WithLabelValues(telemetry.RefusedAuth).Inc()
 		util.LogWarnContext(ctx, "WebSocket sign-in refused", "ip", clientIP, "error", err)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
+	playerID := claims.UserID
 
 	if !s.hub.Allows(playerID, clientIP) {
 		telemetry.WebSocketRefused.WithLabelValues(telemetry.RefusedIPLimit).Inc()
@@ -75,10 +77,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conn, replaced := s.hub.Add(playerID, socket, token, clientIP)
+	conn, replaced := s.hub.Add(playerID, socket, token, claims.AuthSessionID, clientIP)
+	if conn == nil { // a newer login has connected since the check
+		s.closeReplaced(ctx, replaced, true)
+		return
+	}
 	defer s.cleanupConnection(playerID, conn.ID)
 	if replaced != nil {
-		s.closeReplaced(ctx, replaced, token)
+		s.closeReplaced(ctx, replaced, replaced.Session != conn.Session)
 	}
 	util.LogInfoContext(ctx, "WebSocket connected", "player_id", playerID, "ip", clientIP)
 
@@ -100,12 +106,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.serve(ctx, socket, playerID)
 }
 
-// closeReplaced closes the player's previous connection. If it belongs to an older login, the client is
-// told so and must not reconnect.
-func (s *Server) closeReplaced(ctx context.Context, old *hub.Conn, newToken string) {
-	newClaims, errNew := s.jwt.ValidateToken(newToken)
-	oldClaims, errOld := s.jwt.ValidateToken(old.Token)
-	if errNew == nil && errOld == nil && oldClaims.AuthSessionID != newClaims.AuthSessionID {
+// closeReplaced closes a connection that gave way to another one of the player. If it belongs to an older
+// login, the client is told so and must not reconnect.
+func (s *Server) closeReplaced(ctx context.Context, old *hub.Conn, olderLogin bool) {
+	if olderLogin {
 		old.SendError(ctx, sessionReplaced.message)
 		old.CloseWithCode(sessionReplaced.code, sessionReplaced.text)
 		return
@@ -185,7 +189,6 @@ func (s *Server) serve(ctx context.Context, socket *websocket.Conn, playerID str
 	}
 }
 
-// readMessages checks and executes client messages one after another.
 // readMessage returns the next message. SetReadLimit counts received bytes, so a compressed message is
 // also limited after unpacking.
 func (s *Server) readMessage(socket *websocket.Conn) ([]byte, error) {
@@ -205,6 +208,7 @@ func (s *Server) readMessage(socket *websocket.Conn) ([]byte, error) {
 	return raw, nil
 }
 
+// readMessages checks and executes client messages one after another.
 func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playerID string) {
 	var limiter *rate.Limiter
 	if s.cfg.MessagesPerSec > 0 {
@@ -307,35 +311,32 @@ func (s *Server) cancelPendingDisconnect(playerID string) {
 
 // authenticate checks the request by a one-time ticket (?ticket=..., for browsers) or by an access token
 // in the Authorization header. Returns the player ID and the access token.
-func (s *Server) authenticate(r *http.Request) (playerID, token string, err error) {
+func (s *Server) authenticate(r *http.Request) (claims *auth.Claims, token string, err error) {
 	token = bearerToken(r)
 	if id := r.URL.Query().Get("ticket"); id != "" {
 		var ok bool
 		if token, ok = s.tickets.redeem(id); !ok {
-			return "", "", errors.New("the ticket is invalid, expired or already used; request a new one")
+			return nil, "", errors.New("the ticket is invalid, expired or already used; request a new one")
 		}
 	}
-	playerID, err = s.authenticateToken(r.Context(), token)
-	if err != nil {
-		return "", "", err
-	}
-	return playerID, token, nil
+	claims, err = s.authenticateToken(r.Context(), token)
+	return claims, token, err
 }
 
-// authenticateToken checks an access token and its session and returns the user ID.
-func (s *Server) authenticateToken(ctx context.Context, token string) (string, error) {
+// authenticateToken checks an access token and its session.
+func (s *Server) authenticateToken(ctx context.Context, token string) (*auth.Claims, error) {
 	if token == "" {
-		return "", errors.New("access token required: use the Authorization header (Bearer ...) or a ticket from POST /api/ws-ticket (?ticket=...)")
+		return nil, errors.New("access token required: use the Authorization header (Bearer ...) or a ticket from POST /api/ws-ticket (?ticket=...)")
 	}
 	claims, err := s.jwt.ValidateToken(token)
 	if err != nil {
-		return "", fmt.Errorf("invalid JWT token: %w", err)
+		return nil, fmt.Errorf("invalid JWT token: %w", err)
 	}
 	if err := util.ValidatePlayerID(claims.UserID); err != nil {
-		return "", errors.New("your session has an invalid account id; please sign in again")
+		return nil, errors.New("your session has an invalid account id; please sign in again")
 	}
 	if err := s.accounts.ValidateAccessSession(ctx, claims.UserID, claims.AuthSessionID); err != nil {
-		return "", errors.New("invalid JWT token: session has ended; please sign in again")
+		return nil, errors.New("invalid JWT token: session has ended; please sign in again")
 	}
-	return claims.UserID, nil
+	return claims, nil
 }

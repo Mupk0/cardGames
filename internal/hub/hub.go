@@ -16,6 +16,7 @@ type Conn struct {
 	ID       int64  // unique per connection, so that a late cleanup does not remove a newer connection
 	Token    string // access token the connection was opened with
 	ClientIP string // for the per-IP limit
+	Session  int64  // grows with every login of the player
 
 	socket    *websocket.Conn
 	mu        sync.Mutex // guards message writes; control frames and closing do not need it
@@ -110,13 +111,17 @@ func (h *Hub) Allows(playerID, ip string) bool {
 }
 
 // Add registers a connection and returns it with the one it has replaced, if any. The caller must close
-// the replaced connection.
-func (h *Hub) Add(playerID string, socket *websocket.Conn, token, ip string) (added, replaced *Conn) {
+// the replaced connection. If the player already has a connection from a newer login, which may overtake
+// this one, the new connection is not registered but returned as replaced, and current is nil.
+func (h *Hub) Add(playerID string, socket *websocket.Conn, token string, session int64, ip string) (current, replaced *Conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.lastID++
-	added = &Conn{ID: h.lastID, Token: token, ClientIP: ip, socket: socket, writeWait: h.writeWait}
+	added := &Conn{ID: h.lastID, Token: token, Session: session, ClientIP: ip, socket: socket, writeWait: h.writeWait}
 	replaced = h.conns[playerID]
+	if replaced != nil && replaced.Session > session {
+		return nil, added
+	}
 	if replaced != nil {
 		h.releaseIP(replaced.ClientIP)
 	}
