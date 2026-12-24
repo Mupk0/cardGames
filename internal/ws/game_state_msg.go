@@ -4,7 +4,7 @@ package ws
 import (
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
+	"github.com/Mupk0/cardsGo/internal/db"
 )
 
 // GameStateMessage represents the structure of a game state message sent to clients.

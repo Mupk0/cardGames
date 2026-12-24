@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 // handleGiveUp processes a player's surrender action.

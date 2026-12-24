@@ -6,7 +6,7 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 // MaxCardIndex is the maximum accepted hand index in play_card (sanity bound).

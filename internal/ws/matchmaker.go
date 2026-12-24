@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/lobby"
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/lobby"
+	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 // matchmakerInterval is how often waiting players are matched again. The allowed rating difference

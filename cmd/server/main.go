@@ -27,12 +27,12 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/example/cardgame-backend/swagger"
+	_ "github.com/Mupk0/cardsGo/swagger"
 
-	"github.com/example/cardgame-backend/internal/auth"
-	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/util"
-	"github.com/example/cardgame-backend/internal/ws"
+	"github.com/Mupk0/cardsGo/internal/auth"
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardsGo/internal/ws"
 
 	httpSwagger "github.com/swaggo/http-swagger"
 )

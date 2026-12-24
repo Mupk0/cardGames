@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
-	gm "github.com/example/cardgame-backend/internal/game"
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/db"
+	gm "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 var (

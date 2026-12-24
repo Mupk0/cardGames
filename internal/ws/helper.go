@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/auth"
-	"github.com/example/cardgame-backend/internal/db"
-	gameLogic "github.com/example/cardgame-backend/internal/game"
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/auth"
+	"github.com/Mupk0/cardsGo/internal/db"
+	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/gorilla/websocket"
 )
 

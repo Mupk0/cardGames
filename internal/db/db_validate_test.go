@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	gameLogic "github.com/example/cardgame-backend/internal/game"
+	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 )
 
 func TestValidateGameModelForPersistence_nil(t *testing.T) {

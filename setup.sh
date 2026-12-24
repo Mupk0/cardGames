@@ -56,6 +56,6 @@ echo "  go build -o server ./cmd/server"
 echo "  ./server"
 echo ""
 echo "The server will be available at: http://localhost:8080"
-echo "WebSocket endpoint: ws://localhost:8080/ws?player_id=YOUR_ID"
+echo "WebSocket endpoint: ws://localhost:8080/ws?token=ACCESS_JWT (the token comes from POST /api/login)"
 
 

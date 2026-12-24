@@ -4,7 +4,7 @@ package auth
 type RegisterRequest struct {
 	Username string `json:"username" example:"player_one" description:"3–20 chars, letters, digits, underscore"`
 	Email    string `json:"email,omitempty" example:"user@example.com" description:"optional, unique if set"`
-	Password string `json:"password" example:"secretpass" description:"min 6 characters"`
+	Password string `json:"password" example:"secretpass" description:"8–72 characters"`
 }
 
 // LoginRequest is the JSON body for POST /api/login.
@@ -13,11 +13,17 @@ type LoginRequest struct {
 	Password string `json:"password" example:"secretpass"`
 }
 
+// RefreshRequest is the JSON body for POST /api/refresh.
+type RefreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
 // AuthSuccessData is returned in JSONResponse.data on successful auth.
 type AuthSuccessData struct {
-	Token    string `json:"token" example:"eyJhbGciOiJIUzI1NiIs..." description:"JWT (HS256), 24h"`
-	UserID   string `json:"user_id" example:"550e8400-e29b-41d4-a716-446655440000"`
-	Username string `json:"username" example:"player_one"`
+	Token        string `json:"token" example:"eyJhbGciOiJIUzI1NiIs..." description:"access JWT (HS256), 15 minutes by default"`
+	RefreshToken string `json:"refresh_token" description:"opaque, replaced on every refresh"`
+	UserID       string `json:"user_id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Username     string `json:"username" example:"player_one"`
 }
 
 // AuthSuccessResponse documents a successful auth JSON response.

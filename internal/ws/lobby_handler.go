@@ -4,12 +4,12 @@ package ws
 import (
 	"context"
 
-	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 // handleSetReady processes a player's ready status update in the lobby.
-// This is still supported for backward compatibility, but players are auto-ready when they connect.
+// Players join the lobby not ready; "ready": true starts the search for an opponent.
 func handleSetReady(ctx context.Context, playerID string, ready bool) {
 	if ready {
 		activeID, err := GetActiveGameForPlayer(ctx, playerID)

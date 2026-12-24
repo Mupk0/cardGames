@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
+	"github.com/Mupk0/cardsGo/internal/db"
 )
 
 const (

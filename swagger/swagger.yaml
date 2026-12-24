@@ -2,6 +2,8 @@ basePath: /
 definitions:
   internal_auth.AuthSuccessData:
     properties:
+      refresh_token:
+        type: string
       token:
         example: eyJhbGciOiJIUzI1NiIs...
         type: string
@@ -36,6 +38,11 @@ definitions:
         type: string
       username:
         example: player_one
+        type: string
+    type: object
+  internal_auth.RefreshRequest:
+    properties:
+      refresh_token:
         type: string
     type: object
   internal_auth.RegisterRequest:
@@ -99,6 +106,45 @@ paths:
           schema:
             $ref: '#/definitions/internal_auth.ErrorResponse'
       summary: Login
+      tags:
+      - auth
+  /api/refresh:
+    post:
+      consumes:
+      - application/json
+      description: 'Exchanges a refresh token for a new pair of tokens; the old refresh
+        token stops working. Rate limit: 30 requests/minute per IP.'
+      parameters:
+      - description: Refresh token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.AuthSuccessResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_auth.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_auth.ErrorResponse'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/internal_auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_auth.ErrorResponse'
+      summary: Refresh tokens
       tags:
       - auth
   /api/register:

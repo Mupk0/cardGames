@@ -14,7 +14,7 @@
 | `type` | Допустимые ключи JSON | Примечания |
 |--------|-------------------------|------------|
 | `set_ready` | `type`, `ready` | `ready`: логическое значение или строки `"true"` / `"false"` |
-| `play_card` | `type`, `card`, при необходимости `card_index`, `defending_card`, `attack_card` | `card`: ранг+масть, например `AS`, `10H`. При защите — `attack_card` и т.д. |
+| `play_card` | `type`, `card`, `attack_card`, `card_index`, `defending_card` | `card`: ранг+масть, например `AS`, `10H`. При защите обязателен `attack_card` — какую карту бьёте. `card_index` и `defending_card` допускаются, но не используются |
 | `end_turn` | только `type` | |
 | `get_game_state` | `type`, при необходимости `game_id` | Непустой `game_id` должен соответствовать формату идентификатора игры на сервере |
 | `give_up` | только `type` | |

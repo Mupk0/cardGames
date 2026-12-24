@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
+	"github.com/Mupk0/cardsGo/internal/db"
 )
 
 func TestSessionCheckIsCached(t *testing.T) {

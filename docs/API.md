@@ -45,7 +45,7 @@
 
 | | |
 |---|---|
-| **Rate limit** | 5 запросов в минуту с одного IP (по `RemoteAddr` или первому значению `X-Forwarded-For`). При превышении: `429`, текст `Rate limit exceeded. Please try again later.` |
+| **Rate limit** | 5 запросов в минуту с одного IP (по `RemoteAddr`, а при `TRUST_PROXY=true` — по первому значению `X-Forwarded-For`). При превышении: `429`, текст `Rate limit exceeded. Please try again later.` |
 | **Content-Type** | `application/json` |
 
 **Тело запроса:**
@@ -53,7 +53,7 @@
 | Поле | Тип | Обязательно | Описание |
 |------|-----|-------------|----------|
 | `username` | string | да | 3–20 символов, только `[a-zA-Z0-9_]` |
-| `password` | string | да | минимум 6 символов |
+| `password` | string | да | 8–72 символа |
 | `email` | string | нет | опционально |
 
 **Успех (`201`):**
@@ -192,9 +192,10 @@
 1. Клиент: `POST /api/login` или `POST /api/register` → `token`, `user_id`.
 2. Клиент: WebSocket `/ws?token=...`.
 3. Если **нет** активной незавершённой партии:
-   - сервер добавляет игрока в лобби (готовность выставляется при подключении);
+   - сервер добавляет игрока в лобби **неготовым**;
    - всем подключённым уходит **`lobby_update`** с актуальным списком;
-   - через небольшую задержку сервер пытается стартовать игру при **≥ 2** готовых в лобби.
+   - чтобы начать поиск соперника, клиент шлёт `{ "type": "set_ready", "ready": true }`;
+   - сервер подбирает пары по рейтингу каждые 2 секунды и при изменениях в лобби: допустимая разница начинается с 50 и растёт на 50 каждые 10 секунд ожидания, максимум 400.
 4. Если игра стартовала:
    - каждому участнику: **`new_game`** с `game_id`;
    - затем **`game_state`** (полное состояние, своё поле `hand` у каждого).
@@ -215,7 +216,7 @@
 
 #### Сценарий D: лобби вручную
 
-- `{ "type": "set_ready", "ready": true|false }` — обновить готовность, снова **`lobby_update`**, возможен старт игры (как при первом подключении).
+- `{ "type": "set_ready", "ready": true|false }` — начать или остановить поиск соперника, снова **`lobby_update`**. Во время активной партии `ready: true` отклоняется.
 - `{ "type": "leave_lobby" }` — выход из лобби, обновление флагов в БД, **`lobby_update`** остальным.
 
 #### Сценарий E: ходы в партии
@@ -229,7 +230,7 @@
 
 #### Сценарий F: профиль
 
-- `{ "type": "get_user_info" }` → `{ "type": "user_info", "data": { "user_id", "username", "email", "wins", "losses" } }`.
+- `{ "type": "get_user_info" }` → `{ "type": "user_info", "data": { "user_id", "username", "email", "wins", "losses", "rating" } }`.
 
 ### Входящие сообщения (клиент → сервер)
 
@@ -237,8 +238,8 @@
 
 | `type` | Поля | Описание |
 |--------|------|----------|
-| `set_ready` | `ready`: boolean **или** строка `"true"` / `"false"` | Обновить готовность в лобби; при достаточном числе готовых может быть запущена игра. |
-| `play_card` | `card` (обязательно) — строка карты; опционально `card_index` (неотрицательное целое, в JSON часто приходит как number); опционально `defending_card` — строка карты | Игровой ход (атака, добор к атаке или защита в зависимости от фазы). |
+| `set_ready` | `ready`: boolean **или** строка `"true"` / `"false"` | Начать или остановить поиск соперника. |
+| `play_card` | `card` (обязательно) — карта, которой ходят; `attack_card` — карта атаки, которую нужно побить (**обязательно при защите**); `card_index` и `defending_card` допускаются, но не используются | Выбор карты для атаки или защита, в зависимости от фазы. |
 | `end_turn` | — | Завершить фазу атаки (проверки на сервере). |
 | `get_game_state` | опционально `game_id` — непустая строка, `[a-zA-Z0-9_-]+`, длина ≤ 100 | Запросить отправку `game_state` для игры. Без непустого `game_id` обработчик не срабатывает. |
 | `give_up` | — | Сдаться. |
@@ -256,10 +257,10 @@
 | `type` | Поля | Описание |
 |--------|------|----------|
 | `new_game` | `game_id` | Назначена / нужно отобразить партию с этим id. |
-| `lobby_update` | `lobby_players` — массив объектов | Элементы: `id`, `username`, `ready`, `wins`, `losses`. |
+| `lobby_update` | `lobby_players` — массив объектов | Элементы: `id`, `username`, `ready`, `wins`, `losses`, `rating`. |
 | `game_state` | см. таблицу ниже | Персонализировано: массив `hand` только для получателя. |
 | `error` | `message` | Ошибка или отказ в операции. |
-| `user_info` | `data`: `user_id`, `username`, `email`, `wins`, `losses` | Ответ на `get_user_info`. |
+| `user_info` | `data`: `user_id`, `username`, `email`, `wins`, `losses`, `rating` | Ответ на `get_user_info`. |
 | `active_game` | `data.game_id` | Ответ на `get_active_game`; может быть пустой строкой, если активной игры нет. |
 
 **Структура `game_state`:**
@@ -281,7 +282,7 @@
 | `pending_attacks_count` | number | Количество выбранных карт, приходит обоим |
 | `players` | array | `{ "id", "username", "hand_size" }` |
 | `finished` | boolean | Партия окончена |
-| `winner` | string | id победителя (если применимо) |
+| `winner` | string | id **проигравшего** (название поля историческое). Пустая строка, пока партия идёт, и при ничьей (`finished: true`) |
 | `elapsed_time` | number | Секунды с начала партии |
 | `turn_elapsed_time` | number | Секунды текущего хода |
 | `last_defended_pair` | object? | `{ "attack_card", "defend_card" }` — последняя успешная защита |
@@ -298,11 +299,12 @@ sequenceDiagram
     HTTP-->>C: token, user_id
 
     C->>WS: Connect ?token=JWT
-    WS-->>C: lobby_update / new_game + game_state
+    WS-->>C: lobby_update (или game_state активной партии)
 
     alt Лобби
-        C->>WS: set_ready
+        C->>WS: set_ready (ready: true)
         WS-->>C: lobby_update
+        WS-->>C: new_game + game_state
     end
 
     alt Игра
@@ -321,7 +323,7 @@ sequenceDiagram
 1. Выполнить `POST /api/register` или `POST /api/login`, сохранить `token`, `refresh_token` и `user_id`. До истечения access JWT при необходимости вызывать `POST /api/refresh` с телом `{"refresh_token":"..."}`.
 2. Открыть WebSocket на `/ws` с актуальным access JWT.
 3. Обрабатывать push-события: `lobby_update`, `new_game`, `game_state`, `error`.
-4. Отправлять игровые команды в зависимости от `phase` в последнем `game_state`.
+4. Для поиска соперника отправить `set_ready` с `ready: true`. Отправлять игровые команды в зависимости от `phase` в последнем `game_state`.
 5. Для синхронизации после сбоев: `get_active_game`, затем при необходимости `get_game_state` с **непустым** `game_id`.
 
 ---

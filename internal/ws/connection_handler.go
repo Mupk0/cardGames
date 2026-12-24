@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/auth"
-	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/auth"
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/gorilla/websocket"
 	"golang.org/x/time/rate"
 )
@@ -260,7 +260,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	if err := db.LobbyUpsert(ctx, playerID, false); err != nil {
 		util.LogError("Error upserting player to lobby", err, "player_id", playerID)
 	} else {
-		util.LogInfo("Player joined lobby and set as ready", "player_id", playerID)
+		util.LogInfo("Player joined lobby", "player_id", playerID)
 	}
 	// Broadcast lobby update to all connected players
 	broadcastLobby(ctx)
@@ -465,7 +465,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 
 			switch t {
 			case "set_ready":
-				// Players are auto-ready when they connect, but this message is still supported
+				// A player joins the lobby not ready; the search starts with this message
 				ready, ok := m["ready"].(bool)
 				if !ok {
 					// Try to parse as string "true"/"false"

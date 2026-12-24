@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	gameLogic "github.com/example/cardgame-backend/internal/game"
-	"github.com/example/cardgame-backend/internal/util"
+	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/lib/pq"
 )
 

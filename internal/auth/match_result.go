@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/example/cardgame-backend/internal/rating"
+	"github.com/Mupk0/cardsGo/internal/rating"
 	"github.com/lib/pq"
 )
 

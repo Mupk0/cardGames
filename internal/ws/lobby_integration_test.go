@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/auth"
-	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/lobby"
+	"github.com/Mupk0/cardsGo/internal/auth"
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/lobby"
 	"github.com/gorilla/websocket"
 )
 

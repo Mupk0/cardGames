@@ -143,7 +143,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 
 	wsMaxMsgPerSec := 20.0
 	if v := strings.TrimSpace(getenv("WS_MAX_MESSAGES_PER_SEC")); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 {
 			wsMaxMsgPerSec = f
 		}
 	}

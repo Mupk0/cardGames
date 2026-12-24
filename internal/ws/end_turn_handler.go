@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
-	gameLogic "github.com/example/cardgame-backend/internal/game"
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/db"
+	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 // handleEndTurn commits the attacker's pending cards to the board and switches to defend phase

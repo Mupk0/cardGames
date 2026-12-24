@@ -103,3 +103,20 @@ func TestLoadConfigFromEnv_jwtPreviousTooShort(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestLoadConfigFromEnv_messageRateLimit(t *testing.T) {
+	for value, want := range map[string]float64{"": 20, "0": 0, "2.5": 2.5, "-1": 20, "abc": 20} {
+		cfg, err := loadConfigFromEnv(func(k string) string {
+			if k == "WS_MAX_MESSAGES_PER_SEC" {
+				return value
+			}
+			return ""
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.WSMaxMessagesPerSec != want {
+			t.Errorf("WS_MAX_MESSAGES_PER_SEC=%q: got %v, want %v", value, cfg.WSMaxMessagesPerSec, want)
+		}
+	}
+}

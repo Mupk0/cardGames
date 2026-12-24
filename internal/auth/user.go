@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/util"
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"

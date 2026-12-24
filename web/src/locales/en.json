@@ -18,7 +18,7 @@
   "auth.regEmailLabel": "Email (optional):",
   "auth.regEmailPlaceholder": "your@email.com",
   "auth.regPasswordLabel": "Password:",
-  "auth.regPasswordPlaceholder": "Min 6 characters",
+  "auth.regPasswordPlaceholder": "Min 8 characters",
   "auth.registerBtn": "✅ Register",
   "auth.backToLoginBtn": "← Back to Login",
   "auth.loggedInAs": "Logged in as:",
@@ -113,7 +113,7 @@
   "validation.usernameMax": "Username must be less than 20 characters",
   "validation.usernameChars": "Username can only contain letters, numbers, underscores, and hyphens",
   "validation.passwordRequired": "Password is required",
-  "validation.passwordMin": "Password must be at least 6 characters",
+  "validation.passwordMin": "Password must be at least 8 characters",
 
   "password.strength.tooShort": "Too Short",
   "password.strength.weak": "Weak",

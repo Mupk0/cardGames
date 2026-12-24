@@ -4,8 +4,8 @@ package ws
 import (
 	"context"
 
-	"github.com/example/cardgame-backend/internal/auth"
-	"github.com/example/cardgame-backend/internal/db"
+	"github.com/Mupk0/cardsGo/internal/auth"
+	"github.com/Mupk0/cardsGo/internal/db"
 )
 
 // handleGetUserInfo sends the current user's information via WebSocket.

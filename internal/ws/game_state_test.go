@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
-	gameLogic "github.com/example/cardgame-backend/internal/game"
+	"github.com/Mupk0/cardsGo/internal/db"
+	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 )
 
 func TestDealCardsToPlayers(t *testing.T) {

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
-	gameLogic "github.com/example/cardgame-backend/internal/game"
-	"github.com/example/cardgame-backend/internal/lobby"
+	"github.com/Mupk0/cardsGo/internal/db"
+	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/lobby"
 	"github.com/gorilla/websocket"
 )
 

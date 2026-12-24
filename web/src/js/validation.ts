@@ -64,7 +64,7 @@ export function validatePassword(password) {
         };
     }
     
-    if (password.length < 6) {
+    if (password.length < 8) {
         return { 
             isValid: false, 
             message: t("validation.passwordMin"),
@@ -80,6 +80,18 @@ export function validatePassword(password) {
         message: '',
         strength: strength
     };
+}
+
+/**
+ * Validates the password on the login form. The length is not checked: accounts created before the
+ * minimum was raised may have shorter passwords.
+ * @param {string} password - Password to validate
+ * @returns {object} Validation result with isValid and message
+ */
+export function validateLoginPassword(password: string) {
+    return password
+        ? { isValid: true, message: '' }
+        : { isValid: false, message: t("validation.passwordRequired") };
 }
 
 /**
@@ -223,7 +235,7 @@ export function validateLoginForm() {
     const password = document.getElementById("loginPassword")?.value || '';
     
     const usernameValidation = validateUsername(username);
-    const passwordValidation = validatePassword(password);
+    const passwordValidation = validateLoginPassword(password);
     
     showFieldError('loginUsername', usernameValidation.message);
     showFieldError('loginPassword', passwordValidation.message);

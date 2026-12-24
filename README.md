@@ -43,12 +43,8 @@
 | [docs/websocket_messages.md](docs/websocket_messages.md) | Поля и типы сообщений WebSocket (клиент → сервер и сервер → клиент). |
 | [docs/SECURITY_FIXES.md](docs/SECURITY_FIXES.md) | Меры безопасности и конфигурация, отражённые в коде. |
 | [docs/STRUCTURED_LOGGING.md](docs/STRUCTURED_LOGGING.md) | Структурированное логирование и использование `internal/util/logger.go`. |
-| [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | **Точки роста:** подтверждённые проблемы, приоритеты и порядок работ. |
+| [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | **Точки роста:** единый список проблем, идей и планов сервера и клиента. |
 | [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) | Что хранится в БД, что в памяти, как восстанавливается партия. |
-| [docs/PROPOSED_CHANGES.md](docs/PROPOSED_CHANGES.md) | Предложения аудита с примерами кода: безопасность, архитектура, производительность. |
-| [docs/FRONTEND_ROADMAP.md](docs/FRONTEND_ROADMAP.md) | Состояние и планы веб-клиента. |
-| [docs/RECOMMENDED_OPTIMIZATIONS.md](docs/RECOMMENDED_OPTIMIZATIONS.md) | Дорожная карта: масштабирование, производительность, наблюдаемость, тесты. |
-| [docs/CODE_REVIEW_IMPROVEMENTS.md](docs/CODE_REVIEW_IMPROVEMENTS.md) | Краткий обзор кодовой базы и приоритетные улучшения. |
 
 Полное описание эндпоинтов и полей игры — в **`docs/API.md`**.
 
@@ -220,4 +216,4 @@ make setup      # БД и миграции
 
 ## Лицензия
 
-MIT (файл `LICENSE` в репозиторий пока не добавлен).
+[MIT](LICENSE).

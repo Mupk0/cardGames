@@ -16,6 +16,7 @@ import {
     debounce,
     validateUsername,
     validateEmail,
+    validateLoginPassword,
     validatePassword,
     showFieldError,
     updatePasswordStrength
@@ -266,14 +267,14 @@ export function initFormValidation() {
     if (loginPassword) {
         const debouncedValidate = debounce(() => {
             const value = loginPassword.value;
-            const validation = validatePassword(value);
+            const validation = validateLoginPassword(value);
             showFieldError('loginPassword', validation.message);
         }, 300);
         
         loginPassword.addEventListener('input', debouncedValidate);
         loginPassword.addEventListener('blur', () => {
             const value = loginPassword.value;
-            const validation = validatePassword(value);
+            const validation = validateLoginPassword(value);
             showFieldError('loginPassword', validation.message);
         });
     }

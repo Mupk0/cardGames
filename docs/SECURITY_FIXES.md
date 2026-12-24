@@ -62,4 +62,4 @@ curl http://localhost:8080/health
 
 ## Опциональные следующие шаги
 
-- Метрики (Prometheus), OpenTelemetry, расширенные health-эндпоинты — см. **`docs/RECOMMENDED_OPTIMIZATIONS.md`**.
+- Метрики (Prometheus), OpenTelemetry, расширенные health-эндпоинты — см. **`docs/IMPROVEMENTS.md`**.

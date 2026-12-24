@@ -1,4 +1,4 @@
-module github.com/example/cardgame-backend
+module github.com/Mupk0/cardsGo
 
 go 1.25.0
 
