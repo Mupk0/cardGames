@@ -17,6 +17,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/lobby"
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
 
@@ -405,5 +406,65 @@ func TestConnectionRequiresValidToken(t *testing.T) {
 		if _, code := dialToken(t, url, token); code != http.StatusUnauthorized {
 			t.Errorf("%s token: %d, want 401", name, code)
 		}
+	}
+}
+
+func TestConnectWithTicket(t *testing.T) {
+	creds := map[string]string{"username": "it_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16], "password": "correct-password"}
+	url := startServer(t)
+	token, _, userID := signIn(t, auth.RegisterHandler, creds)
+	t.Cleanup(func() { _, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, userID) })
+
+	requestTicket := func(method, authorization string) (int, string) {
+		req := httptest.NewRequest(method, "/api/ws-ticket", nil)
+		req.Header.Set("Authorization", authorization)
+		rec := httptest.NewRecorder()
+		TicketHandler(rec, req)
+		var resp struct {
+			Data struct {
+				Ticket string `json:"ticket"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		return rec.Code, resp.Data.Ticket
+	}
+	connect := func(query string) int {
+		c, resp, err := websocket.DefaultDialer.Dial(url+query, nil)
+		if err == nil {
+			_ = c.Close()
+		}
+		if resp == nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+
+	code, ticket := requestTicket(http.MethodPost, "Bearer "+token)
+	if code != http.StatusOK || ticket == "" || strings.Contains(ticket, token) {
+		t.Fatalf("ticket: %d %q", code, ticket)
+	}
+	if got := connect("?ticket=" + ticket); got != http.StatusSwitchingProtocols {
+		t.Errorf("first use: %d", got)
+	}
+	if got := connect("?ticket=" + ticket); got != http.StatusUnauthorized {
+		t.Errorf("second use: %d", got)
+	}
+	if got := connect("?token=" + token); got != http.StatusUnauthorized {
+		t.Errorf("access token in the address: %d", got)
+	}
+	for _, authorization := range []string{"", "Bearer ", "Bearer abc", token} {
+		if code, ticket := requestTicket(http.MethodPost, authorization); code != http.StatusUnauthorized || ticket != "" {
+			t.Errorf("Authorization %q: %d", authorization, code)
+		}
+	}
+	if code, _ := requestTicket(http.MethodGet, "Bearer "+token); code != http.StatusMethodNotAllowed {
+		t.Errorf("GET: %d", code)
+	}
+
+	// A login elsewhere ends the session that an unused ticket belongs to
+	_, unused := requestTicket(http.MethodPost, "Bearer "+token)
+	signIn(t, auth.LoginHandler, creds)
+	if got := connect("?ticket=" + unused); got != http.StatusUnauthorized {
+		t.Errorf("ticket of a replaced session: %d", got)
 	}
 }

@@ -124,10 +124,8 @@ func InitWebSocketUpgrader(allowedOrigins []string) {
 }
 
 // WebSocketHandler handles WebSocket connection upgrades and manages the connection lifecycle.
-// It validates JWT tokens, upgrades HTTP connections to WebSocket, and starts
-// goroutines for reading messages and sending pings. The token can be provided
-// either as a query parameter (?token=...) or in the Authorization header.
-// JWT token is required - no backward compatibility with player_id.
+// It authenticates the player (see extractPlayerID), upgrades HTTP connections to WebSocket, and starts
+// goroutines for reading messages and sending pings.
 func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	if !tasks.begin() {
 		http.Error(w, "Server is shutting down", http.StatusServiceUnavailable)
@@ -141,7 +139,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	playerID, tokenString, err := extractPlayerID(r)
 
 	if err != nil {
-		util.LogError("Error extracting player ID", err)
+		util.LogWarnContext(ctx, "WebSocket sign-in refused", "ip", WSClientIP(r), "error", err)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
@@ -152,14 +150,14 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	oldForProbe := connections.connections[playerID]
 	connections.Unlock()
 	if !wsProbeIP(clientIP, oldForProbe) {
-		util.LogWarn("WebSocket per-IP connection limit exceeded", "ip", clientIP, "player_id", playerID)
+		util.LogWarnContext(ctx, "WebSocket per-IP connection limit exceeded", "ip", clientIP, "player_id", playerID)
 		http.Error(w, "Too many connections from this address. Try again later.", http.StatusTooManyRequests)
 		return
 	}
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		util.LogError("WebSocket upgrade error", err, "player_id", playerID)
+		util.LogErrorContext(ctx, "WebSocket upgrade error", err, "player_id", playerID)
 		return
 	}
 
@@ -201,6 +199,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	wsCommitIP(replaced, clientIP)
 
 	defer cleanupConnection(playerID, connID)
+	util.LogInfoContext(ctx, "WebSocket connected", "player_id", playerID, "ip", clientIP)
 
 	// Cancel any pending disconnect timer if player reconnects
 	wasReconnecting := false
@@ -209,7 +208,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		timer.Stop()
 		delete(pendingDisconnects.timers, playerID)
 		wasReconnecting = true
-		util.LogInfo("Player reconnected, cancelled pending disconnect", "player_id", playerID)
+		util.LogInfoContext(ctx, "Player reconnected, cancelled pending disconnect", "player_id", playerID)
 	}
 	pendingDisconnects.Unlock()
 
@@ -217,7 +216,7 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	// This handles the case where reconnection happens before the disconnect timer is set
 	if hadExistingConnection && !wasReconnecting {
 		wasReconnecting = true
-		util.LogDebug("Detected reconnection from existing connection", "player_id", playerID)
+		util.LogDebugContext(ctx, "Detected reconnection from existing connection", "player_id", playerID)
 	}
 
 	// Update connected flag in database
@@ -237,14 +236,14 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		// Verify the game is not finished (double-check)
 		gameState, err := db.LoadGame(ctx, activeGameID)
 		if err != nil {
-			util.LogError("Error loading game on reconnect", err, "player_id", playerID, "game_id", activeGameID)
+			util.LogErrorContext(ctx, "Error loading game on reconnect", err, "player_id", playerID, "game_id", activeGameID)
 			// Fall through to lobby
 		} else if gameState.Finished {
-			util.LogWarn("Player tried to reconnect to finished game", "player_id", playerID, "game_id", activeGameID)
+			util.LogWarnContext(ctx, "Player tried to reconnect to finished game", "player_id", playerID, "game_id", activeGameID)
 			// Fall through to lobby
 		} else {
 			// Player has an active non-finished game, send game state immediately
-			util.LogInfo("Player reconnected to active game", "player_id", playerID, "game_id", activeGameID, "was_reconnecting", wasReconnecting)
+			util.LogInfoContext(ctx, "Player reconnected to active game", "player_id", playerID, "game_id", activeGameID, "was_reconnecting", wasReconnecting)
 
 			// Send the state before subscribing: subscribeForWebSocketEvents blocks until the
 			// connection closes. new_game is not sent, because the game is not new and
@@ -258,9 +257,9 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 
 	// No active game or game is finished - add to lobby
 	if err := db.LobbyUpsert(ctx, playerID, false); err != nil {
-		util.LogError("Error upserting player to lobby", err, "player_id", playerID)
+		util.LogErrorContext(ctx, "Error upserting player to lobby", err, "player_id", playerID)
 	} else {
-		util.LogInfo("Player joined lobby", "player_id", playerID)
+		util.LogInfoContext(ctx, "Player joined lobby", "player_id", playerID)
 	}
 	// Broadcast lobby update to all connected players
 	broadcastLobby(ctx)
@@ -277,23 +276,23 @@ func checkAccessTokenState(ctx context.Context, playerID string) accessTokenStat
 	connections.Unlock()
 
 	if conn == nil {
-		util.LogWarn("Connection not found for access token check", "player_id", playerID)
+		util.LogWarnContext(ctx, "Connection not found for access token check", "player_id", playerID)
 		return accessTokenOK
 	}
 
 	if conn.Token == "" {
-		util.LogWarn("JWT token missing for connection", "player_id", playerID)
+		util.LogWarnContext(ctx, "JWT token missing for connection", "player_id", playerID)
 		return accessTokenExpiredOrInvalid
 	}
 
 	claims, err := auth.ValidateToken(conn.Token)
 	if err != nil {
-		util.LogWarn("JWT token expired or invalid", "player_id", playerID, "error", err)
+		util.LogWarnContext(ctx, "JWT token expired or invalid", "player_id", playerID, "error", err)
 		return accessTokenExpiredOrInvalid
 	}
 
 	if err := auth.ValidateAccessSession(ctx, db.Conn, claims.UserID, claims.AuthSessionID); err != nil {
-		util.LogWarn("JWT session invalidated", "player_id", playerID, "error", err)
+		util.LogWarnContext(ctx, "JWT session invalidated", "player_id", playerID, "error", err)
 		return accessTokenSessionReplaced
 	}
 
@@ -302,7 +301,7 @@ func checkAccessTokenState(ctx context.Context, playerID string) accessTokenStat
 
 // disconnectRateLimited closes the connection after repeated message rate violations.
 func disconnectRateLimited(ctx context.Context, playerID string) {
-	util.LogWarn("Disconnecting user due to message rate limit", "player_id", playerID)
+	util.LogWarnContext(ctx, "Disconnecting user due to message rate limit", "player_id", playerID)
 	connections.Lock()
 	conn := connections.connections[playerID]
 	var expectID int64
@@ -325,7 +324,7 @@ func disconnectRateLimited(ctx context.Context, playerID string) {
 // disconnectExpiredUser disconnects a user whose JWT token has expired.
 // It closes the WebSocket connection with a specific close code that the frontend can detect.
 func disconnectExpiredUser(ctx context.Context, playerID string) {
-	util.LogInfo("Disconnecting user due to expired JWT token", "player_id", playerID)
+	util.LogInfoContext(ctx, "Disconnecting user due to expired JWT token", "player_id", playerID)
 
 	connections.Lock()
 	conn := connections.connections[playerID]
@@ -356,7 +355,7 @@ func disconnectExpiredUser(ctx context.Context, playerID string) {
 
 // disconnectSessionReplacedUser closes the connection when the account logged in elsewhere (auth_session_id bumped).
 func disconnectSessionReplacedUser(ctx context.Context, playerID string) {
-	util.LogInfo("Disconnecting user due to session replaced (login elsewhere)", "player_id", playerID)
+	util.LogInfoContext(ctx, "Disconnecting user due to session replaced (login elsewhere)", "player_id", playerID)
 
 	connections.Lock()
 	conn := connections.connections[playerID]
@@ -406,13 +405,14 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 	go func() {
 		defer close(done)
 		rateStrikes := 0
+		var action int64
 		// Use the raw connection for reading (reading is safe without mutex as it's single-threaded per connection)
 		// The SafeConnect mutex is only needed for writes which can happen concurrently
 		for {
 			// Check for context cancellation
 			select {
 			case <-ctx.Done():
-				util.LogDebug("Context cancelled, stopping message reader", "player_id", playerID)
+				util.LogDebugContext(ctx, "Context cancelled, stopping message reader", "player_id", playerID)
 				return
 			default:
 			}
@@ -420,10 +420,13 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
 				if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-					util.LogError("WebSocket read error", err, "player_id", playerID)
+					util.LogErrorContext(ctx, "WebSocket read error", err, "player_id", playerID)
 				}
 				return
 			}
+
+			action++
+			ctx := util.WithAction(ctx, action)
 
 			if msgLimiter != nil && !msgLimiter.Allow() {
 				rateStrikes++
@@ -439,20 +442,20 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 			var m WebSocketMessage
 			// Use standard json.Unmarshal for incoming messages (less frequent than outgoing)
 			if err := json.Unmarshal(msg, &m); err != nil {
-				util.LogError("Error unmarshalling message", err, "player_id", playerID)
+				util.LogErrorContext(ctx, "Error unmarshalling message", err, "player_id", playerID)
 				sendErrorToPlayer(ctx, playerID, "Message must be valid JSON (a single object such as {\"type\":\"play_card\", ...})")
 				continue
 			}
 
 			// Validate message structure and fields
 			if err := ValidateWebSocketMessage(m); err != nil {
-				util.LogWarn("Invalid message received", "player_id", playerID, "error", err, "message", m)
+				util.LogWarnContext(ctx, "Invalid message received", "player_id", playerID, "error", err, "message", m)
 				sendErrorToPlayer(ctx, playerID, err.Error())
 				continue
 			}
 
 			t := m["type"].(string)
-			util.LogDebug("Received message", "player_id", playerID, "message_type", t)
+			util.LogDebugContext(ctx, "Received message", "player_id", playerID, "message_type", t)
 
 			switch checkAccessTokenState(ctx, playerID) {
 			case accessTokenSessionReplaced:
@@ -480,7 +483,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 			case "play_card":
 				handlePlayCard(ctx, playerID, m)
 			case "end_turn":
-				util.LogDebug("Handling end_turn", "player_id", playerID)
+				util.LogDebugContext(ctx, "Handling end_turn", "player_id", playerID)
 				handleEndTurn(ctx, playerID)
 			case "get_game_state":
 				// Validation already done in ValidateWebSocketMessage
@@ -497,7 +500,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 			case "get_active_game":
 				handleGetActiveGame(ctx, playerID)
 			default:
-				util.LogWarn("Unknown message type", "player_id", playerID, "message_type", t, "message", m)
+				util.LogWarnContext(ctx, "Unknown message type", "player_id", playerID, "message_type", t, "message", m)
 			}
 		}
 	}()
@@ -506,7 +509,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 	for {
 		select {
 		case <-ctx.Done():
-			util.LogDebug("Context cancelled, stopping ping ticker", "player_id", playerID)
+			util.LogDebugContext(ctx, "Context cancelled, stopping ping ticker", "player_id", playerID)
 			return
 		case <-done:
 			return
@@ -529,7 +532,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 
 			c.Mu.Lock()
 			if err := c.Conn.WriteControl(websocket.PingMessage, []byte{}, time.Now().Add(wsConfig.WriteWait)); err != nil {
-				util.LogError("Error sending ping", err, "player_id", playerID)
+				util.LogErrorContext(ctx, "Error sending ping", err, "player_id", playerID)
 				c.Mu.Unlock()
 				return
 			}
@@ -541,7 +544,7 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 // updatePlayerConnected updates the connected status of a player in the database.
 func updatePlayerConnected(ctx context.Context, playerID string, connected bool) {
 	if err := db.UpdatePlayerConnected(ctx, playerID, connected); err != nil {
-		util.LogError("Error updating connected flag", err, "player_id", playerID, "connected", connected)
+		util.LogErrorContext(ctx, "Error updating connected flag", err, "player_id", playerID, "connected", connected)
 	}
 }
 
@@ -592,9 +595,9 @@ func cleanupConnection(playerID string, expectConnID int64) {
 		// This prevents the player from being matched while disconnected
 		ctx := context.Background()
 		if err := db.LobbyRemove(ctx, playerID); err != nil {
-			util.LogError("Error removing player from lobby on disconnect", err, "player_id", playerID)
+			util.LogErrorContext(ctx, "Error removing player from lobby on disconnect", err, "player_id", playerID)
 		} else {
-			util.LogInfo("Player removed from lobby immediately on disconnect", "player_id", playerID)
+			util.LogInfoContext(ctx, "Player removed from lobby immediately on disconnect", "player_id", playerID)
 			// Broadcast lobby update so other players see the change
 			broadcastLobby(ctx)
 		}
@@ -630,9 +633,9 @@ func cleanupConnectionWithoutClose(playerID string, expectConnID int64) {
 		// This prevents the player from being matched while disconnected
 		ctx := context.Background()
 		if err := db.LobbyRemove(ctx, playerID); err != nil {
-			util.LogError("Error removing player from lobby on disconnect", err, "player_id", playerID)
+			util.LogErrorContext(ctx, "Error removing player from lobby on disconnect", err, "player_id", playerID)
 		} else {
-			util.LogInfo("Player removed from lobby immediately on disconnect", "player_id", playerID)
+			util.LogInfoContext(ctx, "Player removed from lobby immediately on disconnect", "player_id", playerID)
 			// Broadcast lobby update so other players see the change
 			broadcastLobby(ctx)
 		}
@@ -672,48 +675,37 @@ func scheduleLobbyRemoval(playerID string) {
 	util.LogInfo("Player disconnected, grace period started", "player_id", playerID, "grace_period", wsConfig.ReconnectGracePeriod)
 }
 
-// extractPlayerID extracts and validates the player ID from the HTTP request.
-// It requires a JWT token from query parameter or Authorization header,
-// validates it, and returns the user ID and token.
-// JWT token is required - no backward compatibility with player_id.
-// Returns: (playerID, tokenString, error)
+// extractPlayerID authenticates the request by a one-time ticket (?ticket=..., for browsers) or by an
+// access token in the Authorization header. Returns the player ID and the access token.
 func extractPlayerID(r *http.Request) (string, string, error) {
-	// Try to get JWT token from query or header
-	tokenString := r.URL.Query().Get("token")
-	if tokenString == "" {
-		authHeader := r.Header.Get("Authorization")
-		if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-			tokenString = authHeader[7:]
+	token := bearerToken(r)
+	if id := r.URL.Query().Get("ticket"); id != "" {
+		var ok bool
+		if token, ok = redeemTicket(id); !ok {
+			return "", "", fmt.Errorf("the ticket is invalid, expired or already used; request a new one")
 		}
 	}
-
-	// JWT token is required
-	if tokenString == "" {
-		return "", "", fmt.Errorf("JWT token required: provide token as query parameter (?token=...) or Authorization header (Bearer ...)")
-	}
-
-	// Validate token
-	claims, err := auth.ValidateToken(tokenString)
-	if err != nil && claims != nil {
-		// Token was parsed but invalid (expired, etc.)
-		return claims.UserID, "", fmt.Errorf("invalid JWT token: %w", err)
-	}
-
+	playerID, err := authenticateToken(r.Context(), token)
 	if err != nil {
-		// Token couldn't be parsed at all
-		return "", "", fmt.Errorf("invalid JWT token: %w", err)
+		return "", "", err
 	}
+	return playerID, token, nil
+}
 
+// authenticateToken checks an access token and its session and returns the user ID.
+func authenticateToken(ctx context.Context, token string) (string, error) {
+	if token == "" {
+		return "", fmt.Errorf("access token required: use the Authorization header (Bearer ...) or a ticket from POST /api/ws-ticket (?ticket=...)")
+	}
+	claims, err := auth.ValidateToken(token)
+	if err != nil {
+		return "", fmt.Errorf("invalid JWT token: %w", err)
+	}
 	if err := util.ValidatePlayerID(claims.UserID); err != nil {
-		return "", "", fmt.Errorf("your session has an invalid account id; please sign in again")
+		return "", fmt.Errorf("your session has an invalid account id; please sign in again")
 	}
-
-	if err := auth.ValidateAccessSession(r.Context(), db.Conn, claims.UserID, claims.AuthSessionID); err != nil {
-		return "", "", fmt.Errorf("invalid JWT token: session has ended; please sign in again")
+	if err := auth.ValidateAccessSession(ctx, db.Conn, claims.UserID, claims.AuthSessionID); err != nil {
+		return "", fmt.Errorf("invalid JWT token: session has ended; please sign in again")
 	}
-
-	util.LogInfo("WebSocket connection authenticated", "username", claims.Username, "user_id", claims.UserID)
-	// Note: prefer sending the token via Authorization header over the query string —
-	// query parameters are recorded in server access logs and browser history.
-	return claims.UserID, tokenString, nil
+	return claims.UserID, nil
 }

@@ -8,7 +8,7 @@ import "./styles.css";
 import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
 import { initDragAndDrop } from "./js/dragDrop";
-import { initFormValidation, login, logout, register, restoreSession, showLogin, showRegister } from "./js/auth";
+import { initFormValidation, login, register, restoreSession, showLogin, showRegister, signOut } from "./js/auth";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
 import { rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
@@ -54,7 +54,7 @@ bindClick("backToLoginBtn", () => {
   showLogin();
 });
 bindClick("logoutBtn", () => {
-  void logout();
+  signOut();
 });
 bindClick("rejoinGameBtn", () => {
   void rejoinGame();
@@ -103,7 +103,7 @@ document.addEventListener("visibilitychange", async () => {
       const { log } = await import("./js/utils");
       log("🔄 Connection lost, attempting to reconnect...");
       if (state.gameState.gameId) {
-        connectWebSocket();
+        void connectWebSocket();
       }
     } else if (state.socket.readyState === WebSocket.OPEN && state.gameState.gameId) {
       const gid = state.gameState.gameId;

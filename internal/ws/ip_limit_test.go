@@ -4,13 +4,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 func TestWSClientIP_noTrust(t *testing.T) {
-	prev := wsTrustProxy
-	InitWSClientIPTrust(false)
-	t.Cleanup(func() { wsTrustProxy = prev })
-
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.168.0.1:4444"
 	req.Header.Set("X-Forwarded-For", "9.9.9.9")
@@ -20,14 +18,13 @@ func TestWSClientIP_noTrust(t *testing.T) {
 }
 
 func TestWSClientIP_trustForwarded(t *testing.T) {
-	prev := wsTrustProxy
-	InitWSClientIPTrust(true)
-	t.Cleanup(func() { wsTrustProxy = prev })
+	util.SetTrustedProxies(1)
+	t.Cleanup(func() { util.SetTrustedProxies(0) })
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.168.0.1:4444"
 	req.Header.Set("X-Forwarded-For", "8.8.8.8, 1.1.1.1")
-	if got := WSClientIP(req); got != "8.8.8.8" {
+	if got := WSClientIP(req); got != "1.1.1.1" {
 		t.Fatalf("got %q", got)
 	}
 }

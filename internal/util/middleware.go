@@ -4,6 +4,7 @@ package util
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -12,12 +13,17 @@ type contextKey string
 
 const requestIDKey contextKey = "request_id"
 
-// trustProxyForRateLimit mirrors config TRUST_PROXY for ClientIP in rate limiting.
-var trustProxyForRateLimit bool
-
-// SetRateLimitTrustProxy sets whether X-Forwarded-For is trusted for per-IP rate limits.
-func SetRateLimitTrustProxy(trust bool) {
-	trustProxyForRateLimit = trust
+// validRequestID limits ids received from clients, because they end up in logs.
+func validRequestID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("-_.", c) {
+			return false
+		}
+	}
+	return true
 }
 
 // RequestIDMiddleware adds a unique request ID to each HTTP request.
@@ -25,7 +31,7 @@ func SetRateLimitTrustProxy(trust bool) {
 func RequestIDMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := r.Header.Get("X-Request-ID")
-		if requestID == "" {
+		if !validRequestID(requestID) {
 			requestID = uuid.New().String()
 		}
 
@@ -46,6 +52,7 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
+			w.Header().Add("Vary", "Origin")
 
 			// Check if origin is allowed
 			if origin != "" && originMap[origin] {
@@ -70,7 +77,7 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 func RateLimitMiddleware(limiter *RateLimiter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := ClientIP(r, trustProxyForRateLimit)
+			ip := RequestIP(r)
 
 			if !limiter.Allow(ip) {
 				http.Error(w, "Rate limit exceeded. Please try again later.", http.StatusTooManyRequests)
@@ -82,14 +89,34 @@ func RateLimitMiddleware(limiter *RateLimiter) func(http.Handler) http.Handler {
 	}
 }
 
-// SecurityHeadersMiddleware adds defensive HTTP headers to every response.
-func SecurityHeadersMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		next.ServeHTTP(w, r)
-	})
+const (
+	// contentSecurityPolicy lets pages run only scripts and connections of this server, so an injected
+	// script cannot be loaded and cannot send data elsewhere. 'self' includes ws(s) of the same host.
+	contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	// Swagger UI is a third-party page with inline scripts and styles.
+	swaggerSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+)
+
+// SecurityHeadersMiddleware adds defensive HTTP headers to every response. With https it also tells
+// browsers to use only HTTPS for this host.
+func SecurityHeadersMiddleware(https bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			if strings.HasPrefix(r.URL.Path, "/swagger/") {
+				h.Set("Content-Security-Policy", swaggerSecurityPolicy)
+			} else {
+				h.Set("Content-Security-Policy", contentSecurityPolicy)
+			}
+			if https {
+				h.Set("Strict-Transport-Security", "max-age=31536000")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // MaxBodySizeMiddleware limits the size of request bodies to prevent abuse.

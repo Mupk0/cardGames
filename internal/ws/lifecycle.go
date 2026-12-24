@@ -87,7 +87,7 @@ func Shutdown(ctx context.Context) error {
 	}
 	connections.Unlock()
 
-	util.LogInfo("Closing WebSocket connections", "count", len(open))
+	util.LogInfoContext(ctx, "Closing WebSocket connections", "count", len(open))
 	closeMsg := websocket.FormatCloseMessage(websocket.CloseServiceRestart, "Server is restarting")
 	for _, c := range open {
 		// Both calls are safe to make while another goroutine is writing to the connection.

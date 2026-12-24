@@ -45,7 +45,7 @@ func GetGameStateMetrics() GameStateMetrics {
 	finished, err := db.FilterFinishedGames(ctx, gameIDs)
 	if err != nil {
 		// Report all games in memory as active
-		util.LogWarn("Could not query finished games for metrics", "error", err)
+		util.LogWarnContext(ctx, "Could not query finished games for metrics", "error", err)
 	}
 	metrics.FinishedGamesCount = len(finished)
 	metrics.ActiveGamesCount = metrics.TotalGamesCount - metrics.FinishedGamesCount
@@ -106,7 +106,7 @@ func cleanupFinishedGames() {
 	gameIDs := slices.Collect(maps.Keys(snapshotGameStates()))
 	finishedGameIDs, err := db.FilterFinishedGames(ctx, gameIDs)
 	if err != nil {
-		util.LogWarn("Error getting finished games for cleanup", "error", err)
+		util.LogWarnContext(ctx, "Error getting finished games for cleanup", "error", err)
 		return
 	}
 
@@ -122,7 +122,7 @@ func cleanupFinishedGames() {
 	gameStates.Unlock()
 
 	if removedCount > 0 {
-		util.LogInfo("Cleaned up finished games from memory", "removed_count", removedCount)
+		util.LogInfoContext(ctx, "Cleaned up finished games from memory", "removed_count", removedCount)
 	}
 }
 

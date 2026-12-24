@@ -18,31 +18,31 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	connections.Unlock()
 
 	if c == nil {
-		util.LogWarn("Player not connected in handleGiveUp", "player_id", playerID)
+		util.LogWarnContext(ctx, "Player not connected in handleGiveUp", "player_id", playerID)
 		return
 	}
 
 	// Find active game
 	gameState, gameID, unlock := lockPlayerGame(ctx, playerID)
 	if gameState == nil {
-		util.LogWarn("Player not in any active game", "player_id", playerID)
+		util.LogWarnContext(ctx, "Player not in any active game", "player_id", playerID)
 		sendErrorToPlayer(ctx, playerID, "No active game found")
 		return
 	}
 	defer unlock()
-	util.LogInfo("Processing give up", "player_id", playerID, "game_id", gameID)
+	util.LogInfoContext(ctx, "Processing give up", "player_id", playerID, "game_id", gameID)
 
 	// Check if already finished
 	if gameState.Finished {
 		// The opponent finished the game first and has already broadcast the result.
-		util.LogInfo("Give up ignored: game already finished", "player_id", playerID, "game_id", gameID)
+		util.LogInfoContext(ctx, "Give up ignored: game already finished", "player_id", playerID, "game_id", gameID)
 		return
 	}
 
 	// Find player in game
 	givingUpPlayer := findPlayerInGame(gameState, playerID)
 	if givingUpPlayer == nil {
-		util.LogWarn("Player not found in game", "player_id", playerID, "game_id", gameID)
+		util.LogWarnContext(ctx, "Player not found in game", "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(ctx, playerID, "Player not found in game")
 		return
 	}
@@ -50,7 +50,7 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	// Process give up
 	loserID := playerID
 	if err := finishGame(ctx, gameID, gameState, loserID); err != nil {
-		util.LogError("Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
+		util.LogErrorContext(ctx, "Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
 		sendErrorToPlayer(ctx, playerID, "Error processing give up")
 		return
 	}
@@ -70,10 +70,10 @@ func handleGiveUp(ctx context.Context, playerID string) {
 		case <-time.After(50 * time.Millisecond):
 		}
 		broadcastGameState(ctx, p.ID, gameState)
-		util.LogDebug("Broadcasting final state", "game_id", gameID, "player_id", p.ID)
+		util.LogDebugContext(ctx, "Broadcasting final state", "game_id", gameID, "player_id", p.ID)
 	}
 	// Broadcast lobby update to all remaining connected players
 	broadcastLobby(ctx)
 
-	util.LogInfo("Give up processed", "player_id", playerID, "game_id", gameID)
+	util.LogInfoContext(ctx, "Give up processed", "player_id", playerID, "game_id", gameID)
 }

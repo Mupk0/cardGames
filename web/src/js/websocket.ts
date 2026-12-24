@@ -1,11 +1,11 @@
 // WebSocket module — wire encode/decode live in @wsproto (single place to swap format).
 
 import { decodeServerWebSocketFrame, encodeClientMessage } from "@wsproto";
-import { gameWebSocketUrl } from "../env";
+import { apiUrl, gameWebSocketUrl } from "../env";
 import type { LobbyPlayer, ServerGameStatePayload } from "../gameTypes";
 import { SERVER_MESSAGE_TYPES } from "../wsConstants";
 import type { ClientJSONMessage } from "../wsConstants";
-import { logout, tryRefreshSession } from "./auth";
+import { logout, refreshSession } from "./auth";
 import { handleError as handleErrorCentralized, ErrorCategory, ErrorSeverity } from "./errorHandler";
 import { updateGameState } from "./game";
 import {
@@ -36,7 +36,7 @@ export function reconnectWebSocketAfterAccessRefresh(): void {
     reconnectAfterAccessTokenRefresh = true;
     s.close(1000, "access token refreshed");
   } else {
-    connectWebSocket();
+    void connectWebSocket();
   }
 }
 
@@ -56,7 +56,79 @@ interface ServerMessage {
   [key: string]: unknown;
 }
 
-export function connectWebSocket(): void {
+let requestingTicket = false;
+
+type TicketResult = { ticket: string } | "unauthorized" | "unavailable";
+
+/** Browsers cannot send the access token in a WebSocket header, so it is exchanged for a one-time ticket. */
+async function requestTicket(): Promise<TicketResult> {
+  try {
+    const response = await fetch(apiUrl("/api/ws-ticket"), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${state.authToken}` },
+    });
+    if (response.status === 401) {
+      return "unauthorized";
+    }
+    const ticket = response.ok ? (await response.json()).data?.ticket : undefined;
+    return ticket ? { ticket } : "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** Like requestTicket, but renews an expired session once. */
+async function requestTicketWithRefresh(): Promise<TicketResult> {
+  const result = await requestTicket();
+  if (result !== "unauthorized") {
+    return result;
+  }
+  log("🔒 Access token rejected — attempting refresh");
+  const refreshed = await refreshSession();
+  if (refreshed === "renewed") {
+    return requestTicket();
+  }
+  return refreshed === "rejected" ? "unauthorized" : "unavailable";
+}
+
+function endExpiredSession(): void {
+  resetRetryState();
+  state.sessionExpired = true;
+  handleErrorCentralized(
+    new Error("Session expired"),
+    ErrorCategory.AUTHENTICATION,
+    ErrorSeverity.HIGH,
+    {},
+    true
+  );
+  logout(true);
+}
+
+function scheduleReconnect(): void {
+  if (!state.authToken || state.sessionExpired) {
+    return;
+  }
+  retryConnection(
+    () => {
+      if (
+        state.authToken &&
+        !state.sessionExpired &&
+        (!state.socket || state.socket.readyState === WebSocket.CLOSED)
+      ) {
+        log("🔄 Attempting to reconnect...");
+        void connectWebSocket();
+      }
+    },
+    () => {
+      log("✅ Connection restored successfully");
+    },
+    () => {
+      log("❌ Failed to reconnect after all attempts");
+    }
+  );
+}
+
+export async function connectWebSocket(): Promise<void> {
   if (!state.authToken) {
     log("⚠️ Cannot connect: no authentication token");
     return;
@@ -74,15 +146,39 @@ export function connectWebSocket(): void {
     return;
   }
 
-  log("🔌 Connecting to server for session management...");
-  const wsUrl = gameWebSocketUrl(state.authToken);
-  state.socket = new WebSocket(wsUrl);
+  if (requestingTicket) {
+    log("⏳ Connection in progress...");
+    return;
+  }
 
-  let connectionOpened = false;
-  let connectionErrorOccurred = false;
+  log("🔌 Connecting to server for session management...");
+  const playerId = state.playerId;
+  requestingTicket = true;
+  let result: TicketResult;
+  try {
+    result = await requestTicketWithRefresh();
+  } finally {
+    requestingTicket = false;
+  }
+  if (!state.authToken) {
+    return; // logged out meanwhile
+  }
+  if (state.playerId !== playerId) {
+    return connectWebSocket(); // another account signed in meanwhile
+  }
+  if (result === "unauthorized") {
+    endExpiredSession();
+    return;
+  }
+  if (result === "unavailable") {
+    log("❌ Server is unavailable");
+    scheduleReconnect();
+    return;
+  }
+
+  state.socket = new WebSocket(gameWebSocketUrl(result.ticket));
 
   state.socket.onopen = () => {
-    connectionOpened = true;
     log("✅ Connected to server");
     resetRetryState();
     syncConnectionBadge();
@@ -107,7 +203,6 @@ export function connectWebSocket(): void {
   };
 
   state.socket.onerror = (error: Event) => {
-    connectionErrorOccurred = true;
     handleErrorCentralized(
       error,
       ErrorCategory.NETWORK,
@@ -126,7 +221,7 @@ export function connectWebSocket(): void {
     if (takeReconnectAfterAccessTokenRefresh()) {
       log("🔁 Reconnecting after access token refresh");
       resetRetryState();
-      connectWebSocket();
+      void connectWebSocket();
       return;
     }
 
@@ -146,73 +241,13 @@ export function connectWebSocket(): void {
     }
 
     if (event.code === 4001) {
-      log("🔒 Access token expired (4001) — attempting refresh");
+      log("🔒 Access token expired (4001)");
       resetRetryState();
-      void (async () => {
-        const renewed = await tryRefreshSession();
-        if (renewed) {
-          log("✅ Session renewed via refresh token");
-          state.sessionExpired = false;
-          connectWebSocket();
-          return;
-        }
-        state.sessionExpired = true;
-        handleErrorCentralized(
-          new Error("Session expired"),
-          ErrorCategory.AUTHENTICATION,
-          ErrorSeverity.HIGH,
-          { closeCode: event.code, reason: event.reason },
-          true
-        );
-        logout(true);
-      })();
+      void connectWebSocket(); // renews the session
       return;
     }
 
-    if ((event.code === 1006 || event.code === 1002) && !connectionOpened && connectionErrorOccurred) {
-      log("🔒 Connection failed - likely unauthorized (invalid or missing token)");
-      resetRetryState();
-      state.sessionExpired = true;
-      handleErrorCentralized(
-        new Error("Authentication failed"),
-        ErrorCategory.AUTHENTICATION,
-        ErrorSeverity.HIGH,
-        { closeCode: event.code, reason: event.reason },
-        true
-      );
-      logout(true);
-      return;
-    }
-
-    if (state.authToken && !state.sessionExpired) {
-      resetRetryState();
-
-      retryConnection(
-        () => {
-          if (
-            state.authToken &&
-            !state.sessionExpired &&
-            (!state.socket || state.socket.readyState === WebSocket.CLOSED)
-          ) {
-            log("🔄 Attempting to reconnect...");
-            connectWebSocket();
-          }
-        },
-        () => {
-          log("✅ Connection restored successfully");
-        },
-        (error: Error) => {
-          log("❌ Failed to reconnect after all attempts");
-          handleErrorCentralized(
-            error,
-            ErrorCategory.NETWORK,
-            ErrorSeverity.HIGH,
-            { action: "reconnect_exhausted" },
-            true
-          );
-        }
-      );
-    }
+    scheduleReconnect();
   };
 }
 

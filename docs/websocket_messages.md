@@ -1,6 +1,6 @@
 # Форматы сообщений WebSocket
 
-Подключение: **`GET /ws`** с **access** JWT — в query `?token=<JWT>` или заголовок `Authorization: Bearer <JWT>`.
+Подключение: **`GET /ws`** с одноразовым тикетом `?ticket=<тикет>` (`POST /api/ws-ticket`, для браузера) или с **access** JWT в заголовке `Authorization: Bearer <JWT>`.
 
 - Кадры: **текстовый** JSON в UTF-8. Максимальный размер одного входящего сообщения задаётся конфигом (**`WS_MAX_MESSAGE_SIZE`**, по умолчанию 512 байт).
 - **Частота входящих сообщений** (token bucket на соединение): **`WS_MAX_MESSAGES_PER_SEC`** и **`WS_MESSAGE_BURST`** (по умолчанию 20 сообщений/с и burst 40; при **`WS_MAX_MESSAGES_PER_SEC=0`** лимит отключён). При злоупотреблении соединение могут закрыть с **кодом 4002**.

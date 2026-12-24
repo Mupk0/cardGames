@@ -31,7 +31,7 @@ func runMatchmaker(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			util.LogInfo("Matchmaker stopped")
+			util.LogInfoContext(ctx, "Matchmaker stopped")
 			return
 		case <-ticker.C:
 			startMatches(ctx)
@@ -58,13 +58,13 @@ func startMatches(ctx context.Context) {
 	gameIDs, err := lobby.TryStartGame()
 	if err != nil {
 		// Some games may have been started before the error: their players still must be notified.
-		util.LogError("Error trying to start game", err)
+		util.LogErrorContext(ctx, "Error trying to start game", err)
 	}
 	for _, gameID := range gameIDs {
-		util.LogInfo("Game started, notifying players", "game_id", gameID)
+		util.LogInfoContext(ctx, "Game started, notifying players", "game_id", gameID)
 		gameState, err := db.LoadGame(ctx, gameID)
 		if err != nil {
-			util.LogError("Error reloading game", err, "game_id", gameID)
+			util.LogErrorContext(ctx, "Error reloading game", err, "game_id", gameID)
 			continue
 		}
 		if gameState.Finished {

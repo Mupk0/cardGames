@@ -3,6 +3,8 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/Mupk0/cardsGo/internal/db"
@@ -33,84 +35,57 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Method not allowed",
-		})
+		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 
 	var req struct {
-		Username string `json:"username"`
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Username  string `json:"username"`
+		Email     string `json:"email"`
+		Password  string `json:"password"`
+		UseCookie bool   `json:"use_cookie"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Request body must be JSON with username, password, and optional email",
-		})
+		writeError(w, http.StatusBadRequest, "Request body must be JSON with username, password, and optional email")
+		return
+	}
+
+	if req.UseCookie && !isJSONRequest(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 
 	// Create user
 	user, err := CreateUser(req.Username, req.Email, req.Password)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: err.Error(),
-		})
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	ctx := r.Context()
 	sid, err := GetAuthSessionID(ctx, db.Conn, user.ID)
 	if err != nil {
-		util.LogError("Error reading auth session after registration", err, "user_id", user.ID)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to issue session",
-		})
+		util.LogErrorContext(r.Context(), "Error reading auth session after registration", err, "user_id", user.ID)
+		writeError(w, http.StatusInternalServerError, "Failed to issue session")
 		return
 	}
 
 	token, err := GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
-		util.LogError("Error generating token during registration", err, "user_id", user.ID, "username", user.Username)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to generate token",
-		})
+		util.LogErrorContext(r.Context(), "Error generating token during registration", err, "user_id", user.ID, "username", user.Username)
+		writeError(w, http.StatusInternalServerError, "Failed to generate token")
 		return
 	}
 
 	refreshRaw, err := CreateRefreshToken(ctx, db.Conn, user.ID)
 	if err != nil {
-		util.LogError("Error creating refresh token during registration", err, "user_id", user.ID)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to issue session",
-		})
+		util.LogErrorContext(r.Context(), "Error creating refresh token during registration", err, "user_id", user.ID)
+		writeError(w, http.StatusInternalServerError, "Failed to issue session")
 		return
 	}
 
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(JSONResponse{
-		Status: "ok",
-		Data: map[string]interface{}{
-			"token":         token,
-			"refresh_token": refreshRaw,
-			"user_id":       user.ID,
-			"username":      user.Username,
-		},
-	})
+	writeSession(w, r, http.StatusCreated, "register", user, token, refreshRaw, req.UseCookie)
 }
 
 // LoginHandler handles user login requests.
@@ -131,93 +106,69 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Method not allowed",
-		})
+		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 
 	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
+		Username  string `json:"username"`
+		Password  string `json:"password"`
+		UseCookie bool   `json:"use_cookie"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Request body must be JSON with username and password",
-		})
+		writeError(w, http.StatusBadRequest, "Request body must be JSON with username and password")
+		return
+	}
+
+	if req.UseCookie && !isJSONRequest(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 
 	// Authenticate user
 	user, err := AuthenticateUser(db.Conn, req.Username, req.Password)
+	if errors.Is(err, ErrInvalidCredentials) {
+		// The entered username is not logged: people sometimes type the password there.
+		util.LogWarnContext(r.Context(), "Login failed", "ip", util.RequestIP(r))
+		writeError(w, http.StatusUnauthorized, "Invalid credentials")
+		return
+	}
 	if err != nil {
-		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Invalid credentials",
-		})
+		util.LogErrorContext(r.Context(), "Login failed because of a server error", err)
+		writeError(w, http.StatusInternalServerError, "Could not sign in; please try again")
 		return
 	}
 
 	ctx := r.Context()
 	if err := RevokeAllRefreshTokensForUser(ctx, db.Conn, user.ID); err != nil {
-		util.LogError("Error revoking refresh tokens on login", err, "user_id", user.ID)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to issue session",
-		})
+		util.LogErrorContext(r.Context(), "Error revoking refresh tokens on login", err, "user_id", user.ID)
+		writeError(w, http.StatusInternalServerError, "Failed to issue session")
 		return
 	}
 
 	sid, err := BumpAuthSessionID(ctx, db.Conn, user.ID)
 	if err != nil {
-		util.LogError("Error bumping auth session on login", err, "user_id", user.ID)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to issue session",
-		})
+		util.LogErrorContext(r.Context(), "Error bumping auth session on login", err, "user_id", user.ID)
+		writeError(w, http.StatusInternalServerError, "Failed to issue session")
 		return
 	}
 
 	token, err := GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
-		util.LogError("Error generating token during login", err, "user_id", user.ID, "username", user.Username)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to generate token",
-		})
+		util.LogErrorContext(r.Context(), "Error generating token during login", err, "user_id", user.ID, "username", user.Username)
+		writeError(w, http.StatusInternalServerError, "Failed to generate token")
 		return
 	}
 
 	refreshRaw, err := CreateRefreshToken(ctx, db.Conn, user.ID)
 	if err != nil {
-		util.LogError("Error creating refresh token during login", err, "user_id", user.ID)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to issue session",
-		})
+		util.LogErrorContext(r.Context(), "Error creating refresh token during login", err, "user_id", user.ID)
+		writeError(w, http.StatusInternalServerError, "Failed to issue session")
 		return
 	}
 
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(JSONResponse{
-		Status: "ok",
-		Data: map[string]interface{}{
-			"token":         token,
-			"refresh_token": refreshRaw,
-			"user_id":       user.ID,
-			"username":      user.Username,
-		},
-	})
+	writeSession(w, r, http.StatusOK, "login", user, token, refreshRaw, req.UseCookie)
 }
 
 // RefreshHandler exchanges a refresh token for a new access token and rotated refresh token.
@@ -238,79 +189,120 @@ func RefreshHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Method not allowed",
-		})
+		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 
-	var req struct {
-		RefreshToken string `json:"refresh_token"`
+	raw, useCookie, ok := readRefreshToken(w, r)
+	if !ok {
+		return
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.RefreshToken == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "JSON body with refresh_token is required",
-		})
+	if raw == "" {
+		writeError(w, http.StatusBadRequest, "refresh_token is required in the JSON body or in the cookie")
 		return
 	}
 
 	ctx := r.Context()
 
-	userID, newRefresh, err := RotateRefreshToken(ctx, db.Conn, req.RefreshToken)
+	userID, newRefresh, err := RotateRefreshToken(ctx, db.Conn, raw)
+	if errors.Is(err, ErrInvalidRefreshToken) {
+		// The cookie is not cleared: another tab may have just replaced it with a valid one.
+		util.LogWarnContext(ctx, "Refresh refused", "ip", util.RequestIP(r), "reason", err)
+		writeError(w, http.StatusUnauthorized, "Invalid or expired refresh token")
+		return
+	}
 	if err != nil {
-		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Invalid or expired refresh token",
-		})
+		util.LogErrorContext(ctx, "Refresh failed because of a server error", err)
+		writeError(w, http.StatusInternalServerError, "Could not renew the session; please try again")
 		return
 	}
 
 	user, err := GetUserByID(db.Conn, userID)
 	if err != nil {
-		util.LogError("Refresh: user lookup failed", err, "user_id", userID)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to load user",
-		})
+		util.LogErrorContext(r.Context(), "Refresh: user lookup failed", err, "user_id", userID)
+		writeError(w, http.StatusInternalServerError, "Failed to load user")
 		return
 	}
 
 	sid, err := GetAuthSessionID(ctx, db.Conn, user.ID)
 	if err != nil {
-		util.LogError("Refresh: auth session lookup failed", err, "user_id", user.ID)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to generate token",
-		})
+		util.LogErrorContext(r.Context(), "Refresh: auth session lookup failed", err, "user_id", user.ID)
+		writeError(w, http.StatusInternalServerError, "Failed to generate token")
 		return
 	}
 
 	access, err := GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
-		util.LogError("Refresh: access token generation failed", err, "user_id", user.ID)
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(JSONResponse{
-			Status:  "error",
-			Message: "Failed to generate token",
-		})
+		util.LogErrorContext(r.Context(), "Refresh: access token generation failed", err, "user_id", user.ID)
+		writeError(w, http.StatusInternalServerError, "Failed to generate token")
 		return
 	}
 
+	writeSession(w, r, http.StatusOK, "refresh", user, access, newRefresh, useCookie)
+}
+
+// readRefreshToken takes the token from the JSON body or, if it is not there, from the cookie. The new
+// token must be returned the same way, unless the client asks to move it to the cookie. If ok is false,
+// the error has already been sent.
+func readRefreshToken(w http.ResponseWriter, r *http.Request) (raw string, useCookie, ok bool) {
+	var req struct {
+		RefreshToken string `json:"refresh_token"`
+		UseCookie    bool   `json:"use_cookie"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "Request body must be JSON")
+		return "", false, false
+	}
+	raw, useCookie = req.RefreshToken, req.UseCookie
+	if raw == "" {
+		if cookie, err := r.Cookie(refreshCookieName); err == nil {
+			raw, useCookie = cookie.Value, true
+		}
+	}
+	if useCookie && !isJSONRequest(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return "", false, false
+	}
+	return raw, useCookie, true
+}
+
+// LogoutHandler revokes the refresh token and removes the cookie.
+//
+//	@Summary		Log out
+//	@Description	Revokes the refresh token from the JSON body or the cookie and removes the cookie. Rate limit: 30 requests/minute per IP, shared with /api/refresh.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		RefreshRequest	false	"Refresh token, if it is not in the cookie"
+//	@Success		200		{object}	JSONResponse
+//	@Failure		400		{object}	ErrorResponse
+//	@Failure		405		{object}	ErrorResponse
+//	@Failure		415		{object}	ErrorResponse
+//	@Failure		500		{object}	ErrorResponse
+//	@Router			/api/logout [post]
+func LogoutHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
+
+	raw, useCookie, ok := readRefreshToken(w, r)
+	if !ok {
+		return
+	}
+	if raw != "" {
+		if err := DeleteRefreshToken(r.Context(), db.Conn, raw); err != nil {
+			util.LogErrorContext(r.Context(), "Error revoking refresh token on logout", err)
+			writeError(w, http.StatusInternalServerError, "Could not log out; please try again")
+			return
+		}
+		util.LogInfoContext(r.Context(), "Refresh token revoked", "event", "logout", "ip", util.RequestIP(r))
+	}
+	if useCookie {
+		setRefreshCookie(w, "", -1)
+	}
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(JSONResponse{
-		Status: "ok",
-		Data: map[string]interface{}{
-			"token":         access,
-			"refresh_token": newRefresh,
-			"user_id":       user.ID,
-			"username":      user.Username,
-		},
-	})
+	_ = json.NewEncoder(w).Encode(JSONResponse{Status: "ok"})
 }

@@ -78,6 +78,63 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/logout": {
+            "post": {
+                "description": "Revokes the refresh token from the JSON body or the cookie and removes the cookie. Rate limit: 30 requests/minute per IP, shared with /api/refresh.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Log out",
+                "parameters": [
+                    {
+                        "description": "Refresh token, if it is not in the cookie",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.RefreshRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.JSONResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/refresh": {
             "post": {
                 "description": "Exchanges a refresh token for a new pair of tokens; the old refresh token stops working. Rate limit: 30 requests/minute per IP.",
@@ -188,6 +245,54 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/ws-ticket": {
+            "post": {
+                "description": "Returns a one-time ticket, valid for 30 seconds, for connecting to /ws?ticket=... Requires ` + "`" + `Authorization: Bearer \u003caccess JWT\u003e` + "`" + `. Rate limit: 60 requests/minute per IP.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "WebSocket ticket",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer \u003caccess JWT\u003e",
+                        "name": "Authorization",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "Returns 200 with body ` + "`" + `ok` + "`" + ` if the database is reachable; 503 otherwise.",
@@ -261,12 +366,31 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_auth.JSONResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "Response data payload"
+                },
+                "message": {
+                    "description": "Error or info message",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Response status: \"ok\" or \"error\"",
+                    "type": "string"
+                }
+            }
+        },
         "internal_auth.LoginRequest": {
             "type": "object",
             "properties": {
                 "password": {
                     "type": "string",
                     "example": "secretpass"
+                },
+                "use_cookie": {
+                    "type": "boolean"
                 },
                 "username": {
                     "type": "string",
@@ -279,6 +403,9 @@ const docTemplate = `{
             "properties": {
                 "refresh_token": {
                     "type": "string"
+                },
+                "use_cookie": {
+                    "type": "boolean"
                 }
             }
         },
@@ -292,6 +419,9 @@ const docTemplate = `{
                 "password": {
                     "type": "string",
                     "example": "secretpass"
+                },
+                "use_cookie": {
+                    "type": "boolean"
                 },
                 "username": {
                     "type": "string",

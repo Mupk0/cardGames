@@ -193,7 +193,7 @@ async function startConnectWebSocket() {
         log("⚠️ Not connected to server, connecting first...");
         // Import dynamically to avoid circular dependency
         const { connectWebSocket: connect } = await import('./websocket');
-        connect();
+        await connect();
         if (state.socket && state.socket.readyState === WebSocket.CLOSED) {
             log("❌ Failed to connect to server");
         }

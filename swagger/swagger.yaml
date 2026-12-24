@@ -31,11 +31,24 @@ definitions:
         example: error
         type: string
     type: object
+  internal_auth.JSONResponse:
+    properties:
+      data:
+        description: Response data payload
+      message:
+        description: Error or info message
+        type: string
+      status:
+        description: 'Response status: "ok" or "error"'
+        type: string
+    type: object
   internal_auth.LoginRequest:
     properties:
       password:
         example: secretpass
         type: string
+      use_cookie:
+        type: boolean
       username:
         example: player_one
         type: string
@@ -44,6 +57,8 @@ definitions:
     properties:
       refresh_token:
         type: string
+      use_cookie:
+        type: boolean
     type: object
   internal_auth.RegisterRequest:
     properties:
@@ -53,6 +68,8 @@ definitions:
       password:
         example: secretpass
         type: string
+      use_cookie:
+        type: boolean
       username:
         example: player_one
         type: string
@@ -106,6 +123,44 @@ paths:
           schema:
             $ref: '#/definitions/internal_auth.ErrorResponse'
       summary: Login
+      tags:
+      - auth
+  /api/logout:
+    post:
+      consumes:
+      - application/json
+      description: 'Revokes the refresh token from the JSON body or the cookie and
+        removes the cookie. Rate limit: 30 requests/minute per IP, shared with /api/refresh.'
+      parameters:
+      - description: Refresh token, if it is not in the cookie
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/internal_auth.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.JSONResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_auth.ErrorResponse'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/internal_auth.ErrorResponse'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/internal_auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_auth.ErrorResponse'
+      summary: Log out
       tags:
       - auth
   /api/refresh:
@@ -180,6 +235,40 @@ paths:
           schema:
             $ref: '#/definitions/internal_auth.ErrorResponse'
       summary: Register a new user
+      tags:
+      - auth
+  /api/ws-ticket:
+    post:
+      description: 'Returns a one-time ticket, valid for 30 seconds, for connecting
+        to /ws?ticket=... Requires `Authorization: Bearer <access JWT>`. Rate limit:
+        60 requests/minute per IP.'
+      parameters:
+      - description: Bearer <access JWT>
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "405":
+          description: Method Not Allowed
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: WebSocket ticket
       tags:
       - auth
   /health:

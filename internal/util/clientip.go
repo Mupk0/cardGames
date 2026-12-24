@@ -7,18 +7,30 @@ import (
 	"strings"
 )
 
+// trustedProxies mirrors config TRUST_PROXY for RequestIP.
+var trustedProxies int
+
+// SetTrustedProxies sets how many reverse proxies stand in front of the server (0 = none).
+func SetTrustedProxies(n int) {
+	trustedProxies = n
+}
+
+// RequestIP returns the client address according to the configured number of trusted proxies.
+func RequestIP(r *http.Request) string {
+	return ClientIP(r, trustedProxies)
+}
+
 // ClientIP returns the client address used for per-IP limits.
-// When trustForwarded is true, the first hop in X-Forwarded-For is used (typical behind a trusted reverse proxy).
-// Otherwise only RemoteAddr is used — clients must not be able to spoof X-Forwarded-For in that mode.
-func ClientIP(r *http.Request, trustForwarded bool) string {
-	if trustForwarded {
-		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			parts := strings.Split(xff, ",")
-			if len(parts) > 0 {
-				ip := strings.TrimSpace(parts[0])
-				if ip != "" {
-					return ip
-				}
+//
+// Every proxy appends the address it received the request from to X-Forwarded-For, so only the last
+// entries, one per trusted proxy, are reliable; everything before them may be forged by the client.
+// Without trusted proxies the header is ignored.
+func ClientIP(r *http.Request, proxies int) string {
+	if proxies > 0 {
+		hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if len(hops) >= proxies {
+			if ip := strings.TrimSpace(hops[len(hops)-proxies]); ip != "" {
+				return ip
 			}
 		}
 	}

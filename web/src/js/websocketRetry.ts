@@ -9,7 +9,7 @@ import { showWarning, showInfo } from "./notifications";
 
 // Retry configuration
 const RETRY_CONFIG = {
-    maxAttempts: 5,
+    maxAttempts: 10,
     initialDelay: 1000, // 1 second
     maxDelay: 30000, // 30 seconds
     backoffMultiplier: 2,
@@ -91,7 +91,8 @@ export function retryConnection(connectFn, onSuccess, onFailure) {
     }
     
     retryTimeoutId = setTimeout(() => {
-        retryAttempts++;
+        const attempt = ++retryAttempts; // reset as soon as the connection opens
+        isRetrying = false; // connectFn schedules the next attempt itself if it fails
         
         try {
             connectFn();
@@ -100,16 +101,13 @@ export function retryConnection(connectFn, onSuccess, onFailure) {
             setTimeout(() => {
                 if (state.socket && state.socket.readyState === WebSocket.OPEN) {
                     // Connection successful
-                    log(`✅ Reconnected successfully after ${retryAttempts} attempt(s)`);
+                    log(`✅ Reconnected successfully after ${attempt} attempt(s)`);
                     showInfo(t("ws.restored"), 3000);
                     resetRetryState();
                     
                     if (onSuccess) {
                         onSuccess();
                     }
-                } else {
-                    // Connection failed, retry again
-                    retryConnection(connectFn, onSuccess, onFailure);
                 }
             }, 1000);
             

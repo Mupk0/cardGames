@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -43,7 +44,8 @@ func main() {
 
 	cfg := util.LoadConfig()
 
-	util.SetRateLimitTrustProxy(cfg.TrustProxy)
+	util.SetTrustedProxies(cfg.TrustedProxies)
+	auth.InitSecureCookies(cfg.HTTPSOnly)
 
 	// Initialize JWT with secrets, TTLs, and key IDs for access tokens
 	auth.InitJWT(auth.JWTOptions{
@@ -60,7 +62,6 @@ func main() {
 	// Initialize WebSocket upgrader with allowed origins
 	ws.InitWebSocketUpgrader(cfg.AllowedOrigins)
 
-	ws.InitWSClientIPTrust(cfg.TrustProxy)
 	ws.InitWSIPConnLimit(cfg.WSMaxConnPerIP)
 
 	// Initialize WebSocket configuration
@@ -82,7 +83,7 @@ func main() {
 		"messages_per_sec", cfg.WSMaxMessagesPerSec,
 		"message_burst", cfg.WSMessageBurst,
 		"max_conn_per_ip", cfg.WSMaxConnPerIP,
-		"trust_proxy", cfg.TrustProxy,
+		"trusted_proxies", cfg.TrustedProxies,
 	)
 
 	// Initialize database
@@ -145,19 +146,19 @@ func main() {
 	refreshHandler := util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(auth.RefreshHandler))
 	mux.Handle("/api/refresh", refreshHandler)
 
+	mux.Handle("/api/logout", util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(auth.LogoutHandler)))
+
+	// One-time tickets for opening a WebSocket from a browser
+	ticketRateLimiter := util.NewRateLimiter(60, time.Minute)
+	mux.Handle("/api/ws-ticket", util.RateLimitMiddleware(ticketRateLimiter)(http.HandlerFunc(ws.TicketHandler)))
+
 	// WebSocket (will check auth in handler)
 	mux.HandleFunc("/ws", ws.WebSocketHandler)
 
-	// Serve Vite-built client when web/dist exists; otherwise ./web (dev without frontend build)
-	staticDir := "./web"
-	if st, err := os.Stat("./web/dist/index.html"); err == nil && !st.IsDir() {
-		staticDir = "./web/dist"
-	}
-	fs := http.FileServer(http.Dir(staticDir))
-	mux.Handle("/", fs)
+	mux.Handle("/", staticHandler("./web/dist"))
 
 	// Apply middleware chain: SecurityHeaders -> RequestID -> MaxBodySize -> CORS
-	handler := util.SecurityHeadersMiddleware(
+	handler := util.SecurityHeadersMiddleware(cfg.HTTPSOnly)(
 		util.RequestIDMiddleware(
 			util.MaxBodySizeMiddleware(cfg.MaxRequestBodySize)(
 				util.CORSMiddleware(cfg.AllowedOrigins)(mux),
@@ -172,6 +173,12 @@ func main() {
 	srv := &http.Server{
 		Addr:    cfg.HTTPAddr,
 		Handler: handler,
+		// Slow clients must not hold connections forever. WebSockets are not affected: the deadlines are
+		// removed when the connection is upgraded.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
 
 	// Graceful shutdown
@@ -209,6 +216,18 @@ func main() {
 	// ListenAndServe returns as soon as shutdown starts
 	<-shutdownDone
 	util.LogInfo("Server stopped")
+}
+
+// staticHandler serves the built web client. Without a build it explains what to do: the sources in web/
+// do not work in a browser and must not be published together with node_modules.
+func staticHandler(dir string) http.Handler {
+	if st, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !st.IsDir() {
+		return http.FileServer(http.Dir(dir))
+	}
+	util.LogWarn("The web client is not built: run `make web-build` and restart the server", "dir", dir)
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "The web client is not built. Run `make web-build` and restart the server.", http.StatusServiceUnavailable)
+	})
 }
 
 // healthCheckHandler provides a health check endpoint for monitoring.

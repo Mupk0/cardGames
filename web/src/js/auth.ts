@@ -29,6 +29,12 @@ const ACCESS_REFRESH_LEAD_MS = 60_000;
 /** If proactive refresh fails, retry once after this delay while the token is still valid. */
 const ACCESS_REFRESH_RETRY_MS = 30_000;
 
+/** Earlier versions kept the refresh token here; now it lives in an HttpOnly cookie. */
+const LEGACY_REFRESH_KEY = "refreshToken";
+
+/** The logout request in progress: a new login must wait, or the late response would drop its cookie. */
+let pendingSignOut: Promise<void> = Promise.resolve();
+
 let accessRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Decode JWT payload `exp` (seconds → ms). No signature verification — scheduling only. */
@@ -61,7 +67,7 @@ function clearAccessTokenRefreshSchedule(): void {
 
 function scheduleAccessTokenRefresh(): void {
     clearAccessTokenRefreshSchedule();
-    if (!state.authToken || !state.refreshToken || state.sessionExpired) {
+    if (!state.authToken || state.sessionExpired) {
         return;
     }
     const expMs = parseJwtExpMs(state.authToken);
@@ -76,7 +82,7 @@ function scheduleAccessTokenRefresh(): void {
 
 async function runProactiveAccessRefresh(): Promise<void> {
     accessRefreshTimer = null;
-    if (!state.authToken || !state.refreshToken || state.sessionExpired) {
+    if (!state.authToken || state.sessionExpired) {
         return;
     }
     const renewed = await tryRefreshSession();
@@ -96,7 +102,7 @@ async function runProactiveAccessRefresh(): Promise<void> {
 /** WebSocket connect after auth — dynamic import avoids auth ↔ websocket circular dependency (see lobby.ts). */
 function scheduleSocketConnect(): void {
     void import('./websocket').then(({ connectWebSocket }) => {
-        connectWebSocket();
+        void connectWebSocket();
     });
 }
 
@@ -115,17 +121,19 @@ export async function register() {
         
         // Use loading utility to manage button state
         return withLoading('registerBtn', async () => {
+            await pendingSignOut;
             const response = await fetch(apiUrl("/api/register"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword })
+                body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword, use_cookie: true }),
+                credentials: "include"
             });
 
             const data = await response.json();
             if (data.status === "ok") {
                 state.sessionExpired = false;
                 state.authToken = data.data.token;
-                state.refreshToken = data.data.refresh_token || '';
+                localStorage.removeItem(LEGACY_REFRESH_KEY);
                 state.playerId = data.data.user_id;
                 state.username = data.data.username;
                 session.save();
@@ -155,17 +163,19 @@ export async function login() {
         
         // Use loading utility to manage button state
         return withLoading('loginBtn', async () => {
+            await pendingSignOut;
             const response = await fetch(apiUrl("/api/login"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: loginUsername, password: loginPassword })
+                body: JSON.stringify({ username: loginUsername, password: loginPassword, use_cookie: true }),
+                credentials: "include"
             });
 
             const data = await response.json();
             if (data.status === "ok") {
                 state.sessionExpired = false;
                 state.authToken = data.data.token;
-                state.refreshToken = data.data.refresh_token || '';
+                localStorage.removeItem(LEGACY_REFRESH_KEY);
                 state.playerId = data.data.user_id;
                 state.username = data.data.username;
                 session.save();
@@ -181,6 +191,25 @@ export async function login() {
     });
 }
 
+/** Logout requested by the user: also revokes the refresh token on the server. */
+export function signOut(): void {
+    const legacy = localStorage.getItem(LEGACY_REFRESH_KEY);
+    pendingSignOut = fetch(apiUrl("/api/logout"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        keepalive: true,
+        body: JSON.stringify(legacy ? { refresh_token: legacy } : {})
+    }).then(
+        (response) => {
+            if (!response.ok) log("⚠️ Could not revoke the session on the server");
+        },
+        () => log("⚠️ Could not revoke the session on the server")
+    );
+    logout();
+}
+
+/** Ends the session in this tab only (see signOut for the logout button). */
 export function logout(isExpired = false) {
     clearAccessTokenRefreshSchedule();
     state.sessionExpired = true;
@@ -195,7 +224,6 @@ export function logout(isExpired = false) {
     }
     
     state.authToken = '';
-    state.refreshToken = '';
     state.playerId = '';
     state.username = '';
     state.gameState.gameId = null;
@@ -337,36 +365,61 @@ export async function restoreSession() {
         log("🔄 Restoring session...");
         state.sessionExpired = false;
         updateAuthUI(true);
-        scheduleAccessTokenRefresh();
+        if (localStorage.getItem(LEGACY_REFRESH_KEY)) {
+            await refreshSession(); // moves the old token into the cookie
+        } else {
+            scheduleAccessTokenRefresh();
+        }
         scheduleSocketConnect();
     }
 }
 
-/** Exchange refresh token for new access + refresh pair. Returns true if session was renewed. */
-export async function tryRefreshSession() {
-    if (!state.refreshToken) {
-        return false;
+/** "rejected" means that the user has to sign in again, "unavailable" that it makes sense to retry. */
+export type RefreshResult = "renewed" | "rejected" | "unavailable";
+
+/** Exchange the refresh token for a new pair, one tab at a time: the token works only once. */
+export async function refreshSession(): Promise<RefreshResult> {
+    // Web Locks exist only on HTTPS and localhost.
+    if (typeof navigator !== "undefined" && navigator.locks) {
+        return navigator.locks.request("cardsgo-refresh", requestRefresh);
     }
+    return requestRefresh();
+}
+
+async function requestRefresh(): Promise<RefreshResult> {
+    const playerId = state.playerId;
+    const legacy = localStorage.getItem(LEGACY_REFRESH_KEY);
     try {
         const response = await fetch(apiUrl("/api/refresh"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
-            body: JSON.stringify({ refresh_token: state.refreshToken })
+            credentials: "include",
+            body: JSON.stringify(legacy ? { refresh_token: legacy, use_cookie: true } : {})
         });
-        const data = await response.json();
-        if (data.status === "ok" && data.data && data.data.token) {
-            state.authToken = data.data.token;
-            if (data.data.refresh_token) {
-                state.refreshToken = data.data.refresh_token;
-            }
-            session.save();
-            scheduleAccessTokenRefresh();
-            return true;
+        if (response.status === 400 || response.status === 401) {
+            localStorage.removeItem(LEGACY_REFRESH_KEY);
+            return "rejected";
         }
+        const data = await response.json();
+        if (!response.ok || !data.data?.token) {
+            return "unavailable";
+        }
+        localStorage.removeItem(LEGACY_REFRESH_KEY);
+        if (!playerId || state.playerId !== playerId || data.data.user_id !== playerId) {
+            // Logged out meanwhile, or another account signed in from another tab of this browser.
+            return "rejected";
+        }
+        state.authToken = data.data.token;
+        session.save();
+        scheduleAccessTokenRefresh();
+        return "renewed";
     } catch (e) {
         log("Refresh request failed: " + e);
+        return "unavailable";
     }
-    return false;
 }
 
+/** Returns true if the session was renewed. */
+export async function tryRefreshSession(): Promise<boolean> {
+    return (await refreshSession()) === "renewed";
+}

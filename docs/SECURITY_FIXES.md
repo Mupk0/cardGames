@@ -12,11 +12,20 @@
 
 ### JWT (access) и сессия
 
-- **`JWT_SECRET`**: минимум 32 символа; в **production** (`ENV` / `ENVIRONMENT` = `production`) пустой секрет недопустим — см. `internal/util/config.go`, `internal/auth/jwt.go`.
+- **`JWT_SECRET`**: минимум 32 символа; в **production** (`ENV` / `ENVIRONMENT` = `production`) недопустимы пустой секрет и прежнее значение из кода. Вне production без секрета берётся случайный, новый при каждом запуске — см. `internal/util/config.go`, `internal/auth/jwt.go`.
 - **`JWT_SECRET_PREVIOUS`**: опционально, для перекрывающей ротации HMAC; валидатор учитывает заголовок токена **`kid`** (`current` / `previous`).
 - Access JWT **короткоживущий** (по умолчанию 15 минут, **`ACCESS_TOKEN_TTL`** в секундах).
 - В claims есть **`auth_sid`**; значение должно совпадать с **`users.auth_session_id`**. При новом логине сессия инкрементируется (`internal/auth/session.go`), старые access для прежнего `auth_sid` сразу перестают приниматься. Текущее значение кэшируется в памяти на 30 секунд; новый логин обновляет кэш немедленно, а ручное изменение в БД подействует в течение этого времени.
 - **`POST /api/refresh`**: обмен opaque **refresh_token** на новую пару access + refresh (ротация в БД). Rate limit **30/мин/IP** — `cmd/server/main.go`, `internal/auth/handlers.go`, `internal/auth/refresh.go`.
+
+- **Refresh-токен в cookie**: с `use_cookie: true` токен приходит только в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api`, при `HTTPS_ONLY` ещё и `Secure`). Запросы с cookie принимаются только с `Content-Type: application/json`, поэтому чужой сайт не может отправить их без разрешения CORS — `internal/auth/session_response.go`.
+- **`POST /api/logout`** отзывает refresh-токен и удаляет cookie.
+
+### Пароли и вход
+
+- bcrypt со стоимостью 12; более слабый хеш заменяется при успешном входе — `internal/auth/user.go`.
+- Для несуществующего пользователя тоже выполняется bcrypt, чтобы время ответа не выдавало имена.
+- В лог пишутся неудачные входы (с IP, без имени и пароля) и каждая выдача refresh-токена (`event`: `register`, `login`, `refresh`).
 
 ### Валидация входных данных
 
@@ -25,18 +34,22 @@
 
 ### Rate limiting и тело запроса
 
-- **`internal/util/ratelimit.go`**: лимиты на **`/api/register`**, **`/api/login`** (5/мин/IP), **`/api/refresh`** (30/мин/IP). IP: `RemoteAddr` или **`X-Forwarded-For`** при **`TRUST_PROXY=true`** (`SetRateLimitTrustProxy` в `main`).
+- **`internal/util/ratelimit.go`**: лимиты на **`/api/register`**, **`/api/login`** (5/мин/IP), **`/api/refresh`** (30/мин/IP). IP: `RemoteAddr` или адрес из **`X-Forwarded-For`**, добавленный доверенным прокси, при **`TRUST_PROXY`** (число прокси, `true` = 1) — `internal/util/clientip.go`.
 - **`MAX_REQUEST_BODY_SIZE`**: `http.MaxBytesReader` — `internal/util/middleware.go` (`MaxBodySizeMiddleware`); при превышении **413**.
 
 ### Прочее HTTP
 
 - **`GET /health`** — ping БД, `cmd/server/main.go`.
-- **`X-Request-ID`** — `RequestIDMiddleware` в `internal/util/middleware.go`.
+- **Заголовки** (`SecurityHeadersMiddleware`): CSP разрешает только скрипты и соединения своего сервера (для Swagger UI — отдельная, мягче), `X-Frame-Options`, `nosniff`; с **`HTTPS_ONLY=true`** — HSTS на год.
+- **Таймауты сервера**: заголовки 10 с, запрос 30 с, ответ 60 с, простой 2 мин — `cmd/server/main.go`. На открытые WebSocket не влияют.
+- **Статика**: раздаётся только `web/dist`; без сборки — ответ 503 с подсказкой.
+- **`X-Request-ID`** — `RequestIDMiddleware` в `internal/util/middleware.go`. Id от клиента принимается, если в нём до 64 символов `[A-Za-z0-9._-]`. В логах WebSocket это `request_id` соединения, `action` — номер сообщения в нём.
+- **БД**: в production `sslmode=disable` запрещён для удалённого хоста; для доверенной сети есть **`DB_ALLOW_PLAINTEXT=true`**.
 - **`DB_QUERY_TIMEOUT`** — контексты запросов: `internal/db/context.go`, использование в `internal/db/db.go`, auth, ws.
 
 ## WebSocket
 
-- Аутентификация только **access JWT** (query или `Authorization: Bearer`).
+- Аутентификация: одноразовый тикет из **`POST /api/ws-ticket`** (30 с, для браузера) или access JWT в `Authorization: Bearer`. JWT в адресе не принимается — `internal/ws/ticket.go`.
 - **Лимит сообщений** на соединение: `golang.org/x/time/rate` в `internal/ws/connection_handler.go` (конфиг из `InitWebSocketConfig` в `main`).
 - **Лимит соединений с одного IP**: `internal/ws/ip_limit.go`; IP согласован с HTTP при **`TRUST_PROXY`**.
 - Коды закрытия приложения: **4001** — истёк access; **4002** — rate limit сообщений; **4003** — замена сессии (новый логин / другой `auth_sid`). Детали в `docs/API.md`.
@@ -45,7 +58,7 @@
 
 Полный список и значения по умолчанию — **`internal/util/config.go`** и таблица в **`docs/API.md`**.
 
-Ключевые: `DATABASE_URL`, `HTTP_ADDR`, `ALLOWED_ORIGINS`, `JWT_SECRET`, `JWT_SECRET_PREVIOUS`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `TRUST_PROXY`, `MAX_REQUEST_BODY_SIZE`, `DB_QUERY_TIMEOUT`, параметры WebSocket и лимитов (`WS_*`, `TURN_TIMEOUT_DURATION`).
+Ключевые: `DATABASE_URL`, `HTTP_ADDR`, `ALLOWED_ORIGINS`, `JWT_SECRET`, `JWT_SECRET_PREVIOUS`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `TRUST_PROXY`, `HTTPS_ONLY`, `DB_ALLOW_PLAINTEXT`, `MAX_REQUEST_BODY_SIZE`, `DB_QUERY_TIMEOUT`, параметры WebSocket и лимитов (`WS_*`, `TURN_TIMEOUT_DURATION`).
 
 ## Документация и спека
 

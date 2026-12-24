@@ -2,8 +2,10 @@
 package util
 
 import (
+	"context"
 	"log/slog"
 	"os"
+	"slices"
 )
 
 var (
@@ -60,4 +62,47 @@ func LogDebug(msg string, fields ...any) {
 		InitLogger()
 	}
 	Logger.Debug(msg, fields...)
+}
+
+const actionKey contextKey = "action"
+
+// WithAction numbers an action within a request, e.g. a message within a WebSocket connection.
+func WithAction(ctx context.Context, n int64) context.Context {
+	return context.WithValue(ctx, actionKey, n)
+}
+
+// contextFields returns ids that link log records of one request (for a WebSocket: of one connection,
+// and of one message in it).
+func contextFields(ctx context.Context, fields []any) []any {
+	if ctx == nil {
+		return fields
+	}
+	fields = slices.Clip(fields)
+	if id, ok := ctx.Value(requestIDKey).(string); ok {
+		fields = append(fields, "request_id", id)
+	}
+	if n, ok := ctx.Value(actionKey).(int64); ok {
+		fields = append(fields, "action", n)
+	}
+	return fields
+}
+
+// LogErrorContext is LogError with request ids from ctx.
+func LogErrorContext(ctx context.Context, msg string, err error, fields ...any) {
+	LogError(msg, err, contextFields(ctx, fields)...)
+}
+
+// LogInfoContext is LogInfo with request ids from ctx.
+func LogInfoContext(ctx context.Context, msg string, fields ...any) {
+	LogInfo(msg, contextFields(ctx, fields)...)
+}
+
+// LogWarnContext is LogWarn with request ids from ctx.
+func LogWarnContext(ctx context.Context, msg string, fields ...any) {
+	LogWarn(msg, contextFields(ctx, fields)...)
+}
+
+// LogDebugContext is LogDebug with request ids from ctx.
+func LogDebugContext(ctx context.Context, msg string, fields ...any) {
+	LogDebug(msg, contextFields(ctx, fields)...)
 }

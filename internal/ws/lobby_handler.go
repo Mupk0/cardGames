@@ -14,7 +14,7 @@ func handleSetReady(ctx context.Context, playerID string, ready bool) {
 	if ready {
 		activeID, err := GetActiveGameForPlayer(ctx, playerID)
 		if err != nil {
-			util.LogError("Error checking active game before set_ready", err, "player_id", playerID)
+			util.LogErrorContext(ctx, "Error checking active game before set_ready", err, "player_id", playerID)
 			sendErrorToPlayer(ctx, playerID, "Could not verify game state; try again")
 			return
 		}
@@ -24,7 +24,7 @@ func handleSetReady(ctx context.Context, playerID string, ready bool) {
 		}
 	}
 	if err := db.LobbyUpsert(ctx, playerID, ready); err != nil {
-		util.LogError("Error updating lobby status", err, "player_id", playerID, "ready", ready)
+		util.LogErrorContext(ctx, "Error updating lobby status", err, "player_id", playerID, "ready", ready)
 	}
 	broadcastLobby(ctx)
 	// Try to start game if enough players are ready
@@ -38,15 +38,15 @@ func handleLeaveLobby(ctx context.Context, playerID string) {
 	if timer, exists := pendingDisconnects.timers[playerID]; exists && timer != nil {
 		timer.Stop()
 		delete(pendingDisconnects.timers, playerID)
-		util.LogDebug("Cancelled pending disconnect timer", "player_id", playerID)
+		util.LogDebugContext(ctx, "Cancelled pending disconnect timer", "player_id", playerID)
 	}
 	pendingDisconnects.Unlock()
 
 	// Remove from lobby immediately
 	if err := db.LobbyRemove(ctx, playerID); err != nil {
-		util.LogError("Error removing player from lobby", err, "player_id", playerID)
+		util.LogErrorContext(ctx, "Error removing player from lobby", err, "player_id", playerID)
 	} else {
-		util.LogInfo("Player left lobby", "player_id", playerID)
+		util.LogInfoContext(ctx, "Player left lobby", "player_id", playerID)
 	}
 
 	// Update connected flag to false

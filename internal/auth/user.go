@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
@@ -40,10 +41,23 @@ type User struct {
 	UpdatedAt    time.Time // Last update timestamp
 }
 
-// HashPassword hashes a plain text password using bcrypt with default cost.
+// bcryptCost applies to new hashes; older ones are upgraded at the next login. Tests lower it.
+var bcryptCost = 12
+
+// dummyHash is compared with the password when the user does not exist, so that the response time does
+// not reveal which usernames are registered.
+var dummyHash = sync.OnceValue(func() string {
+	hash, err := HashPassword("no such user")
+	if err != nil {
+		util.LogError("Could not create the dummy password hash", err)
+	}
+	return hash
+})
+
+// HashPassword hashes a plain text password using bcrypt.
 // Returns the hashed password string or an error if hashing fails.
 func HashPassword(password string) (string, error) {
-	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	return string(bytes), err
 }
 
@@ -124,7 +138,7 @@ func scanUserFromRow(row *sql.Row) (*User, error) {
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("scan user from row: user not found")
+		return nil, fmt.Errorf("scan user from row: %w", errUserNotFound)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("scan user from row: %w", err)
@@ -170,6 +184,11 @@ func GetUserByID(dbConn *sql.DB, userID string) (*User, error) {
 	return user, nil
 }
 
+var errUserNotFound = errors.New("user not found")
+
+// ErrInvalidCredentials does not tell whether the username or the password is wrong.
+var ErrInvalidCredentials = errors.New("invalid credentials")
+
 // AuthenticateUser verifies user credentials and returns the user if authentication succeeds.
 // Returns an error with generic message "invalid credentials" if authentication fails
 // (to prevent username enumeration attacks).
@@ -177,14 +196,38 @@ func GetUserByID(dbConn *sql.DB, userID string) (*User, error) {
 func AuthenticateUser(dbConn *sql.DB, username, password string) (*User, error) {
 	user, err := GetUserByUsernameCached(dbConn, strings.TrimSpace(username))
 	if err != nil {
-		return nil, fmt.Errorf("invalid credentials")
+		if !errors.Is(err, errUserNotFound) {
+			return nil, fmt.Errorf("authenticate user: %w", err)
+		}
+		CheckPasswordHash(password, dummyHash())
+		return nil, ErrInvalidCredentials
 	}
 
 	if !CheckPasswordHash(password, user.PasswordHash) {
-		return nil, fmt.Errorf("invalid credentials")
+		return nil, ErrInvalidCredentials
 	}
+	upgradePasswordHash(dbConn, user, password)
 
 	return user, nil
+}
+
+// upgradePasswordHash replaces a hash made with a lower cost. A failure does not prevent the login.
+func upgradePasswordHash(dbConn *sql.DB, user *User, password string) {
+	if cost, err := bcrypt.Cost([]byte(user.PasswordHash)); err != nil || cost >= bcryptCost {
+		return
+	}
+	hash, err := HashPassword(password)
+	if err == nil {
+		ctx, cancel := db.WithTimeout()
+		defer cancel()
+		// The old hash in the condition protects a password that was changed in the meantime.
+		_, err = dbConn.ExecContext(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3`, hash, user.ID, user.PasswordHash)
+	}
+	if err != nil {
+		util.LogError("Could not upgrade the password hash", err, "user_id", user.ID)
+		return
+	}
+	InvalidateUserCache(user.ID)
 }
 
 // GetUserIDFromPlayerID retrieves the user_id associated with a player_id.

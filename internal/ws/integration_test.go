@@ -99,7 +99,7 @@ func dial(t *testing.T, url, userID string) *websocket.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, _, err := websocket.DefaultDialer.Dial(url+"?token="+token, nil)
+	c, _, err := websocket.DefaultDialer.Dial(url, http.Header{"Authorization": {"Bearer " + token}})
 	if err != nil {
 		t.Fatal(err)
 	}

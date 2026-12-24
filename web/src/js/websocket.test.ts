@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
   resetRetryState: vi.fn(),
   retryConnection: vi.fn(),
   logout: vi.fn(),
-  tryRefreshSession: vi.fn(),
+  refreshSession: vi.fn(),
+  fetch: vi.fn(),
 }));
 
 vi.mock("./lobby", () => ({
@@ -49,11 +50,12 @@ vi.mock("./websocketRetry", () => ({
 
 vi.mock("./auth", () => ({
   logout: mocks.logout,
-  tryRefreshSession: mocks.tryRefreshSession,
+  refreshSession: mocks.refreshSession,
 }));
 
 vi.mock("../env", () => ({
-  gameWebSocketUrl: (token: string) => `ws://test.example/ws?token=${encodeURIComponent(token)}`,
+  apiUrl: (path: string) => path,
+  gameWebSocketUrl: (ticket: string) => `ws://test.example/ws?ticket=${encodeURIComponent(ticket)}`,
 }));
 
 import { connectWebSocket } from "./websocket";
@@ -89,9 +91,12 @@ class MockWebSocket {
   close(): void {}
 }
 
+const ticketResponse = () => new Response(JSON.stringify({ status: "ok", data: { ticket: "t1" } }));
+
 describe("connectWebSocket (mocked WebSocket)", () => {
   beforeAll(() => {
     vi.stubGlobal("WebSocket", MockWebSocket);
+    vi.stubGlobal("fetch", mocks.fetch);
     // `connectWebSocket` calls `log` → `document.getElementById`; node test env has no DOM.
     vi.stubGlobal(
       "document",
@@ -108,14 +113,15 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     vi.clearAllMocks();
     MockWebSocket.last = null;
     state.authToken = "tok";
-    connectWebSocket();
+    mocks.fetch.mockReset().mockImplementation(async () => ticketResponse());
+    void connectWebSocket();
     await vi.waitFor(() => expect(mocks.getActiveGame).toHaveBeenCalled());
   });
 
   it("delivers lobby_update to updateLobby after parse", () => {
     const sock = MockWebSocket.last;
     expect(sock).toBeTruthy();
-    expect(sock!.url).toContain("token=tok");
+    expect(sock!.url).toBe("ws://test.example/ws?ticket=t1");
 
     sock!.onmessage?.({
       data: '{"type":"lobby_update","lobby_players":[{"id":"u1","username":"a"}]}',
@@ -146,5 +152,51 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     sock.onmessage?.({ data: "not-json" } as MessageEvent);
     expect(mocks.handleErrorCentralized).toHaveBeenCalled();
     expect(mocks.updateLobby).not.toHaveBeenCalled();
+  });
+
+  describe("when a ticket is refused", () => {
+    beforeEach(() => {
+      state.socket = null;
+      MockWebSocket.last = null;
+      vi.clearAllMocks();
+    });
+
+    it("sends the access token only in a header", async () => {
+      await connectWebSocket();
+      expect(mocks.fetch).toHaveBeenCalledWith(
+        "/api/ws-ticket",
+        expect.objectContaining({ headers: { Authorization: "Bearer tok" } })
+      );
+    });
+
+    it("renews an expired session and connects", async () => {
+      mocks.fetch.mockResolvedValueOnce(new Response("{}", { status: 401 }));
+      mocks.refreshSession.mockResolvedValue("renewed");
+      await connectWebSocket();
+      expect(MockWebSocket.last).toBeTruthy();
+      expect(mocks.logout).not.toHaveBeenCalled();
+    });
+
+    it("logs out if the session cannot be renewed", async () => {
+      mocks.fetch.mockResolvedValue(new Response("{}", { status: 401 }));
+      mocks.refreshSession.mockResolvedValue("rejected");
+      await connectWebSocket();
+      expect(MockWebSocket.last).toBeNull();
+      expect(mocks.logout).toHaveBeenCalledWith(true);
+    });
+
+    it("keeps the session and retries if the server is down", async () => {
+      mocks.fetch.mockRejectedValue(new TypeError("network"));
+      await connectWebSocket();
+      expect(mocks.retryConnection).toHaveBeenCalledTimes(1);
+      expect(mocks.logout).not.toHaveBeenCalled();
+    });
+
+    it("does not connect if the user logged out meanwhile", async () => {
+      const connecting = connectWebSocket();
+      state.authToken = "";
+      await connecting;
+      expect(MockWebSocket.last).toBeNull();
+    });
   });
 });

@@ -13,13 +13,7 @@ var (
 		sync.Mutex
 		byIP map[string]int
 	}{byIP: make(map[string]int)}
-	wsTrustProxy bool
 )
-
-// InitWSClientIPTrust sets whether X-Forwarded-For is trusted (same as HTTP config).
-func InitWSClientIPTrust(trust bool) {
-	wsTrustProxy = trust
-}
 
 // InitWSIPConnLimit sets max concurrent WebSocket connections per client IP (0 = unlimited).
 func InitWSIPConnLimit(max int) {
@@ -80,5 +74,5 @@ func decLocked(ip string) {
 
 // WSClientIP returns the client IP for WebSocket limits using the same trust policy as HTTP.
 func WSClientIP(r *http.Request) string {
-	return util.ClientIP(r, wsTrustProxy)
+	return util.RequestIP(r)
 }

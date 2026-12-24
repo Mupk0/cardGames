@@ -61,7 +61,7 @@ func checkAllGamesForTimeout() {
 
 	gameIDs, err := db.GetExpiredGames(ctx, time.Now().Add(-wsConfig.TurnTimeoutDuration))
 	if err != nil {
-		util.LogWarn("Error getting expired games for timeout check", "error", err)
+		util.LogWarnContext(ctx, "Error getting expired games for timeout check", "error", err)
 		return
 	}
 
@@ -93,13 +93,13 @@ func checkGameTimeout(ctx context.Context, gameID string) {
 	// The player may have moved before the lock was taken.
 	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
-		util.LogError("Error loading game for timeout handling", err, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error loading game for timeout handling", err, "game_id", gameID)
 		return
 	}
 	if !turnExpired(gameState) {
 		return
 	}
-	util.LogInfo("Turn timeout detected", "game_id", gameID, "current_player", gameState.CurrentPlayerID, "turn_start", gameState.TurnStartTime)
+	util.LogInfoContext(ctx, "Turn timeout detected", "game_id", gameID, "current_player", gameState.CurrentPlayerID, "turn_start", gameState.TurnStartTime)
 	handleTurnTimeout(ctx, gameID, gameState)
 }
 
@@ -126,13 +126,13 @@ func handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameMod
 	case gameLogic.PhaseDefend, gameLogic.PhasePickup:
 		// Defender timeout - auto pickup cards
 		if gameState.DefenderID == currentPlayerID {
-			util.LogInfo("Defender timeout - auto pickup", "game_id", gameID, "defender", currentPlayerID)
+			util.LogInfoContext(ctx, "Defender timeout - auto pickup", "game_id", gameID, "defender", currentPlayerID)
 			handleDefenderTimeout(ctx, gameID, gameState, gs)
 		}
 	case gameLogic.PhaseAttack:
 		// Attacker timeout - skip turn, switch attacker
 		if gameState.AttackerID == currentPlayerID {
-			util.LogInfo("Attacker timeout - skip turn", "game_id", gameID, "attacker", currentPlayerID)
+			util.LogInfoContext(ctx, "Attacker timeout - skip turn", "game_id", gameID, "attacker", currentPlayerID)
 			handleAttackerTimeout(ctx, gameID, gameState, gs)
 		}
 	}
@@ -149,7 +149,7 @@ func finishAbandonedGame(ctx context.Context, gameID string, gameState *db.GameM
 		}
 	}
 
-	util.LogInfo("Game abandoned", "game_id", gameID, "absent_player", absentID, "both_absent", bothAbsent)
+	util.LogInfoContext(ctx, "Game abandoned", "game_id", gameID, "absent_player", absentID, "both_absent", bothAbsent)
 	if bothAbsent {
 		declareDraw(ctx, gameState, gameID)
 		return
@@ -161,14 +161,14 @@ func finishAbandonedGame(ctx context.Context, gameID string, gameState *db.GameM
 func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
 	// Check if there are cards to pick up
 	if len(gs.attackCards) == 0 {
-		util.LogWarn("No cards to pick up on defender timeout", "game_id", gameID)
+		util.LogWarnContext(ctx, "No cards to pick up on defender timeout", "game_id", gameID)
 		return
 	}
 
 	// Add all attack cards (and any defense cards) to defender's hand
 	defender := findPlayerInGame(gameState, gameState.DefenderID)
 	if defender == nil {
-		util.LogWarn("Defender not found for timeout pickup", "game_id", gameID, "defender_id", gameState.DefenderID)
+		util.LogWarnContext(ctx, "Defender not found for timeout pickup", "game_id", gameID, "defender_id", gameState.DefenderID)
 		return
 	}
 
@@ -205,7 +205,7 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 		gameState.Players[defenderIdx].Hand = defender.Hand
 	}
 
-	util.LogInfo("Defender auto-picked up cards due to timeout", "game_id", gameID, "defender", gameState.DefenderID, "cards_picked_up", cardsPickedUp, "defender_hand_size", len(defender.Hand))
+	util.LogInfoContext(ctx, "Defender auto-picked up cards due to timeout", "game_id", gameID, "defender", gameState.DefenderID, "cards_picked_up", cardsPickedUp, "defender_hand_size", len(defender.Hand))
 
 	// When defender picks up cards, roles don't change - defender stays as defender, attacker stays as attacker
 	gameState.Phase = gameLogic.PhaseAttack
@@ -220,7 +220,7 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 
 	// Save game state
 	if err := persistGame(ctx, gameID, gameState); err != nil {
-		util.LogError("Error saving game after defender timeout", err, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error saving game after defender timeout", err, "game_id", gameID)
 		return
 	}
 	gs.recordMissedTurn(gameState.DefenderID)
@@ -258,7 +258,7 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 
 	nextAttackerIdx := findPlayerIndex(gameState, gameState.DefenderID)
 	if nextAttackerIdx == -1 {
-		util.LogWarn("Defender not found in players list for attacker timeout", "game_id", gameID)
+		util.LogWarnContext(ctx, "Defender not found in players list for attacker timeout", "game_id", gameID)
 		return
 	}
 	nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
@@ -273,11 +273,11 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	// Deal cards from deck to players after turn ends
 	dealCardsToPlayers(gameState)
 
-	util.LogInfo("Attacker skipped turn due to timeout", "game_id", gameID, "old_attacker", absentAttackerID)
+	util.LogInfoContext(ctx, "Attacker skipped turn due to timeout", "game_id", gameID, "old_attacker", absentAttackerID)
 
 	// Save game state
 	if err := persistGame(ctx, gameID, gameState); err != nil {
-		util.LogError("Error saving game after attacker timeout", err, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error saving game after attacker timeout", err, "game_id", gameID)
 		return
 	}
 	gs.recordMissedTurn(absentAttackerID)

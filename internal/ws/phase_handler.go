@@ -163,7 +163,7 @@ func handleAttackPhase(ctx context.Context, playerID, card string, gameState *db
 
 	// Save game state (to persist hand changes and pending attacks)
 	if err := persistGame(ctx, gameID, gameState); err != nil {
-		util.LogError("Error saving game after attack phase", err, "player_id", playerID, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error saving game after attack phase", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(ctx, playerID, "Error saving game state")
 		return
 	}
@@ -288,7 +288,7 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 		nextAttackerIdx := findPlayerIndex(gameState, gameState.DefenderID)
 		if nextAttackerIdx == -1 {
 			gs.Unlock()
-			util.LogWarn("Defender not found in players list", "game_id", gameID, "defender_id", gameState.DefenderID)
+			util.LogWarnContext(ctx, "Defender not found in players list", "game_id", gameID, "defender_id", gameState.DefenderID)
 			return
 		}
 		nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
@@ -297,7 +297,7 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 		gameState.CurrentPlayerID = gameState.AttackerID
 		gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for new attacker
 
-		util.LogInfo("All cards defended", "game_id", gameID, "cards_discarded", len(cardsToDiscard), "total_discarded", len(gameState.DiscardedCards))
+		util.LogInfoContext(ctx, "All cards defended", "game_id", gameID, "cards_discarded", len(cardsToDiscard), "total_discarded", len(gameState.DiscardedCards))
 	}
 
 	// Unlock before dealing cards and saving (dealCardsToPlayers modifies gameState, not gs)
@@ -310,7 +310,7 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 
 	// Save game state
 	if err := persistGame(ctx, gameID, gameState); err != nil {
-		util.LogError("Error saving game after defend phase", err, "player_id", playerID, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error saving game after defend phase", err, "player_id", playerID, "game_id", gameID)
 		sendErrorToPlayer(ctx, playerID, "Error saving game state")
 		return
 	}
@@ -387,7 +387,7 @@ func handlePickup(ctx context.Context, playerID string) {
 	gameState.PendingAttacks = make([]string, 0) // Sync to database model
 
 	if defender != nil {
-		util.LogInfo("Defender picked up cards", "player_id", playerID, "game_id", gameID, "cards_picked_up", cardsPickedUp, "hand_size", len(defender.Hand))
+		util.LogInfoContext(ctx, "Defender picked up cards", "player_id", playerID, "game_id", gameID, "cards_picked_up", cardsPickedUp, "hand_size", len(defender.Hand))
 	}
 
 	// When defender picks up cards, roles don't change - defender stays as defender, attacker stays as attacker
@@ -401,7 +401,7 @@ func handlePickup(ctx context.Context, playerID string) {
 	dealCardsToPlayers(gameState)
 
 	if err := persistGame(ctx, gameID, gameState); err != nil {
-		util.LogError("Error saving game after pickup", err, "player_id", playerID, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error saving game after pickup", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
 
@@ -421,13 +421,13 @@ func handlePickup(ctx context.Context, playerID string) {
 // declareDraw finishes the game as a draw: both players are out of cards or have left the game.
 func declareDraw(ctx context.Context, gameState *db.GameModel, gameID string) {
 	if err := finishGame(ctx, gameID, gameState, ""); err != nil {
-		util.LogError("Error saving draw game", err, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error saving draw game", err, "game_id", gameID)
 		return
 	}
 	for _, p := range gameState.Players {
 		broadcastGameState(ctx, p.ID, gameState)
 	}
-	util.LogInfo("Draw game finished", "game_id", gameID)
+	util.LogInfoContext(ctx, "Draw game finished", "game_id", gameID)
 }
 
 // checkDurakWinCondition ends the game if only one player still has cards: that player is the durak.
@@ -452,7 +452,7 @@ func checkDurakWinCondition(ctx context.Context, gameState *db.GameModel, gameID
 // declareLoser finishes the game with the given loser and sends the result to the players.
 func declareLoser(ctx context.Context, gameState *db.GameModel, gameID, loserID string) {
 	if err := finishGame(ctx, gameID, gameState, loserID); err != nil {
-		util.LogError("Error saving finished game", err, "game_id", gameID, "loser_id", loserID)
+		util.LogErrorContext(ctx, "Error saving finished game", err, "game_id", gameID, "loser_id", loserID)
 		return
 	}
 	for _, p := range gameState.Players {

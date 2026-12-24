@@ -69,8 +69,8 @@ func TestCORSMiddleware_options(t *testing.T) {
 }
 
 func TestRateLimitMiddleware(t *testing.T) {
-	SetRateLimitTrustProxy(false)
-	t.Cleanup(func() { SetRateLimitTrustProxy(false) })
+	SetTrustedProxies(0)
+	t.Cleanup(func() { SetTrustedProxies(0) })
 
 	lim := NewRateLimiter(2, time.Hour)
 	h := RateLimitMiddleware(lim)(

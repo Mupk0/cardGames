@@ -2,7 +2,10 @@
 package util
 
 import (
+	"crypto/rand"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -15,7 +18,8 @@ type Config struct {
 	HTTPAddr                string        // HTTP server address (host:port)
 	JWTSecret               string        // JWT secret key for token signing
 	JWTSecretPrevious       string        // Optional previous HMAC secret for rotation (validated with kid)
-	TrustProxy              bool          // If true, first X-Forwarded-For hop is used as client IP (only behind a trusted reverse proxy)
+	TrustedProxies          int           // Number of trusted reverse proxies that append to X-Forwarded-For (0 = ignore the header)
+	HTTPSOnly               bool          // The site is served over HTTPS (by a proxy): send HSTS and mark cookies as Secure
 	AllowedOrigins          []string      // Allowed CORS origins
 	QueryTimeout            time.Duration // Database query timeout (default: 10s)
 	MaxRequestBodySize      int64         // Maximum request body size in bytes (default: 1MB)
@@ -32,6 +36,28 @@ type Config struct {
 	// Access and refresh token lifetimes
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
+}
+
+// oldDefaultJWTSecret used to be the built-in secret.
+const oldDefaultJWTSecret = "your-secret-key-change-in-production"
+
+func envBool(v string) bool {
+	v = strings.TrimSpace(v)
+	return v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
+}
+
+// isPlaintextRemoteDB reports whether the connection to a database on another host is not encrypted.
+func isPlaintextRemoteDB(dbURL string) bool {
+	u, err := url.Parse(dbURL)
+	if err != nil || u.Query().Get("sslmode") != "disable" {
+		return false
+	}
+	host := u.Hostname()
+	if host == "" || host == "localhost" {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
 }
 
 // getenvFunc resolves one environment variable by key (e.g. os.Getenv).
@@ -66,11 +92,21 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		if isProduction {
 			return nil, fmt.Errorf("JWT_SECRET environment variable is required in production")
 		}
-		jwtSecret = "your-secret-key-change-in-production"
+		// A fixed default would be known to anyone who has seen the code.
+		jwtSecret = rand.Text() + rand.Text()
+		LogWarn("JWT_SECRET is not set: using a random one, access tokens will not survive a restart")
 	} else {
 		if len(jwtSecret) < 32 {
 			return nil, fmt.Errorf("JWT_SECRET must be at least 32 characters (got %d)", len(jwtSecret))
 		}
+	}
+
+	if isProduction && jwtSecret == oldDefaultJWTSecret {
+		return nil, fmt.Errorf("JWT_SECRET is the publicly known example value; generate a random one")
+	}
+
+	if isProduction && !envBool(getenv("DB_ALLOW_PLAINTEXT")) && isPlaintextRemoteDB(dbURL) {
+		return nil, fmt.Errorf("DATABASE_URL has sslmode=disable for a remote host: use sslmode=require or verify-full, or set DB_ALLOW_PLAINTEXT=true if the network is trusted")
 	}
 
 	jwtSecretPrevious := strings.TrimSpace(getenv("JWT_SECRET_PREVIOUS"))
@@ -78,10 +114,11 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		return nil, fmt.Errorf("JWT_SECRET_PREVIOUS must be at least 32 characters when set (got %d)", len(jwtSecretPrevious))
 	}
 
-	trustProxy := false
-	if v := strings.TrimSpace(getenv("TRUST_PROXY")); v == "1" ||
-		strings.EqualFold(v, "true") || strings.EqualFold(v, "yes") {
-		trustProxy = true
+	trustedProxies := 0
+	if v := strings.TrimSpace(getenv("TRUST_PROXY")); envBool(v) {
+		trustedProxies = 1
+	} else if n, err := strconv.Atoi(v); err == nil && n > 0 {
+		trustedProxies = n
 	}
 
 	allowedOrigins := []string{"http://localhost:8080", "http://127.0.0.1:8080"}
@@ -180,7 +217,8 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		HTTPAddr:                httpAddr,
 		JWTSecret:               jwtSecret,
 		JWTSecretPrevious:       jwtSecretPrevious,
-		TrustProxy:              trustProxy,
+		TrustedProxies:          trustedProxies,
+		HTTPSOnly:               envBool(getenv("HTTPS_ONLY")),
 		AllowedOrigins:          allowedOrigins,
 		QueryTimeout:            queryTimeout,
 		MaxRequestBodySize:      maxRequestBodySize,
@@ -204,12 +242,6 @@ func LoadConfig() *Config {
 	cfg, err := loadConfigFromEnv(os.Getenv)
 	if err != nil {
 		panic(err)
-	}
-	if strings.TrimSpace(os.Getenv("JWT_SECRET")) == "" {
-		isProduction := os.Getenv("ENV") == "production" || os.Getenv("ENVIRONMENT") == "production"
-		if !isProduction {
-			fmt.Println("⚠️  WARNING: Using default JWT_SECRET. Set JWT_SECRET environment variable in production!")
-		}
 	}
 	return cfg
 }

@@ -31,8 +31,8 @@ export function getWebSocketOrigin(): string {
   return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`;
 }
 
-/** Build authenticated game WebSocket URL. */
-export function gameWebSocketUrl(token: string): string {
+/** Build the game WebSocket URL with a one-time ticket: access tokens must not appear in addresses. */
+export function gameWebSocketUrl(ticket: string): string {
   const origin = getWebSocketOrigin();
-  return `${origin}/ws?token=${encodeURIComponent(token)}`;
+  return `${origin}/ws?ticket=${encodeURIComponent(ticket)}`;
 }

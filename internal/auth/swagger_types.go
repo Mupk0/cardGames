@@ -2,26 +2,29 @@ package auth
 
 // RegisterRequest is the JSON body for POST /api/register.
 type RegisterRequest struct {
-	Username string `json:"username" example:"player_one" description:"3–20 chars, letters, digits, underscore"`
-	Email    string `json:"email,omitempty" example:"user@example.com" description:"optional, unique if set"`
-	Password string `json:"password" example:"secretpass" description:"8–72 characters"`
+	Username  string `json:"username" example:"player_one" description:"3–20 chars, letters, digits, underscore"`
+	Email     string `json:"email,omitempty" example:"user@example.com" description:"optional, unique if set"`
+	Password  string `json:"password" example:"secretpass" description:"8–72 characters"`
+	UseCookie bool   `json:"use_cookie,omitempty" description:"put the refresh token into an HttpOnly cookie instead of the response"`
 }
 
 // LoginRequest is the JSON body for POST /api/login.
 type LoginRequest struct {
-	Username string `json:"username" example:"player_one"`
-	Password string `json:"password" example:"secretpass"`
+	Username  string `json:"username" example:"player_one"`
+	Password  string `json:"password" example:"secretpass"`
+	UseCookie bool   `json:"use_cookie,omitempty" description:"put the refresh token into an HttpOnly cookie instead of the response"`
 }
 
-// RefreshRequest is the JSON body for POST /api/refresh.
+// RefreshRequest is the JSON body for POST /api/refresh and /api/logout. Without refresh_token the cookie is used.
 type RefreshRequest struct {
-	RefreshToken string `json:"refresh_token"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+	UseCookie    bool   `json:"use_cookie,omitempty" description:"move the token from the body to the cookie"`
 }
 
 // AuthSuccessData is returned in JSONResponse.data on successful auth.
 type AuthSuccessData struct {
 	Token        string `json:"token" example:"eyJhbGciOiJIUzI1NiIs..." description:"access JWT (HS256), 15 minutes by default"`
-	RefreshToken string `json:"refresh_token" description:"opaque, replaced on every refresh"`
+	RefreshToken string `json:"refresh_token,omitempty" description:"absent if it is in the cookie; opaque, replaced on every refresh"`
 	UserID       string `json:"user_id" example:"550e8400-e29b-41d4-a716-446655440000"`
 	Username     string `json:"username" example:"player_one"`
 }

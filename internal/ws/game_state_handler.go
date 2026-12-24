@@ -20,7 +20,7 @@ func handleGetGameState(ctx context.Context, playerID string, gameID string) {
 		// Check if game is finished - don't allow reconnection to finished games
 		if gameState != nil && gameState.Finished {
 			sendErrorToPlayer(ctx, playerID, "Cannot reconnect to finished game")
-			util.LogWarn("Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
+			util.LogWarnContext(ctx, "Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
 			return
 		}
 		sendCurrentGameState(ctx, playerID, gameID)

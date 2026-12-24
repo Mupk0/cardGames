@@ -77,7 +77,7 @@ func sendToPlayer(ctx context.Context, playerID string, data map[string]interfac
 
 	b, err := util.MarshalJSON(data)
 	if err != nil {
-		util.LogError("Error marshaling message", err, "player_id", playerID)
+		util.LogErrorContext(ctx, "Error marshaling message", err, "player_id", playerID)
 		return
 	}
 
@@ -87,7 +87,7 @@ func sendToPlayer(ctx context.Context, playerID string, data map[string]interfac
 	c.Mu.Unlock()
 
 	if err != nil {
-		util.LogError("Error writing message", err, "player_id", playerID)
+		util.LogErrorContext(ctx, "Error writing message", err, "player_id", playerID)
 		// Now safe to call cleanup (no locked mutex)
 		cleanupConnection(playerID, c.ConnID)
 	}
@@ -150,7 +150,7 @@ func lockPlayerGame(ctx context.Context, playerID string) (gameState *db.GameMod
 	gameState, err = db.LoadGame(ctx, gameID)
 	if err != nil {
 		unlock()
-		util.LogError("Error loading the player's game", err, "player_id", playerID, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error loading the player's game", err, "player_id", playerID, "game_id", gameID)
 		return nil, "", nil
 	}
 

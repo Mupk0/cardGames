@@ -10,7 +10,7 @@ func TestClientIP_remoteAddrOnly(t *testing.T) {
 		RemoteAddr: "192.168.1.2:12345",
 		Header:     http.Header{"X-Forwarded-For": {"10.0.0.1"}},
 	}
-	if got := ClientIP(r, false); got != "192.168.1.2" {
+	if got := ClientIP(r, 0); got != "192.168.1.2" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -20,7 +20,7 @@ func TestClientIP_trustForwarded(t *testing.T) {
 		RemoteAddr: "192.168.1.2:12345",
 		Header:     http.Header{"X-Forwarded-For": {" 10.0.0.1 , 10.0.0.2 "}},
 	}
-	if got := ClientIP(r, true); got != "10.0.0.1" {
+	if got := ClientIP(r, 1); got != "10.0.0.2" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -30,14 +30,27 @@ func TestClientIP_trustForwardedEmptyFallsBack(t *testing.T) {
 		RemoteAddr: "192.168.1.2:12345",
 		Header:     http.Header{"X-Forwarded-For": {" , "}},
 	}
-	if got := ClientIP(r, true); got != "192.168.1.2" {
+	if got := ClientIP(r, 1); got != "192.168.1.2" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestClientIP_remoteAddrNoPort(t *testing.T) {
 	r := &http.Request{RemoteAddr: "unix"}
-	if got := ClientIP(r, false); got != "unix" {
+	if got := ClientIP(r, 0); got != "unix" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestClientIP_forgedHeader(t *testing.T) {
+	r := &http.Request{
+		RemoteAddr: "192.168.1.2:12345",
+		// The client sent the first header, the proxies added the rest.
+		Header: http.Header{"X-Forwarded-For": {"1.1.1.1", "203.0.113.7, 10.0.0.9"}},
+	}
+	for proxies, want := range map[int]string{0: "192.168.1.2", 1: "10.0.0.9", 2: "203.0.113.7", 5: "192.168.1.2"} {
+		if got := ClientIP(r, proxies); got != want {
+			t.Errorf("%d proxies: got %q, want %q", proxies, got, want)
+		}
 	}
 }

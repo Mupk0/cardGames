@@ -81,8 +81,8 @@ func TestLoadConfigFromEnv_trustProxyAndOrigins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.TrustProxy {
-		t.Fatal("TrustProxy want true")
+	if cfg.TrustedProxies != 1 {
+		t.Fatalf("TrustedProxies = %d", cfg.TrustedProxies)
 	}
 	if len(cfg.AllowedOrigins) != 2 || cfg.AllowedOrigins[0] != "https://a.com" {
 		t.Fatalf("AllowedOrigins = %#v", cfg.AllowedOrigins)

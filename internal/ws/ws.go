@@ -37,7 +37,7 @@ func sendNewGameEvent(ctx context.Context, gameState *db.GameModel, gameID strin
 		connections.Unlock()
 
 		if conn != nil {
-			util.LogDebug("Notifying player about new game", "player_id", p.ID, "game_id", gameID)
+			util.LogDebugContext(ctx, "Notifying player about new game", "player_id", p.ID, "game_id", gameID)
 			notifyNewGame(ctx, p.ID, gameID)
 			// Small delay between messages to avoid overwhelming the connection
 			select {
@@ -48,7 +48,7 @@ func sendNewGameEvent(ctx context.Context, gameState *db.GameModel, gameID strin
 			// Send initial game state
 			sendCurrentGameState(ctx, p.ID, gameID)
 		} else {
-			util.LogDebug("Player not connected, skipping notification", "player_id", p.ID, "game_id", gameID)
+			util.LogDebugContext(ctx, "Player not connected, skipping notification", "player_id", p.ID, "game_id", gameID)
 		}
 	}
 }
@@ -65,7 +65,7 @@ func notifyNewGame(ctx context.Context, playerID, gameID string) {
 	ev := map[string]interface{}{"type": "new_game", "game_id": gameID}
 	b, err := util.MarshalJSON(ev)
 	if err != nil {
-		util.LogError("Error marshaling new_game event", err, "player_id", playerID, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error marshaling new_game event", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
 
@@ -75,7 +75,7 @@ func notifyNewGame(ctx context.Context, playerID, gameID string) {
 	c.Mu.Unlock()
 
 	if err != nil {
-		util.LogError("Error writing new_game message", err, "player_id", playerID, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error writing new_game message", err, "player_id", playerID, "game_id", gameID)
 		cleanupConnection(playerID, c.ConnID)
 	}
 }
@@ -89,7 +89,7 @@ func broadcastLobby(ctx context.Context) {
 	ev := map[string]interface{}{"type": "lobby_update", "lobby_players": players}
 	b, err := util.MarshalJSON(ev)
 	if err != nil {
-		util.LogError("Error marshaling lobby_update", err)
+		util.LogErrorContext(ctx, "Error marshaling lobby_update", err)
 		return
 	}
 
@@ -111,7 +111,7 @@ func broadcastLobby(ctx context.Context) {
 		err := c.Conn.WriteMessage(websocket.TextMessage, b)
 		c.Mu.Unlock()
 		if err != nil {
-			util.LogError("Error writing lobby_update", err, "player_id", pid)
+			util.LogErrorContext(ctx, "Error writing lobby_update", err, "player_id", pid)
 			// Cleanup will handle the disconnect with grace period
 			cid := c.ConnID
 			go cleanupConnection(pid, cid)
@@ -178,7 +178,7 @@ func sendCurrentGameState(ctx context.Context, playerID, gameID string) {
 	defer unlock()
 	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
-		util.LogError("Error loading game for broadcast", err, "player_id", playerID, "game_id", gameID)
+		util.LogErrorContext(ctx, "Error loading game for broadcast", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
 	broadcastGameState(ctx, playerID, gameState)
@@ -193,7 +193,7 @@ func broadcastGameState(ctx context.Context, playerID string, gameState *db.Game
 	// Check for context cancellation
 	select {
 	case <-ctx.Done():
-		util.LogDebug("Context cancelled, skipping broadcast", "player_id", playerID, "game_id", gameState.ID)
+		util.LogDebugContext(ctx, "Context cancelled, skipping broadcast", "player_id", playerID, "game_id", gameState.ID)
 		return
 	default:
 	}
