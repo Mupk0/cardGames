@@ -492,20 +492,13 @@ func TestMatchmakerPairsWaitingPlayers(t *testing.T) {
 	stopped := make(chan struct{})
 	var conns []*websocket.Conn
 	for _, rating := range []int{1500, 1700} {
-		id := createUser(t)
+		id := createPlayer(t, rating)
 		conns = append(conns, attachConn(t, id))
-		t.Cleanup(func() {
-			_, _ = db.Conn.Exec(`DELETE FROM games WHERE id IN (SELECT game_id FROM game_players WHERE player_id = $1)`, id)
-			_ = db.LobbyRemove(context.Background(), id)
-		})
 		if err := db.LobbyUpsert(ctx, id, true); err != nil {
 			t.Fatal(err)
 		}
 		// A difference of 200 is allowed after 30 seconds.
 		if _, err := db.Conn.Exec(`UPDATE lobby SET search_started_at = now() - interval '28 seconds' WHERE player_id = $1`, id); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.Conn.Exec(`UPDATE users SET rating = $2 WHERE id = $1`, id, rating); err != nil {
 			t.Fatal(err)
 		}
 	}

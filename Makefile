@@ -67,7 +67,7 @@ test: ## Run Go tests (cmd + internal; skips integration tag by default)
 	@go test $(GO_PKGS) -count=1
 
 test-integration: ## Integration tests with -tags integration (needs DATABASE_URL; run migrate first)
-	@go test -tags integration -count=1 ./internal/integration/... ./internal/ws/...
+	@go test -tags integration -count=1 ./internal/integration/... ./internal/auth/... ./internal/ws/...
 
 clean: ## Clean build artifacts
 	@rm -f server server.exe

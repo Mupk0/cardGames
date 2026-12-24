@@ -175,7 +175,7 @@ make build              # web-build + собрать бинарник server
 make run                # go run ./cmd/server (фронт не собирает)
 make dev              # air, если установлен
 make test             # тесты Go без интеграционных
-make test-integration # проверка с реальной БД (нужен DATABASE_URL)
+make test-integration # партии, лобби, вход и refresh на реальной БД (нужен DATABASE_URL с миграциями; сервер на этой БД остановите)
 make web-verify       # npm ci, ESLint и Vitest
 make go-verify        # все проверки Go, как в CI
 make fmt              # gofmt

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/example/cardgame-backend/internal/db"
@@ -54,9 +55,12 @@ func CheckPasswordHash(password, hash string) bool {
 }
 
 // CreateUser creates a new user account with the provided credentials.
+// Spaces around the username and email are removed, so that look-alike accounts cannot be created.
 // Validates input, hashes the password, and stores the user in the database.
 // Returns the created User or an error if validation or database operation fails.
 func CreateUser(username, email, password string) (*User, error) {
+	username = strings.TrimSpace(username)
+	email = strings.TrimSpace(email)
 	if err := util.ValidateUsername(username); err != nil {
 		return nil, err
 	}
@@ -91,6 +95,9 @@ func CreateUser(username, email, password string) (*User, error) {
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			if pqErr.Constraint == "users_email_key" {
+				return nil, fmt.Errorf("that email is already in use — sign in or use another")
+			}
 			return nil, fmt.Errorf("that username is already taken — choose another")
 		}
 		return nil, fmt.Errorf("could not create account; please try again")
@@ -168,7 +175,7 @@ func GetUserByID(dbConn *sql.DB, userID string) (*User, error) {
 // (to prevent username enumeration attacks).
 // Uses cached user lookup to reduce database queries.
 func AuthenticateUser(dbConn *sql.DB, username, password string) (*User, error) {
-	user, err := GetUserByUsernameCached(dbConn, username)
+	user, err := GetUserByUsernameCached(dbConn, strings.TrimSpace(username))
 	if err != nil {
 		return nil, fmt.Errorf("invalid credentials")
 	}
