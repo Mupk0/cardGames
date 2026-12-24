@@ -1,4 +1,4 @@
-package ws
+package play
 
 import (
 	"sync"
@@ -13,7 +13,7 @@ func TestGameLock(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer lockGame(gameID)()
+			defer svc.lockGame(gameID)()
 			counter++
 		}()
 	}
@@ -22,24 +22,24 @@ func TestGameLock(t *testing.T) {
 		t.Errorf("counter = %d, want 50", counter)
 	}
 
-	unlock := lockGame(gameID)
-	if _, ok := tryLockGame(gameID); ok {
+	unlock := svc.lockGame(gameID)
+	if _, ok := svc.tryLockGame(gameID); ok {
 		t.Error("a busy game was locked")
 	}
-	unlockOther, ok := tryLockGame("unit-lock-other")
+	unlockOther, ok := svc.tryLockGame("unit-lock-other")
 	if !ok {
 		t.Fatal("games must not block each other")
 	}
 	unlockOther()
 	unlock()
-	if unlock, ok = tryLockGame(gameID); !ok {
+	if unlock, ok = svc.tryLockGame(gameID); !ok {
 		t.Fatal("the released game is still locked")
 	}
 	unlock()
 
-	gameLocks.Lock()
-	defer gameLocks.Unlock()
-	if n := len(gameLocks.locks); n != 0 {
+	svc.locks.Lock()
+	defer svc.locks.Unlock()
+	if n := len(svc.locks.byID); n != 0 {
 		t.Errorf("%d unused locks are kept in memory", n)
 	}
 }

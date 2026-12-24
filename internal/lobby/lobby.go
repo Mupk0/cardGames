@@ -6,17 +6,11 @@ package lobby
 import (
 	"context"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gm "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/util"
-)
-
-var (
-	// startGameMutex prevents concurrent game starts
-	startGameMutex sync.Mutex
 )
 
 const (
@@ -26,11 +20,11 @@ const (
 	InitialCardsPerPlayer = 5
 )
 
-// TryStartGame pairs ready players by rating and wait time (1v1), starts one or more games,
+// TryStartGames pairs ready players by rating and wait time (1v1), starts one or more games,
 // and returns all new game IDs (empty slice if no match was possible).
-func TryStartGame() ([]string, error) {
-	startGameMutex.Lock()
-	defer startGameMutex.Unlock()
+func (s *Service) TryStartGames() ([]string, error) {
+	s.startGameMutex.Lock()
+	defer s.startGameMutex.Unlock()
 
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
@@ -39,7 +33,7 @@ func TryStartGame() ([]string, error) {
 	now := time.Now()
 
 	for {
-		entries, err := db.LobbyList(ctx)
+		entries, err := s.repo.LobbyList(ctx)
 		if err != nil {
 			return started, fmt.Errorf("failed to get lobby list: %w", err)
 		}
@@ -59,7 +53,7 @@ func TryStartGame() ([]string, error) {
 			break
 		}
 
-		busy, err := eitherPlayerHasActiveGame(ctx, pa.PlayerID, pb.PlayerID)
+		busy, err := s.eitherPlayerHasActiveGame(ctx, pa.PlayerID, pb.PlayerID)
 		if err != nil {
 			return started, err
 		}
@@ -67,7 +61,7 @@ func TryStartGame() ([]string, error) {
 			continue
 		}
 
-		gameID, err := startTwoPlayerGame(ctx, pa.PlayerID, pb.PlayerID)
+		gameID, err := s.startTwoPlayerGame(ctx, pa.PlayerID, pb.PlayerID)
 		if err != nil {
 			return started, err
 		}
@@ -79,10 +73,10 @@ func TryStartGame() ([]string, error) {
 
 // eitherPlayerHasActiveGame returns true if any of the two players is already in a non-finished game.
 // Every such player is removed from the lobby so they cannot be matched until the game ends.
-func eitherPlayerHasActiveGame(ctx context.Context, playerA, playerB string) (bool, error) {
+func (s *Service) eitherPlayerHasActiveGame(ctx context.Context, playerA, playerB string) (bool, error) {
 	removed := false
 	for _, pid := range []string{playerA, playerB} {
-		gid, err := db.GetActiveGameForPlayer(ctx, pid)
+		gid, err := s.repo.GetActiveGameForPlayer(ctx, pid)
 		if err != nil {
 			return false, fmt.Errorf("active game check (playerID=%s): %w", pid, err)
 		}
@@ -90,7 +84,7 @@ func eitherPlayerHasActiveGame(ctx context.Context, playerA, playerB string) (bo
 			continue
 		}
 		util.LogWarn("Player in lobby already has an active game; removing from lobby", "player_id", pid, "game_id", gid)
-		if err := db.LobbyRemove(ctx, pid); err != nil {
+		if err := s.repo.LobbyRemove(ctx, pid); err != nil {
 			util.LogError("Failed to remove busy player from lobby", err, "player_id", pid)
 		}
 		removed = true
@@ -98,7 +92,7 @@ func eitherPlayerHasActiveGame(ctx context.Context, playerA, playerB string) (bo
 	return removed, nil
 }
 
-func startTwoPlayerGame(ctx context.Context, playerA, playerB string) (string, error) {
+func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB string) (string, error) {
 	gameID := fmt.Sprintf("%d", time.Now().UnixNano())
 
 	deck := gm.GenerateDeck()
@@ -140,13 +134,13 @@ func startTwoPlayerGame(ctx context.Context, playerA, playerB string) (string, e
 		}
 	}
 
-	if err := db.SaveGame(ctx, gameState); err != nil {
+	if err := s.repo.SaveGame(ctx, gameState); err != nil {
 		return "", fmt.Errorf("failed to save game: %w", err)
 	}
 
 	for _, pid := range readyOrder {
-		if err := db.LobbyRemove(ctx, pid); err != nil {
-			fmt.Printf("Warning: failed to remove player %s from lobby: %v\n", pid, err)
+		if err := s.repo.LobbyRemove(ctx, pid); err != nil {
+			util.LogError("Failed to remove a matched player from lobby", err, "player_id", pid)
 		}
 	}
 

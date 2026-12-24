@@ -1,13 +1,10 @@
-//go:build integration
-
-package ws
+package play
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math/rand"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"sort"
 	"strings"
@@ -16,8 +13,6 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
-	"github.com/Mupk0/cardsGo/internal/lobby"
-	"github.com/gorilla/websocket"
 )
 
 // table is a game prepared for a rule test: hearts are trumps, both players are connected.
@@ -25,8 +20,8 @@ type table struct {
 	t                  *testing.T
 	id                 string
 	attacker, defender string
-	attackerConn       *websocket.Conn
-	defenderConn       *websocket.Conn
+	attackerConn       *inbox
+	defenderConn       *inbox
 }
 
 // setup describes the initial position; zero values mean the attack phase and an empty table.
@@ -46,50 +41,15 @@ func newTable(t *testing.T, s setup) *table {
 		g.Phase = s.phase
 		g.CurrentPlayerID = defender
 	}
-	if err := db.SaveGame(context.Background(), g); err != nil {
+	if err := repo.SaveGame(context.Background(), g); err != nil {
 		t.Fatal(err)
 	}
-	ensureGameStateInitialized(id, g)
+	svc.ensureGameStateInitialized(id, g)
 	return &table{t, id, attacker, defender, attachConn(t, attacker), attachConn(t, defender)}
 }
 
-// attachConn registers a live socket for the player without running WebSocketHandler, so handlers can
-// be called directly and their replies read back.
-func attachConn(t *testing.T, playerID string) *websocket.Conn {
-	t.Helper()
-	serverConn := make(chan *websocket.Conn, 1)
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
-		if err != nil {
-			t.Error(err)
-		}
-		serverConn <- c
-	}))
-	t.Cleanup(s.Close)
-	client, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(s.URL, "http"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn := <-serverConn
-	connections.Lock()
-	connections.connections[playerID] = &SafeConnect{Conn: conn}
-	connections.Unlock()
-	t.Cleanup(func() {
-		connections.Lock()
-		delete(connections.connections, playerID)
-		connections.Unlock()
-		_ = client.Close()
-		_ = conn.Close()
-	})
-	return client
-}
-
 func (tb *table) play(playerID, card, attackCard string) {
-	msg := WebSocketMessage{"type": "play_card", "card": card}
-	if attackCard != "" {
-		msg["attack_card"] = attackCard
-	}
-	handlePlayCard(context.Background(), playerID, msg)
+	svc.PlayCard(context.Background(), playerID, card, attackCard)
 }
 
 func (tb *table) load() *db.GameModel {
@@ -127,25 +87,10 @@ func (tb *table) expireTurn(elapsed time.Duration) {
 	tb.t.Helper()
 	g := tb.load()
 	g.TurnStartTime = time.Now().UTC().Add(-elapsed)
-	if err := db.SaveGame(context.Background(), g); err != nil {
+	if err := repo.SaveGame(context.Background(), g); err != nil {
 		tb.t.Fatal(err)
 	}
-	checkGameTimeout(context.Background(), tb.id)
-}
-
-// readError returns the text of the next message, which must be an error.
-func readError(t *testing.T, c *websocket.Conn) string {
-	t.Helper()
-	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
-	_, raw, err := c.ReadMessage()
-	if err != nil {
-		t.Fatalf("no reply: %v", err)
-	}
-	var msg struct{ Type, Message string }
-	if err := json.Unmarshal(raw, &msg); err != nil || msg.Type != "error" {
-		t.Fatalf("reply = %s, want an error", raw)
-	}
-	return msg.Message
+	svc.checkGameTimeout(context.Background(), tb.id)
 }
 
 func TestIllegalActionsAreRejected(t *testing.T) {
@@ -164,8 +109,8 @@ func TestIllegalActionsAreRejected(t *testing.T) {
 	play := func(card, attackCard string) func(*table, string) {
 		return func(tb *table, id string) { tb.play(id, card, attackCard) }
 	}
-	endTurn := func(_ *table, id string) { handleEndTurn(ctx, id) }
-	takeCards := func(_ *table, id string) { handlePickup(ctx, id) }
+	endTurn := func(_ *table, id string) { svc.EndTurn(ctx, id) }
+	takeCards := func(_ *table, id string) { svc.Pickup(ctx, id) }
 
 	tests := []struct {
 		name       string
@@ -220,10 +165,10 @@ func TestActionsOutsideOfGameAreRejected(t *testing.T) {
 	id := createUser(t)
 	conn := attachConn(t, id)
 	actions := map[string]func(){
-		"play_card": func() { handlePlayCard(ctx, id, WebSocketMessage{"card": "6S"}) },
-		"end_turn":  func() { handleEndTurn(ctx, id) },
-		"pickup":    func() { handlePickup(ctx, id) },
-		"give_up":   func() { handleGiveUp(ctx, id) },
+		"play_card": func() { svc.PlayCard(ctx, id, "6S", "") },
+		"end_turn":  func() { svc.EndTurn(ctx, id) },
+		"pickup":    func() { svc.Pickup(ctx, id) },
+		"give_up":   func() { svc.GiveUp(ctx, id) },
 	}
 	for name, act := range actions {
 		act()
@@ -245,7 +190,7 @@ func TestAttackSelectsThenCommitsCards(t *testing.T) {
 	tb.wantHand(tb.attacker, "6S", "6C", "9D") // selected cards stay in hand
 	tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
 
-	handleEndTurn(context.Background(), tb.attacker)
+	svc.EndTurn(context.Background(), tb.attacker)
 	g = tb.load()
 	if len(g.PendingAttacks) != 0 || !reflect.DeepEqual(g.TableCards, map[string]string{"6S": "", "6C": ""}) {
 		t.Fatalf("pending=%v table=%v, want both cards on the table", g.PendingAttacks, g.TableCards)
@@ -257,12 +202,12 @@ func TestAttackSelectsThenCommitsCards(t *testing.T) {
 func TestEndTurnWhenDefenderCannotBeat(t *testing.T) {
 	t.Run("the defender must pick up", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"KS", "9D"}, defender: []string{"7S", "8D"}, pending: []string{"KS"}})
-		handleEndTurn(context.Background(), tb.attacker)
+		svc.EndTurn(context.Background(), tb.attacker)
 		tb.wantTurn(gameLogic.PhasePickup, tb.defender, tb.attacker)
 	})
 	t.Run("the attacker wins with the last card", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"KS"}, defender: []string{"7S", "8D"}, pending: []string{"KS"}})
-		handleEndTurn(context.Background(), tb.attacker)
+		svc.EndTurn(context.Background(), tb.attacker)
 		tb.wantFinished(tb.defender)
 	})
 }
@@ -320,7 +265,7 @@ func TestPickup(t *testing.T) {
 				attacker: []string{"9D", "10D", "JD"}, defender: []string{"8D"}, deck: []string{"3C", "4C", "2H"},
 				phase: phase, table: map[string]string{"6S": "7S", "6C": "", "6D": ""},
 			})
-			handlePickup(ctx, tb.defender)
+			svc.Pickup(ctx, tb.defender)
 
 			tb.wantHand(tb.defender, "8D", "6S", "7S", "6C", "6D")
 			tb.wantHand(tb.attacker, "9D", "10D", "JD", "3C", "4C")
@@ -332,14 +277,14 @@ func TestPickup(t *testing.T) {
 	}
 	t.Run("ends the game when the attacker has no cards", func(t *testing.T) {
 		tb := newTable(t, setup{defender: []string{"8D"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""}})
-		handlePickup(ctx, tb.defender)
+		svc.Pickup(ctx, tb.defender)
 		tb.wantFinished(tb.defender)
 	})
 }
 
 func TestTurnTimeout(t *testing.T) {
 	ctx := context.Background()
-	limit := wsConfig.TurnTimeoutDuration
+	limit := svc.turnTimeout
 
 	t.Run("nothing happens before the limit", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}, pending: []string{"6S"}})
@@ -378,21 +323,21 @@ func TestTurnTimeout(t *testing.T) {
 	}
 	t.Run("the table is restored after a restart", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"9D"}, defender: []string{"8D"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""}})
-		clearGameState(tb.id)
+		svc.clearGameState(tb.id)
 		tb.expireTurn(limit + time.Second)
 		tb.wantHand(tb.defender, "8D", "6S")
 	})
 	t.Run("a finished game is left alone", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}})
-		handleGiveUp(ctx, tb.attacker)
-		checkGameTimeout(ctx, tb.id)
+		svc.GiveUp(ctx, tb.attacker)
+		svc.checkGameTimeout(ctx, tb.id)
 		tb.wantFinished(tb.attacker)
 	})
 }
 
 func TestAbandonedGame(t *testing.T) {
 	ctx := context.Background()
-	timeout := wsConfig.TurnTimeoutDuration + time.Second
+	timeout := svc.turnTimeout + time.Second
 	hands := func() setup {
 		return setup{attacker: []string{"6S", "6C", "6D"}, defender: []string{"7S", "8D", "9D"}}
 	}
@@ -405,7 +350,7 @@ func TestAbandonedGame(t *testing.T) {
 				t.Fatal("finished too early")
 			}
 			tb.play(tb.defender, card, "")
-			handleEndTurn(ctx, tb.defender)
+			svc.EndTurn(ctx, tb.defender)
 			tb.expireTurn(timeout) // has to pick up
 		}
 		tb.wantFinished(tb.attacker)
@@ -426,7 +371,7 @@ func TestAbandonedGame(t *testing.T) {
 			if got := loadStats(t, id); got != (stats{0, 0, 1500}) {
 				t.Errorf("stats = %+v", got)
 			}
-			if active, err := db.GetActiveGameForPlayer(ctx, id); err != nil || active != "" {
+			if active, err := repo.GetActiveGameForPlayer(ctx, id); err != nil || active != "" {
 				t.Errorf("active game = %q, %v: the player cannot start a new one", active, err)
 			}
 		}
@@ -435,12 +380,12 @@ func TestAbandonedGame(t *testing.T) {
 		tb := newTable(t, hands())
 		tb.expireTurn(timeout) // the attacker misses one turn
 		tb.play(tb.defender, "7S", "")
-		handleEndTurn(ctx, tb.defender)
+		svc.EndTurn(ctx, tb.defender)
 		tb.expireTurn(timeout) // and another one
 		tb.play(tb.defender, "8D", "")
-		handleEndTurn(ctx, tb.defender)
-		handlePickup(ctx, tb.attacker) // but then returns
-		tb.expireTurn(timeout)         // the defender misses one
+		svc.EndTurn(ctx, tb.defender)
+		svc.Pickup(ctx, tb.attacker) // but then returns
+		tb.expireTurn(timeout)       // the defender misses one
 		tb.expireTurn(timeout)
 		if tb.load().Finished {
 			t.Error("the game must go on: the attacker did not miss three turns in a row")
@@ -449,13 +394,13 @@ func TestAbandonedGame(t *testing.T) {
 	t.Run("selecting a card is not a played turn", func(t *testing.T) {
 		tb := newTable(t, hands())
 		tb.play(tb.attacker, "6S", "")
-		gs, _ := ensureGameStateInitialized(tb.id, tb.load())
+		gs, _ := svc.ensureGameStateInitialized(tb.id, tb.load())
 		gs.recordMissedTurn(tb.attacker)
 		tb.play(tb.attacker, "6C", "")
 		if got := gs.missedTurnCount(tb.attacker); got != 1 {
 			t.Errorf("after selecting: missed turns = %d, want 1", got)
 		}
-		handleEndTurn(ctx, tb.attacker)
+		svc.EndTurn(ctx, tb.attacker)
 		if got := gs.missedTurnCount(tb.attacker); got != 0 {
 			t.Errorf("after ending the turn: missed turns = %d, want 0", got)
 		}
@@ -469,54 +414,14 @@ func TestSelectedCardsAreHiddenFromOpponent(t *testing.T) {
 	if msg := readState(t, tb.attackerConn); !reflect.DeepEqual(msg.PendingAttacks, []string{"6S"}) || msg.PendingCount != 1 {
 		t.Errorf("attacker sees %v (%d)", msg.PendingAttacks, msg.PendingCount)
 	}
-	_ = tb.defenderConn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	_, raw, err := tb.defenderConn.ReadMessage()
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := tb.defenderConn.next(t)
 	if s := string(raw); strings.Contains(s, `"6S"`) || !strings.Contains(s, `"pending_attacks":[]`) || !strings.Contains(s, `"pending_attacks_count":1`) {
 		t.Errorf("defender receives %s", s)
 	}
 
-	handleEndTurn(context.Background(), tb.attacker)
+	svc.EndTurn(context.Background(), tb.attacker)
 	if msg := readState(t, tb.defenderConn); len(msg.TableCards) != 1 || msg.PendingCount != 0 {
 		t.Errorf("after the turn: table %v, pending %d", msg.TableCards, msg.PendingCount)
-	}
-}
-
-// TestMatchmakerPairsWaitingPlayers checks that a pair is found once the rating window has widened,
-// although nothing happens in the lobby meanwhile.
-func TestMatchmakerPairsWaitingPlayers(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	stopped := make(chan struct{})
-	var conns []*websocket.Conn
-	for _, rating := range []int{1500, 1700} {
-		id := createPlayer(t, rating)
-		conns = append(conns, attachConn(t, id))
-		if err := db.LobbyUpsert(ctx, id, true); err != nil {
-			t.Fatal(err)
-		}
-		// A difference of 200 is allowed after 30 seconds.
-		if _, err := db.Conn.Exec(`UPDATE lobby SET search_started_at = now() - interval '28 seconds' WHERE player_id = $1`, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if started, err := lobby.TryStartGame(); err != nil || len(started) != 0 {
-		t.Fatalf("started = %v, %v: want no match yet", started, err)
-	}
-	go func() {
-		defer close(stopped)
-		runMatchmaker(ctx)
-	}()
-	defer func() { cancel(); <-stopped }()
-
-	for _, c := range conns {
-		_ = c.SetReadDeadline(time.Now().Add(6 * time.Second))
-		_, raw, err := c.ReadMessage()
-		if err != nil || !strings.Contains(string(raw), `"new_game"`) {
-			t.Fatalf("message = %s, %v: want new_game", raw, err)
-		}
 	}
 }
 
@@ -528,13 +433,13 @@ func TestGiveUp(t *testing.T) {
 		if byAttacker {
 			loser, winner = winner, loser
 		}
-		handleGiveUp(context.Background(), loser)
+		svc.GiveUp(context.Background(), loser)
 
 		tb.wantFinished(loser)
 		if l, w := loadStats(t, loser), loadStats(t, winner); l != (stats{0, 1, 1476}) || w != (stats{1, 0, 1524}) {
 			t.Errorf("loser %+v, winner %+v", l, w)
 		}
-		for _, c := range []*websocket.Conn{tb.attackerConn, tb.defenderConn} {
+		for _, c := range []*inbox{tb.attackerConn, tb.defenderConn} {
 			if msg := readState(t, c); !msg.Finished || msg.Winner != loser {
 				t.Errorf("final state: finished=%v winner=%s", msg.Finished, msg.Winner)
 			}
@@ -544,13 +449,9 @@ func TestGiveUp(t *testing.T) {
 
 func TestStateIsPrivate(t *testing.T) {
 	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D", "KC"}, deck: []string{"3C", "2H"}})
-	sendCurrentGameState(context.Background(), tb.attacker, tb.id)
+	svc.SendState(context.Background(), tb.attacker, tb.id)
 
-	_ = tb.attackerConn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	_, raw, err := tb.attackerConn.ReadMessage()
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := tb.attackerConn.next(t)
 	for _, card := range []string{"7S", "8D", "KC", "3C"} {
 		if strings.Contains(string(raw), `"`+card+`"`) {
 			t.Errorf("the message reveals %s: %s", card, raw)
@@ -569,8 +470,8 @@ func TestStateIsPrivate(t *testing.T) {
 	// An outsider who knows the game ID gets nothing: the next message is the reply to the next request.
 	outsider := createUser(t)
 	conn := attachConn(t, outsider)
-	handleGetGameState(context.Background(), outsider, tb.id)
-	handleGetGameState(context.Background(), outsider, "no-such-game")
+	svc.RequestState(context.Background(), outsider, tb.id)
+	svc.RequestState(context.Background(), outsider, "no-such-game")
 	if got := readError(t, conn); got != "Game not found" {
 		t.Errorf("reply = %q", got)
 	}
@@ -587,7 +488,7 @@ func TestFullGames(t *testing.T) {
 		id, a, b := createGame(t, deck[:5:5], deck[5:10:10], deck[10:])
 		g := loadGame(t, id)
 		g.TrumpCard = deck[len(deck)-1]
-		if err := db.SaveGame(ctx, g); err != nil {
+		if err := repo.SaveGame(ctx, g); err != nil {
 			t.Fatal(err)
 		}
 		tb := &table{t: t, id: id, attacker: a, defender: b}
@@ -642,7 +543,7 @@ func botMove(ctx context.Context, tb *table, g *db.GameModel) {
 	switch g.Phase {
 	case gameLogic.PhaseAttack:
 		if len(g.PendingAttacks) > 0 {
-			handleEndTurn(ctx, g.AttackerID)
+			svc.EndTurn(ctx, g.AttackerID)
 			return
 		}
 		tb.play(g.AttackerID, sorted(findPlayerInGame(g, g.AttackerID).Hand)[0], "")
@@ -658,9 +559,9 @@ func botMove(ctx context.Context, tb *table, g *db.GameModel) {
 				}
 			}
 		}
-		handlePickup(ctx, g.DefenderID)
+		svc.Pickup(ctx, g.DefenderID)
 	case gameLogic.PhasePickup:
-		handlePickup(ctx, g.DefenderID)
+		svc.Pickup(ctx, g.DefenderID)
 	}
 }
 
@@ -681,5 +582,78 @@ func checkAllCardsPresent(t *testing.T, g *db.GameModel, deck []string) {
 	sort.Strings(want)
 	if !reflect.DeepEqual(cards, want) {
 		t.Errorf("cards in play = %v, want the full deck", cards)
+	}
+}
+
+func TestGameEndsWhenAttackerRunsOutOfCards(t *testing.T) {
+	ctx := context.Background()
+	gameID, attacker, defender := createGame(t, []string{"6S", "6C"}, []string{"7S", "7C", "9D"}, nil)
+
+	svc.PlayCard(ctx, attacker, "6S", "")
+	svc.PlayCard(ctx, attacker, "6C", "")
+	svc.EndTurn(ctx, attacker)
+	svc.PlayCard(ctx, defender, "7S", "6S")
+	if loadGame(t, gameID).Finished {
+		t.Fatal("game must go on while an attack card is not beaten")
+	}
+
+	svc.PlayCard(ctx, defender, "7C", "6C")
+	g := loadGame(t, gameID)
+	if !g.Finished || g.WinnerID != defender {
+		t.Fatalf("finished=%v loser=%q, want finished with loser %q", g.Finished, g.WinnerID, defender)
+	}
+	// Both are new players with rating 1500, so K = 48 gives +-24.
+	if got, want := loadStats(t, attacker), (stats{1, 0, 1524}); got != want {
+		t.Errorf("winner stats = %+v, want %+v", got, want)
+	}
+	if got, want := loadStats(t, defender), (stats{0, 1, 1476}); got != want {
+		t.Errorf("loser stats = %+v, want %+v", got, want)
+	}
+}
+
+func TestGameContinuesWhenHandsAreRefilled(t *testing.T) {
+	ctx := context.Background()
+	gameID, attacker, defender := createGame(t, []string{"6S"}, []string{"7S", "9D"}, []string{"3C", "2H"})
+
+	svc.PlayCard(ctx, attacker, "6S", "")
+	svc.EndTurn(ctx, attacker)
+	svc.PlayCard(ctx, defender, "7S", "6S")
+
+	g := loadGame(t, gameID)
+	if g.Finished || g.AttackerID != defender {
+		t.Fatalf("finished=%v attacker=%q, want the defender to attack next", g.Finished, g.AttackerID)
+	}
+}
+
+func TestDrawLeavesStatsUnchanged(t *testing.T) {
+	ctx := context.Background()
+	gameID, attacker, defender := createGame(t, []string{"6S"}, []string{"7S"}, nil)
+
+	svc.PlayCard(ctx, attacker, "6S", "")
+	svc.EndTurn(ctx, attacker)
+	svc.PlayCard(ctx, defender, "7S", "6S")
+
+	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != "" {
+		t.Fatalf("finished=%v loser=%q, want a draw", g.Finished, g.WinnerID)
+	}
+	for _, id := range []string{attacker, defender} {
+		if got, want := loadStats(t, id), (stats{0, 0, 1500}); got != want {
+			t.Errorf("stats = %+v, want %+v", got, want)
+		}
+	}
+}
+
+func TestFinishedGameCannotBeOverwritten(t *testing.T) {
+	ctx := context.Background()
+	gameID, attacker, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
+	stale := loadGame(t, gameID)
+	if err := svc.finishGame(ctx, gameID, loadGame(t, gameID), attacker); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.persistGame(ctx, gameID, stale); !errors.Is(err, db.ErrGameFinished) {
+		t.Fatalf("err = %v, want ErrGameFinished", err)
+	}
+	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != attacker {
+		t.Fatalf("finished=%v loser=%q: stale save changed the result", g.Finished, g.WinnerID)
 	}
 }

@@ -70,7 +70,7 @@ func newUsername() string {
 // register creates an account that is deleted after the test.
 func register(t *testing.T) session {
 	t.Helper()
-	code, msg, s := post(t, RegisterHandler, toJSON(map[string]string{"username": newUsername(), "password": testPassword}))
+	code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": newUsername(), "password": testPassword}))
 	if code != http.StatusCreated {
 		t.Fatalf("register: %d %s", code, msg)
 	}
@@ -80,17 +80,17 @@ func register(t *testing.T) session {
 
 func login(t *testing.T, username, password string) (int, string, session) {
 	t.Helper()
-	return post(t, LoginHandler, toJSON(map[string]string{"username": username, "password": password}))
+	return post(t, testHandlers.Login, toJSON(map[string]string{"username": username, "password": password}))
 }
 
 func refresh(t *testing.T, token string) (int, string, session) {
 	t.Helper()
-	return post(t, RefreshHandler, toJSON(map[string]string{"refresh_token": token}))
+	return post(t, testHandlers.Refresh, toJSON(map[string]string{"refresh_token": token}))
 }
 
 // accessError checks an access token the way the WebSocket handler does.
 func accessError(token string) error {
-	claims, err := ValidateToken(token)
+	claims, err := testJWT.ValidateToken(token)
 	if err != nil {
 		return err
 	}
@@ -137,7 +137,7 @@ func TestRegisterRejectsInvalidData(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			code, msg, s := post(t, RegisterHandler, tt.body)
+			code, msg, s := post(t, testHandlers.Register, tt.body)
 			if code != http.StatusBadRequest || !strings.Contains(msg, tt.wantMsg) || s.Token != "" {
 				t.Errorf("got %d %q, want 400 with %q", code, msg, tt.wantMsg)
 			}
@@ -147,7 +147,7 @@ func TestRegisterRejectsInvalidData(t *testing.T) {
 
 func TestUsernameIsTrimmed(t *testing.T) {
 	name := newUsername()
-	code, msg, s := post(t, RegisterHandler, toJSON(map[string]string{"username": " " + name + "\t", "password": testPassword}))
+	code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": " " + name + "\t", "password": testPassword}))
 	if code != http.StatusCreated {
 		t.Fatalf("register: %d %s", code, msg)
 	}
@@ -155,7 +155,7 @@ func TestUsernameIsTrimmed(t *testing.T) {
 	if s.Username != name {
 		t.Errorf("username = %q, want %q", s.Username, name)
 	}
-	if code, msg, _ := post(t, RegisterHandler, toJSON(map[string]string{"username": name + " ", "password": testPassword})); code != http.StatusBadRequest || !strings.Contains(msg, "username is already taken") {
+	if code, msg, _ := post(t, testHandlers.Register, toJSON(map[string]string{"username": name + " ", "password": testPassword})); code != http.StatusBadRequest || !strings.Contains(msg, "username is already taken") {
 		t.Errorf("look-alike name: %d %q", code, msg)
 	}
 	for _, username := range []string{name, " " + name + " "} {
@@ -169,7 +169,7 @@ func TestRegisterEmail(t *testing.T) {
 	email := newUsername() + "@example.com"
 	registerWith := func(email string) (int, string, session) {
 		t.Helper()
-		code, msg, s := post(t, RegisterHandler, toJSON(map[string]string{"username": newUsername(), "email": email, "password": testPassword}))
+		code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": newUsername(), "email": email, "password": testPassword}))
 		t.Cleanup(func() { _, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, s.UserID) })
 		return code, msg, s
 	}
@@ -221,7 +221,7 @@ func TestLoginRejectsWrongCredentials(t *testing.T) {
 	if wrongCode != unknownCode || wrongMsg != unknownMsg {
 		t.Errorf("the reply reveals whether the user exists: %d %q and %d %q", wrongCode, wrongMsg, unknownCode, unknownMsg)
 	}
-	if code, _, _ := post(t, LoginHandler, `{`); code != http.StatusBadRequest {
+	if code, _, _ := post(t, testHandlers.Login, `{`); code != http.StatusBadRequest {
 		t.Errorf("not JSON: %d, want 400", code)
 	}
 	if err := accessError(s.Token); err != nil {
@@ -271,7 +271,7 @@ func TestRefreshRejectsInvalidToken(t *testing.T) {
 		t.Errorf("unknown token: %d, want 401", code)
 	}
 	for _, body := range []string{`{`, `{}`} {
-		if code, _, _ := post(t, RefreshHandler, body); code != http.StatusBadRequest {
+		if code, _, _ := post(t, testHandlers.Refresh, body); code != http.StatusBadRequest {
 			t.Errorf("body %s: %d, want 400", body, code)
 		}
 	}
@@ -295,7 +295,7 @@ func TestConcurrentRefreshSucceedsOnce(t *testing.T) {
 			defer wg.Done()
 			rec := httptest.NewRecorder()
 			body := toJSON(map[string]string{"refresh_token": s.RefreshToken})
-			RefreshHandler(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+			testHandlers.Refresh(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
 			codes[i] = rec.Code
 		}()
 	}
@@ -314,7 +314,7 @@ func TestConcurrentRefreshSucceedsOnce(t *testing.T) {
 }
 
 func TestAuthHandlersAcceptOnlyPost(t *testing.T) {
-	for name, h := range map[string]http.HandlerFunc{"register": RegisterHandler, "login": LoginHandler, "refresh": RefreshHandler} {
+	for name, h := range map[string]http.HandlerFunc{"register": testHandlers.Register, "login": testHandlers.Login, "refresh": testHandlers.Refresh} {
 		rec := httptest.NewRecorder()
 		h(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 		if rec.Code != http.StatusMethodNotAllowed {

@@ -1,4 +1,4 @@
-package ws
+package play
 
 import (
 	"reflect"
@@ -94,7 +94,7 @@ func TestDefenderCanBeatAttack(t *testing.T) {
 
 func TestGameStateHydrationAndSnapshot(t *testing.T) {
 	const gameID = "unit-snapshot"
-	t.Cleanup(func() { clearGameState(gameID) })
+	t.Cleanup(func() { svc.clearGameState(gameID) })
 	stored := &db.GameModel{
 		CurrentRound:     3,
 		TableCards:       map[string]string{"6S": "7S", "6C": ""},
@@ -103,16 +103,16 @@ func TestGameStateHydrationAndSnapshot(t *testing.T) {
 		LastDefendCard:   "7S",
 	}
 
-	gs, isNew := ensureGameStateInitialized(gameID, stored)
+	gs, isNew := svc.ensureGameStateInitialized(gameID, stored)
 	if !isNew {
 		t.Fatal("the first call must create the state")
 	}
-	if again, isNew := ensureGameStateInitialized(gameID, stored); isNew || again != gs {
+	if again, isNew := svc.ensureGameStateInitialized(gameID, stored); isNew || again != gs {
 		t.Fatal("the second call must return the same state")
 	}
 
 	restored := &db.GameModel{CurrentRound: 3}
-	snapshotGameState(gameID, restored)
+	svc.snapshotGameState(gameID, restored)
 	if !reflect.DeepEqual(restored, stored) {
 		t.Errorf("snapshot = %+v, want %+v", restored, stored)
 	}
@@ -127,7 +127,7 @@ func TestGameStateHydrationAndSnapshot(t *testing.T) {
 
 func TestSnapshotWithoutMemoryStateKeepsModel(t *testing.T) {
 	g := &db.GameModel{TableCards: map[string]string{"6S": ""}, PendingAttacks: []string{"6C"}}
-	snapshotGameState("unit-missing", g)
+	svc.snapshotGameState("unit-missing", g)
 	if len(g.TableCards) != 1 || len(g.PendingAttacks) != 1 {
 		t.Errorf("model changed: %+v", g)
 	}

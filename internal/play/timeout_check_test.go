@@ -1,14 +1,10 @@
-//go:build integration
-
-package ws
+package play
 
 import (
 	"context"
 	"slices"
 	"testing"
 	"time"
-
-	"github.com/Mupk0/cardsGo/internal/db"
 )
 
 // expiredTable creates a game whose attacker has run out of time.
@@ -16,8 +12,8 @@ func expiredTable(t *testing.T) *table {
 	t.Helper()
 	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
 	g := tb.load()
-	g.TurnStartTime = time.Now().UTC().Add(-2 * wsConfig.TurnTimeoutDuration)
-	if err := db.SaveGame(context.Background(), g); err != nil {
+	g.TurnStartTime = time.Now().UTC().Add(-2 * svc.turnTimeout)
+	if err := repo.SaveGame(context.Background(), g); err != nil {
 		t.Fatal(err)
 	}
 	return tb
@@ -36,9 +32,9 @@ func waitForNextTurn(t *testing.T, tb *table) {
 func TestOnlyExpiredGamesAreChecked(t *testing.T) {
 	expired, finished := expiredTable(t), expiredTable(t)
 	fresh := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}})
-	handleGiveUp(context.Background(), finished.attacker)
+	svc.GiveUp(context.Background(), finished.attacker)
 
-	ids, err := db.GetExpiredGames(context.Background(), time.Now().Add(-wsConfig.TurnTimeoutDuration))
+	ids, err := repo.GetExpiredGames(context.Background(), time.Now().Add(-svc.turnTimeout))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +50,7 @@ func TestSlowGameDoesNotDelayOtherTimeouts(t *testing.T) {
 	slow, other := expiredTable(t), expiredTable(t)
 	release := blockSaves(t, slow.id)
 
-	waitDone(t, start(checkAllGamesForTimeout), "the timeout check")
+	waitDone(t, start(svc.checkAllGamesForTimeout), "the timeout check")
 	waitForNextTurn(t, other)
 	if slow.load().AttackerID != slow.attacker {
 		t.Error("the slow game was expected to be waiting")
@@ -67,11 +63,11 @@ func TestMoveKeepsConnectedFlag(t *testing.T) {
 	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
 	g := tb.load()
 	want := !findPlayerInGame(g, tb.defender).Connected
-	if err := db.UpdatePlayerConnected(context.Background(), tb.defender, want); err != nil {
+	if err := repo.UpdatePlayerConnected(context.Background(), tb.defender, want); err != nil {
 		t.Fatal(err)
 	}
 	// The game was loaded before the flag changed.
-	if err := db.SaveGame(context.Background(), g); err != nil {
+	if err := repo.SaveGame(context.Background(), g); err != nil {
 		t.Fatal(err)
 	}
 	if got := findPlayerInGame(tb.load(), tb.defender).Connected; got != want {

@@ -1,0 +1,152 @@
+// Package ws is the WebSocket endpoint: it authenticates connections, passes client messages to the game
+// (package play) and the lobby (package lobby), and handles disconnects and shutdown.
+package ws
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Mupk0/cardsGo/internal/auth"
+	"github.com/Mupk0/cardsGo/internal/hub"
+	"github.com/Mupk0/cardsGo/internal/lobby"
+	"github.com/Mupk0/cardsGo/internal/play"
+	"github.com/Mupk0/cardsGo/internal/tasks"
+	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/gorilla/websocket"
+)
+
+// Accounts checks sessions and returns user profiles.
+type Accounts interface {
+	// ValidateAccessSession fails if the session has been replaced by a newer login.
+	ValidateAccessSession(ctx context.Context, userID string, sessionID int64) error
+	User(userID string) (*auth.User, error)
+}
+
+// Repository is everything the server stores; store.Postgres implements it.
+type Repository interface {
+	Accounts
+	play.GameRepository
+	play.Players
+	lobby.LobbyRepository
+	lobby.Users
+}
+
+// Config holds the server settings.
+type Config struct {
+	AllowedOrigins       []string      // for browsers; the server's own host is always allowed
+	ReconnectGracePeriod time.Duration // before a player who has lost the connection is marked as disconnected
+	WriteWait            time.Duration
+	PongWait             time.Duration // a connection without pongs is closed after this time
+	MaxMessageSize       int64         // of an incoming message, in bytes
+	TurnTimeout          time.Duration
+	MessagesPerSec       float64 // average rate of incoming messages per connection, 0 = no limit
+	MessageBurst         int     // 0 = derived from MessagesPerSec
+	MaxConnPerIP         int     // 0 = no limit
+}
+
+// pingPeriod must be less than PongWait.
+func (c Config) pingPeriod() time.Duration { return c.PongWait * 9 / 10 }
+
+func (c Config) messageBurst() int {
+	if c.MessageBurst > 0 {
+		return c.MessageBurst
+	}
+	return int(c.MessagesPerSec) + 10
+}
+
+// Server serves WebSocket connections.
+type Server struct {
+	cfg      Config
+	jwt      *auth.JWTService
+	accounts Accounts
+	hub      *hub.Hub
+	games    *play.Service
+	lobby    *lobby.Service
+	tasks    *tasks.Group
+	tickets  *ticketStore
+	upgrader websocket.Upgrader
+
+	// pendingDisconnects gives players time to reconnect before they are marked as disconnected
+	pendingDisconnects struct {
+		sync.Mutex
+		timers map[string]*time.Timer
+	}
+}
+
+// NewServer connects the game, the lobby and the connections. ctx stops background workers: cancel it
+// before calling Shutdown.
+func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repository) *Server {
+	s := &Server{
+		cfg:      cfg,
+		jwt:      jwt,
+		accounts: repo,
+		hub:      hub.New(cfg.WriteWait, cfg.MaxConnPerIP),
+		tasks:    tasks.NewGroup(ctx),
+		tickets:  newTicketStore(),
+		upgrader: newUpgrader(cfg.AllowedOrigins),
+	}
+	s.pendingDisconnects.timers = make(map[string]*time.Timer)
+	s.hub.OnBroken = s.cleanupConnection
+	s.games = play.New(play.Config{
+		Repo: repo, Players: repo, Connections: s.hub, Tasks: s.tasks, TurnTimeout: cfg.TurnTimeout,
+	})
+	s.lobby = lobby.New(lobby.Config{
+		Repo: repo, Users: repo, Connections: s.hub, Games: s.games, Tasks: s.tasks,
+	})
+	return s
+}
+
+// StartWorkers starts turn timeouts, periodic matchmaking and memory cleanup.
+func (s *Server) StartWorkers() {
+	s.games.StartTurnTimeoutChecker()
+	s.lobby.StartMatchmaker()
+	s.games.StartCleanup()
+}
+
+func newUpgrader(allowedOrigins []string) websocket.Upgrader {
+	allowed := make(map[string]bool, len(allowedOrigins))
+	for _, origin := range allowedOrigins {
+		allowed[origin] = true
+	}
+	return websocket.Upgrader{
+		CheckOrigin: func(r *http.Request) bool {
+			origin := r.Header.Get("Origin")
+			if origin == "" {
+				// Allow connections without Origin header (e.g., same-origin, mobile apps)
+				return true
+			}
+			if allowed[origin] {
+				return true
+			}
+			// Same-host fallback: static UI and /ws are served by the same server (e.g. LAN IP).
+			if u, err := url.Parse(origin); err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host) {
+				return true
+			}
+			util.LogWarn("WebSocket origin rejected", "origin", origin, "host", r.Host)
+			return false
+		},
+		ReadBufferSize:  1024,
+		WriteBufferSize: 1024,
+	}
+}
+
+// Shutdown rejects new connections, closes the open ones and waits until the actions in progress are
+// saved. Cancel the context given to NewServer first: background workers are waited for as well.
+// http.Server.Shutdown does none of this, because it does not track WebSocket connections.
+func (s *Server) Shutdown(ctx context.Context) error {
+	done := s.tasks.Close()
+
+	n := s.hub.CloseAll(websocket.CloseServiceRestart, "Server is restarting")
+	util.LogInfoContext(ctx, "WebSocket connections closed", "count", n)
+
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}

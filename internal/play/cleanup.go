@@ -1,20 +1,13 @@
-// Package ws provides cleanup and metrics for game state management.
-package ws
+package play
 
 import (
 	"maps"
 	"runtime"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/util"
-)
-
-var (
-	cleanupRunning bool
-	cleanupMutex   sync.Mutex
 )
 
 // GameStateMetrics holds metrics about game state memory usage
@@ -25,9 +18,9 @@ type GameStateMetrics struct {
 	MemoryUsageBytes   int64 // Estimated memory usage in bytes
 }
 
-// GetGameStateMetrics returns current metrics about game state memory usage
-func GetGameStateMetrics() GameStateMetrics {
-	states := snapshotGameStates()
+// Metrics returns current metrics about game state memory usage
+func (s *Service) Metrics() GameStateMetrics {
+	states := s.snapshotGameStates()
 	metrics := GameStateMetrics{TotalGamesCount: len(states)}
 	gameIDs := make([]string, 0, len(states))
 	for gameID, gs := range states {
@@ -42,7 +35,7 @@ func GetGameStateMetrics() GameStateMetrics {
 
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
-	finished, err := db.FilterFinishedGames(ctx, gameIDs)
+	finished, err := s.repo.FilterFinishedGames(ctx, gameIDs)
 	if err != nil {
 		// Report all games in memory as active
 		util.LogWarnContext(ctx, "Could not query finished games for metrics", "error", err)
@@ -54,33 +47,26 @@ func GetGameStateMetrics() GameStateMetrics {
 
 // snapshotGameStates copies the map of in-memory states. Never query the database while holding the
 // gameStates lock: every action in every game needs it.
-func snapshotGameStates() map[string]*GameState {
-	gameStates.Lock()
-	defer gameStates.Unlock()
-	return maps.Clone(gameStates.states)
+func (s *Service) snapshotGameStates() map[string]*GameState {
+	s.states.Lock()
+	defer s.states.Unlock()
+	return maps.Clone(s.states.byID)
 }
 
-// StartGameStateCleanup starts a background goroutine that periodically cleans up finished games
+// StartCleanup starts a background goroutine that periodically cleans up finished games
 // from memory. This prevents memory leaks from accumulating finished game states.
-func StartGameStateCleanup() {
-	cleanupMutex.Lock()
-	defer cleanupMutex.Unlock()
-
-	if cleanupRunning {
-		util.LogWarn("Game state cleanup is already running")
-		return
-	}
-
-	cleanupRunning = true
-	goBackground(runGameStateCleanup)
-	util.LogInfo("Game state cleanup started")
+func (s *Service) StartCleanup() {
+	s.cleanupOnce.Do(func() {
+		s.tasks.Go(s.runGameStateCleanup)
+		util.LogInfo("Game state cleanup started")
+	})
 }
 
 // runGameStateCleanup periodically checks for finished games and removes them from memory
-func runGameStateCleanup() {
+func (s *Service) runGameStateCleanup() {
 	// Run cleanup immediately on startup
-	cleanupFinishedGames()
-	logGameStateMetrics()
+	s.cleanupFinishedGames()
+	s.logGameStateMetrics()
 
 	// Then run periodically
 	ticker := time.NewTicker(5 * time.Minute) // Check every 5 minutes
@@ -88,38 +74,38 @@ func runGameStateCleanup() {
 
 	for {
 		select {
-		case <-appCtx.Done():
+		case <-s.tasks.Context().Done():
 			util.LogInfo("Game state cleanup stopped")
 			return
 		case <-ticker.C:
-			cleanupFinishedGames()
-			logGameStateMetrics()
+			s.cleanupFinishedGames()
+			s.logGameStateMetrics()
 		}
 	}
 }
 
 // cleanupFinishedGames removes finished games from memory
-func cleanupFinishedGames() {
+func (s *Service) cleanupFinishedGames() {
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
 
-	gameIDs := slices.Collect(maps.Keys(snapshotGameStates()))
-	finishedGameIDs, err := db.FilterFinishedGames(ctx, gameIDs)
+	gameIDs := slices.Collect(maps.Keys(s.snapshotGameStates()))
+	finishedGameIDs, err := s.repo.FilterFinishedGames(ctx, gameIDs)
 	if err != nil {
 		util.LogWarnContext(ctx, "Error getting finished games for cleanup", "error", err)
 		return
 	}
 
 	// Remove finished games from memory
-	gameStates.Lock()
+	s.states.Lock()
 	removedCount := 0
 	for _, gameID := range finishedGameIDs {
-		if _, exists := gameStates.states[gameID]; exists {
-			delete(gameStates.states, gameID)
+		if _, exists := s.states.byID[gameID]; exists {
+			delete(s.states.byID, gameID)
 			removedCount++
 		}
 	}
-	gameStates.Unlock()
+	s.states.Unlock()
 
 	if removedCount > 0 {
 		util.LogInfoContext(ctx, "Cleaned up finished games from memory", "removed_count", removedCount)
@@ -127,8 +113,8 @@ func cleanupFinishedGames() {
 }
 
 // logGameStateMetrics logs current game state metrics
-func logGameStateMetrics() {
-	metrics := GetGameStateMetrics()
+func (s *Service) logGameStateMetrics() {
+	metrics := s.Metrics()
 
 	// Get runtime memory stats
 	var m runtime.MemStats

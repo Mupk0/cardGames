@@ -4,21 +4,24 @@ package ws
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/store"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
+
+var testAuth = auth.NewHandlers(testJWT)
 
 // Run with `make test-integration`: needs DATABASE_URL pointing to a migrated database.
 func TestMain(m *testing.M) {
@@ -27,7 +30,6 @@ func TestMain(m *testing.M) {
 		panic("DATABASE_URL is required for integration tests")
 	}
 	db.InitDB(dsn)
-	auth.InitJWT(auth.JWTOptions{CurrentSecret: strings.Repeat("t", 32)})
 	os.Exit(m.Run())
 }
 
@@ -61,7 +63,6 @@ func createGame(t *testing.T, attackerHand, defenderHand, deck []string) (gameID
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		clearGameState(gameID)
 		_, _ = db.Conn.Exec(`DELETE FROM games WHERE id = $1`, gameID)
 	})
 	return gameID, attacker, defender
@@ -86,103 +87,14 @@ func loadStats(t *testing.T, userID string) (s stats) {
 	return s
 }
 
-func startServer(t *testing.T) string {
+// newServer returns a server that works with the database and its address.
+func newServer(t *testing.T) (*Server, string) {
 	t.Helper()
-	s := httptest.NewServer(http.HandlerFunc(WebSocketHandler))
-	t.Cleanup(s.Close)
-	return "ws" + strings.TrimPrefix(s.URL, "http")
-}
-
-func dial(t *testing.T, url, userID string) *websocket.Conn {
-	t.Helper()
-	token, err := auth.GenerateToken(userID, "test", 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, _, err := websocket.DefaultDialer.Dial(url, http.Header{"Authorization": {"Bearer " + token}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = c.Close() })
-	return c
-}
-
-// readState returns the next game_state message, failing on timeout.
-func readState(t *testing.T, c *websocket.Conn) GameStateMessage {
-	t.Helper()
-	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	for {
-		_, raw, err := c.ReadMessage()
-		if err != nil {
-			t.Fatalf("no game_state received: %v", err)
-		}
-		var msg GameStateMessage
-		if json.Unmarshal(raw, &msg) == nil && msg.Type == "game_state" {
-			return msg
-		}
-	}
-}
-
-func TestGameEndsWhenAttackerRunsOutOfCards(t *testing.T) {
-	ctx := context.Background()
-	gameID, attacker, defender := createGame(t, []string{"6S", "6C"}, []string{"7S", "7C", "9D"}, nil)
-
-	handlePlayCard(ctx, attacker, WebSocketMessage{"card": "6S"})
-	handlePlayCard(ctx, attacker, WebSocketMessage{"card": "6C"})
-	handleEndTurn(ctx, attacker)
-	handlePlayCard(ctx, defender, WebSocketMessage{"card": "7S", "attack_card": "6S"})
-	if loadGame(t, gameID).Finished {
-		t.Fatal("game must go on while an attack card is not beaten")
-	}
-
-	handlePlayCard(ctx, defender, WebSocketMessage{"card": "7C", "attack_card": "6C"})
-	g := loadGame(t, gameID)
-	if !g.Finished || g.WinnerID != defender {
-		t.Fatalf("finished=%v loser=%q, want finished with loser %q", g.Finished, g.WinnerID, defender)
-	}
-	// Both are new players with rating 1500, so K = 48 gives +-24.
-	if got, want := loadStats(t, attacker), (stats{1, 0, 1524}); got != want {
-		t.Errorf("winner stats = %+v, want %+v", got, want)
-	}
-	if got, want := loadStats(t, defender), (stats{0, 1, 1476}); got != want {
-		t.Errorf("loser stats = %+v, want %+v", got, want)
-	}
-}
-
-func TestGameContinuesWhenHandsAreRefilled(t *testing.T) {
-	ctx := context.Background()
-	gameID, attacker, defender := createGame(t, []string{"6S"}, []string{"7S", "9D"}, []string{"3C", "2H"})
-
-	handlePlayCard(ctx, attacker, WebSocketMessage{"card": "6S"})
-	handleEndTurn(ctx, attacker)
-	handlePlayCard(ctx, defender, WebSocketMessage{"card": "7S", "attack_card": "6S"})
-
-	g := loadGame(t, gameID)
-	if g.Finished || g.AttackerID != defender {
-		t.Fatalf("finished=%v attacker=%q, want the defender to attack next", g.Finished, g.AttackerID)
-	}
-}
-
-func TestDrawLeavesStatsUnchanged(t *testing.T) {
-	ctx := context.Background()
-	gameID, attacker, defender := createGame(t, []string{"6S"}, []string{"7S"}, nil)
-
-	handlePlayCard(ctx, attacker, WebSocketMessage{"card": "6S"})
-	handleEndTurn(ctx, attacker)
-	handlePlayCard(ctx, defender, WebSocketMessage{"card": "7S", "attack_card": "6S"})
-
-	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != "" {
-		t.Fatalf("finished=%v loser=%q, want a draw", g.Finished, g.WinnerID)
-	}
-	for _, id := range []string{attacker, defender} {
-		if got, want := loadStats(t, id), (stats{0, 0, 1500}); got != want {
-			t.Errorf("stats = %+v, want %+v", got, want)
-		}
-	}
+	return startServer(t, testConfig, store.Postgres{})
 }
 
 func TestSimultaneousGiveUpCountsOnce(t *testing.T) {
-	url := startServer(t)
+	_, url := newServer(t)
 	for i := 0; i < 10; i++ {
 		gameID, a, b := createGame(t, []string{"6S"}, []string{"7S"}, nil)
 		conns := []*websocket.Conn{dial(t, url, a), dial(t, url, b)}
@@ -214,26 +126,11 @@ func TestSimultaneousGiveUpCountsOnce(t *testing.T) {
 	}
 }
 
-func TestFinishedGameCannotBeOverwritten(t *testing.T) {
-	ctx := context.Background()
-	gameID, attacker, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
-	stale := loadGame(t, gameID)
-	if err := finishGame(ctx, gameID, loadGame(t, gameID), attacker); err != nil {
-		t.Fatal(err)
-	}
-	if err := persistGame(ctx, gameID, stale); !errors.Is(err, db.ErrGameFinished) {
-		t.Fatalf("err = %v, want ErrGameFinished", err)
-	}
-	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != attacker {
-		t.Fatalf("finished=%v loser=%q: stale save changed the result", g.Finished, g.WinnerID)
-	}
-}
-
 func TestReconnectReceivesGameState(t *testing.T) {
-	url := startServer(t)
 	gameID, attacker, _ := createGame(t, []string{"6S", "6C"}, []string{"7S", "9D"}, nil)
-	handlePlayCard(context.Background(), attacker, WebSocketMessage{"card": "6S"})
-	clearGameState(gameID) // as after a server restart
+	before, _ := newServer(t)
+	before.games.PlayCard(context.Background(), attacker, "6S", "")
+	_, url := newServer(t) // as after a restart: nothing is kept in memory
 
 	for _, name := range []string{"first connection", "reconnection"} {
 		c := dial(t, url, attacker)
@@ -242,5 +139,56 @@ func TestReconnectReceivesGameState(t *testing.T) {
 			t.Fatalf("%s: unexpected state %+v", name, msg)
 		}
 		_ = c.Close()
+	}
+}
+
+// blockSaves makes every attempt to save the game wait until release is called; reading still works.
+func blockSaves(t *testing.T, gameID string) (release func()) {
+	t.Helper()
+	tx, err := db.Conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	release = sync.OnceFunc(func() { _ = tx.Rollback() })
+	t.Cleanup(release)
+	if _, err := tx.Exec(`SELECT 1 FROM games WHERE id = $1 FOR UPDATE`, gameID); err != nil {
+		t.Fatal(err)
+	}
+	return release
+}
+
+func TestShutdownCompletesActions(t *testing.T) {
+	srv, url := newServer(t)
+	gameID, attacker, defender := createGame(t, []string{"6S", "9D"}, []string{"7S", "8D"}, nil)
+	conns := []*websocket.Conn{dial(t, url, attacker), dial(t, url, defender)}
+	for _, c := range conns {
+		readState(t, c)
+	}
+
+	release := blockSaves(t, gameID)
+	send(t, conns[0], `{"type":"play_card","card":"6S"}`)
+	time.Sleep(200 * time.Millisecond) // the move is being saved
+
+	short, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := srv.Shutdown(short); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("shutdown = %v, want it to wait for the move", err)
+	}
+	for _, c := range conns {
+		wantClosed(t, c, websocket.CloseServiceRestart)
+	}
+	_, resp, err := websocket.DefaultDialer.Dial(url, nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("new connection during shutdown: %v, %v, want 503", resp, err)
+	}
+
+	release()
+	long, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(long); err != nil {
+		t.Fatal(err)
+	}
+	if g := loadGame(t, gameID); !slices.Equal(g.PendingAttacks, []string{"6S"}) {
+		t.Errorf("pending = %v: the move was lost", g.PendingAttacks)
 	}
 }

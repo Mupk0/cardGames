@@ -394,9 +394,9 @@ sequenceDiagram
 | Регистрация / логин / refresh / выход | `internal/auth/handlers.go` |
 | JWT, refresh, сессия | `internal/auth/jwt.go`, `internal/auth/refresh.go`, `internal/auth/session.go` |
 | Тикеты для WebSocket | `internal/ws/ticket.go` |
-| WebSocket, маршрутизация сообщений | `internal/ws/connection_handler.go` |
-| Валидация WS-сообщений | `internal/ws/validation.go` |
-| Формат `game_state` | `internal/ws/game_state_msg.go` |
-| Лобби и старт игры | `internal/lobby/lobby.go`, `internal/ws/lobby_handler.go` |
+| WebSocket, маршрутизация сообщений | `internal/ws/connection.go`, `internal/ws/router.go` |
+| Валидация WS-сообщений | `internal/message/message.go` |
+| Формат `game_state` | `internal/play/state_message.go` |
+| Лобби и старт игры | `internal/lobby/service.go`, `internal/lobby/lobby.go` |
 | CORS, rate limit, размер тела | `internal/util/middleware.go` |
 | Формат карт и id игры | `internal/util/validation.go` |

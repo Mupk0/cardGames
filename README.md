@@ -153,11 +153,16 @@ make build
 │   ├── auth/             # JWT, refresh, HTTP-обработчики
 │   ├── db/               # Работа с БД, кэши, подготовленные запросы
 │   ├── game/             # Правила игры
+│   ├── hub/              # Открытые WebSocket-соединения и отправка сообщений
 │   ├── integration/      # Интеграционные тесты (тег integration)
 │   ├── lobby/            # Лобби, подбор пары и старт партий
+│   ├── message/          # Формат и проверка сообщений клиента
+│   ├── play/             # Партии: ходы, таймауты, сдача, рассылка состояния
 │   ├── rating/           # Рейтинг Elo
+│   ├── store/            # Репозитории на PostgreSQL; storetest — в памяти, для тестов
+│   ├── tasks/            # Учёт фоновых задач для корректной остановки
 │   ├── util/             # Конфиг, middleware, логи, валидация, rate limit
-│   └── ws/               # WebSocket: соединение, лобби, ходы, таймауты
+│   └── ws/               # WebSocket: подключение, тикеты, маршрутизация сообщений
 ├── migrations/           # golang-migrate: *.up.sql / *.down.sql
 ├── swagger/              # Сгенерированный OpenAPI (make swagger)
 ├── web/                  # Веб-клиент: Vite + TypeScript → web/dist (раздаётся Go, если dist есть)
@@ -175,7 +180,7 @@ make web-build          # собрать фронт в web/dist (Node/npm)
 make build              # web-build + собрать бинарник server
 make run                # go run ./cmd/server (фронт не собирает)
 make dev              # air, если установлен
-make test             # тесты Go без интеграционных
+make test             # тесты Go без БД, включая партии и лобби
 make test-integration # партии, лобби, вход и refresh на реальной БД (нужен DATABASE_URL с миграциями; сервер на этой БД остановите)
 make web-verify       # npm ci, ESLint и Vitest
 make go-verify        # все проверки Go, как в CI

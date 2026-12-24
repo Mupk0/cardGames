@@ -1,8 +1,7 @@
-package ws
+package play
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
@@ -10,56 +9,40 @@ import (
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
-var (
-	timeoutCheckerRunning bool
-	timeoutCheckerMutex   sync.Mutex
-)
-
 // maxMissedTurns is how many turns in a row a player may miss before the game is considered abandoned.
 const maxMissedTurns = 3
 
-// timeoutSlots limits how many expired games are handled at once, so that players' actions always have
-// free database connections (see db.ConnectionPoolMaxOpen).
-var timeoutSlots = make(chan struct{}, 8)
-
 // StartTurnTimeoutChecker starts a background goroutine that periodically checks for turn timeouts
-func StartTurnTimeoutChecker() {
-	timeoutCheckerMutex.Lock()
-	defer timeoutCheckerMutex.Unlock()
-
-	if timeoutCheckerRunning {
-		util.LogWarn("Turn timeout checker is already running")
-		return
-	}
-
-	timeoutCheckerRunning = true
-	goBackground(runTurnTimeoutChecker)
-	util.LogInfo("Turn timeout checker started")
+func (s *Service) StartTurnTimeoutChecker() {
+	s.timeoutCheckerOnce.Do(func() {
+		s.tasks.Go(s.runTurnTimeoutChecker)
+		util.LogInfo("Turn timeout checker started")
+	})
 }
 
 // runTurnTimeoutChecker periodically checks all active games for turn timeouts
-func runTurnTimeoutChecker() {
+func (s *Service) runTurnTimeoutChecker() {
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-appCtx.Done():
+		case <-s.tasks.Context().Done():
 			util.LogInfo("Turn timeout checker stopped")
 			return
 		case <-ticker.C:
-			checkAllGamesForTimeout()
+			s.checkAllGamesForTimeout()
 		}
 	}
 }
 
 // checkAllGamesForTimeout starts handling of all expired turns. It does not wait for the results, so a
 // slow game delays neither the others nor the next check.
-func checkAllGamesForTimeout() {
+func (s *Service) checkAllGamesForTimeout() {
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
 
-	gameIDs, err := db.GetExpiredGames(ctx, time.Now().Add(-wsConfig.TurnTimeoutDuration))
+	gameIDs, err := s.repo.GetExpiredGames(ctx, time.Now().Add(-s.turnTimeout))
 	if err != nil {
 		util.LogWarnContext(ctx, "Error getting expired games for timeout check", "error", err)
 		return
@@ -67,57 +50,57 @@ func checkAllGamesForTimeout() {
 
 	for _, gameID := range gameIDs {
 		select {
-		case <-appCtx.Done():
+		case <-s.tasks.Context().Done():
 			return
-		case timeoutSlots <- struct{}{}:
+		case s.timeoutSlots <- struct{}{}:
 		}
-		goBackground(func() {
-			defer func() { <-timeoutSlots }()
+		s.tasks.Go(func() {
+			defer func() { <-s.timeoutSlots }()
 			ctx, cancel := db.WithTimeout()
 			defer cancel()
-			checkGameTimeout(ctx, gameID)
+			s.checkGameTimeout(ctx, gameID)
 		})
 	}
 }
 
 // checkGameTimeout ends the current turn if its time is up.
-func checkGameTimeout(ctx context.Context, gameID string) {
+func (s *Service) checkGameTimeout(ctx context.Context, gameID string) {
 	// Do not wait for an action in progress: it may be the missing move. If the turn is still expired,
 	// the next check will handle it.
-	unlock, ok := tryLockGame(gameID)
+	unlock, ok := s.tryLockGame(gameID)
 	if !ok {
 		return
 	}
 	defer unlock()
 
 	// The player may have moved before the lock was taken.
-	gameState, err := db.LoadGame(ctx, gameID)
+	gameState, err := s.repo.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogErrorContext(ctx, "Error loading game for timeout handling", err, "game_id", gameID)
 		return
 	}
-	if !turnExpired(gameState) {
+	if !s.turnExpired(gameState) {
 		return
 	}
 	util.LogInfoContext(ctx, "Turn timeout detected", "game_id", gameID, "current_player", gameState.CurrentPlayerID, "turn_start", gameState.TurnStartTime)
-	handleTurnTimeout(ctx, gameID, gameState)
+	s.handleTurnTimeout(ctx, gameID, gameState)
 }
 
-func turnExpired(gameState *db.GameModel) bool {
+func (s *Service) turnExpired(gameState *db.GameModel) bool {
 	if gameState.Finished || gameState.CurrentPlayerID == "" || gameState.TurnStartTime.IsZero() {
 		return false
 	}
-	return time.Since(gameState.TurnStartTime) >= wsConfig.TurnTimeoutDuration
+	return time.Since(gameState.TurnStartTime) >= s.turnTimeout
 }
 
 // handleTurnTimeout handles the timeout based on the current phase and player role.
 // The caller must hold the game lock.
-func handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
+func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
 	currentPlayerID := gameState.CurrentPlayerID
 
-	gs, _ := ensureGameStateInitialized(gameID, gameState)
+	gs, _ := s.ensureGameStateInitialized(gameID, gameState)
 	if gs.missedTurnCount(currentPlayerID)+1 >= maxMissedTurns {
-		finishAbandonedGame(ctx, gameID, gameState, gs)
+		s.finishAbandonedGame(ctx, gameID, gameState, gs)
 		return
 	}
 
@@ -127,20 +110,20 @@ func handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameMod
 		// Defender timeout - auto pickup cards
 		if gameState.DefenderID == currentPlayerID {
 			util.LogInfoContext(ctx, "Defender timeout - auto pickup", "game_id", gameID, "defender", currentPlayerID)
-			handleDefenderTimeout(ctx, gameID, gameState, gs)
+			s.handleDefenderTimeout(ctx, gameID, gameState, gs)
 		}
 	case gameLogic.PhaseAttack:
 		// Attacker timeout - skip turn, switch attacker
 		if gameState.AttackerID == currentPlayerID {
 			util.LogInfoContext(ctx, "Attacker timeout - skip turn", "game_id", gameID, "attacker", currentPlayerID)
-			handleAttackerTimeout(ctx, gameID, gameState, gs)
+			s.handleAttackerTimeout(ctx, gameID, gameState, gs)
 		}
 	}
 }
 
 // finishAbandonedGame ends the game when the current player has missed too many turns in a row.
 // The absent player loses. If the opponent has been away for as long, nobody has won: it is a draw.
-func finishAbandonedGame(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
+func (s *Service) finishAbandonedGame(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
 	absentID := gameState.CurrentPlayerID
 	bothAbsent := true
 	for _, p := range gameState.Players {
@@ -151,14 +134,14 @@ func finishAbandonedGame(ctx context.Context, gameID string, gameState *db.GameM
 
 	util.LogInfoContext(ctx, "Game abandoned", "game_id", gameID, "absent_player", absentID, "both_absent", bothAbsent)
 	if bothAbsent {
-		declareDraw(ctx, gameState, gameID)
+		s.declareDraw(ctx, gameState, gameID)
 		return
 	}
-	declareLoser(ctx, gameState, gameID, absentID)
+	s.declareLoser(ctx, gameState, gameID, absentID)
 }
 
 // handleDefenderTimeout automatically picks up cards for the defender
-func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
+func (s *Service) handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
 	// Check if there are cards to pick up
 	if len(gs.attackCards) == 0 {
 		util.LogWarnContext(ctx, "No cards to pick up on defender timeout", "game_id", gameID)
@@ -219,25 +202,25 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	dealCardsToPlayers(gameState)
 
 	// Save game state
-	if err := persistGame(ctx, gameID, gameState); err != nil {
+	if err := s.persistGame(ctx, gameID, gameState); err != nil {
 		util.LogErrorContext(ctx, "Error saving game after defender timeout", err, "game_id", gameID)
 		return
 	}
 	gs.recordMissedTurn(gameState.DefenderID)
 
 	// Check win condition
-	if checkDurakWinCondition(ctx, gameState, gameID) {
+	if s.checkDurakWinCondition(ctx, gameState, gameID) {
 		return
 	}
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameState)
+		s.sendState(ctx, p.ID, gameState)
 	}
 }
 
 // handleAttackerTimeout skips the attacker's turn and switches to the next attacker
-func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
+func (s *Service) handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
 	// Clear any pending attacks (attacker loses their turn)
 	gs.Lock()
 	gs.pendingAttacks = make([]string, 0)
@@ -276,19 +259,19 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	util.LogInfoContext(ctx, "Attacker skipped turn due to timeout", "game_id", gameID, "old_attacker", absentAttackerID)
 
 	// Save game state
-	if err := persistGame(ctx, gameID, gameState); err != nil {
+	if err := s.persistGame(ctx, gameID, gameState); err != nil {
 		util.LogErrorContext(ctx, "Error saving game after attacker timeout", err, "game_id", gameID)
 		return
 	}
 	gs.recordMissedTurn(absentAttackerID)
 
 	// Check win condition
-	if checkDurakWinCondition(ctx, gameState, gameID) {
+	if s.checkDurakWinCondition(ctx, gameState, gameID) {
 		return
 	}
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
-		broadcastGameState(ctx, p.ID, gameState)
+		s.sendState(ctx, p.ID, gameState)
 	}
 }

@@ -1,12 +1,9 @@
-package ws
+package lobby
 
 import (
 	"context"
-	"sync"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/lobby"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -14,17 +11,15 @@ import (
 // grows while they wait, so a pair may become possible without any event in the lobby.
 const matchmakerInterval = 2 * time.Second
 
-var matchmakerOnce sync.Once
-
 // StartMatchmaker starts a background goroutine that periodically tries to match waiting players.
-func StartMatchmaker() {
-	matchmakerOnce.Do(func() {
-		goBackground(func() { runMatchmaker(appCtx) })
+func (s *Service) StartMatchmaker() {
+	s.matchmakerOnce.Do(func() {
+		s.tasks.Go(func() { s.runMatchmaker(s.tasks.Context()) })
 		util.LogInfo("Matchmaker started")
 	})
 }
 
-func runMatchmaker(ctx context.Context) {
+func (s *Service) runMatchmaker(ctx context.Context) {
 	ticker := time.NewTicker(matchmakerInterval)
 	defer ticker.Stop()
 
@@ -34,45 +29,36 @@ func runMatchmaker(ctx context.Context) {
 			util.LogInfoContext(ctx, "Matchmaker stopped")
 			return
 		case <-ticker.C:
-			startMatches(ctx)
+			s.startMatches(ctx)
 		}
 	}
 }
 
 // startMatchesSoon matches players shortly after a lobby change. It does not depend on the connection
 // that caused the change: the other player must be notified even if this one drops.
-func startMatchesSoon() {
-	ctx := appCtx
-	goBackground(func() {
+func (s *Service) startMatchesSoon() {
+	ctx := s.tasks.Context()
+	s.tasks.Go(func() {
 		// Small delay to ensure both players are fully connected
 		select {
 		case <-ctx.Done():
 		case <-time.After(200 * time.Millisecond):
-			startMatches(ctx)
+			s.startMatches(ctx)
 		}
 	})
 }
 
 // startMatches starts games for all suitable pairs in the lobby and notifies their players.
-func startMatches(ctx context.Context) {
-	gameIDs, err := lobby.TryStartGame()
+func (s *Service) startMatches(ctx context.Context) {
+	gameIDs, err := s.TryStartGames()
 	if err != nil {
 		// Some games may have been started before the error: their players still must be notified.
 		util.LogErrorContext(ctx, "Error trying to start game", err)
 	}
 	for _, gameID := range gameIDs {
-		util.LogInfoContext(ctx, "Game started, notifying players", "game_id", gameID)
-		gameState, err := db.LoadGame(ctx, gameID)
-		if err != nil {
-			util.LogErrorContext(ctx, "Error reloading game", err, "game_id", gameID)
-			continue
-		}
-		if gameState.Finished {
-			continue
-		}
-		sendNewGameEvent(ctx, gameState, gameID)
+		s.games.AnnounceNewGame(ctx, gameID)
 	}
 	if len(gameIDs) > 0 {
-		broadcastLobby(ctx)
+		s.Broadcast(ctx)
 	}
 }

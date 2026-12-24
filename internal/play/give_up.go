@@ -1,5 +1,4 @@
-// Package ws handles WebSocket message handlers for game action operations.
-package ws
+package play
 
 import (
 	"context"
@@ -8,26 +7,23 @@ import (
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
-// handleGiveUp processes a player's surrender action.
+// GiveUp processes a player's surrender action.
 // It ends the game, assigns a loss to the surrendering player and a win to the opponent(s),
-// updates statistics, and broadcasts the final game state.
-func handleGiveUp(ctx context.Context, playerID string) {
+// updates statistics, and broadcasts the final game state. It returns true if this call has finished the
+// game: ratings have changed, so the lobby must be updated.
+func (s *Service) GiveUp(ctx context.Context, playerID string) (finished bool) {
 	// Verify player is still connected
-	connections.Lock()
-	c := connections.connections[playerID]
-	connections.Unlock()
-
-	if c == nil {
-		util.LogWarnContext(ctx, "Player not connected in handleGiveUp", "player_id", playerID)
-		return
+	if !s.conns.IsConnected(playerID) {
+		util.LogWarnContext(ctx, "Player not connected in GiveUp", "player_id", playerID)
+		return false
 	}
 
 	// Find active game
-	gameState, gameID, unlock := lockPlayerGame(ctx, playerID)
+	gameState, gameID, unlock := s.lockPlayerGame(ctx, playerID)
 	if gameState == nil {
 		util.LogWarnContext(ctx, "Player not in any active game", "player_id", playerID)
-		sendErrorToPlayer(ctx, playerID, "No active game found")
-		return
+		s.conns.SendError(ctx, playerID, "No active game found")
+		return false
 	}
 	defer unlock()
 	util.LogInfoContext(ctx, "Processing give up", "player_id", playerID, "game_id", gameID)
@@ -36,23 +32,23 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	if gameState.Finished {
 		// The opponent finished the game first and has already broadcast the result.
 		util.LogInfoContext(ctx, "Give up ignored: game already finished", "player_id", playerID, "game_id", gameID)
-		return
+		return false
 	}
 
 	// Find player in game
 	givingUpPlayer := findPlayerInGame(gameState, playerID)
 	if givingUpPlayer == nil {
 		util.LogWarnContext(ctx, "Player not found in game", "player_id", playerID, "game_id", gameID)
-		sendErrorToPlayer(ctx, playerID, "Player not found in game")
-		return
+		s.conns.SendError(ctx, playerID, "Player not found in game")
+		return false
 	}
 
 	// Process give up
 	loserID := playerID
-	if err := finishGame(ctx, gameID, gameState, loserID); err != nil {
+	if err := s.finishGame(ctx, gameID, gameState, loserID); err != nil {
 		util.LogErrorContext(ctx, "Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
-		sendErrorToPlayer(ctx, playerID, "Error processing give up")
-		return
+		s.conns.SendError(ctx, playerID, "Error processing give up")
+		return false
 	}
 
 	// Broadcast to all players with delay to ensure message delivery
@@ -60,20 +56,18 @@ func handleGiveUp(ctx context.Context, playerID string) {
 		// Check for context cancellation
 		select {
 		case <-ctx.Done():
-			return
+			return true
 		default:
 		}
 		// Small delay between broadcasts
 		select {
 		case <-ctx.Done():
-			return
+			return true
 		case <-time.After(50 * time.Millisecond):
 		}
-		broadcastGameState(ctx, p.ID, gameState)
+		s.sendState(ctx, p.ID, gameState)
 		util.LogDebugContext(ctx, "Broadcasting final state", "game_id", gameID, "player_id", p.ID)
 	}
-	// Broadcast lobby update to all remaining connected players
-	broadcastLobby(ctx)
-
 	util.LogInfoContext(ctx, "Give up processed", "player_id", playerID, "game_id", gameID)
+	return true
 }

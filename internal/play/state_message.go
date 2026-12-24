@@ -1,5 +1,4 @@
-// Package ws provides optimized game state message structures.
-package ws
+package play
 
 import (
 	"time"

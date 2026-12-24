@@ -53,7 +53,7 @@ func TestRefreshCookie(t *testing.T) {
 	s := register(t)
 	credentials := `{"username":"` + s.Username + `","password":"` + testPassword + `","use_cookie":true}`
 
-	rec := send(LoginHandler, jsonType, credentials, "")
+	rec := send(testHandlers.Login, jsonType, credentials, "")
 	first := refreshCookie(t, rec)
 	if !first.HttpOnly || first.SameSite != http.SameSiteStrictMode || first.Path != "/api" || first.MaxAge <= 0 || first.Secure {
 		t.Errorf("cookie attributes: %+v", first)
@@ -63,41 +63,41 @@ func TestRefreshCookie(t *testing.T) {
 	}
 
 	InitSecureCookies(true)
-	rec = send(RefreshHandler, jsonType, `{}`, first.Value)
+	rec = send(testHandlers.Refresh, jsonType, `{}`, first.Value)
 	InitSecureCookies(false)
 	second := refreshCookie(t, rec)
 	if rec.Code != http.StatusOK || second.Value == first.Value || !second.Secure {
 		t.Errorf("refresh: %d, cookie %+v", rec.Code, second)
 	}
-	if rec := send(RefreshHandler, jsonType, `{}`, first.Value); rec.Code != http.StatusUnauthorized {
+	if rec := send(testHandlers.Refresh, jsonType, `{}`, first.Value); rec.Code != http.StatusUnauthorized {
 		t.Errorf("used cookie: %d", rec.Code)
 	}
 
 	// Requests that another site can send without CORS permission
-	for _, h := range []http.HandlerFunc{RefreshHandler, LogoutHandler} {
+	for _, h := range []http.HandlerFunc{testHandlers.Refresh, testHandlers.Logout} {
 		if rec := send(h, "text/plain", `{}`, second.Value); rec.Code != http.StatusUnsupportedMediaType {
 			t.Errorf("text/plain with the cookie: %d", rec.Code)
 		}
 	}
-	if rec := send(LoginHandler, "text/plain", credentials, ""); rec.Code != http.StatusUnsupportedMediaType {
+	if rec := send(testHandlers.Login, "text/plain", credentials, ""); rec.Code != http.StatusUnsupportedMediaType {
 		t.Errorf("text/plain login: %d", rec.Code)
 	}
 
-	rec = send(LogoutHandler, jsonType, `{}`, second.Value)
+	rec = send(testHandlers.Logout, jsonType, `{}`, second.Value)
 	if c := refreshCookie(t, rec); rec.Code != http.StatusOK || c.MaxAge >= 0 {
 		t.Errorf("logout: %d, cookie %+v", rec.Code, c)
 	}
 	if n := countRefreshTokens(t, s.UserID); n != 0 {
 		t.Errorf("%d refresh tokens left after logout", n)
 	}
-	if rec := send(LogoutHandler, jsonType, `{}`, ""); rec.Code != http.StatusOK {
+	if rec := send(testHandlers.Logout, jsonType, `{}`, ""); rec.Code != http.StatusOK {
 		t.Errorf("logout without a session: %d", rec.Code)
 	}
 }
 
 func TestMoveRefreshTokenToCookie(t *testing.T) {
 	s := register(t)
-	rec := send(RefreshHandler, "application/json", `{"refresh_token":"`+s.RefreshToken+`","use_cookie":true}`, "")
+	rec := send(testHandlers.Refresh, "application/json", `{"refresh_token":"`+s.RefreshToken+`","use_cookie":true}`, "")
 	if c := refreshCookie(t, rec); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), c.Value) {
 		t.Errorf("%d %s", rec.Code, rec.Body)
 	}

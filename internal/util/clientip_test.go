@@ -54,3 +54,15 @@ func TestClientIP_forgedHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestIP_usesTrustedProxies(t *testing.T) {
+	r := &http.Request{RemoteAddr: "192.168.0.1:4444", Header: http.Header{"X-Forwarded-For": {"8.8.8.8, 1.1.1.1"}}}
+	if got := RequestIP(r); got != "192.168.0.1" {
+		t.Errorf("without a proxy: %q", got)
+	}
+	SetTrustedProxies(1)
+	t.Cleanup(func() { SetTrustedProxies(0) })
+	if got := RequestIP(r); got != "1.1.1.1" {
+		t.Errorf("behind a proxy: %q", got)
+	}
+}

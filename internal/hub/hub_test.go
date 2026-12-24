@@ -1,0 +1,154 @@
+package hub
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+// open returns both ends of a WebSocket.
+func open(t *testing.T) (server, client *websocket.Conn) {
+	t.Helper()
+	accepted := make(chan *websocket.Conn, 1)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+		}
+		accepted <- c
+	}))
+	t.Cleanup(s.Close)
+	client, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(s.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server = <-accepted
+	t.Cleanup(func() { _, _ = client.Close(), server.Close() })
+	_ = client.SetReadDeadline(time.Now().Add(3 * time.Second))
+	return server, client
+}
+
+func add(t *testing.T, h *Hub, playerID, ip string) (*Conn, *websocket.Conn) {
+	t.Helper()
+	server, client := open(t)
+	c, _ := h.Add(playerID, server, "", ip)
+	return c, client
+}
+
+func TestPerIPLimit(t *testing.T) {
+	h := New(time.Second, 2)
+	a, _ := add(t, h, "a", "ip1")
+	if !h.Allows("b", "ip1") {
+		t.Fatal("the second connection must be allowed")
+	}
+	add(t, h, "b", "ip1")
+	if h.Allows("c", "ip1") {
+		t.Error("the third connection exceeds the limit")
+	}
+	if !h.Allows("c", "ip2") {
+		t.Error("addresses must be counted separately")
+	}
+	if !h.Allows("a", "ip1") {
+		t.Error("a reconnecting player replaces their own connection")
+	}
+	a2, _ := add(t, h, "a", "ip1") // the replaced connection must not be counted any more
+	if h.Remove("a", a.ID) {
+		t.Error("a late cleanup removed the newer connection")
+	}
+	if h.Allows("c", "ip1") {
+		t.Error("the limit is still reached")
+	}
+	if !h.Remove("a", a2.ID) || h.Remove("a", a2.ID) {
+		t.Error("a connection must be removed exactly once")
+	}
+	if !h.Allows("c", "ip1") {
+		t.Error("the removed connection is still counted")
+	}
+}
+
+func TestNoLimit(t *testing.T) {
+	h := New(time.Second, 0)
+	for _, id := range []string{"a", "b", "c"} {
+		if !h.Allows(id, "ip") {
+			t.Fatal("0 means no limit")
+		}
+		add(t, h, id, "ip")
+	}
+}
+
+func TestSendAndBroadcast(t *testing.T) {
+	ctx := context.Background()
+	h := New(time.Second, 0)
+	_, a := add(t, h, "a", "ip")
+	_, b := add(t, h, "b", "ip")
+	h.SendError(ctx, "a", "only for a")
+	h.Send(ctx, "nobody", "dropped")
+	h.Broadcast(ctx, map[string]string{"message": "for all"})
+
+	read := func(c *websocket.Conn) string {
+		t.Helper()
+		_, raw, err := c.ReadMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m struct{ Message string }
+		_ = json.Unmarshal(raw, &m)
+		return m.Message
+	}
+	if got := read(a); got != "only for a" {
+		t.Errorf("a received %q", got)
+	}
+	for _, c := range []*websocket.Conn{a, b} {
+		if got := read(c); got != "for all" {
+			t.Errorf("received %q", got)
+		}
+	}
+}
+
+func TestBrokenConnectionIsReported(t *testing.T) {
+	h := New(time.Second, 0)
+	type broken struct {
+		playerID string
+		connID   int64
+	}
+	reports := make(chan broken, 2)
+	h.OnBroken = func(playerID string, connID int64) { reports <- broken{playerID, connID} }
+	c, _ := add(t, h, "a", "ip")
+	c.Close()
+	h.Send(context.Background(), "a", "x")
+	h.Broadcast(context.Background(), "x")
+	for range 2 {
+		select {
+		case got := <-reports:
+			if got != (broken{"a", c.ID}) {
+				t.Errorf("reported %+v", got)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("the broken connection was not reported")
+		}
+	}
+}
+
+func TestCloseCodes(t *testing.T) {
+	h := New(time.Second, 0)
+	a, clientA := add(t, h, "a", "ip")
+	_, clientB := add(t, h, "b", "ip")
+	a.CloseWithCode(4001, "expired")
+	if n := h.CloseAll(websocket.CloseServiceRestart, "restart"); n != 2 {
+		t.Errorf("closed %d connections, want 2", n)
+	}
+	for code, c := range map[int]*websocket.Conn{4001: clientA, websocket.CloseServiceRestart: clientB} {
+		_, _, err := c.ReadMessage()
+		var closeErr *websocket.CloseError
+		if !errors.As(err, &closeErr) || closeErr.Code != code {
+			t.Errorf("closed with %v, want %d", err, code)
+		}
+	}
+}

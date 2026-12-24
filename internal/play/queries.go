@@ -1,0 +1,110 @@
+package play
+
+import (
+	"context"
+
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/util"
+)
+
+// RequestState processes a request to get the current game state.
+// If gameID is provided, it loads that specific game. Otherwise, it finds the player's active game.
+func (s *Service) RequestState(ctx context.Context, playerID string, gameID string) {
+	if gameID != "" {
+		gameState, err := s.repo.LoadGame(ctx, gameID)
+		if err != nil {
+			s.conns.SendError(ctx, playerID, "Game not found")
+			return
+		}
+		// Check if game is finished - don't allow reconnection to finished games
+		if gameState != nil && gameState.Finished {
+			s.conns.SendError(ctx, playerID, "Cannot reconnect to finished game")
+			util.LogWarnContext(ctx, "Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
+			return
+		}
+		s.SendState(ctx, playerID, gameID)
+	}
+}
+
+// SendActiveGame sends the active game ID for the current player via WebSocket.
+func (s *Service) SendActiveGame(ctx context.Context, playerID string) {
+	gameID, err := s.ActiveGame(ctx, playerID)
+	if err != nil {
+		s.conns.SendError(ctx, playerID, err.Error())
+		return
+	}
+
+	s.conns.Send(ctx, playerID, map[string]interface{}{
+		"type": "active_game",
+		"data": map[string]interface{}{
+			"game_id": gameID,
+		},
+	})
+}
+
+func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
+	for _, p := range gm.Players {
+		if p.ID == playerID {
+			return p
+		}
+	}
+	return nil
+}
+
+// SendState loads the game and sends it to a player. The caller must not hold the game lock.
+func (s *Service) SendState(ctx context.Context, playerID, gameID string) {
+	unlock := s.lockGame(gameID)
+	defer unlock()
+	gameState, err := s.repo.LoadGame(ctx, gameID)
+	if err != nil {
+		util.LogErrorContext(ctx, "Error loading game for broadcast", err, "player_id", playerID, "game_id", gameID)
+		return
+	}
+	s.sendState(ctx, playerID, gameState)
+}
+
+// sendState sends the current game state to a specific player.
+// gameState must be exactly what is stored in the database: just loaded, or just saved with
+// persistGame or finishGame and not changed since.
+//
+// The caller must hold the game lock, otherwise an older state may arrive after a newer one.
+func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.GameModel) {
+	// Check for context cancellation
+	select {
+	case <-ctx.Done():
+		util.LogDebugContext(ctx, "Context cancelled, skipping broadcast", "player_id", playerID, "game_id", gameState.ID)
+		return
+	default:
+	}
+
+	// Get current player's hand
+	player := findPlayerInGame(gameState, playerID)
+	if player == nil {
+		return
+	}
+
+	tableCards := gameState.TableCards
+	if gameState.Finished || tableCards == nil {
+		tableCards = map[string]string{}
+	}
+
+	// The opponent must not see the selected cards until the attacker ends the turn, only their number.
+	pendingAttacks := gameState.PendingAttacks
+	if pendingAttacks == nil || playerID != gameState.AttackerID {
+		pendingAttacks = []string{}
+	}
+
+	// Build players list with usernames and hand sizes (using optimized structure)
+	players := make([]PlayerInfo, 0, len(gameState.Players))
+	for _, p := range gameState.Players {
+		players = append(players, PlayerInfo{
+			ID:       p.ID,
+			Username: s.players.Username(p.ID),
+			HandSize: len(p.Hand), // Include hand size for displaying face-down cards
+		})
+	}
+
+	msg := buildGameStateMessage(gameState.ID, player.Hand, gameState, tableCards, pendingAttacks, players)
+	msg.PendingCount = len(gameState.PendingAttacks)
+	s.conns.Send(ctx, playerID, msg)
+}

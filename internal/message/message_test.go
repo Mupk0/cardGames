@@ -1,0 +1,89 @@
+package message
+
+import "testing"
+
+func TestValidate_nil(t *testing.T) {
+	if err := Validate(nil); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateMessageType_missing(t *testing.T) {
+	if err := validateType(Message{}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateSetReadyMessage(t *testing.T) {
+	if err := validateSetReady(Message{"ready": true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateSetReady(Message{"ready": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateSetReady(Message{"ready": "maybe"}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidatePlayCardMessage(t *testing.T) {
+	if err := validatePlayCard(Message{
+		"card": "AS",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePlayCard(Message{
+		"card":       "AS",
+		"card_index": float64(3),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePlayCard(Message{
+		"card": "XX",
+	}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateGetGameStateMessage(t *testing.T) {
+	if err := validateGetGameState(Message{"game_id": "ab"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateGetGameState(Message{"game_id": "bad id"}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidate_typeOnly(t *testing.T) {
+	if err := Validate(Message{"type": "end_turn"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(Message{"type": "end_turn", "x": 1}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidate_unknownType(t *testing.T) {
+	err := Validate(Message{"type": "nope"})
+	if err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidate_extraKey(t *testing.T) {
+	err := Validate(Message{
+		"type":  "set_ready",
+		"ready": true,
+		"extra": "x",
+	})
+	if err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestRejectInvalidJSONValueKinds_null(t *testing.T) {
+	err := rejectInvalidJSONValueKinds(Message{"type": nil})
+	if err == nil {
+		t.Fatal("want error")
+	}
+}

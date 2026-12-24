@@ -7,7 +7,9 @@
 - **`internal/util/logger.go`** — инициализация (`InitLogger`), вызовы `LogInfo`, `LogWarn`, `LogError`, `LogDebug`.
 - **`cmd/server/main.go`** — точка входа.
 - **`internal/db/db.go`** — слой базы данных.
-- **`internal/ws/*.go`** — WebSocket и игровая логика (`connection_handler.go`, `lobby_handler.go`, обработчики ходов, `turn_timeout.go`, `cleanup.go` и др.).
+- **`internal/ws`**, **`internal/hub`** — WebSocket: подключение, разбор сообщений, отправка.
+- **`internal/play`** — ходы, таймауты, очистка памяти.
+- **`internal/lobby`** — лобби и подбор соперника.
 - **`internal/auth/handlers.go`** — аутентификация.
 
 **Формат вывода:** при пустом `ENV` или `ENV` = `development` — **текст**; для остальных значений (например `production`) — **JSON**. См. `InitLogger` в `internal/util/logger.go`.

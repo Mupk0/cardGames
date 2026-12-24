@@ -8,7 +8,7 @@
 
 - Разрешённые источники из **`ALLOWED_ORIGINS`** (через запятую); по умолчанию localhost для dev.
 - Реализация: `internal/util/middleware.go` (`CORSMiddleware`), маршрутизация в `cmd/server/main.go`.
-- WebSocket: проверка `Origin` при апгрейде в `internal/ws/ws.go` (`InitWebSocketUpgrader`).
+- WebSocket: проверка `Origin` при апгрейде в `internal/ws/server.go` (`newUpgrader`).
 
 ### JWT (access) и сессия
 
@@ -30,7 +30,7 @@
 ### Валидация входных данных
 
 - **`internal/util/validation.go`**: карты, `game_id`, username, password.
-- Использование: регистрация/пользователи (`internal/auth/user.go`), разбор WebSocket-сообщений (`internal/ws/validation.go`), игровые действия (`internal/ws/game_action_handler.go` и связанные обработчики).
+- Использование: регистрация/пользователи (`internal/auth/user.go`), разбор WebSocket-сообщений (`internal/message/message.go`), игровые действия (`internal/play`).
 
 ### Rate limiting и тело запроса
 
@@ -50,8 +50,8 @@
 ## WebSocket
 
 - Аутентификация: одноразовый тикет из **`POST /api/ws-ticket`** (30 с, для браузера) или access JWT в `Authorization: Bearer`. JWT в адресе не принимается — `internal/ws/ticket.go`.
-- **Лимит сообщений** на соединение: `golang.org/x/time/rate` в `internal/ws/connection_handler.go` (конфиг из `InitWebSocketConfig` в `main`).
-- **Лимит соединений с одного IP**: `internal/ws/ip_limit.go`; IP согласован с HTTP при **`TRUST_PROXY`**.
+- **Лимит сообщений** на соединение: `golang.org/x/time/rate` в `internal/ws/connection.go` (настройки в `ws.Config`).
+- **Лимит соединений с одного IP**: `internal/hub/hub.go`; IP согласован с HTTP при **`TRUST_PROXY`**.
 - Коды закрытия приложения: **4001** — истёк access; **4002** — rate limit сообщений; **4003** — замена сессии (новый логин / другой `auth_sid`). Детали в `docs/API.md`.
 
 ## Конфигурация (переменные окружения)

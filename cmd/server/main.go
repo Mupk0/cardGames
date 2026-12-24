@@ -32,6 +32,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/store"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/Mupk0/cardsGo/internal/ws"
 
@@ -48,32 +49,21 @@ func main() {
 	auth.InitSecureCookies(cfg.HTTPSOnly)
 
 	// Initialize JWT with secrets, TTLs, and key IDs for access tokens
-	auth.InitJWT(auth.JWTOptions{
+	jwt, err := auth.NewJWTService(auth.JWTOptions{
 		CurrentSecret:  cfg.JWTSecret,
 		PreviousSecret: cfg.JWTSecretPrevious,
 		AccessTokenTTL: cfg.AccessTokenTTL,
 		CurrentKeyID:   "current",
 		PreviousKeyID:  "previous",
 	})
+	if err != nil {
+		util.LogError("Invalid JWT configuration", err)
+		os.Exit(1)
+	}
 
 	// Refresh token lifetime for opaque tokens
 	auth.InitRefreshTTL(cfg.RefreshTokenTTL)
 
-	// Initialize WebSocket upgrader with allowed origins
-	ws.InitWebSocketUpgrader(cfg.AllowedOrigins)
-
-	ws.InitWSIPConnLimit(cfg.WSMaxConnPerIP)
-
-	// Initialize WebSocket configuration
-	ws.InitWebSocketConfig(
-		cfg.ReconnectGracePeriod,
-		cfg.WebSocketWriteWait,
-		cfg.WebSocketPongWait,
-		cfg.WebSocketMaxMessageSize,
-		cfg.TurnTimeoutDuration,
-		cfg.WSMaxMessagesPerSec,
-		cfg.WSMessageBurst,
-	)
 	util.LogInfo("WebSocket configuration initialized",
 		"reconnect_grace_period", cfg.ReconnectGracePeriod,
 		"write_wait", cfg.WebSocketWriteWait,
@@ -110,16 +100,19 @@ func main() {
 
 	appCtx, appStop := context.WithCancel(context.Background())
 	defer appStop()
-	ws.InitAppContext(appCtx)
 
-	// Start turn timeout checker
-	ws.StartTurnTimeoutChecker()
-
-	// Start periodic matchmaking
-	ws.StartMatchmaker()
-
-	// Start game state cleanup goroutine
-	ws.StartGameStateCleanup()
+	wsServer := ws.NewServer(appCtx, ws.Config{
+		AllowedOrigins:       cfg.AllowedOrigins,
+		ReconnectGracePeriod: cfg.ReconnectGracePeriod,
+		WriteWait:            cfg.WebSocketWriteWait,
+		PongWait:             cfg.WebSocketPongWait,
+		MaxMessageSize:       cfg.WebSocketMaxMessageSize,
+		TurnTimeout:          cfg.TurnTimeoutDuration,
+		MessagesPerSec:       cfg.WSMaxMessagesPerSec,
+		MessageBurst:         cfg.WSMessageBurst,
+		MaxConnPerIP:         cfg.WSMaxConnPerIP,
+	}, jwt, store.Postgres{})
+	wsServer.StartWorkers()
 
 	// Delete expired refresh tokens periodically
 	auth.StartRefreshTokenCleanup(appCtx)
@@ -137,23 +130,24 @@ func main() {
 	mux.HandleFunc("/health", healthCheckHandler)
 
 	// Public auth endpoints with rate limiting
-	authHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(auth.RegisterHandler))
+	authHandlers := auth.NewHandlers(jwt)
+	authHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(authHandlers.Register))
 	mux.Handle("/api/register", authHandler)
 
-	loginHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(auth.LoginHandler))
+	loginHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(authHandlers.Login))
 	mux.Handle("/api/login", loginHandler)
 
-	refreshHandler := util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(auth.RefreshHandler))
+	refreshHandler := util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(authHandlers.Refresh))
 	mux.Handle("/api/refresh", refreshHandler)
 
-	mux.Handle("/api/logout", util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(auth.LogoutHandler)))
+	mux.Handle("/api/logout", util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(authHandlers.Logout)))
 
 	// One-time tickets for opening a WebSocket from a browser
 	ticketRateLimiter := util.NewRateLimiter(60, time.Minute)
-	mux.Handle("/api/ws-ticket", util.RateLimitMiddleware(ticketRateLimiter)(http.HandlerFunc(ws.TicketHandler)))
+	mux.Handle("/api/ws-ticket", util.RateLimitMiddleware(ticketRateLimiter)(http.HandlerFunc(wsServer.IssueTicket)))
 
 	// WebSocket (will check auth in handler)
-	mux.HandleFunc("/ws", ws.WebSocketHandler)
+	mux.Handle("/ws", wsServer)
 
 	mux.Handle("/", staticHandler("./web/dist"))
 
@@ -197,7 +191,7 @@ func main() {
 		if err := srv.Shutdown(ctx); err != nil {
 			util.LogError("Server shutdown error", err)
 		}
-		if err := ws.Shutdown(ctx); err != nil {
+		if err := wsServer.Shutdown(ctx); err != nil {
 			util.LogError("WebSocket shutdown error", err)
 		}
 	}()

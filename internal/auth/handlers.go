@@ -18,7 +18,17 @@ type JSONResponse struct {
 	Data    interface{} `json:"data,omitempty"`    // Response data payload
 }
 
-// RegisterHandler handles user registration requests.
+// Handlers serves the authentication endpoints.
+type Handlers struct {
+	jwt *JWTService
+}
+
+// NewHandlers returns handlers that issue access tokens with jwt.
+func NewHandlers(jwt *JWTService) *Handlers {
+	return &Handlers{jwt: jwt}
+}
+
+// Register handles user registration requests.
 //
 //	@Summary		Register a new user
 //	@Description	Creates an account and returns a JWT. Rate limit: 5 requests/minute per IP.
@@ -31,7 +41,7 @@ type JSONResponse struct {
 //	@Failure		405		{object}	ErrorResponse
 //	@Failure		500		{object}	ErrorResponse
 //	@Router			/api/register [post]
-func RegisterHandler(w http.ResponseWriter, r *http.Request) {
+func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
@@ -71,7 +81,7 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := GenerateToken(user.ID, user.Username, sid)
+	token, err := h.jwt.GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error generating token during registration", err, "user_id", user.ID, "username", user.Username)
 		writeError(w, http.StatusInternalServerError, "Failed to generate token")
@@ -88,7 +98,7 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	writeSession(w, r, http.StatusCreated, "register", user, token, refreshRaw, req.UseCookie)
 }
 
-// LoginHandler handles user login requests.
+// Login handles user login requests.
 //
 //	@Summary		Login
 //	@Description	Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP.
@@ -102,7 +112,7 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 //	@Failure		405		{object}	ErrorResponse
 //	@Failure		500		{object}	ErrorResponse
 //	@Router			/api/login [post]
-func LoginHandler(w http.ResponseWriter, r *http.Request) {
+func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
@@ -154,7 +164,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := GenerateToken(user.ID, user.Username, sid)
+	token, err := h.jwt.GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error generating token during login", err, "user_id", user.ID, "username", user.Username)
 		writeError(w, http.StatusInternalServerError, "Failed to generate token")
@@ -171,7 +181,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	writeSession(w, r, http.StatusOK, "login", user, token, refreshRaw, req.UseCookie)
 }
 
-// RefreshHandler exchanges a refresh token for a new access token and rotated refresh token.
+// Refresh exchanges a refresh token for a new access token and rotated refresh token.
 //
 //	@Summary		Refresh tokens
 //	@Description	Exchanges a refresh token for a new pair of tokens; the old refresh token stops working. Rate limit: 30 requests/minute per IP.
@@ -185,7 +195,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 //	@Failure		405		{object}	ErrorResponse
 //	@Failure		500		{object}	ErrorResponse
 //	@Router			/api/refresh [post]
-func RefreshHandler(w http.ResponseWriter, r *http.Request) {
+func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
@@ -231,7 +241,7 @@ func RefreshHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	access, err := GenerateToken(user.ID, user.Username, sid)
+	access, err := h.jwt.GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Refresh: access token generation failed", err, "user_id", user.ID)
 		writeError(w, http.StatusInternalServerError, "Failed to generate token")
@@ -266,7 +276,7 @@ func readRefreshToken(w http.ResponseWriter, r *http.Request) (raw string, useCo
 	return raw, useCookie, true
 }
 
-// LogoutHandler revokes the refresh token and removes the cookie.
+// Logout revokes the refresh token and removes the cookie.
 //
 //	@Summary		Log out
 //	@Description	Revokes the refresh token from the JSON body or the cookie and removes the cookie. Rate limit: 30 requests/minute per IP, shared with /api/refresh.
@@ -280,7 +290,7 @@ func readRefreshToken(w http.ResponseWriter, r *http.Request) (raw string, useCo
 //	@Failure		415		{object}	ErrorResponse
 //	@Failure		500		{object}	ErrorResponse
 //	@Router			/api/logout [post]
-func LogoutHandler(w http.ResponseWriter, r *http.Request) {
+func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {

@@ -1,5 +1,5 @@
-// Package ws provides validation for WebSocket messages.
-package ws
+// Package message defines the format of messages that clients send over WebSocket.
+package message
 
 import (
 	"fmt"
@@ -8,6 +8,26 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/util"
 )
+
+// Message is a decoded client message. Call Validate before using its fields.
+type Message map[string]any
+
+// Type returns the command name.
+func (m Message) Type() string { return m.String("type") }
+
+// String returns a text field or "" if it is absent.
+func (m Message) String(key string) string {
+	s, _ := m[key].(string)
+	return s
+}
+
+// Bool returns a boolean field, which may also be sent as the string "true" or "false".
+func (m Message) Bool(key string) bool {
+	if b, ok := m[key].(bool); ok {
+		return b
+	}
+	return m.String(key) == "true"
+}
 
 // MaxCardIndex is the maximum accepted hand index in play_card (sanity bound).
 const MaxCardIndex = 64
@@ -25,7 +45,7 @@ var allowedKeys = map[string][]string{
 	"get_active_game": {"type"},
 }
 
-func validateAllowedKeys(msg WebSocketMessage, msgType string) error {
+func validateAllowedKeys(msg Message, msgType string) error {
 	allowed, ok := allowedKeys[msgType]
 	if !ok {
 		return fmt.Errorf("unsupported message type %q for field checking", msgType)
@@ -43,7 +63,7 @@ func validateAllowedKeys(msg WebSocketMessage, msgType string) error {
 }
 
 // rejectInvalidJSONValueKinds rejects null, objects, and arrays for any field.
-func rejectInvalidJSONValueKinds(msg WebSocketMessage) error {
+func rejectInvalidJSONValueKinds(msg Message) error {
 	for k, v := range msg {
 		if v == nil {
 			return fmt.Errorf("field %q cannot be null — omit it or use a string, number, or boolean", k)
@@ -58,8 +78,8 @@ func rejectInvalidJSONValueKinds(msg WebSocketMessage) error {
 	return nil
 }
 
-// ValidateSetReadyMessage validates a "set_ready" message.
-func ValidateSetReadyMessage(msg WebSocketMessage) error {
+// validateSetReady validates a "set_ready" message.
+func validateSetReady(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
 		return err
 	}
@@ -105,8 +125,8 @@ func parseCardIndex(raw interface{}) error {
 	}
 }
 
-// ValidatePlayCardMessage validates a "play_card" message.
-func ValidatePlayCardMessage(msg WebSocketMessage) error {
+// validatePlayCard validates a "play_card" message.
+func validatePlayCard(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
 		return err
 	}
@@ -157,8 +177,8 @@ func ValidatePlayCardMessage(msg WebSocketMessage) error {
 	return nil
 }
 
-// ValidateGetGameStateMessage validates a "get_game_state" message.
-func ValidateGetGameStateMessage(msg WebSocketMessage) error {
+// validateGetGameState validates a "get_game_state" message.
+func validateGetGameState(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
 		return err
 	}
@@ -176,8 +196,8 @@ func ValidateGetGameStateMessage(msg WebSocketMessage) error {
 	return nil
 }
 
-// ValidateMessageType validates that a message has a valid type field.
-func ValidateMessageType(msg WebSocketMessage) error {
+// validateType validates that a message has a valid type field.
+func validateType(msg Message) error {
 	msgType, ok := msg["type"].(string)
 	if !ok || msgType == "" {
 		return fmt.Errorf("send a JSON object with a \"type\" field (string), e.g. {\"type\":\"play_card\", ...}")
@@ -202,7 +222,7 @@ func ValidateMessageType(msg WebSocketMessage) error {
 	return nil
 }
 
-func validateTypeOnlyMessage(msg WebSocketMessage, msgType string) error {
+func validateTypeOnlyMessage(msg Message, msgType string) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
 		return err
 	}
@@ -212,13 +232,13 @@ func validateTypeOnlyMessage(msg WebSocketMessage, msgType string) error {
 	return nil
 }
 
-// ValidateWebSocketMessage validates a complete WebSocket message.
-func ValidateWebSocketMessage(msg WebSocketMessage) error {
+// Validate validates a complete WebSocket message.
+func Validate(msg Message) error {
 	if msg == nil {
 		return fmt.Errorf("send a JSON object { ... }, not an array or plain value")
 	}
 
-	if err := ValidateMessageType(msg); err != nil {
+	if err := validateType(msg); err != nil {
 		return err
 	}
 
@@ -230,11 +250,11 @@ func ValidateWebSocketMessage(msg WebSocketMessage) error {
 
 	switch msgType {
 	case "set_ready":
-		return ValidateSetReadyMessage(msg)
+		return validateSetReady(msg)
 	case "play_card":
-		return ValidatePlayCardMessage(msg)
+		return validatePlayCard(msg)
 	case "get_game_state":
-		return ValidateGetGameStateMessage(msg)
+		return validateGetGameState(msg)
 	case "end_turn", "give_up", "pickup", "leave_lobby", "get_user_info", "get_active_game":
 		return validateTypeOnlyMessage(msg, msgType)
 	default:

@@ -5,7 +5,6 @@ package ws
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/lobby"
 	"github.com/google/uuid"
@@ -74,69 +72,16 @@ func activeGame(t *testing.T, playerID string) string {
 
 func tryStartGames(t *testing.T) []string {
 	t.Helper()
-	ids, err := lobby.TryStartGame()
+	srv, _ := newServer(t)
+	ids, err := srv.lobby.TryStartGames()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return ids
 }
 
-func send(t *testing.T, c *websocket.Conn, msg string) {
-	t.Helper()
-	if err := c.WriteMessage(websocket.TextMessage, []byte(msg)); err != nil {
-		t.Fatal(err)
-	}
-}
-
-type lobbyMessage struct {
-	Type    string
-	Message string
-	GameID  string `json:"game_id"`
-	Players []struct {
-		ID     string
-		Ready  bool
-		Rating int
-	} `json:"lobby_players"`
-}
-
-// readUntil skips messages until one satisfies the condition.
-func readUntil(t *testing.T, c *websocket.Conn, what string, done func(lobbyMessage) bool) lobbyMessage {
-	t.Helper()
-	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	for {
-		_, raw, err := c.ReadMessage()
-		if err != nil {
-			t.Fatalf("waiting for %s: %v", what, err)
-		}
-		var msg lobbyMessage
-		if json.Unmarshal(raw, &msg) == nil && done(msg) {
-			return msg
-		}
-	}
-}
-
-// waitLobby waits for a lobby_update in which the player is absent, waiting or ready.
-func waitLobby(t *testing.T, c *websocket.Conn, playerID, want string) {
-	t.Helper()
-	readUntil(t, c, "player to be "+want, func(m lobbyMessage) bool {
-		if m.Type != "lobby_update" {
-			return false
-		}
-		status := "absent"
-		for _, p := range m.Players {
-			if p.ID == playerID {
-				status = "waiting"
-				if p.Ready {
-					status = "ready"
-				}
-			}
-		}
-		return status == want
-	})
-}
-
 func TestLobbyUpdatesReachOtherPlayers(t *testing.T) {
-	url := startServer(t)
+	_, url := newServer(t)
 	watcherID, playerID := createPlayer(t, 1500), createPlayer(t, 1500)
 	watcher := dial(t, url, watcherID)
 	waitLobby(t, watcher, watcherID, "waiting")
@@ -161,7 +106,7 @@ func TestLobbyUpdatesReachOtherPlayers(t *testing.T) {
 }
 
 func TestReadyPlayersGetGame(t *testing.T) {
-	url := startServer(t)
+	_, url := newServer(t)
 	ids := []string{createPlayer(t, 1500), createPlayer(t, 1510)}
 	conns := []*websocket.Conn{dial(t, url, ids[0]), dial(t, url, ids[1])}
 	for _, c := range conns {
@@ -252,6 +197,7 @@ func TestMatchmakingPairs(t *testing.T) {
 }
 
 func TestConcurrentMatchmakingPairsEveryoneOnce(t *testing.T) {
+	srv, _ := newServer(t)
 	ids := createSearchers(t, 1500, 1500, 1500, 1500, 1500, 1500)
 	var (
 		wg      sync.WaitGroup
@@ -262,7 +208,7 @@ func TestConcurrentMatchmakingPairsEveryoneOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			got, err := lobby.TryStartGame()
+			got, err := srv.lobby.TryStartGames()
 			if err != nil {
 				t.Error(err)
 			}
@@ -327,37 +273,10 @@ func signIn(t *testing.T, h http.HandlerFunc, body map[string]string) (token, re
 	return resp.Data.Token, resp.Data.RefreshToken, resp.Data.UserID
 }
 
-func dialToken(t *testing.T, url, token string) (*websocket.Conn, int) {
-	t.Helper()
-	c, resp, err := websocket.DefaultDialer.Dial(url, http.Header{"Authorization": {"Bearer " + token}})
-	if err != nil {
-		if resp == nil {
-			t.Fatal(err)
-		}
-		return nil, resp.StatusCode
-	}
-	t.Cleanup(func() { _ = c.Close() })
-	return c, resp.StatusCode
-}
-
-func wantClosed(t *testing.T, c *websocket.Conn, code int) {
-	t.Helper()
-	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	for {
-		if _, _, err := c.ReadMessage(); err != nil {
-			var closeErr *websocket.CloseError
-			if !errors.As(err, &closeErr) || closeErr.Code != code {
-				t.Errorf("closed with %v, want code %d", err, code)
-			}
-			return
-		}
-	}
-}
-
 func TestSignInElsewhereEndsConnection(t *testing.T) {
-	url := startServer(t)
+	_, url := newServer(t)
 	creds := map[string]string{"username": "it_" + strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "_"), "password": "test-password"}
-	token, _, userID := signIn(t, auth.RegisterHandler, creds)
+	token, _, userID := signIn(t, testAuth.Register, creds)
 	t.Cleanup(func() {
 		_ = db.LobbyRemove(context.Background(), userID)
 		_, _ = db.Conn.Exec(`DELETE FROM players WHERE id = $1`, userID)
@@ -367,7 +286,7 @@ func TestSignInElsewhereEndsConnection(t *testing.T) {
 	waitLobby(t, old, userID, "waiting")
 
 	// The old connection is closed on its next message even if the new session has not connected yet.
-	second, refreshToken, _ := signIn(t, auth.LoginHandler, creds)
+	second, refreshToken, _ := signIn(t, testAuth.Login, creds)
 	send(t, old, `{"type":"set_ready","ready":true}`)
 	wantClosed(t, old, CloseCodeSessionReplaced)
 	if _, code := dialToken(t, url, token); code != http.StatusUnauthorized {
@@ -377,7 +296,7 @@ func TestSignInElsewhereEndsConnection(t *testing.T) {
 	// Refreshing keeps the session, so the open connection survives.
 	conn, _ := dialToken(t, url, second)
 	waitLobby(t, conn, userID, "waiting")
-	refreshed, _, _ := signIn(t, auth.RefreshHandler, map[string]string{"refresh_token": refreshToken})
+	refreshed, _, _ := signIn(t, testAuth.Refresh, map[string]string{"refresh_token": refreshToken})
 	send(t, conn, `{"type":"set_ready","ready":true}`)
 	waitLobby(t, conn, userID, "ready")
 	if _, code := dialToken(t, url, refreshed); code != http.StatusSwitchingProtocols {
@@ -387,7 +306,7 @@ func TestSignInElsewhereEndsConnection(t *testing.T) {
 	// Connecting from the new session closes the previous connection at once.
 	conn, _ = dialToken(t, url, refreshed)
 	waitLobby(t, conn, userID, "waiting")
-	third, _, _ := signIn(t, auth.LoginHandler, creds)
+	third, _, _ := signIn(t, testAuth.Login, creds)
 	if _, code := dialToken(t, url, third); code != http.StatusSwitchingProtocols {
 		t.Fatalf("connecting with the third token: %d", code)
 	}
@@ -395,13 +314,13 @@ func TestSignInElsewhereEndsConnection(t *testing.T) {
 }
 
 func TestConnectionRequiresValidToken(t *testing.T) {
-	url := startServer(t)
+	_, url := newServer(t)
 	userID := createUser(t)
-	valid, err := auth.GenerateToken(userID, "test", 1)
+	valid, err := testJWT.GenerateToken(userID, "test", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	unknownUser, _ := auth.GenerateToken("8c0d2f3e-0000-4000-8000-000000000000", "test", 1)
+	unknownUser, _ := testJWT.GenerateToken("8c0d2f3e-0000-4000-8000-000000000000", "test", 1)
 	for name, token := range map[string]string{"empty": "", "garbage": "abc", "forged": valid[:len(valid)-4] + "AAAA", "unknown user": unknownUser} {
 		if _, code := dialToken(t, url, token); code != http.StatusUnauthorized {
 			t.Errorf("%s token: %d, want 401", name, code)
@@ -411,15 +330,15 @@ func TestConnectionRequiresValidToken(t *testing.T) {
 
 func TestConnectWithTicket(t *testing.T) {
 	creds := map[string]string{"username": "it_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16], "password": "correct-password"}
-	url := startServer(t)
-	token, _, userID := signIn(t, auth.RegisterHandler, creds)
+	srv, url := newServer(t)
+	token, _, userID := signIn(t, testAuth.Register, creds)
 	t.Cleanup(func() { _, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, userID) })
 
 	requestTicket := func(method, authorization string) (int, string) {
 		req := httptest.NewRequest(method, "/api/ws-ticket", nil)
 		req.Header.Set("Authorization", authorization)
 		rec := httptest.NewRecorder()
-		TicketHandler(rec, req)
+		srv.IssueTicket(rec, req)
 		var resp struct {
 			Data struct {
 				Ticket string `json:"ticket"`
@@ -463,8 +382,38 @@ func TestConnectWithTicket(t *testing.T) {
 
 	// A login elsewhere ends the session that an unused ticket belongs to
 	_, unused := requestTicket(http.MethodPost, "Bearer "+token)
-	signIn(t, auth.LoginHandler, creds)
+	signIn(t, testAuth.Login, creds)
 	if got := connect("?ticket=" + unused); got != http.StatusUnauthorized {
 		t.Errorf("ticket of a replaced session: %d", got)
+	}
+}
+
+// TestMatchmakerPairsWaitingPlayers checks that a pair is found once the rating window has widened,
+// although nothing happens in the lobby meanwhile.
+func TestMatchmakerPairsWaitingPlayers(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv, url := newServer(t)
+	var conns []*websocket.Conn
+	for _, rating := range []int{1500, 1700} {
+		id := createPlayer(t, rating)
+		conns = append(conns, dial(t, url, id))
+		waitLobby(t, conns[len(conns)-1], id, "waiting")
+		if err := db.LobbyUpsert(ctx, id, true); err != nil {
+			t.Fatal(err)
+		}
+		// A difference of 200 is allowed after 30 seconds.
+		if _, err := db.Conn.Exec(`UPDATE lobby SET search_started_at = now() - interval '28 seconds' WHERE player_id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if started, err := srv.lobby.TryStartGames(); err != nil || len(started) != 0 {
+		t.Fatalf("started = %v, %v: want no match yet", started, err)
+	}
+	srv.lobby.StartMatchmaker()
+
+	for _, c := range conns {
+		readUntil(t, c, "new_game", func(m lobbyMessage) bool { return m.Type == "new_game" })
 	}
 }

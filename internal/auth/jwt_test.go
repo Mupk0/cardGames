@@ -9,23 +9,33 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+var (
+	testJWT      *JWTService
+	testHandlers *Handlers
+)
+
 func TestMain(m *testing.M) {
-	InitJWT(JWTOptions{
+	var err error
+	testJWT, err = NewJWTService(JWTOptions{
 		CurrentSecret:  strings.Repeat("c", 32),
 		PreviousSecret: strings.Repeat("p", 32),
 		AccessTokenTTL: time.Hour,
 		CurrentKeyID:   "current",
 		PreviousKeyID:  "previous",
 	})
+	if err != nil {
+		panic(err)
+	}
+	testHandlers = NewHandlers(testJWT)
 	os.Exit(m.Run())
 }
 
 func TestGenerateTokenValidateToken(t *testing.T) {
-	tok, err := GenerateToken("user-1", "alice", 42)
+	tok, err := testJWT.GenerateToken("user-1", "alice", 42)
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims, err := ValidateToken(tok)
+	claims, err := testJWT.ValidateToken(tok)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,11 +57,11 @@ func TestValidateToken_signedWithPreviousSecret(t *testing.T) {
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	token.Header["kid"] = "previous"
-	signed, err := token.SignedString(jwtPreviousSecret)
+	signed, err := token.SignedString(testJWT.previousSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := ValidateToken(signed)
+	out, err := testJWT.ValidateToken(signed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,12 +81,42 @@ func TestValidateToken_unknownKid(t *testing.T) {
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	token.Header["kid"] = "other"
-	signed, err := token.SignedString(jwtCurrentSecret)
+	signed, err := token.SignedString(testJWT.currentSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = ValidateToken(signed)
+	_, err = testJWT.ValidateToken(signed)
 	if err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestNewJWTService_rejectsWeakSecrets(t *testing.T) {
+	strong := strings.Repeat("s", 32)
+	for name, opts := range map[string]JWTOptions{
+		"empty":          {},
+		"short":          {CurrentSecret: "short"},
+		"short previous": {CurrentSecret: strong, PreviousSecret: "short"},
+	} {
+		if _, err := NewJWTService(opts); err == nil {
+			t.Errorf("%s secret was accepted", name)
+		}
+	}
+}
+
+func TestJWTServicesAreIndependent(t *testing.T) {
+	other, err := NewJWTService(JWTOptions{CurrentSecret: strings.Repeat("o", 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := other.GenerateToken("u", "n", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testJWT.ValidateToken(token); err == nil {
+		t.Error("a token signed by another service was accepted")
+	}
+	if _, err := other.ValidateToken(token); err != nil {
+		t.Errorf("own token: %v", err)
 	}
 }

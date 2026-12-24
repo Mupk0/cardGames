@@ -1,0 +1,143 @@
+// Package play runs Durak games: moves, turn timeouts, surrender and sending the state to the players.
+// It knows nothing about WebSocket and PostgreSQL: see Connections and GameRepository.
+package play
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/tasks"
+	"github.com/Mupk0/cardsGo/internal/util"
+)
+
+// GameRepository stores games. The stored game is the source of truth.
+type GameRepository interface {
+	// LoadGame returns a copy that the caller may change.
+	LoadGame(ctx context.Context, gameID string) (*db.GameModel, error)
+	// SaveGame creates or updates a game. Saving over a finished game returns db.ErrGameFinished.
+	SaveGame(ctx context.Context, game *db.GameModel) error
+	// FinishGame is SaveGame for a finished game. Player statistics are updated together with it or not
+	// at all; an empty loserID means a draw, which does not change them.
+	FinishGame(ctx context.Context, game *db.GameModel, loserID string) error
+	// GetActiveGameForPlayer returns "" if the player has no unfinished game.
+	GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error)
+	// GetExpiredGames returns unfinished games whose turn started at or before startedBefore.
+	GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error)
+	// FilterFinishedGames returns those of the given games that are finished.
+	FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error)
+}
+
+// Players provides information about players.
+type Players interface {
+	Username(playerID string) string
+}
+
+// Connections delivers messages to players. Messages to players who are not connected are dropped.
+type Connections interface {
+	Send(ctx context.Context, playerID string, msg any)
+	SendError(ctx context.Context, playerID, message string)
+	IsConnected(playerID string) bool
+}
+
+// Config lists what a Service needs.
+type Config struct {
+	Repo        GameRepository
+	Players     Players
+	Connections Connections
+	Tasks       *tasks.Group
+	TurnTimeout time.Duration
+}
+
+// Service executes players' actions. All actions of one game run strictly one after another.
+type Service struct {
+	repo        GameRepository
+	players     Players
+	conns       Connections
+	tasks       *tasks.Group
+	turnTimeout time.Duration
+
+	// states is the in-memory state of games by game ID
+	states struct {
+		sync.Mutex
+		byID map[string]*GameState
+	}
+	// locks holds one mutex per game that is being used right now
+	locks struct {
+		sync.Mutex
+		byID map[string]*gameLock
+	}
+	// timeoutSlots limits how many expired games are handled at once, so that players' actions always have
+	// free database connections (see db.ConnectionPoolMaxOpen).
+	timeoutSlots chan struct{}
+
+	timeoutCheckerOnce, cleanupOnce sync.Once
+}
+
+// New creates a service. Background workers are started separately.
+func New(cfg Config) *Service {
+	s := &Service{
+		repo:         cfg.Repo,
+		players:      cfg.Players,
+		conns:        cfg.Connections,
+		tasks:        cfg.Tasks,
+		turnTimeout:  cfg.TurnTimeout,
+		timeoutSlots: make(chan struct{}, 8),
+	}
+	s.states.byID = make(map[string]*GameState)
+	s.locks.byID = make(map[string]*gameLock)
+	return s
+}
+
+// ActiveGame returns the ID of the player's unfinished game or "".
+func (s *Service) ActiveGame(ctx context.Context, playerID string) (string, error) {
+	return s.repo.GetActiveGameForPlayer(ctx, playerID)
+}
+
+// Resume sends the state of the player's unfinished game to a player who has just connected. It returns
+// false if there is no such game.
+func (s *Service) Resume(ctx context.Context, playerID string) bool {
+	gameState, gameID, unlock := s.lockPlayerGame(ctx, playerID)
+	if gameState == nil {
+		return false
+	}
+	defer unlock()
+	if gameState.Finished { // since the search
+		return false
+	}
+	util.LogInfoContext(ctx, "Player connected to active game", "player_id", playerID, "game_id", gameID)
+	s.sendState(ctx, playerID, gameState)
+	return true
+}
+
+// AnnounceNewGame tells the players that their game has started and sends them its state.
+func (s *Service) AnnounceNewGame(ctx context.Context, gameID string) {
+	util.LogInfoContext(ctx, "Game started, notifying players", "game_id", gameID)
+	gameState, err := s.repo.LoadGame(ctx, gameID)
+	if err != nil {
+		util.LogErrorContext(ctx, "Error reloading game", err, "game_id", gameID)
+		return
+	}
+	if gameState.Finished {
+		return
+	}
+	for _, p := range gameState.Players {
+		if ctx.Err() != nil {
+			return
+		}
+		if !s.conns.IsConnected(p.ID) {
+			util.LogDebugContext(ctx, "Player not connected, skipping notification", "player_id", p.ID, "game_id", gameID)
+			continue
+		}
+		util.LogDebugContext(ctx, "Notifying player about new game", "player_id", p.ID, "game_id", gameID)
+		s.conns.Send(ctx, p.ID, map[string]any{"type": "new_game", "game_id": gameID})
+		// Small delay between messages to avoid overwhelming the connection
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+		s.SendState(ctx, p.ID, gameID)
+	}
+}

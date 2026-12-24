@@ -1,24 +1,15 @@
-// Package ws helper functions for game state management and message sending.
-package ws
+package play
 
 import (
 	"context"
-	"database/sql"
 	"sync"
-	"time"
 
-	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/util"
-	"github.com/gorilla/websocket"
 )
 
-// WebSocketMessage represents a WebSocket message as a map of string keys to interface{} values.
-type WebSocketMessage map[string]interface{}
-
-// GameState game state: map[gameID]*GameState
-
+// GameState is the table of a game kept in memory between actions.
 type GameState struct {
 	sync.Mutex
 	attackCards      map[string]string // attacker card -> defender card (empty if not defended) - committed cards on board
@@ -55,80 +46,6 @@ func (gs *GameState) recordPlayedTurn(playerID string) {
 	delete(gs.missedTurns, playerID)
 }
 
-// SafeConnect wraps a WebSocket connection with thread-safe access.
-type SafeConnect struct {
-	Conn     *websocket.Conn
-	Mu       sync.Mutex
-	Token    string // JWT access token for this connection (required for all connections)
-	ClientIP string // IP used for per-IP connection limits (may be empty if limits disabled)
-	ConnID   int64  // unique per WebSocketHandler invocation; avoids stale cleanup removing a replacement connection
-}
-
-// sendToPlayer sends a message to a specific player via WebSocket.
-// Uses optimized JSON marshaling for better performance.
-func sendToPlayer(ctx context.Context, playerID string, data map[string]interface{}) {
-	connections.Lock()
-	c := connections.connections[playerID]
-	connections.Unlock()
-
-	if c == nil {
-		return
-	}
-
-	b, err := util.MarshalJSON(data)
-	if err != nil {
-		util.LogErrorContext(ctx, "Error marshaling message", err, "player_id", playerID)
-		return
-	}
-
-	c.Mu.Lock()
-	_ = c.Conn.SetWriteDeadline(time.Now().Add(wsConfig.WriteWait))
-	err = c.Conn.WriteMessage(websocket.TextMessage, b)
-	c.Mu.Unlock()
-
-	if err != nil {
-		util.LogErrorContext(ctx, "Error writing message", err, "player_id", playerID)
-		// Now safe to call cleanup (no locked mutex)
-		cleanupConnection(playerID, c.ConnID)
-	}
-}
-
-// sendErrorToPlayer sends an error message to a specific player via WebSocket.
-func sendErrorToPlayer(ctx context.Context, playerID string, message string) {
-	sendToPlayer(ctx, playerID, map[string]interface{}{
-		"type":    "error",
-		"message": message,
-	})
-}
-
-// sendGameStateMessage sends a game state message using the optimized structure.
-// This is more efficient than using map[string]interface{}.
-func sendGameStateMessage(playerID string, msg *GameStateMessage) {
-	connections.Lock()
-	c := connections.connections[playerID]
-	connections.Unlock()
-
-	if c == nil {
-		return
-	}
-
-	b, err := util.MarshalJSON(msg)
-	if err != nil {
-		util.LogError("Error marshaling game state message", err, "player_id", playerID)
-		return
-	}
-
-	c.Mu.Lock()
-	_ = c.Conn.SetWriteDeadline(time.Now().Add(wsConfig.WriteWait))
-	err = c.Conn.WriteMessage(websocket.TextMessage, b)
-	c.Mu.Unlock()
-
-	if err != nil {
-		util.LogError("Error writing game state message", err, "player_id", playerID)
-		cleanupConnection(playerID, c.ConnID)
-	}
-}
-
 func findPlayerIndex(gm *db.GameModel, playerID string) int {
 	for i, p := range gm.Players {
 		if p.ID == playerID {
@@ -140,14 +57,14 @@ func findPlayerIndex(gm *db.GameModel, playerID string) int {
 
 // lockPlayerGame finds the player's active game, locks it (see lockGame) and loads it. If there is no
 // active game, it returns nil and there is nothing to unlock.
-func lockPlayerGame(ctx context.Context, playerID string) (gameState *db.GameModel, gameID string, unlock func()) {
-	gameID, err := GetActiveGameForPlayer(ctx, playerID)
+func (s *Service) lockPlayerGame(ctx context.Context, playerID string) (gameState *db.GameModel, gameID string, unlock func()) {
+	gameID, err := s.ActiveGame(ctx, playerID)
 	if err != nil || gameID == "" {
 		return nil, "", nil
 	}
 
-	unlock = lockGame(gameID)
-	gameState, err = db.LoadGame(ctx, gameID)
+	unlock = s.lockGame(gameID)
+	gameState, err = s.repo.LoadGame(ctx, gameID)
 	if err != nil {
 		unlock()
 		util.LogErrorContext(ctx, "Error loading the player's game", err, "player_id", playerID, "game_id", gameID)
@@ -155,21 +72,6 @@ func lockPlayerGame(ctx context.Context, playerID string) (gameState *db.GameMod
 	}
 
 	return gameState, gameID, unlock
-}
-
-// getUsernameForPlayerID retrieves the username for a given player ID.
-// Returns the username if found, otherwise returns the player ID as fallback.
-// Uses cached lookups to reduce database queries.
-func getUsernameForPlayerID(playerID string) string {
-	userID, err := auth.GetUserIDFromPlayerIDCached(db.GetConn(), playerID)
-	if err != nil {
-		return playerID // Fallback to player ID
-	}
-	user, err := auth.GetUserByIDCached(db.GetConn(), userID)
-	if err != nil {
-		return playerID // Fallback to player ID
-	}
-	return user.Username
 }
 
 // persistGame snapshots the in-memory GameState for the given gameID into the
@@ -187,20 +89,20 @@ func getUsernameForPlayerID(playerID string) string {
 //
 // If saving fails, the in-memory state is dropped: it already contains the rejected change, while the
 // next action must start from what is stored in the database.
-func persistGame(ctx context.Context, gameID string, gm *db.GameModel) error {
-	snapshotGameState(gameID, gm)
-	if err := db.SaveGame(ctx, gm); err != nil {
-		clearGameState(gameID)
+func (s *Service) persistGame(ctx context.Context, gameID string, gm *db.GameModel) error {
+	s.snapshotGameState(gameID, gm)
+	if err := s.repo.SaveGame(ctx, gm); err != nil {
+		s.clearGameState(gameID)
 		return err
 	}
 	return nil
 }
 
 // snapshotGameState copies the in-memory table state, if any, into gm.
-func snapshotGameState(gameID string, gm *db.GameModel) {
-	gameStates.Lock()
-	gs := gameStates.states[gameID]
-	gameStates.Unlock()
+func (s *Service) snapshotGameState(gameID string, gm *db.GameModel) {
+	s.states.Lock()
+	gs := s.states.byID[gameID]
+	s.states.Unlock()
 
 	if gs != nil {
 		gs.Lock()
@@ -223,10 +125,10 @@ func snapshotGameState(gameID string, gm *db.GameModel) {
 
 // clearGameState clears and removes the in-memory game state for a given game ID.
 // This is used when a game finishes or is reset.
-func clearGameState(gameID string) {
-	gameStates.Lock()
-	defer gameStates.Unlock()
-	delete(gameStates.states, gameID)
+func (s *Service) clearGameState(gameID string) {
+	s.states.Lock()
+	defer s.states.Unlock()
+	delete(s.states.byID, gameID)
 	util.LogDebug("Cleared game state from memory", "game_id", gameID)
 }
 
@@ -256,14 +158,14 @@ func newGameStateFromModel(gameModel *db.GameModel) *GameState {
 // If it doesn't exist, it creates one hydrated from the database via newGameStateFromModel.
 // If it already exists, in-memory state is authoritative. The caller must hold the game lock.
 // Returns the GameState and whether it was newly created.
-func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameState, bool) {
-	gameStates.Lock()
-	defer gameStates.Unlock()
+func (s *Service) ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameState, bool) {
+	s.states.Lock()
+	defer s.states.Unlock()
 
-	gs, exists := gameStates.states[gameID]
+	gs, exists := s.states.byID[gameID]
 	if !exists {
 		gs = newGameStateFromModel(gameModel)
-		gameStates.states[gameID] = gs
+		s.states.byID[gameID] = gs
 		return gs, true
 	}
 
@@ -275,36 +177,17 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 //
 // When several handlers finish the same game at once, only the first one succeeds; the others get
 // db.ErrGameFinished and must not broadcast a result.
-func finishGame(ctx context.Context, gameID string, gm *db.GameModel, loserID string) error {
+func (s *Service) finishGame(ctx context.Context, gameID string, gm *db.GameModel, loserID string) error {
 	gm.Finished = true
 	gm.WinnerID = loserID // In Durak, "winner" is actually the loser (durak)
 	gm.CurrentPlayerID = ""
 	gm.AttackerID = ""
 	gm.DefenderID = ""
 	gm.Phase = gameLogic.PhaseFinished
-	snapshotGameState(gameID, gm)
+	s.snapshotGameState(gameID, gm)
 	gm.PendingAttacks = []string{}
 
-	var userIDs []string
-	err := db.SaveGameWith(ctx, gm, func(tx *sql.Tx) error {
-		if loserID == "" {
-			return nil
-		}
-		playerIDs := make([]string, 0, len(gm.Players))
-		for _, p := range gm.Players {
-			playerIDs = append(playerIDs, p.ID)
-		}
-		var err error
-		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, playerIDs, loserID)
-		return err
-	})
-	clearGameState(gameID) // on failure as well, see persistGame
-	if err != nil {
-		return err
-	}
-
-	for _, id := range userIDs {
-		auth.InvalidateUserCache(id)
-	}
-	return nil
+	err := s.repo.FinishGame(ctx, gm, loserID)
+	s.clearGameState(gameID) // on failure as well, see persistGame
+	return err
 }
