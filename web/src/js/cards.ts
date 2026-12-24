@@ -15,7 +15,7 @@ export function parseCard(cardString: string): { value: string; suit: string } {
 }
 
 export function getSuitSymbol(suit: string): string {
-    const suits = {
+    const suits: Record<string, string> = {
         'S': '♠', // Spades
         'H': '♥', // Hearts
         'D': '♦', // Diamonds
@@ -30,7 +30,7 @@ export function getSuitColor(suit: string): "red" | "black" {
 
 export function formatCardValue(value: string): string {
     // Format card values for display using Russian Cyrillic letters
-    const valueMap = {
+    const valueMap: Record<string, string> = {
         'A': 'Т', // Туз (Ace)
         'J': 'В', // Валет (Jack)
         'Q': 'Д', // Дама (Queen)

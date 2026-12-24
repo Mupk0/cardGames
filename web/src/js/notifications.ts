@@ -42,7 +42,7 @@ function ensureToastContainer() {
  * @param {string} type - Notification type (success, error, warning, info)
  * @returns {HTMLElement} The toast element
  */
-function createToast(message, type = NotificationType.INFO) {
+function createToast(message: string, type = NotificationType.INFO) {
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
     toast.setAttribute('role', 'alert');
@@ -77,7 +77,7 @@ function createToast(message, type = NotificationType.INFO) {
  * @param {string} type - Notification type (success, error, warning, info)
  * @param {number} duration - Duration in milliseconds (0 = no auto-dismiss)
  */
-export function showToast(message, type = NotificationType.INFO, duration = DEFAULT_DURATION) {
+export function showToast(message: string, type = NotificationType.INFO, duration = DEFAULT_DURATION) {
     if (!message) return;
     
     const container = ensureToastContainer();
@@ -105,7 +105,7 @@ export function showToast(message, type = NotificationType.INFO, duration = DEFA
  * Dismisses a toast notification
  * @param {HTMLElement} toast - The toast element to dismiss
  */
-function dismissToast(toast) {
+function dismissToast(toast: HTMLElement) {
     if (!toast || !toast.parentNode) return;
     
     toast.classList.remove('toast-show');
@@ -122,18 +122,18 @@ function dismissToast(toast) {
 /**
  * Convenience functions for different notification types
  */
-export function showSuccess(message, duration = DEFAULT_DURATION) {
+export function showSuccess(message: string, duration = DEFAULT_DURATION) {
     return showToast(message, NotificationType.SUCCESS, duration);
 }
 
-export function showError(message, duration = DEFAULT_DURATION) {
+export function showError(message: string, duration = DEFAULT_DURATION) {
     return showToast(message, NotificationType.ERROR, duration);
 }
 
-export function showWarning(message, duration = DEFAULT_DURATION) {
+export function showWarning(message: string, duration = DEFAULT_DURATION) {
     return showToast(message, NotificationType.WARNING, duration);
 }
 
-export function showInfo(message, duration = DEFAULT_DURATION) {
+export function showInfo(message: string, duration = DEFAULT_DURATION) {
     return showToast(message, NotificationType.INFO, duration);
 }

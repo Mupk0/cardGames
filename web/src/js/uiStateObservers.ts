@@ -1,7 +1,7 @@
 // UI State Observers
 // Sets up automatic UI updates based on state changes
 
-import { stateManager } from './state';
+import { state, stateManager } from './state';
 import { ObserverManager } from './stateObservers';
 import {updateAuthUI, syncConnectionBadge} from './ui';
 
@@ -48,7 +48,7 @@ export function initUIStateObservers() {
         const updateEndTurnVisibility = () => {
             try {
                 const playerId = stateManager.get('playerId');
-                const gameState = stateManager.get('gameState');
+                const gameState = state.gameState;
                 
                 // Safety check - ensure gameState exists
                 if (!gameState) {
@@ -94,9 +94,9 @@ export function initUIStateObservers() {
     
     // Observe game finished state
     uiObservers.observe('gameState.finished', (finished) => {
-        const giveUpBtn = document.getElementById("giveUpBtn");
+        const giveUpBtn = document.querySelector<HTMLButtonElement>("#giveUpBtn");
         if (giveUpBtn) {
-            giveUpBtn.disabled = finished;
+            giveUpBtn.disabled = !!finished;
         }
     }, true);
     
@@ -107,7 +107,7 @@ export function initUIStateObservers() {
         const updatePickUpVisibility = () => {
             try {
                 const playerId = stateManager.get('playerId');
-                const gameState = stateManager.get('gameState');
+                const gameState = state.gameState;
                 
                 // Safety check - ensure gameState exists
                 if (!gameState) {

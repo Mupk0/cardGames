@@ -5,7 +5,7 @@ import { state } from './state';
 
 const TURN_TIMEOUT_SECONDS = 30; // Match backend TurnTimeoutDuration
 
-export function formatGameTime(seconds) {
+export function formatGameTime(seconds: number) {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const secs = seconds % 60;

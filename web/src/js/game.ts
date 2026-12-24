@@ -1,7 +1,7 @@
 // Game logic module
 // Handles game state updates and game actions
 
-import type { ServerGameStatePayload } from "../gameTypes";
+import type { CardCode, ServerGameStatePayload } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { session, state } from "./state";
 import {log} from './utils';
@@ -10,6 +10,7 @@ import {parseCard} from './cards';
 import {startGameTimer, stopGameTimer, updateGameTimeDisplay, updateTurnTimeDisplay} from './timers';
 import {renderGame, renderOpponentsHands} from './render';
 import {loadUserStats, updateSearchButton} from './lobby';
+import { setText } from './dom';
 import { syncConnectionBadge } from './ui';
 import {showError, showInfo, showSuccess, showWarning} from './notifications';
 import {ErrorCategory, withErrorHandling} from './errorHandler';
@@ -279,7 +280,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             gameSection.classList.remove("hidden");
         }
         if (state.gameState.gameId) {
-            document.getElementById("gameId").textContent = state.gameState.gameId;
+            setText("gameId", state.gameState.gameId);
         }
         
         // Render final game state
@@ -429,7 +430,7 @@ export const updateGameState = withErrorHandling(
     { action: 'updateGameState' }
 );
 
-export function playCard(card, attackCard = null) {
+export function playCard(card: CardCode, attackCard: CardCode | null = null) {
     // Prevent double-submission
     return preventDoubleSubmission(`playCard-${card}`, () => {
         if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {

@@ -93,37 +93,37 @@ func (s *Service) turnExpired(gameState *db.GameModel) bool {
 	return time.Since(gameState.TurnStartTime) >= s.turnTimeout
 }
 
-// handleTurnTimeout handles the timeout based on the current phase and player role.
-// The caller must hold the game lock.
+// handleTurnTimeout ends the turn of an absent player: the defender picks up the cards, the attacker
+// loses the attack. The caller must hold the game lock.
 func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
-	currentPlayerID := gameState.CurrentPlayerID
-
-	gs, _ := s.ensureGameStateInitialized(gameID, gameState)
-	if gs.missedTurnCount(currentPlayerID)+1 >= maxMissedTurns {
-		s.finishAbandonedGame(ctx, gameID, gameState, gs)
+	absentID := gameState.CurrentPlayerID
+	gs := s.inMemory(gameID)
+	if gs.missedTurnCount(absentID)+1 >= maxMissedTurns {
+		s.finishAbandonedGame(ctx, gameState, gs)
 		return
 	}
 
-	// Handle based on phase
-	switch gameState.Phase {
-	case gameLogic.PhaseDefend, gameLogic.PhasePickup:
-		// Defender timeout - auto pickup cards
-		if gameState.DefenderID == currentPlayerID {
-			util.LogInfoContext(ctx, "Defender timeout - auto pickup", "game_id", gameID, "defender", currentPlayerID)
-			s.handleDefenderTimeout(ctx, gameID, gameState, gs)
-		}
-	case gameLogic.PhaseAttack:
-		// Attacker timeout - skip turn, switch attacker
-		if gameState.AttackerID == currentPlayerID {
-			util.LogInfoContext(ctx, "Attacker timeout - skip turn", "game_id", gameID, "attacker", currentPlayerID)
-			s.handleAttackerTimeout(ctx, gameID, gameState, gs)
-		}
+	st := rulesState(gameState)
+	var err error
+	if st.Phase == gameLogic.PhaseAttack {
+		err = st.SkipAttack()
+	} else {
+		err = st.Pickup(absentID)
 	}
+	if err == nil {
+		err = s.saveMove(ctx, gameState, st)
+	}
+	if err != nil {
+		util.LogErrorContext(ctx, "Error ending an expired turn", err, "game_id", gameID, "phase", gameState.Phase)
+		return
+	}
+	gs.recordMissedTurn(absentID)
+	s.finishOrBroadcast(ctx, gameState, st)
 }
 
 // finishAbandonedGame ends the game when the current player has missed too many turns in a row.
 // The absent player loses. If the opponent has been away for as long, nobody has won: it is a draw.
-func (s *Service) finishAbandonedGame(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
+func (s *Service) finishAbandonedGame(ctx context.Context, gameState *db.GameModel, gs *GameState) {
 	absentID := gameState.CurrentPlayerID
 	bothAbsent := true
 	for _, p := range gameState.Players {
@@ -132,146 +132,10 @@ func (s *Service) finishAbandonedGame(ctx context.Context, gameID string, gameSt
 		}
 	}
 
-	util.LogInfoContext(ctx, "Game abandoned", "game_id", gameID, "absent_player", absentID, "both_absent", bothAbsent)
+	util.LogInfoContext(ctx, "Game abandoned", "game_id", gameState.ID, "absent_player", absentID, "both_absent", bothAbsent)
+	loserID := absentID
 	if bothAbsent {
-		s.declareDraw(ctx, gameState, gameID)
-		return
+		loserID = ""
 	}
-	s.declareLoser(ctx, gameState, gameID, absentID)
-}
-
-// handleDefenderTimeout automatically picks up cards for the defender
-func (s *Service) handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
-	// Check if there are cards to pick up
-	if len(gs.attackCards) == 0 {
-		util.LogWarnContext(ctx, "No cards to pick up on defender timeout", "game_id", gameID)
-		return
-	}
-
-	// Add all attack cards (and any defense cards) to defender's hand
-	defender := findPlayerInGame(gameState, gameState.DefenderID)
-	if defender == nil {
-		util.LogWarnContext(ctx, "Defender not found for timeout pickup", "game_id", gameID, "defender_id", gameState.DefenderID)
-		return
-	}
-
-	cardsPickedUp := 0
-	for attackCard, defendCard := range gs.attackCards {
-		// Add attack card to defender's hand
-		defender.Hand = append(defender.Hand, attackCard)
-		cardsPickedUp++
-		// If there's a defense card already played, add it back to defender's hand too
-		if defendCard != "" {
-			defender.Hand = append(defender.Hand, defendCard)
-			cardsPickedUp++
-		}
-	}
-
-	// Clear table and pending attacks
-	gs.Lock()
-	gs.attackCards = make(map[string]string)
-	gs.pendingAttacks = make([]string, 0)
-	gs.lastDefendCard = ""   // Clear last defend card
-	gs.lastDefendAttack = "" // Clear last defend attack
-	gs.Unlock()
-
-	gameState.PendingAttacks = make([]string, 0)
-
-	// Ensure defender's hand is properly synced in gameState before dealing cards
-	// defender is already a pointer to gameState.Players[defenderIndex], so the hand is already updated
-	// But we need to ensure the gameState reflects the updated hand for dealCardsToPlayers
-	// Find the defender in gameState.Players and ensure hand is synced
-	defenderIdx := findPlayerIndex(gameState, gameState.DefenderID)
-	if defenderIdx >= 0 && defenderIdx < len(gameState.Players) {
-		// The defender pointer already points to gameState.Players[defenderIdx], so it's already synced
-		// But let's make sure by explicitly syncing it
-		gameState.Players[defenderIdx].Hand = defender.Hand
-	}
-
-	util.LogInfoContext(ctx, "Defender auto-picked up cards due to timeout", "game_id", gameID, "defender", gameState.DefenderID, "cards_picked_up", cardsPickedUp, "defender_hand_size", len(defender.Hand))
-
-	// When defender picks up cards, roles don't change - defender stays as defender, attacker stays as attacker
-	gameState.Phase = gameLogic.PhaseAttack
-	gameState.CurrentRound++
-	// Keep the same attacker and defender - don't swap roles
-	gameState.CurrentPlayerID = gameState.AttackerID
-	gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for attacker
-
-	// Deal cards from deck to players after turn ends
-	// gameState now has the updated defender hand with picked up cards
-	dealCardsToPlayers(gameState)
-
-	// Save game state
-	if err := s.persistGame(ctx, gameID, gameState); err != nil {
-		util.LogErrorContext(ctx, "Error saving game after defender timeout", err, "game_id", gameID)
-		return
-	}
-	gs.recordMissedTurn(gameState.DefenderID)
-
-	// Check win condition
-	if s.checkDurakWinCondition(ctx, gameState, gameID) {
-		return
-	}
-
-	// Broadcast game state
-	for _, p := range gameState.Players {
-		s.sendState(ctx, p.ID, gameState)
-	}
-}
-
-// handleAttackerTimeout skips the attacker's turn and switches to the next attacker
-func (s *Service) handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
-	// Clear any pending attacks (attacker loses their turn)
-	gs.Lock()
-	gs.pendingAttacks = make([]string, 0)
-	gs.Unlock()
-
-	gameState.PendingAttacks = make([]string, 0)
-
-	// Clear any attack cards on the board (attacker's turn is skipped)
-	gs.Lock()
-	gs.attackCards = make(map[string]string)
-	gs.lastDefendCard = ""   // Clear last defend card
-	gs.lastDefendAttack = "" // Clear last defend attack
-	gs.Unlock()
-
-	// Switch attacker/defender - defender becomes attacker
-	gameState.Phase = gameLogic.PhaseAttack
-	gameState.CurrentRound++
-
-	nextAttackerIdx := findPlayerIndex(gameState, gameState.DefenderID)
-	if nextAttackerIdx == -1 {
-		util.LogWarnContext(ctx, "Defender not found in players list for attacker timeout", "game_id", gameID)
-		return
-	}
-	nextDefenderIdx := (nextAttackerIdx + 1) % len(gameState.Players)
-
-	absentAttackerID := gameState.AttackerID
-	gameState.AttackerID = gameState.Players[nextAttackerIdx].ID
-	gameState.DefenderID = gameState.Players[nextDefenderIdx].ID
-	gameState.CurrentPlayerID = gameState.AttackerID
-
-	gameState.TurnStartTime = time.Now().UTC() // Reset turn start time for new attacker
-
-	// Deal cards from deck to players after turn ends
-	dealCardsToPlayers(gameState)
-
-	util.LogInfoContext(ctx, "Attacker skipped turn due to timeout", "game_id", gameID, "old_attacker", absentAttackerID)
-
-	// Save game state
-	if err := s.persistGame(ctx, gameID, gameState); err != nil {
-		util.LogErrorContext(ctx, "Error saving game after attacker timeout", err, "game_id", gameID)
-		return
-	}
-	gs.recordMissedTurn(absentAttackerID)
-
-	// Check win condition
-	if s.checkDurakWinCondition(ctx, gameState, gameID) {
-		return
-	}
-
-	// Broadcast game state
-	for _, p := range gameState.Players {
-		s.sendState(ctx, p.ID, gameState)
-	}
+	s.finishAndBroadcast(ctx, gameState, loserID)
 }

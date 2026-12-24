@@ -57,7 +57,7 @@ export function updateConnectionStatus(connected: boolean, isSearching = false):
 
 /** Updates the connection badge from current socket state and `state.isSearchingForGame`. */
 export function syncConnectionBadge() {
-    const connected = state.socket && state.socket.readyState === WebSocket.OPEN;
+    const connected = state.socket?.readyState === WebSocket.OPEN;
     updateConnectionStatus(connected, state.isSearchingForGame);
 }
 

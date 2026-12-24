@@ -43,3 +43,5 @@ Thumbs.db
 # Frontend (Vite)
 web/node_modules/
 web/dist/
+web/playwright-report/
+web/test-results/

@@ -45,7 +45,7 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) (finished bool) {
 
 	// Process give up
 	loserID := playerID
-	if err := s.finishGame(ctx, gameID, gameState, loserID); err != nil {
+	if err := s.finishGame(ctx, gameState, loserID); err != nil {
 		util.LogErrorContext(ctx, "Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
 		s.conns.SendError(ctx, playerID, "Error processing give up")
 		return false

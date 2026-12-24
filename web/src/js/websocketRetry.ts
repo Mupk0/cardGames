@@ -17,7 +17,7 @@ const RETRY_CONFIG = {
 };
 
 let retryAttempts = 0;
-let retryTimeoutId = null;
+let retryTimeoutId: ReturnType<typeof setTimeout> | null = null;
 let isRetrying = false;
 
 /**
@@ -25,7 +25,7 @@ let isRetrying = false;
  * @param {number} attempt - Current attempt number (0-indexed)
  * @returns {number} Delay in milliseconds
  */
-function calculateRetryDelay(attempt) {
+function calculateRetryDelay(attempt: number) {
     const delay = RETRY_CONFIG.initialDelay * Math.pow(RETRY_CONFIG.backoffMultiplier, attempt);
     return Math.min(delay, RETRY_CONFIG.maxDelay);
 }
@@ -48,7 +48,11 @@ export function resetRetryState() {
  * @param {Function} onSuccess - Callback when connection succeeds
  * @param {Function} onFailure - Callback when all retries are exhausted
  */
-export function retryConnection(connectFn, onSuccess, onFailure) {
+export function retryConnection(
+    connectFn: () => void,
+    onSuccess?: () => void,
+    onFailure?: (error: Error) => void
+) {
     if (isRetrying) {
         return; // Already retrying
     }

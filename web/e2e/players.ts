@@ -1,0 +1,48 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { expect, type Browser, type Page } from "@playwright/test";
+
+export const PASSWORD = "e2e-password-1";
+
+/** Opens the client as a new visitor with their own cookies, storage and IP address. */
+export async function openClient(browser: Browser): Promise<Page> {
+  const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+  const context = await browser.newContext({ extraHTTPHeaders: { "X-Forwarded-For": ip } });
+  const page = await context.newPage();
+  await page.goto("/");
+  return page;
+}
+
+export async function register(page: Page): Promise<string> {
+  const username = `e2e_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  await page.locator("#openRegisterBtn").click();
+  await page.locator("#regUsername").fill(username);
+  await page.locator("#regPassword").fill(PASSWORD);
+  // The strength indicator moves the button down: a click before that would miss it.
+  await expect(page.locator("#regPasswordStrength")).toBeVisible();
+  await page.locator("#registerBtn").click();
+  await expect(page.locator("#currentUsername")).toHaveText(username);
+  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  return username;
+}
+
+/** Registers two players and waits until they are in the same game. */
+export async function startGame(browser: Browser): Promise<[Page, Page]> {
+  const pages: [Page, Page] = [await openClient(browser), await openClient(browser)];
+  for (const page of pages) {
+    await register(page);
+    await page.locator("#searchBtn").click();
+  }
+  for (const page of pages) {
+    await expect(page.locator("#hand .card")).toHaveCount(5, { timeout: 20_000 });
+  }
+  const id = await pages[0].locator("#gameId").textContent();
+  await expect(pages[1].locator("#gameId")).toHaveText(id ?? "");
+  return pages;
+}
+
+/** Returns the pages as [attacker, defender]: only the attacker can choose any card. */
+export async function byRole(pages: [Page, Page]): Promise<[Page, Page]> {
+  const playable = (p: Page) => p.locator("#hand .draggable-card").count();
+  await expect.poll(async () => (await playable(pages[0])) + (await playable(pages[1]))).toBeGreaterThan(0);
+  return (await playable(pages[0])) > 0 ? pages : [pages[1], pages[0]];
+}

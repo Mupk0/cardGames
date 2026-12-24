@@ -1,0 +1,187 @@
+//go:build !integration
+
+package play
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/tasks"
+	"github.com/google/uuid"
+)
+
+// failingRepo fails the chosen operations as an unavailable database does.
+type failingRepo struct {
+	GameRepository
+	load, save, finish, active, filter bool
+	expired                            *atomic.Bool // changed while the checker is running
+}
+
+var errDatabase = errors.New("database is down")
+
+func (r *failingRepo) LoadGame(ctx context.Context, id string) (*db.GameModel, error) {
+	if r.load {
+		return nil, errDatabase
+	}
+	return r.GameRepository.LoadGame(ctx, id)
+}
+
+func (r *failingRepo) SaveGame(ctx context.Context, g *db.GameModel) error {
+	if r.save {
+		return errDatabase
+	}
+	return r.GameRepository.SaveGame(ctx, g)
+}
+
+func (r *failingRepo) FinishGame(ctx context.Context, g *db.GameModel, loserID string) error {
+	if r.finish {
+		return errDatabase
+	}
+	return r.GameRepository.FinishGame(ctx, g, loserID)
+}
+
+func (r *failingRepo) GetActiveGameForPlayer(ctx context.Context, id string) (string, error) {
+	if r.active {
+		return "", errDatabase
+	}
+	return r.GameRepository.GetActiveGameForPlayer(ctx, id)
+}
+
+func (r *failingRepo) GetExpiredGames(ctx context.Context, before time.Time) ([]string, error) {
+	if r.expired != nil && r.expired.Load() {
+		return nil, errDatabase
+	}
+	return r.GameRepository.GetExpiredGames(ctx, before)
+}
+
+func (r *failingRepo) FilterFinishedGames(ctx context.Context, ids []string) ([]string, error) {
+	if r.filter {
+		return nil, errDatabase
+	}
+	return r.GameRepository.FilterFinishedGames(ctx, ids)
+}
+
+func newService(ctx context.Context, r *failingRepo) *Service {
+	r.GameRepository = repo
+	return New(Config{Repo: r, Players: repo, Connections: conns, Tasks: tasks.NewGroup(ctx), TurnTimeout: 30 * time.Second})
+}
+
+func TestBackgroundWorkers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithCancel(t.Context())
+		r := &failingRepo{expired: new(atomic.Bool)}
+		s := newService(ctx, r)
+		tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
+		s.StartTurnTimeoutChecker()
+		s.StartTurnTimeoutChecker() // the second call does nothing
+		s.StartCleanup()
+
+		time.Sleep(29 * time.Second)
+		synctest.Wait()
+		if tb.load().AttackerID != tb.attacker {
+			t.Error("the turn was ended before the limit")
+		}
+		r.expired.Store(true) // the checker must survive an unavailable database
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		if tb.load().AttackerID != tb.attacker {
+			t.Error("the turn was ended without the database")
+		}
+		r.expired.Store(false)
+		time.Sleep(1500 * time.Millisecond)
+		synctest.Wait()
+		if tb.load().AttackerID != tb.defender {
+			t.Error("the expired turn was not ended")
+		}
+
+		finishedID := "it-" + uuid.NewString()
+		s.inMemory(finishedID)
+		if err := repo.SaveGame(ctx, &db.GameModel{ID: finishedID, Finished: true}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		if s.snapshotGameStates()[finishedID] != nil {
+			t.Error("the finished game was not removed from memory")
+		}
+
+		stop()
+		synctest.Wait() // a leaked worker would fail the test
+	})
+}
+
+func TestDatabaseErrors(t *testing.T) {
+	ctx := context.Background()
+	attack := setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}}
+	defend := setup{
+		attacker: []string{"9D"}, defender: []string{"7S", "8D"}, phase: "defend", table: map[string]string{"6S": ""},
+	}
+	lastCard := defend
+	lastCard.attacker = nil
+
+	tests := []struct {
+		name    string
+		repo    failingRepo
+		setup   setup
+		act     func(*Service, *table)
+		wantErr string // sent to the defender; "" means nothing is sent
+	}{
+		{"search for the game", failingRepo{active: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "You are not in any active game"},
+		{"load", failingRepo{load: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "You are not in any active game"},
+		{"save a move", failingRepo{save: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "Error saving game state"},
+		{"finish by a move", failingRepo{finish: true}, lastCard, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, ""},
+		{"give up", failingRepo{finish: true}, attack, func(s *Service, tb *table) {
+			if s.GiveUp(ctx, tb.defender) {
+				t.Error("give up reported success")
+			}
+		}, "Error processing give up"},
+		{"active game request", failingRepo{active: true}, attack, func(s *Service, tb *table) { s.SendActiveGame(ctx, tb.defender) }, errDatabase.Error()},
+		{"state request", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.RequestState(ctx, tb.defender, tb.id) }, "Game not found"},
+		{"send the state", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.SendState(ctx, tb.defender, tb.id) }, ""},
+		{"resume", failingRepo{load: true}, attack, func(s *Service, tb *table) {
+			if s.Resume(ctx, tb.defender) {
+				t.Error("resume reported success")
+			}
+		}, ""},
+		{"announce", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.AnnounceNewGame(ctx, tb.id) }, ""},
+		{"timeout: load", failingRepo{load: true}, defend, func(s *Service, tb *table) { s.checkGameTimeout(ctx, tb.id) }, ""},
+		{"timeout: save", failingRepo{save: true}, defend, func(s *Service, tb *table) {
+			g := tb.load()
+			g.TurnStartTime = time.Now().Add(-time.Hour)
+			s.handleTurnTimeout(ctx, tb.id, g)
+			if n := s.inMemory(tb.id).missedTurnCount(tb.defender); n != 0 {
+				t.Errorf("missed turns = %d: a turn that was not ended is not missed", n)
+			}
+		}, ""},
+		{"metrics and cleanup", failingRepo{filter: true}, attack, func(s *Service, tb *table) {
+			s.inMemory(tb.id)
+			s.cleanupFinishedGames()
+			if m := s.Metrics(); m.ActiveGamesCount != 1 || m.FinishedGamesCount != 0 {
+				t.Errorf("metrics = %+v", m)
+			}
+		}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newService(ctx, &tt.repo)
+			tb := newTable(t, tt.setup)
+			tt.act(s, tb)
+			if tt.wantErr != "" {
+				if got := readError(t, tb.defenderConn); got != tt.wantErr {
+					t.Errorf("error = %q, want %q", got, tt.wantErr)
+				}
+			}
+			if len(tb.defenderConn.messages) != 0 {
+				t.Errorf("unexpected message: %s", tb.defenderConn.next(t))
+			}
+			if g := tb.load(); g.Finished {
+				t.Error("the game must not be finished")
+			}
+		})
+	}
+}

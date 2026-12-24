@@ -65,7 +65,7 @@ func (s *Service) SendState(ctx context.Context, playerID, gameID string) {
 
 // sendState sends the current game state to a specific player.
 // gameState must be exactly what is stored in the database: just loaded, or just saved with
-// persistGame or finishGame and not changed since.
+// saveMove or finishGame and not changed since.
 //
 // The caller must hold the game lock, otherwise an older state may arrive after a newer one.
 func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.GameModel) {

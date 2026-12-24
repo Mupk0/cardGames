@@ -143,9 +143,8 @@ func TestPickupAfterRestart(t *testing.T) {
 func TestMetricsDoNotBlockGames(t *testing.T) {
 	finished := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}})
 	active := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}})
-	g := finished.load()
 	svc.GiveUp(context.Background(), finished.attacker)
-	svc.ensureGameStateInitialized(finished.id, g) // a leftover that the cleanup must remove
+	svc.inMemory(finished.id) // a leftover that the cleanup must remove
 	before := svc.Metrics()
 	if before.FinishedGamesCount != 1 || before.ActiveGamesCount != before.TotalGamesCount-1 {
 		t.Errorf("metrics = %+v, want one finished game", before)

@@ -148,11 +148,13 @@ make build
 
 ```
 .
-├── cmd/server/           # Точка входа, маршруты HTTP
+├── cmd/
+│   ├── server/           # Точка входа, маршруты HTTP
+│   └── loadtest/         # Нагрузочный тест
 ├── internal/
 │   ├── auth/             # JWT, refresh, HTTP-обработчики
 │   ├── db/               # Работа с БД, кэши, подготовленные запросы
-│   ├── game/             # Правила игры
+│   ├── game/             # Правила игры: чистые функции, без БД
 │   ├── hub/              # Открытые WebSocket-соединения и отправка сообщений
 │   ├── integration/      # Интеграционные тесты (тег integration)
 │   ├── lobby/            # Лобби, подбор пары и старт партий
@@ -182,7 +184,10 @@ make run                # go run ./cmd/server (фронт не собирает)
 make dev              # air, если установлен
 make test             # тесты Go без БД, включая партии и лобби
 make test-integration # партии, лобби, вход и refresh на реальной БД (нужен DATABASE_URL с миграциями; сервер на этой БД остановите)
-make web-verify       # npm ci, ESLint и Vitest
+make test-e2e         # тесты в браузере (нужен DATABASE_URL с миграциями; один раз: cd web && npx playwright install chromium)
+make load-test        # нагрузка на запущенный сервер (TRUST_PROXY=1, только одноразовая БД: создаёт пользователей load_*)
+make web-verify       # npm ci, типы, ESLint, Vitest и сборка
+make vuln             # известные уязвимости в коде, модулях и версии Go
 make go-verify        # все проверки Go, как в CI
 make fmt              # gofmt
 make vet              # go vet

@@ -1,4 +1,4 @@
-.PHONY: help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -9,13 +9,14 @@ GO_PKGS ?= ./cmd/... ./internal/...
 # golang-migrate CLI via go run (no global `migrate` install required; needs network on first run)
 MIGRATE_CLI ?= go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
 
+# The only place with the version: CI runs `make lint` too
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
 	@echo ''
 	@echo 'Available targets:'
-	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 setup: ## Setup database and run migrations
 	@echo "Setting up database..."
@@ -30,6 +31,9 @@ setup: ## Setup database and run migrations
 swagger: ## Regenerate OpenAPI docs (swagger/swagger.json, swagger/swagger.yaml)
 	@go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./cmd/server/main.go -o ./swagger --parseDependency --parseInternal
 	@echo "Swagger docs updated under ./swagger"
+
+swagger-check: swagger ## Fail if the committed OpenAPI docs are out of date
+	@git diff --exit-code -- swagger || { echo "Run 'make swagger' and commit the result"; exit 1; }
 
 WEB_NPM_CHECK = cd web && (command -v npm >/dev/null 2>&1 || { echo "npm not found; install Node.js or run commands in web/ manually"; exit 1; })
 
@@ -50,9 +54,9 @@ web-test: ## Vitest for web/ (npm ci + npm run test)
 	@$(WEB_NPM_CHECK) && npm ci && npm run test
 	@echo "Web tests complete"
 
-web-verify: ## npm ci once, then lint + test (use in CI; avoids double npm ci)
-	@echo "Verifying web client (lint + tests)..."
-	@$(WEB_NPM_CHECK) && npm ci && npm run lint && npm run test
+web-verify: ## npm ci once, then types + lint + tests + build (used in CI)
+	@echo "Verifying web client (types, lint, tests, build)..."
+	@$(WEB_NPM_CHECK) && npm ci && npm run typecheck && npm run lint && npm run test && npm run build
 	@echo "Web verify complete"
 
 build: web-build ## Build frontend and server binary
@@ -68,6 +72,14 @@ test: ## Run Go tests (cmd + internal; skips integration tag by default)
 
 test-integration: ## Integration tests with -tags integration (needs DATABASE_URL; run migrate first)
 	@go test -tags integration -count=1 ./internal/integration/... ./internal/auth/... ./internal/play/... ./internal/ws/...
+
+test-e2e: web-build ## Browser tests (needs DATABASE_URL with migrations; once: cd web && npx playwright install chromium)
+	@cd web && DATABASE_URL="$(DATABASE_URL)" npm run test:e2e
+
+LOAD_ARGS ?= -players 40 -duration 30s
+
+load-test: ## Simulated players against a running server started with TRUST_PROXY=1 on a disposable database
+	@go run ./cmd/loadtest $(LOAD_ARGS)
 
 clean: ## Clean build artifacts
 	@rm -f server server.exe
@@ -112,8 +124,12 @@ dev: ## Run in development mode with auto-reload (requires air: go install githu
 		go run ./cmd/server; \
 	fi
 
-lint: ## Run golangci-lint (pinned via go run)
+lint: ## Run golangci-lint (pinned via go run), with and without integration tests
 	@$(GOLANGCI_LINT) run ./...
+	@$(GOLANGCI_LINT) run --build-tags integration ./...
+
+vuln: ## Look for known vulnerabilities in the code, modules and the Go version in use
+	@go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 fmt: ## Format Go code
 	@echo "Formatting Go code..."

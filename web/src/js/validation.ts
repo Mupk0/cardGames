@@ -2,13 +2,20 @@
 // Provides real-time input validation with inline error messages
 
 import { t } from "../i18n/i18n";
+import { inputValue } from "./dom";
+
+export interface PasswordStrength {
+    level: number;
+    label: string;
+    percentage: number;
+}
 
 /**
  * Validates email format
  * @param {string} email - Email to validate
  * @returns {object} Validation result with isValid and message
  */
-export function validateEmail(email) {
+export function validateEmail(email: string) {
     if (!email || email.trim() === '') {
         return { isValid: true, message: '' }; // Email is optional
     }
@@ -26,7 +33,7 @@ export function validateEmail(email) {
  * @param {string} username - Username to validate
  * @returns {object} Validation result with isValid and message
  */
-export function validateUsername(username) {
+export function validateUsername(username: string) {
     const trimmed = username.trim();
     
     if (!trimmed) {
@@ -55,7 +62,7 @@ export function validateUsername(username) {
  * @param {string} password - Password to validate
  * @returns {object} Validation result with isValid, message, and strength
  */
-export function validatePassword(password) {
+export function validatePassword(password: string) {
     if (!password) {
         return { 
             isValid: false, 
@@ -99,7 +106,7 @@ export function validateLoginPassword(password: string) {
  * @param {string} password - Password to analyze
  * @returns {object} Strength object with level, label, and percentage
  */
-function calculatePasswordStrength(password) {
+function calculatePasswordStrength(password: string) {
     let score = 0;
     const checks = {
         length: password.length >= 8,
@@ -148,7 +155,7 @@ function calculatePasswordStrength(password) {
  * @param {string} fieldId - ID of the input field
  * @param {string} message - Error message to display
  */
-export function showFieldError(fieldId, message) {
+export function showFieldError(fieldId: string, message: string) {
     const field = document.getElementById(fieldId);
     if (!field) return;
     
@@ -162,7 +169,7 @@ export function showFieldError(fieldId, message) {
         errorEl = document.createElement('div');
         errorEl.id = `${fieldId}Error`;
         errorEl.className = 'field-error';
-        field.parentNode.appendChild(errorEl);
+        field.parentNode?.appendChild(errorEl);
     }
     
     if (message) {
@@ -182,7 +189,7 @@ export function showFieldError(fieldId, message) {
  * @param {string} fieldId - ID of the password input field
  * @param {object} strength - Strength object from validatePassword
  */
-export function updatePasswordStrength(fieldId, strength) {
+export function updatePasswordStrength(fieldId: string, strength: PasswordStrength | null) {
     const strengthContainer = document.getElementById(`${fieldId}Strength`);
     if (!strengthContainer) return;
     
@@ -194,7 +201,7 @@ export function updatePasswordStrength(fieldId, strength) {
     strengthContainer.classList.remove('hidden');
     
     // Update strength bar
-    const strengthBar = strengthContainer.querySelector('.strength-bar-fill');
+    const strengthBar = strengthContainer.querySelector<HTMLElement>('.strength-bar-fill');
     if (strengthBar) {
         strengthBar.style.setProperty("--strength-pct", `${strength.percentage}%`);
         strengthBar.className = `strength-bar-fill strength-${strength.level}`;
@@ -214,9 +221,9 @@ export function updatePasswordStrength(fieldId, strength) {
  * @param {number} wait - Wait time in milliseconds
  * @returns {Function} Debounced function
  */
-export function debounce(func, wait) {
-    let timeout;
-    return function executedFunction(...args) {
+export function debounce<A extends unknown[]>(func: (...args: A) => void, wait: number): (...args: A) => void {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    return function executedFunction(...args: A) {
         const later = () => {
             clearTimeout(timeout);
             func(...args);
@@ -231,8 +238,8 @@ export function debounce(func, wait) {
  * @returns {object} Validation result with isValid and errors
  */
 export function validateLoginForm() {
-    const username = document.getElementById("loginUsername")?.value.trim() || '';
-    const password = document.getElementById("loginPassword")?.value || '';
+    const username = inputValue("loginUsername").trim();
+    const password = inputValue("loginPassword");
     
     const usernameValidation = validateUsername(username);
     const passwordValidation = validateLoginPassword(password);
@@ -254,9 +261,9 @@ export function validateLoginForm() {
  * @returns {object} Validation result with isValid and errors
  */
 export function validateRegisterForm() {
-    const username = document.getElementById("regUsername")?.value.trim() || '';
-    const email = document.getElementById("regEmail")?.value.trim() || '';
-    const password = document.getElementById("regPassword")?.value || '';
+    const username = inputValue("regUsername").trim();
+    const email = inputValue("regEmail").trim();
+    const password = inputValue("regPassword");
     
     const usernameValidation = validateUsername(username);
     const emailValidation = validateEmail(email);

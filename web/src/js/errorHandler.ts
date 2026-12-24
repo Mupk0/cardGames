@@ -23,8 +23,22 @@ export const ErrorSeverity = {
     CRITICAL: 'critical'
 };
 
+export type ErrorContext = Record<string, unknown>;
+
+export interface ErrorRecord {
+    id: string;
+    timestamp: string;
+    message: string;
+    stack?: string;
+    category: string;
+    severity: string;
+    context: ErrorContext;
+    userAgent: string;
+    url: string;
+}
+
 // Error storage for reporting
-const errorLog = [];
+const errorLog: ErrorRecord[] = [];
 const MAX_ERROR_LOG_SIZE = 100;
 
 /**
@@ -35,7 +49,7 @@ const MAX_ERROR_LOG_SIZE = 100;
  * @param {object} context - Additional context (user ID, game ID, etc.)
  * @returns {object} Structured error object
  */
-function createErrorObject(error, category = ErrorCategory.UNKNOWN, severity = ErrorSeverity.MEDIUM, context = {}) {
+function createErrorObject(error: unknown, category: string, severity: string, context: ErrorContext): ErrorRecord {
     return {
         id: generateErrorId(),
         timestamp: new Date().toISOString(),
@@ -61,7 +75,7 @@ function generateErrorId() {
  * Logs error to console and error log
  * @param {object} errorObj - Structured error object
  */
-function logError(errorObj) {
+function logError(errorObj: ErrorRecord) {
     // Log to console with appropriate level
     const logMessage = `[${errorObj.category.toUpperCase()}] ${errorObj.message}`;
     
@@ -94,7 +108,7 @@ function logError(errorObj) {
  * @param {object} errorObj - Structured error object
  * @returns {string} User-friendly message
  */
-function getUserFriendlyMessage(errorObj) {
+function getUserFriendlyMessage(errorObj: ErrorRecord) {
     const { category, message } = errorObj;
     
     // Network errors
@@ -149,7 +163,7 @@ function getUserFriendlyMessage(errorObj) {
  * @param {object} context - Additional context
  * @param {boolean} showToUser - Whether to show error to user
  */
-export function handleError(error, category = ErrorCategory.UNKNOWN, severity = ErrorSeverity.MEDIUM, context = {}, showToUser = true) {
+export function handleError(error: unknown, category: string = ErrorCategory.UNKNOWN, severity: string = ErrorSeverity.MEDIUM, context: ErrorContext = {}, showToUser = true) {
     const errorObj = createErrorObject(error, category, severity, context);
     
     // Log error
@@ -181,7 +195,7 @@ export function handleError(error, category = ErrorCategory.UNKNOWN, severity = 
  * Reports error to external service (placeholder for future implementation)
  * @param {object} errorObj - Structured error object
  */
-function reportError(errorObj) {
+function reportError(errorObj: ErrorRecord) {
     // TODO: Integrate with error tracking service (Sentry, LogRocket, etc.)
     // For now, just log to console
     console.error('Critical error reported:', errorObj);
@@ -201,8 +215,12 @@ function reportError(errorObj) {
  * @param {object} context - Additional context
  * @returns {Function} Wrapped function
  */
-export function withErrorHandling(fn, category = ErrorCategory.UNKNOWN, context = {}) {
-    return async (...args) => {
+export function withErrorHandling<A extends unknown[], R>(
+    fn: (...args: A) => R | Promise<R>,
+    category: string = ErrorCategory.UNKNOWN,
+    context: ErrorContext = {}
+) {
+    return async (...args: A): Promise<R> => {
         try {
             return await fn(...args);
         } catch (error) {
@@ -253,8 +271,8 @@ export function setupGlobalErrorHandlers() {
  * @param {string} componentName - Name of the component being rendered
  * @returns {Function} Wrapped rendering function
  */
-export function withErrorBoundary(renderFn, componentName = 'Component') {
-    return (...args) => {
+export function withErrorBoundary<A extends unknown[], R>(renderFn: (...args: A) => R, componentName = 'Component') {
+    return (...args: A): R | HTMLElement => {
         try {
             return renderFn(...args);
         } catch (error) {
@@ -277,7 +295,7 @@ export function withErrorBoundary(renderFn, componentName = 'Component') {
  * @param {string} componentName - Name of the component
  * @returns {HTMLElement} Fallback element
  */
-function createErrorFallback(componentName) {
+function createErrorFallback(componentName: string) {
     const fallback = document.createElement('div');
     fallback.className = 'error-fallback';
     fallback.innerHTML = `

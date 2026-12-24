@@ -1,6 +1,7 @@
 // Drag and Drop module
 // Handles drag-and-drop functionality for cards
 
+import type { CardCode } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { state } from "./state";
 import { playCard } from "./game";
@@ -9,7 +10,7 @@ import { showWarning } from "./notifications";
 import { renderGame } from './render';
 
 let draggedCard: string | null = null;
-let dragImage = null;
+let dragImage: HTMLElement | null = null;
 
 let dropZoneInitialized = false;
 
@@ -21,8 +22,6 @@ export function initDragAndDrop() {
     setupDropZone();
 }
 
-// Store drop zone handlers to avoid duplicates
-let dropZoneHandlers = null;
 
 /**
  * Set up the drop zone (can be called multiple times safely)
@@ -37,26 +36,11 @@ function setupDropZone() {
         return;
     }
     
-    // Remove existing listeners if re-initializing
-    if (dropZoneInitialized && dropZoneHandlers) {
-        tableCardsEl.removeEventListener('dragover', dropZoneHandlers.dragOver);
-        tableCardsEl.removeEventListener('drop', dropZoneHandlers.drop);
-        tableCardsEl.removeEventListener('dragenter', dropZoneHandlers.dragEnter);
-        tableCardsEl.removeEventListener('dragleave', dropZoneHandlers.dragLeave);
-    }
-    
-    // Add or re-add listeners
-    dropZoneHandlers = {
-        dragOver: handleDragOver,
-        drop: handleDrop,
-        dragEnter: handleDragEnter,
-        dragLeave: handleDragLeave
-    };
-    
-    tableCardsEl.addEventListener('dragover', dropZoneHandlers.dragOver);
-    tableCardsEl.addEventListener('drop', dropZoneHandlers.drop);
-    tableCardsEl.addEventListener('dragenter', dropZoneHandlers.dragEnter);
-    tableCardsEl.addEventListener('dragleave', dropZoneHandlers.dragLeave);
+    // Adding the same listener again has no effect
+    tableCardsEl.addEventListener('dragover', handleDragOver);
+    tableCardsEl.addEventListener('drop', handleDrop);
+    tableCardsEl.addEventListener('dragenter', handleDragEnter);
+    tableCardsEl.addEventListener('dragleave', handleDragLeave);
     dropZoneInitialized = true;
     console.log('✅ Drop zone initialized for tableCards');
 }
@@ -72,7 +56,7 @@ export function reinitDropZone() {
 }
 
 // Track which cards have drag listeners to avoid duplicates
-const cardsWithListeners = new WeakMap();
+const cardsWithListeners = new WeakMap<HTMLElement, (e: DragEvent) => void>();
 
 /**
  * Make a card element draggable
@@ -82,12 +66,18 @@ const cardsWithListeners = new WeakMap();
  * @param {boolean} isMyAttackTurn - Whether it's the player's attack turn
  * @param {boolean} isMyDefendTurn - Whether it's the player's defend turn
  */
-export function makeCardDraggable(cardElement, card, canSelect, isMyAttackTurn, isMyDefendTurn) {
+export function makeCardDraggable(
+    cardElement: HTMLElement,
+    card: CardCode,
+    canSelect: boolean,
+    isMyAttackTurn: boolean,
+    isMyDefendTurn: boolean
+) {
     // Remove existing listeners if any
-    if (cardsWithListeners.has(cardElement)) {
-        const { dragStartHandler, dragEndHandler } = cardsWithListeners.get(cardElement);
-        cardElement.removeEventListener('dragstart', dragStartHandler);
-        cardElement.removeEventListener('dragend', dragEndHandler);
+    const oldDragStartHandler = cardsWithListeners.get(cardElement);
+    if (oldDragStartHandler) {
+        cardElement.removeEventListener('dragstart', oldDragStartHandler);
+        cardElement.removeEventListener('dragend', handleDragEnd);
         cardsWithListeners.delete(cardElement);
     }
     
@@ -98,15 +88,14 @@ export function makeCardDraggable(cardElement, card, canSelect, isMyAttackTurn, 
         cardElement.classList.add('draggable-card');
         
         // Create handlers
-        const dragStartHandler = (e) => handleDragStart(e, card);
-        const dragEndHandler = handleDragEnd;
+        const dragStartHandler = (e: DragEvent) => handleDragStart(e, card);
         
         // Add listeners
         cardElement.addEventListener('dragstart', dragStartHandler);
-        cardElement.addEventListener('dragend', dragEndHandler);
+        cardElement.addEventListener('dragend', handleDragEnd);
         
         // Store handlers for cleanup
-        cardsWithListeners.set(cardElement, { dragStartHandler, dragEndHandler });
+        cardsWithListeners.set(cardElement, dragStartHandler);
     } else {
         cardElement.draggable = false;
         cardElement.classList.remove('draggable-card');
@@ -114,7 +103,7 @@ export function makeCardDraggable(cardElement, card, canSelect, isMyAttackTurn, 
 }
 
 // Store reference to the dragged card element
-let draggedCardElement = null;
+let draggedCardElement: HTMLElement | null = null;
 
 const CLASS_DRAG_SOURCE_HIDDEN = 'card-drag-source-hidden';
 
@@ -129,16 +118,17 @@ function restoreDragSourceCard(el: HTMLElement) {
 /**
  * Handle drag start event
  */
-function handleDragStart(e, card) {
+function handleDragStart(e: DragEvent, card: CardCode) {
+    const cardElement = e.currentTarget as HTMLElement;
+    if (!e.dataTransfer) return;
     draggedCard = card;
-    draggedCardElement = e.target;
+    draggedCardElement = cardElement;
     
     // Store turn information in dataTransfer
     e.dataTransfer.setData('text/plain', card);
     e.dataTransfer.effectAllowed = 'move';
     
     // Create a custom drag image
-    const cardElement = e.target;
     dragImage = cardElement.cloneNode(true) as HTMLElement;
     dragImage.classList.add('drag-custom-image');
     document.body.appendChild(dragImage);
@@ -190,12 +180,12 @@ function handleDragEnd() {
 /**
  * Handle drag over event on drop zone
  */
-function handleDragOver(e) {
+function handleDragOver(e: DragEvent) {
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
     
     // Add visual feedback
-    const tableCardsEl = e.currentTarget;
+    const tableCardsEl = e.currentTarget as HTMLElement | null;
     if (tableCardsEl) {
         tableCardsEl.classList.add('drag-over');
     }
@@ -204,7 +194,7 @@ function handleDragOver(e) {
 /**
  * Handle drag enter event
  */
-function handleDragEnter(e) {
+function handleDragEnter(e: DragEvent) {
     // Only allow for attack cards, not defending cards
     const isDefender = state.gameState.defenderId === state.playerId;
     const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
@@ -213,7 +203,7 @@ function handleDragEnter(e) {
     // Don't show board highlight for defending cards
     if (isMyDefendTurn) {
         e.preventDefault();
-        e.dataTransfer.dropEffect = 'none';
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
         return;
     }
     
@@ -228,14 +218,22 @@ function handleDragLeave() {
     // No visual feedback - removed per user request
 }
 
+/** Explain why the card cannot be played here and return it to the hand. */
+function rejectDrop(message: string) {
+    showWarning(message);
+    if (draggedCardElement) {
+        restoreDragSourceCard(draggedCardElement);
+    }
+}
+
 /**
  * Handle drop event
  */
-function handleDrop(e) {
+function handleDrop(e: DragEvent) {
     // Check if drop happened on an attack card - if so, let the attack card handler process it
     // Check both target and currentTarget, and also check if we're inside a droppable zone
-    const target = e.target;
-    const currentTarget = e.currentTarget;
+    const target = e.target as Element;
+    const currentTarget = e.currentTarget as Element;
     
     // Check if drop is on or inside a droppable attack card
     const droppableAttackCardEl = target.closest('.droppable-attack-card') || 
@@ -253,7 +251,7 @@ function handleDrop(e) {
         // Extract the attack card string value from the data attribute
         const droppableAttackCard = attackCardElement.getAttribute('data-attack-card');
         
-        if (droppableAttackCard) {
+        if (droppableAttackCard && draggedCard) {
             // Drop happened on or inside a droppable attack card
             // The attack card's own drop handler should have processed this,
             // but if it didn't (e.g., handler not attached), we should not show the warning
@@ -280,29 +278,17 @@ function handleDrop(e) {
     const isMyDefendTurn = isDefender && isCurrentPlayer;
     
     if (!isMyAttackTurn && !isMyDefendTurn) {
-        showWarning(t("drag.notYourTurn"));
-        // Restore card visibility if validation fails
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.notYourTurn"));
         return;
     }
     
     if (state.gameState.finished) {
-        showWarning(t("drag.gameFinished"));
-        // Restore card visibility if validation fails
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.gameFinished"));
         return;
     }
     
     if (!state.gameState.hand.includes(draggedCard)) {
-        showWarning(t("drag.noCard"));
-        // Restore card visibility if validation fails
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.noCard"));
         return;
     }
     
@@ -310,11 +296,7 @@ function handleDrop(e) {
     // Defending cards must be dropped directly on attack cards
     // But only show this warning if we're NOT dropping on an attack card (already checked above)
     if (isMyDefendTurn) {
-        showWarning(t("drag.dropOnAttack"));
-        // Restore card visibility if validation fails
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.dropOnAttack"));
         return;
     }
     
@@ -330,11 +312,7 @@ function handleDrop(e) {
             const defenderHandSize = defender.hand_size !== undefined ? defender.hand_size : (defender.hand?.length || 0);
             
             if (totalAttackCards > defenderHandSize) {
-                showWarning(t("drag.tooManyAttacks", { n: defenderHandSize }));
-                // Restore card visibility if validation fails
-                if (draggedCardElement) {
-                    restoreDragSourceCard(draggedCardElement);
-                }
+                rejectDrop(t("drag.tooManyAttacks", { n: defenderHandSize }));
                 return;
             }
         }
@@ -353,11 +331,7 @@ function handleDrop(e) {
             });
             
             if (!canSelect) {
-                showWarning(t("drag.sameRankOnly"));
-                // Restore card visibility if validation fails
-                if (draggedCardElement) {
-                    restoreDragSourceCard(draggedCardElement);
-                }
+                rejectDrop(t("drag.sameRankOnly"));
                 return;
             }
         }
@@ -371,7 +345,7 @@ function handleDrop(e) {
  * Handle drop event on a specific attack card
  * This allows defending cards to be dropped directly on attacking cards
  */
-export function handleDropOnAttackCard(attackCard, e) {
+export function handleDropOnAttackCard(attackCard: CardCode, e: DragEvent) {
     e.preventDefault();
     e.stopPropagation();
     
@@ -385,175 +359,81 @@ export function handleDropOnAttackCard(attackCard, e) {
     const isMyDefendTurn = isDefender && isCurrentPlayer;
     
     if (!isMyDefendTurn) {
-        showWarning(t("drag.notYourTurnDefend"));
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.notYourTurnDefend"));
         return;
     }
     
     if (state.gameState.finished) {
-        showWarning(t("drag.gameFinished"));
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.gameFinished"));
         return;
     }
     
     if (!state.gameState.hand.includes(draggedCard)) {
-        showWarning(t("drag.noCard"));
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.noCard"));
         return;
     }
     
     // Check if this attack card is already defended
     const tableCards = state.gameState.tableCards || {};
     if (tableCards[attackCard]) {
-        showWarning(t("drag.alreadyDefended"));
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.alreadyDefended"));
         return;
     }
     
     // Validate that the card can beat this specific attack card
     const canBeatThis = canBeat(attackCard, draggedCard, state.gameState.trumpSuit);
     if (!canBeatThis) {
-        showWarning(t("drag.cannotBeat"));
-        if (draggedCardElement) {
-            restoreDragSourceCard(draggedCardElement);
-        }
+        rejectDrop(t("drag.cannotBeat"));
         return;
     }
     
-    // Get the attack card element to animate to
-    // e.currentTarget is the attack card element (where the drop handler is attached)
-    const attackCardEl = e.currentTarget;
-    const pairWrapper = attackCardEl.closest('.table-card-pair');
-    const droppableAttackCard = attackCard; // The attack card string value
-    
-    // Call playCard immediately with the correct parameters
-    playCard(draggedCard, droppableAttackCard);
-    
-    // Create animated card that flies from hand to board
-    if (draggedCardElement && attackCardEl && pairWrapper) {
-        // Get positions - use the original card position before it was hidden
-        // Since the card is hidden, we need to get its position from before drag started
-        // Or we can use the drag image position, but it's easier to calculate from the hand container
-        const handContainer = document.getElementById('hand');
-        const handCards = handContainer?.querySelectorAll('.card');
-        let draggedRect = null;
-        
-        // Try to find the card in hand to get its position
-        if (handCards) {
-            for (const cardEl of handCards) {
-                if (cardEl.getAttribute('data-card') === draggedCard) {
-                    const el = cardEl as HTMLElement;
-                    // Temporarily show it to get position
-                    const wasHidden = el.classList.contains(CLASS_DRAG_SOURCE_HIDDEN);
-                    if (wasHidden) {
-                        restoreDragSourceCard(el);
-                    }
-                    draggedRect = el.getBoundingClientRect();
-                    if (wasHidden) {
-                        hideDragSourceCard(el);
-                    }
-                    break;
-                }
-            }
-        }
-        
-        // Fallback: use the dragged card element's last known position
-        if (!draggedRect && draggedCardElement) {
-            // Restore visibility temporarily to get position
-            const wasHidden = draggedCardElement.classList.contains(CLASS_DRAG_SOURCE_HIDDEN);
-            if (wasHidden) {
-                restoreDragSourceCard(draggedCardElement);
-            }
-            draggedRect = draggedCardElement.getBoundingClientRect();
-            if (wasHidden) {
-                hideDragSourceCard(draggedCardElement);
-            }
-        }
-        
-        if (draggedRect) {
-            const targetRect = attackCardEl.getBoundingClientRect();
-            
-            // Create a clone of the card for animation
-            const animatedCard = draggedCardElement.cloneNode(true) as HTMLElement;
-            animatedCard.classList.add('card-flight-clone');
-            animatedCard.classList.remove(CLASS_DRAG_SOURCE_HIDDEN);
-            animatedCard.style.setProperty('--flight-left', `${draggedRect.left}px`);
-            animatedCard.style.setProperty('--flight-top', `${draggedRect.top}px`);
-            animatedCard.style.setProperty('--flight-w', `${draggedRect.width}px`);
-            animatedCard.style.setProperty('--flight-h', `${draggedRect.height}px`);
-            document.body.appendChild(animatedCard);
-            
-            // Force reflow
-            void animatedCard.offsetWidth;
-            
-            // Animate to target position
-            requestAnimationFrame(() => {
-                animatedCard.style.setProperty('--flight-left', `${targetRect.left}px`);
-                animatedCard.style.setProperty('--flight-top', `${targetRect.top + targetRect.height * 0.5}px`); // Position for defending card (50% down)
-                animatedCard.style.setProperty('--flight-transform', 'scale(1)');
-                
-                // After animation completes, update state and remove animated card
-                setTimeout(() => {
-                    // Optimistically update table cards to show defending card immediately
-                    if (!state.gameState.tableCards) {
-                        state.gameState.tableCards = {};
-                    }
-                    state.gameState.tableCards[attackCard] = draggedCard;
-                    
-                    // Remove card from hand
-                    const cardIndex = state.gameState.hand.indexOf(draggedCard);
-                    if (cardIndex > -1) {
-                        state.gameState.hand.splice(cardIndex, 1);
-                    }
-                    
-                    // Remove animated card
-                    if (animatedCard.parentNode) {
-                        animatedCard.parentNode.removeChild(animatedCard);
-                    }
-                    
-                    // Re-render to show the card on the board
-                    renderGame();
-                }, 300); // Match animation duration
-            });
-        } else {
-            // Can't get position for animation, use fallback (no animation)
-            if (!state.gameState.tableCards) {
-                state.gameState.tableCards = {};
-            }
-            state.gameState.tableCards[attackCard] = draggedCard;
-            
-            // Remove card from hand
-            const cardIndex = state.gameState.hand.indexOf(draggedCard);
-            if (cardIndex > -1) {
-                state.gameState.hand.splice(cardIndex, 1);
-            }
-            
-            // Re-render immediately
-            renderGame();
-        }
-    } else {
-        // Fallback: just update state without animation
-        if (!state.gameState.tableCards) {
-            state.gameState.tableCards = {};
-        }
-        state.gameState.tableCards[attackCard] = draggedCard;
-        
-        // Remove card from hand
-        const cardIndex = state.gameState.hand.indexOf(draggedCard);
-        if (cardIndex > -1) {
-            state.gameState.hand.splice(cardIndex, 1);
-        }
-        
-        // Re-render immediately
-        renderGame();
+    // draggedCard is reset by dragend, long before the animation ends
+    const card = draggedCard;
+    const source = draggedCardElement;
+    const target = e.currentTarget as HTMLElement;
+    void playCard(card, attackCard);
+
+    if (!source) {
+        showDefence(attackCard, card);
+        return;
     }
+
+    // Create animated card that flies from hand to board. The original is hidden only visually, so it
+    // still has a position.
+    const from = source.getBoundingClientRect();
+    const to = target.getBoundingClientRect();
+    const animatedCard = source.cloneNode(true) as HTMLElement;
+    animatedCard.classList.add('card-flight-clone');
+    animatedCard.classList.remove(CLASS_DRAG_SOURCE_HIDDEN);
+    animatedCard.style.setProperty('--flight-left', `${from.left}px`);
+    animatedCard.style.setProperty('--flight-top', `${from.top}px`);
+    animatedCard.style.setProperty('--flight-w', `${from.width}px`);
+    animatedCard.style.setProperty('--flight-h', `${from.height}px`);
+    document.body.appendChild(animatedCard);
+
+    // Force reflow
+    void animatedCard.offsetWidth;
+
+    requestAnimationFrame(() => {
+        animatedCard.style.setProperty('--flight-left', `${to.left}px`);
+        animatedCard.style.setProperty('--flight-top', `${to.top + to.height * 0.5}px`); // Position for defending card (50% down)
+        animatedCard.style.setProperty('--flight-transform', 'scale(1)');
+
+        setTimeout(() => {
+            animatedCard.remove();
+            showDefence(attackCard, card);
+        }, 300); // Match animation duration
+    });
 }
 
+/** Show the defending card on the table before the server confirms the move. */
+export function showDefence(attackCard: CardCode, card: CardCode) {
+    const { hand, tableCards } = state.gameState;
+    // If the card has left the hand, the server has already answered: its state is newer than ours
+    if (!hand.includes(card) || tableCards[attackCard] !== "") {
+        return;
+    }
+    state.gameState.tableCards = { ...tableCards, [attackCard]: card };
+    state.gameState.hand = hand.filter((c) => c !== card);
+    renderGame();
+}

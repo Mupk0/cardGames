@@ -1,8 +1,11 @@
 // State observers module
 // Provides convenient hooks and utilities for observing state changes
 
-import { stateManager } from './state';
+import { stateManager, type StateChangeListener } from './state';
 import { log } from './utils';
+
+type ElementOrSelector = Element | string | null;
+type Values = Record<string, unknown>;
 
 /**
  * Creates a state observer that automatically updates a DOM element
@@ -11,7 +14,7 @@ import { log } from './utils';
  * @param {HTMLElement|string} element - DOM element or selector
  * @returns {number} Listener ID for cleanup
  */
-export function observeState(path, transform, element) {
+export function observeState(path: string, transform: ((value: unknown) => string) | null, element: ElementOrSelector): number | null {
     const el = typeof element === 'string' ? document.querySelector(element) : element;
     if (!el) {
         log(`⚠️ Element not found for state observer: ${element}`);
@@ -20,11 +23,11 @@ export function observeState(path, transform, element) {
     
     // Initial update
     const initialValue = stateManager.get(path);
-    el.textContent = transform ? transform(initialValue) : initialValue;
+    el.textContent = transform ? transform(initialValue) : String(initialValue ?? "");
     
     // Subscribe to changes
     return stateManager.subscribe(path, (newValue) => {
-        el.textContent = transform ? transform(newValue) : newValue;
+        el.textContent = transform ? transform(newValue) : String(newValue ?? "");
     });
 }
 
@@ -35,7 +38,7 @@ export function observeState(path, transform, element) {
  * @param {HTMLElement|string} element - DOM element or selector
  * @returns {number} Listener ID for cleanup
  */
-export function observeVisibility(path, condition, element) {
+export function observeVisibility(path: string, condition: (value: unknown) => boolean, element: ElementOrSelector): number | null {
     const el = typeof element === 'string' ? document.querySelector(element) : element;
     if (!el) {
         log(`⚠️ Element not found for visibility observer: ${element}`);
@@ -67,7 +70,7 @@ export function observeVisibility(path, condition, element) {
  * @param {HTMLElement|string} element - DOM element or selector
  * @returns {number} Listener ID for cleanup
  */
-export function observeClass(path, getClass, element) {
+export function observeClass(path: string, getClass: (value: unknown) => string | null, element: ElementOrSelector): number | null {
     const el = typeof element === 'string' ? document.querySelector(element) : element;
     if (!el) {
         log(`⚠️ Element not found for class observer: ${element}`);
@@ -97,7 +100,7 @@ export function observeClass(path, getClass, element) {
  * @param {boolean} immediate - Whether to call callback immediately with current value
  * @returns {number} Listener ID for cleanup
  */
-export function observe(path, callback, immediate = false) {
+export function observe(path: string, callback: StateChangeListener, immediate = false): number {
     if (immediate) {
         const currentValue = stateManager.get(path);
         callback(currentValue, currentValue, path);
@@ -113,9 +116,9 @@ export function observe(path, callback, immediate = false) {
  * @param {boolean} immediate - Whether to call callback immediately
  * @returns {Array<number>} Array of listener IDs for cleanup
  */
-export function observeMultiple(paths, callback, immediate = false) {
-    const values = {};
-    const listenerIds = [];
+export function observeMultiple(paths: string[], callback: (values: Values) => void, immediate = false): number[] {
+    const values: Values = {};
+    const listenerIds: number[] = [];
     
     // Get initial values
     paths.forEach(path => {
@@ -145,8 +148,8 @@ export function observeMultiple(paths, callback, immediate = false) {
  * @param {number} delay - Debounce delay in milliseconds
  * @returns {number} Listener ID for cleanup
  */
-export function observeDebounced(path, callback, delay = 300) {
-    let timeoutId = null;
+export function observeDebounced(path: string, callback: StateChangeListener, delay = 300): number {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     
     return stateManager.subscribe(path, (newValue, oldValue, path) => {
         if (timeoutId) {
@@ -162,7 +165,7 @@ export function observeDebounced(path, callback, delay = 300) {
  * Cleanup utility to unsubscribe multiple listeners
  * @param {number|Array<number>} listenerIds - Single listener ID or array of IDs
  */
-export function cleanup(listenerIds) {
+export function cleanup(listenerIds: number | null | (number | null)[]) {
     const ids = Array.isArray(listenerIds) ? listenerIds : [listenerIds];
     ids.forEach(id => {
         if (id !== null && id !== undefined) {
@@ -176,15 +179,13 @@ export function cleanup(listenerIds) {
  * Useful for managing multiple observers and cleaning them up together
  */
 export class ObserverManager {
-    constructor() {
-        this.listeners = [];
-    }
+    private listeners: number[] = [];
     
     /**
      * Add an observer
      * @param {number} listenerId - Listener ID from subscribe/observe
      */
-    add(listenerId) {
+    add(listenerId: number | null) {
         if (listenerId !== null && listenerId !== undefined) {
             this.listeners.push(listenerId);
         }
@@ -197,7 +198,7 @@ export class ObserverManager {
      * @param {boolean} immediate - Call immediately
      * @returns {number} Listener ID
      */
-    observe(path, callback, immediate = false) {
+    observe(path: string, callback: StateChangeListener, immediate = false): number {
         const id = observe(path, callback, immediate);
         this.add(id);
         return id;

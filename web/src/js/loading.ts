@@ -6,10 +6,14 @@ import { t } from "../i18n/i18n";
 /**
  * Button state manager to prevent double-submission
  */
+interface ButtonState {
+    originalText: string | null;
+    originalDisabled: boolean;
+    spinnerId: string | null;
+}
+
 class ButtonStateManager {
-    constructor() {
-        this.activeButtons = new Map(); // Map<buttonId, {originalText, originalDisabled, spinnerId}>
-    }
+    private activeButtons = new Map<string, ButtonState>();
 
     /**
      * Set button to loading state
@@ -18,8 +22,8 @@ class ButtonStateManager {
      * @param {boolean} showSpinner - Whether to show spinner (default: true)
      * @returns {boolean} True if button was set to loading, false if already loading
      */
-    setLoading(buttonId, loadingText = null, showSpinner = true) {
-        const button = document.getElementById(buttonId);
+    setLoading(buttonId: string, loadingText: string | null = null, showSpinner = true) {
+        const button = document.getElementById(buttonId) as HTMLButtonElement | null;
         if (!button) {
             console.warn(`Button with id "${buttonId}" not found`);
             return false;
@@ -33,7 +37,7 @@ class ButtonStateManager {
         // Store original state
         const originalText = button.textContent;
         const originalDisabled = button.disabled;
-        let spinnerId = null;
+        let spinnerId: string | null = null;
 
         // Disable button
         button.disabled = true;
@@ -63,8 +67,8 @@ class ButtonStateManager {
      * Restore button to normal state
      * @param {string} buttonId - ID of the button element
      */
-    reset(buttonId) {
-        const button = document.getElementById(buttonId);
+    reset(buttonId: string) {
+        const button = document.getElementById(buttonId) as HTMLButtonElement | null;
         if (!button) {
             return;
         }
@@ -93,7 +97,7 @@ class ButtonStateManager {
      * @param {string} buttonId - ID of the button element
      * @returns {boolean} True if button is loading
      */
-    isLoading(buttonId) {
+    isLoading(buttonId: string) {
         return this.activeButtons.has(buttonId);
     }
 
@@ -115,8 +119,8 @@ export const buttonStateManager = new ButtonStateManager();
  * @param {string} buttonId - ID of the button element
  * @returns {string} Spinner element ID
  */
-function showButtonSpinner(buttonId) {
-    const button = document.getElementById(buttonId);
+function showButtonSpinner(buttonId: string): string | null {
+    const button = document.getElementById(buttonId) as HTMLButtonElement | null;
     if (!button) return null;
 
     const spinnerId = `spinner-${buttonId}-${Date.now()}`;
@@ -135,7 +139,7 @@ function showButtonSpinner(buttonId) {
  * Hide a button spinner
  * @param {string} spinnerId - ID of the spinner element
  */
-function hideButtonSpinner(spinnerId) {
+function hideButtonSpinner(spinnerId: string) {
     const spinner = document.getElementById(spinnerId);
     if (spinner) {
         spinner.remove();
@@ -148,7 +152,7 @@ function hideButtonSpinner(spinnerId) {
  * @param {string} message - Loading message (optional)
  * @returns {string} Overlay element ID
  */
-export function showLoadingOverlay(containerId = null, message = null) {
+export function showLoadingOverlay(containerId: string | null = null, message: string | null = null): string | null {
     const container = containerId ? document.getElementById(containerId) : document.body;
     if (!container) {
         console.warn(`Container with id "${containerId}" not found`);
@@ -178,7 +182,8 @@ export function showLoadingOverlay(containerId = null, message = null) {
  * Hide a loading overlay
  * @param {string} overlayId - ID of the overlay element
  */
-export function hideLoadingOverlay(overlayId) {
+export function hideLoadingOverlay(overlayId: string | null) {
+    if (!overlayId) return;
     const overlay = document.getElementById(overlayId);
     if (overlay) {
         const parent = overlay.parentElement;
@@ -196,7 +201,7 @@ export function hideLoadingOverlay(overlayId) {
  * @param {string} message - Progress message (optional)
  * @returns {string} Progress element ID
  */
-export function showProgress(containerId, percentage, message = null) {
+export function showProgress(containerId: string, percentage: number, message: string | null = null) {
     const container = document.getElementById(containerId);
     if (!container) {
         console.warn(`Container with id "${containerId}" not found`);
@@ -217,7 +222,7 @@ export function showProgress(containerId, percentage, message = null) {
         container.appendChild(progressEl);
     }
 
-    const progressBarFill = progressEl.querySelector('.progress-bar-fill');
+    const progressBarFill = progressEl.querySelector<HTMLElement>('.progress-bar-fill');
     const progressMessage = progressEl.querySelector('.progress-message');
     
     if (progressBarFill) {
@@ -237,7 +242,7 @@ export function showProgress(containerId, percentage, message = null) {
  * Hide a progress indicator
  * @param {string} containerId - ID of the container
  */
-export function hideProgress(containerId) {
+export function hideProgress(containerId: string) {
     const progressEl = document.getElementById(`${containerId}-progress`);
     if (progressEl) {
         progressEl.classList.add('hidden');
@@ -251,7 +256,7 @@ export function hideProgress(containerId) {
  * @param {string} loadingText - Text to show during loading (optional)
  * @returns {Promise} Promise from the async function
  */
-export async function withLoading(buttonId, asyncFn, loadingText = null) {
+export async function withLoading<T>(buttonId: string, asyncFn: () => T | Promise<T>, loadingText: string | null = null): Promise<T | undefined> {
     // Set button to loading state
     const wasSet = buttonStateManager.setLoading(buttonId, loadingText, true);
     if (!wasSet) {
@@ -274,9 +279,9 @@ export async function withLoading(buttonId, asyncFn, loadingText = null) {
  * @param {Function} asyncFn - Async function to execute
  * @returns {Promise} Promise from the async function
  */
-const activeOperations = new Set();
+const activeOperations = new Set<string>();
 
-export async function preventDoubleSubmission(operationId, asyncFn) {
+export async function preventDoubleSubmission<T>(operationId: string, asyncFn: () => T | Promise<T>): Promise<T | undefined> {
     if (activeOperations.has(operationId)) {
         console.warn(`Operation "${operationId}" is already in progress`);
         return;

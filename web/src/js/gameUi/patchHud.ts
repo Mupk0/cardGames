@@ -135,7 +135,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   }
 
   const statusEl = document.getElementById("gameStatus");
-  const giveUpBtn = document.getElementById("giveUpBtn");
+  const giveUpBtn = document.querySelector<HTMLButtonElement>("#giveUpBtn");
   if (statusEl) {
     statusEl.className = "info-value";
     if (slice.finished) {

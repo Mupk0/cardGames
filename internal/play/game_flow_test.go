@@ -44,7 +44,7 @@ func newTable(t *testing.T, s setup) *table {
 	if err := repo.SaveGame(context.Background(), g); err != nil {
 		t.Fatal(err)
 	}
-	svc.ensureGameStateInitialized(id, g)
+	svc.inMemory(id)
 	return &table{t, id, attacker, defender, attachConn(t, attacker), attachConn(t, defender)}
 }
 
@@ -246,8 +246,8 @@ func TestSuccessfulDefencePassesTheAttack(t *testing.T) {
 		t.Errorf("round=%d defender=%s", g.CurrentRound, g.DefenderID)
 	}
 	for _, p := range g.Players {
-		if len(p.Hand) != MinHandSize {
-			t.Errorf("hand size = %d, want %d", len(p.Hand), MinHandSize)
+		if len(p.Hand) != gameLogic.MinHandSize {
+			t.Errorf("hand size = %d, want %d", len(p.Hand), gameLogic.MinHandSize)
 		}
 	}
 	if !reflect.DeepEqual(g.Deck, []string{"5C", "2H"}) {
@@ -394,7 +394,7 @@ func TestAbandonedGame(t *testing.T) {
 	t.Run("selecting a card is not a played turn", func(t *testing.T) {
 		tb := newTable(t, hands())
 		tb.play(tb.attacker, "6S", "")
-		gs, _ := svc.ensureGameStateInitialized(tb.id, tb.load())
+		gs := svc.inMemory(tb.id)
 		gs.recordMissedTurn(tb.attacker)
 		tb.play(tb.attacker, "6C", "")
 		if got := gs.missedTurnCount(tb.attacker); got != 1 {
@@ -647,10 +647,10 @@ func TestFinishedGameCannotBeOverwritten(t *testing.T) {
 	ctx := context.Background()
 	gameID, attacker, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
 	stale := loadGame(t, gameID)
-	if err := svc.finishGame(ctx, gameID, loadGame(t, gameID), attacker); err != nil {
+	if err := svc.finishGame(ctx, loadGame(t, gameID), attacker); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.persistGame(ctx, gameID, stale); !errors.Is(err, db.ErrGameFinished) {
+	if err := svc.saveMove(ctx, stale, rulesState(stale)); !errors.Is(err, db.ErrGameFinished) {
 		t.Fatalf("err = %v, want ErrGameFinished", err)
 	}
 	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != attacker {

@@ -1,6 +1,7 @@
 // Authentication module
 // Handles user registration, login, logout, and session management
 
+import { inputValue } from "./dom";
 import { encodeClientMessage } from "@wsproto";
 import { apiUrl } from "../env";
 import { t } from "../i18n/i18n";
@@ -115,9 +116,9 @@ export async function register() {
             return; // Validation errors are already shown inline
         }
         
-        const regUsername = document.getElementById("regUsername").value.trim();
-        const regEmail = document.getElementById("regEmail").value.trim();
-        const regPassword = document.getElementById("regPassword").value;
+        const regUsername = inputValue("regUsername").trim();
+        const regEmail = inputValue("regEmail").trim();
+        const regPassword = inputValue("regPassword");
         
         // Use loading utility to manage button state
         return withLoading('registerBtn', async () => {
@@ -158,8 +159,8 @@ export async function login() {
             return; // Validation errors are already shown inline
         }
         
-        const loginUsername = document.getElementById("loginUsername").value.trim();
-        const loginPassword = document.getElementById("loginPassword").value;
+        const loginUsername = inputValue("loginUsername").trim();
+        const loginPassword = inputValue("loginPassword");
         
         // Use loading utility to manage button state
         return withLoading('loginBtn', async () => {
@@ -250,8 +251,8 @@ export function logout(isExpired = false) {
 }
 
 export function showRegister() {
-    const loginForm = document.getElementById("loginForm");
-    const registerForm = document.getElementById("registerForm");
+    const loginForm = document.querySelector<HTMLInputElement>("#loginForm");
+    const registerForm = document.querySelector<HTMLInputElement>("#registerForm");
     if (loginForm) loginForm.classList.add("hidden");
     if (registerForm) registerForm.classList.remove("hidden");
     
@@ -260,8 +261,8 @@ export function showRegister() {
 }
 
 export function showLogin() {
-    const registerForm = document.getElementById("registerForm");
-    const loginForm = document.getElementById("loginForm");
+    const registerForm = document.querySelector<HTMLInputElement>("#registerForm");
+    const loginForm = document.querySelector<HTMLInputElement>("#loginForm");
     if (registerForm) registerForm.classList.add("hidden");
     if (loginForm) loginForm.classList.remove("hidden");
     
@@ -274,8 +275,8 @@ export function showLogin() {
  */
 export function initFormValidation() {
     // Login form validation
-    const loginUsername = document.getElementById("loginUsername");
-    const loginPassword = document.getElementById("loginPassword");
+    const loginUsername = document.querySelector<HTMLInputElement>("#loginUsername");
+    const loginPassword = document.querySelector<HTMLInputElement>("#loginPassword");
     
     if (loginUsername) {
         const debouncedValidate = debounce(() => {
@@ -308,9 +309,9 @@ export function initFormValidation() {
     }
     
     // Register form validation
-    const regUsername = document.getElementById("regUsername");
-    const regEmail = document.getElementById("regEmail");
-    const regPassword = document.getElementById("regPassword");
+    const regUsername = document.querySelector<HTMLInputElement>("#regUsername");
+    const regEmail = document.querySelector<HTMLInputElement>("#regEmail");
+    const regPassword = document.querySelector<HTMLInputElement>("#regPassword");
     
     if (regUsername) {
         const debouncedValidate = debounce(() => {

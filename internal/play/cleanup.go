@@ -12,26 +12,15 @@ import (
 
 // GameStateMetrics holds metrics about game state memory usage
 type GameStateMetrics struct {
-	ActiveGamesCount   int   // Number of active (non-finished) games in memory
-	FinishedGamesCount int   // Number of finished games still in memory
-	TotalGamesCount    int   // Total number of games in memory
-	MemoryUsageBytes   int64 // Estimated memory usage in bytes
+	ActiveGamesCount   int // Number of active (non-finished) games in memory
+	FinishedGamesCount int // Number of finished games still in memory
+	TotalGamesCount    int // Total number of games in memory
 }
 
 // Metrics returns current metrics about game state memory usage
 func (s *Service) Metrics() GameStateMetrics {
-	states := s.snapshotGameStates()
-	metrics := GameStateMetrics{TotalGamesCount: len(states)}
-	gameIDs := make([]string, 0, len(states))
-	for gameID, gs := range states {
-		gameIDs = append(gameIDs, gameID)
-
-		// Estimate memory: map overhead + string slices
-		// Rough estimate: 100 bytes base + 10 bytes per card + 50 bytes per key-value pair
-		gs.Lock()
-		metrics.MemoryUsageBytes += int64(100 + len(gs.pendingAttacks)*10 + len(gs.attackCards)*50)
-		gs.Unlock()
-	}
+	gameIDs := slices.Collect(maps.Keys(s.snapshotGameStates()))
+	metrics := GameStateMetrics{TotalGamesCount: len(gameIDs)}
 
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
@@ -124,8 +113,6 @@ func (s *Service) logGameStateMetrics() {
 		"active_games", metrics.ActiveGamesCount,
 		"finished_games_in_memory", metrics.FinishedGamesCount,
 		"total_games_in_memory", metrics.TotalGamesCount,
-		"estimated_memory_bytes", metrics.MemoryUsageBytes,
-		"estimated_memory_kb", metrics.MemoryUsageBytes/1024,
 		"runtime_alloc_mb", m.Alloc/(1024*1024),
 		"runtime_sys_mb", m.Sys/(1024*1024),
 		"runtime_num_gc", m.NumGC,

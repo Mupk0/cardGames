@@ -1,10 +1,10 @@
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
     alias: {
-      "@wsproto": path.resolve(__dirname, "src/wsproto/index.ts"),
+      "@wsproto": fileURLToPath(new URL("./src/wsproto/index.ts", import.meta.url)),
     },
   },
   test: {

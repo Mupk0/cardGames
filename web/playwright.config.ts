@@ -1,0 +1,27 @@
+import { defineConfig } from "@playwright/test";
+
+// The tests need a database with migrations (DATABASE_URL) and a built client: see `make test-e2e`.
+const port = 18080;
+const baseURL = `http://127.0.0.1:${port}`;
+
+export default defineConfig({
+  testDir: "e2e",
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  workers: 1, // players of parallel tests would be matched with each other
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  use: { baseURL, locale: "en-US", trace: "retain-on-failure" },
+  webServer: {
+    command: "go run ./cmd/server",
+    cwd: "..",
+    url: `${baseURL}/health`,
+    timeout: 120_000,
+    env: {
+      HTTP_ADDR: `127.0.0.1:${port}`,
+      ALLOWED_ORIGINS: baseURL,
+      TRUST_PROXY: "1", // every player has their own address, see e2e/players.ts
+    },
+  },
+});

@@ -1,0 +1,285 @@
+package game
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+)
+
+// MinHandSize is the number of cards up to which hands are refilled from the deck after a turn.
+const MinHandSize = 5
+
+// Player is a participant with the cards in their hand.
+type Player struct {
+	ID   string
+	Hand []string
+}
+
+// State is everything the rules of Durak depend on. Its methods are the moves: they need neither a
+// database nor a connection. A rejected move returns an IllegalMove and changes nothing.
+type State struct {
+	Players    []Player
+	AttackerID string
+	DefenderID string
+	Phase      GamePhase
+	Round      int
+	TrumpCard  string
+	Deck       []string          // dealt from the beginning; the trump card is the last one
+	Pending    []string          // selected by the attacker; they stay in hand until EndTurn
+	Table      map[string]string // attack card -> card that beats it, "" if not beaten yet
+	Discarded  []string
+
+	// The last pair of cards that completed a defence, shown to the players
+	LastAttack, LastDefence string
+}
+
+// IllegalMove explains to the player why their move was rejected.
+type IllegalMove string
+
+func (e IllegalMove) Error() string { return string(e) }
+
+// hand returns the player's cards, or nil if there is no such player.
+func (s *State) hand(playerID string) *[]string {
+	i := slices.IndexFunc(s.Players, func(p Player) bool { return p.ID == playerID })
+	if i < 0 {
+		return nil
+	}
+	return &s.Players[i].Hand
+}
+
+// removeCard returns the hand without the card. The original slice is not changed.
+func removeCard(hand []string, card string) []string {
+	i := slices.Index(hand, card)
+	if i < 0 {
+		return hand
+	}
+	return slices.Delete(slices.Clone(hand), i, i+1)
+}
+
+// CurrentPlayerID returns whose move it is.
+func (s *State) CurrentPlayerID() string {
+	switch s.Phase {
+	case PhaseAttack:
+		return s.AttackerID
+	case PhaseDefend, PhasePickup:
+		return s.DefenderID
+	default:
+		return ""
+	}
+}
+
+// PlayCard selects a card for the attack or beats attackCard with it, depending on the phase.
+// turnOver is true if the whole attack has been beaten and the defender attacks next.
+func (s *State) PlayCard(playerID, card, attackCard string) (turnOver bool, err error) {
+	hand := s.hand(playerID)
+	if hand == nil {
+		return false, IllegalMove("Player not found in game")
+	}
+	if !slices.Contains(*hand, card) {
+		return false, IllegalMove(fmt.Sprintf("You don't have card %s", card))
+	}
+	switch s.Phase {
+	case PhaseAttack:
+		return false, s.selectCard(playerID, card)
+	case PhaseDefend:
+		return s.beat(playerID, card, attackCard)
+	case PhasePickup:
+		return false, IllegalMove("Defender must pick up cards first")
+	default:
+		return false, IllegalMove("Invalid game phase")
+	}
+}
+
+// selectCard adds a card to the attack. All cards of an attack have the same rank, and there may not be
+// more of them than the defender has in hand.
+func (s *State) selectCard(playerID, card string) error {
+	if playerID != s.AttackerID {
+		return IllegalMove("Not your turn to attack")
+	}
+	if slices.Contains(s.Pending, card) {
+		return IllegalMove("Card already selected")
+	}
+	attack := slices.AppendSeq(slices.Clone(s.Pending), maps.Keys(s.Table))
+	sameRank := func(c string) bool { return GetCardValue(c) == GetCardValue(card) }
+	if len(attack) > 0 && !slices.ContainsFunc(attack, sameRank) {
+		return IllegalMove("You can only select cards with the same value (rank) as existing attack cards")
+	}
+	if defence := s.hand(s.DefenderID); defence != nil && len(attack)+1 > len(*defence) {
+		return IllegalMove(fmt.Sprintf("You cannot attack with more cards than the defender has (%d cards)", len(*defence)))
+	}
+	s.Pending = append(slices.Clone(s.Pending), card)
+	return nil
+}
+
+func (s *State) beat(playerID, card, attackCard string) (turnOver bool, err error) {
+	if playerID != s.DefenderID {
+		return false, IllegalMove("Not your turn to defend")
+	}
+	if attackCard == "" {
+		return false, IllegalMove("You must specify which attack card to beat")
+	}
+	defence, onTable := s.Table[attackCard]
+	if !onTable {
+		return false, IllegalMove("Invalid attack card")
+	}
+	if defence != "" {
+		return false, IllegalMove("This attack card is already defended")
+	}
+	if !CanBeat(attackCard, card, GetCardSuit(s.TrumpCard)) {
+		return false, IllegalMove(fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
+	}
+
+	hand := s.hand(playerID)
+	*hand = removeCard(*hand, card)
+	s.Table[attackCard] = card
+	for _, d := range s.Table {
+		if d == "" {
+			return false, nil
+		}
+	}
+
+	s.Discarded = append(slices.Clone(s.Discarded), s.takeTable()...)
+	s.LastAttack, s.LastDefence = attackCard, card
+	s.passAttack()
+	return true, nil
+}
+
+// EndTurn puts the selected cards on the table. The defender then has to beat them, or to pick them up
+// if none can be beaten.
+func (s *State) EndTurn(playerID string) error {
+	if playerID != s.AttackerID {
+		return IllegalMove("Not your turn to end")
+	}
+	if s.Phase != PhaseAttack {
+		return IllegalMove("You can only end turn during attack phase")
+	}
+	if len(s.Pending) == 0 {
+		return IllegalMove("No cards selected to attack with")
+	}
+	hand := s.hand(playerID)
+	if hand == nil {
+		return IllegalMove("Player not found in game")
+	}
+
+	if s.Table == nil {
+		s.Table = make(map[string]string, len(s.Pending))
+	}
+	for _, card := range s.Pending {
+		if slices.Contains(*hand, card) {
+			*hand = removeCard(*hand, card)
+			s.Table[card] = ""
+		}
+	}
+	s.Pending = nil
+	s.Phase = PhasePickup
+	if s.defenderCanBeat() {
+		s.Phase = PhaseDefend
+	}
+	return nil
+}
+
+// defenderCanBeat reports whether the defender can beat at least one card on the table.
+func (s *State) defenderCanBeat() bool {
+	hand := s.hand(s.DefenderID)
+	if hand == nil {
+		return false
+	}
+	trump := GetCardSuit(s.TrumpCard)
+	for attackCard := range s.Table {
+		if slices.ContainsFunc(*hand, func(card string) bool { return CanBeat(attackCard, card, trump) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// Pickup gives all cards on the table to the defender. The same player attacks again.
+func (s *State) Pickup(playerID string) error {
+	if playerID != s.DefenderID {
+		return IllegalMove("Only defender can pick up cards")
+	}
+	if s.Phase != PhaseDefend && s.Phase != PhasePickup {
+		return IllegalMove("Cannot pick up - not in defend or pickup phase")
+	}
+	if len(s.Table) == 0 {
+		return IllegalMove("No cards to pick up")
+	}
+	hand := s.hand(playerID)
+	if hand == nil {
+		return IllegalMove("Player not found in game")
+	}
+	*hand = append(slices.Clone(*hand), s.takeTable()...)
+	s.LastAttack, s.LastDefence = "", ""
+	s.startRound()
+	return nil
+}
+
+// SkipAttack passes the attack to the defender because the attacker has run out of time. The attacker
+// keeps the selected cards.
+func (s *State) SkipAttack() error {
+	if s.Phase != PhaseAttack {
+		return IllegalMove("Only an attack can be skipped")
+	}
+	s.LastAttack, s.LastDefence = "", ""
+	s.passAttack()
+	return nil
+}
+
+// Result reports whether the game is over: at most one player has cards left. That player has lost;
+// loserID is empty in a draw. While the defender can still beat the last attack, the game goes on.
+func (s *State) Result() (loserID string, over bool) {
+	if s.Phase == PhaseDefend {
+		return "", false
+	}
+	for _, p := range s.Players {
+		if len(p.Hand) == 0 {
+			continue
+		}
+		if loserID != "" {
+			return "", false
+		}
+		loserID = p.ID
+	}
+	return loserID, true
+}
+
+// takeTable clears the table and returns its cards in a fixed order.
+func (s *State) takeTable() []string {
+	cards := make([]string, 0, 2*len(s.Table))
+	for _, attackCard := range slices.Sorted(maps.Keys(s.Table)) {
+		cards = append(cards, attackCard)
+		if defence := s.Table[attackCard]; defence != "" {
+			cards = append(cards, defence)
+		}
+	}
+	s.Table = nil
+	return cards
+}
+
+// passAttack makes the defender the attacker of the next round.
+func (s *State) passAttack() {
+	if i := slices.IndexFunc(s.Players, func(p Player) bool { return p.ID == s.DefenderID }); i >= 0 {
+		s.AttackerID = s.DefenderID
+		s.DefenderID = s.Players[(i+1)%len(s.Players)].ID
+	}
+	s.startRound()
+}
+
+func (s *State) startRound() {
+	s.Phase = PhaseAttack
+	s.Round++
+	s.Pending = nil
+	s.deal()
+}
+
+// deal refills the hands from the deck in the order of players.
+func (s *State) deal() {
+	for i := range s.Players {
+		hand := &s.Players[i].Hand
+		n := min(MinHandSize-len(*hand), len(s.Deck))
+		if n > 0 {
+			*hand = append(slices.Clone(*hand), s.Deck[:n]...)
+			s.Deck = s.Deck[n:]
+		}
+	}
+}

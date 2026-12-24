@@ -41,7 +41,7 @@ export interface AppStateShape {
   isSearchingForGame: boolean;
 }
 
-type StateChangeListener = (
+export type StateChangeListener = (
   newValue: unknown,
   oldValue: unknown,
   path: string
@@ -271,7 +271,7 @@ export const stateManager = {
   },
 
   set(path: string, value: unknown): void {
-    setValueByPath(_state as Record<string, unknown>, path, value);
+    setValueByPath(_state as unknown as Record<string, unknown>, path, value);
     const currentValue = getValueByPath(_state, path);
     notifyListeners(path, currentValue, currentValue);
     notifyGlobalListeners(path, currentValue, currentValue);
