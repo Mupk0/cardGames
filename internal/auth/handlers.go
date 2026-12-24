@@ -68,6 +68,11 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 
 	// Create user
 	user, err := CreateUser(r.Context(), req.Username, req.Email, req.Password)
+	if errors.Is(err, errCreateUser) {
+		util.LogErrorContext(r.Context(), "Registration failed because of a server error", err)
+		writeError(w, http.StatusInternalServerError, "could not create account; please try again")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

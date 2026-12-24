@@ -15,6 +15,7 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	bcryptCost = 8 // the production cost makes the tests several times slower, especially with -race
 	var err error
 	testJWT, err = NewJWTService(JWTOptions{
 		CurrentSecret:  strings.Repeat("c", 32),

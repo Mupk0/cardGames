@@ -85,7 +85,7 @@ func CreateUser(ctx context.Context, username, email, password string) (*User, e
 
 	passwordHash, err := HashPassword(password)
 	if err != nil {
-		return nil, fmt.Errorf("could not create account; please try again")
+		return nil, fmt.Errorf("%w: hash password: %w", errCreateUser, err)
 	}
 
 	// Generate user ID
@@ -115,7 +115,7 @@ func CreateUser(ctx context.Context, username, email, password string) (*User, e
 			}
 			return nil, fmt.Errorf("that username is already taken — choose another")
 		}
-		return nil, fmt.Errorf("could not create account; please try again")
+		return nil, fmt.Errorf("%w: insert user: %w", errCreateUser, err)
 	}
 
 	return user, nil
@@ -186,6 +186,9 @@ func GetUserByID(ctx context.Context, dbConn *sql.DB, userID string) (*User, err
 }
 
 var errUserNotFound = errors.New("user not found")
+
+// errCreateUser marks a server error in CreateUser; its other errors are meant for the user.
+var errCreateUser = errors.New("could not create account")
 
 // ErrInvalidCredentials does not tell whether the username or the password is wrong.
 var ErrInvalidCredentials = errors.New("invalid credentials")

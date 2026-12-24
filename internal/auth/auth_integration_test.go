@@ -21,9 +21,6 @@ import (
 
 const testPassword = "correct-password"
 
-// The production cost makes the tests several times slower, especially with -race.
-func init() { bcryptCost = 8 }
-
 var initTestDB = sync.OnceFunc(func() {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {

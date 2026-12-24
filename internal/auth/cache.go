@@ -108,8 +108,9 @@ func (c *userCache) setUserInCache(user *User) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	userCopy := *user // the caller keeps the original and may change it
 	entry := &cachedUserEntry{
-		user:      user,
+		user:      &userCopy,
 		expiresAt: expiresAt,
 	}
 	c.usersByID[user.ID] = entry

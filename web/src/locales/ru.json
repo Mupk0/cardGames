@@ -75,6 +75,7 @@
   "game.statusInProgress": "Идёт игра",
   "game.statusYouLost": "Вы проиграли (дурак) 😔",
   "game.statusYouWon": "Вы выиграли! 🏆",
+  "game.statusDraw": "Ничья 🤝",
   "game.pickUpHintPickup": "Не можете отбиться. Нажмите «Взять карты», чтобы забрать все карты со стола.",
   "game.pickUpHintDefend": "Можно взять все карты со стола вместо отбоя.",
   "game.deckEmpty": "Пусто",
@@ -92,7 +93,7 @@
   "game.phase.pickup": "Взятие",
   "game.phase.finished": "Окончена",
 
-  "game.finish.draw": "🤝 Ничья! Оба игрока раздали карты.",
+  "game.finish.draw": "🤝 Ничья! Никто не проиграл, рейтинг не изменился.",
   "game.finish.youLostSimple": "😔 Вы проиграли!",
   "game.finish.youDurak": "😔 Вы дурак!",
   "game.finish.wonGaveUp": "🎉 Поздравляем! {{name}} сдался. Вы выиграли!",

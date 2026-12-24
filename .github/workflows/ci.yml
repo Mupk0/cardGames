@@ -60,12 +60,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The latest Go: the minimum version from go.mod no longer gets security fixes
+      # The latest Go: a vulnerability fixed there means that go.mod needs a new minimum version
       - uses: actions/setup-go@v5
         with:
           go-version: stable
           check-latest: true
       - run: make vuln
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm audit
+        working-directory: web
 
   e2e:
     runs-on: ubuntu-latest

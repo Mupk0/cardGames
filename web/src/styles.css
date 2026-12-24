@@ -1065,6 +1065,7 @@ body.card-dragging .card.draggable-card:not(:active) {
     color: var(--color-error);
 }
 
+.info-value.status-draw,
 .info-value.status-progress {
     color: var(--color-info);
 }

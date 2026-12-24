@@ -18,6 +18,18 @@ export interface GameHudPatchSlice {
   hasCommittedCards: boolean;
 }
 
+/** Result of a finished game for the player. `loserId` is the `winner` field: the server puts the loser there, empty for a draw. */
+export function gameResult(loserId: string | null, playerId: string): "draw" | "lost" | "won" {
+  if (!loserId) return "draw";
+  return loserId === playerId ? "lost" : "won";
+}
+
+const RESULT_TEXT = {
+  draw: "game.statusDraw",
+  lost: "game.statusYouLost",
+  won: "game.statusYouWon",
+} as const;
+
 /** Patch round, deck, roles, phase, trump, pick-up affordance, and win/loss status from a state slice. */
 export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   const roundEl = document.getElementById("round");
@@ -139,13 +151,9 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   if (statusEl) {
     statusEl.className = "info-value";
     if (slice.finished) {
-      statusEl.textContent =
-        slice.winner === slice.playerId ? t("game.statusYouLost") : t("game.statusYouWon");
-      if (slice.winner === slice.playerId) {
-        statusEl.classList.add("status-lost");
-      } else {
-        statusEl.classList.add("status-won");
-      }
+      const result = gameResult(slice.winner, slice.playerId);
+      statusEl.textContent = t(RESULT_TEXT[result]);
+      statusEl.classList.add(`status-${result}`);
       if (giveUpBtn) {
         giveUpBtn.disabled = true;
       }

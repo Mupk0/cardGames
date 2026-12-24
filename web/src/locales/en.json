@@ -75,6 +75,7 @@
   "game.statusInProgress": "In Progress",
   "game.statusYouLost": "You Lost (Durak) 😔",
   "game.statusYouWon": "You Won! 🏆",
+  "game.statusDraw": "Draw 🤝",
   "game.pickUpHintPickup": "You can't defend. Click 'Pick Up Cards' to take all cards from the board.",
   "game.pickUpHintDefend": "You can pick up all cards from the board instead of defending.",
   "game.deckEmpty": "Empty",
@@ -92,7 +93,7 @@
   "game.phase.pickup": "Pick up",
   "game.phase.finished": "Finished",
 
-  "game.finish.draw": "🤝 Draw! Both players successfully finished with no cards remaining.",
+  "game.finish.draw": "🤝 Draw! Nobody lost, the rating has not changed.",
   "game.finish.youLostSimple": "😔 You lost the game!",
   "game.finish.youDurak": "😔 You are the Durak (loser)!",
   "game.finish.wonGaveUp": "🎉 Congratulations! {{name}} gave up. You won!",

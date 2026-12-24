@@ -1,8 +1,9 @@
 module github.com/Mupk0/cardsGo
 
-go 1.26.0
+go 1.27.5
 
 require (
+	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/XSAM/otelsql v0.44.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
