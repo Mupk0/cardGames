@@ -9,7 +9,7 @@ GO_PKGS ?= ./cmd/... ./internal/...
 # golang-migrate CLI via go run (no global `migrate` install required; needs network on first run)
 MIGRATE_CLI ?= go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
 
-GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.1.6
+GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'

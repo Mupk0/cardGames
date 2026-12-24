@@ -17,9 +17,9 @@ jobs:
       - run: go mod verify
       - run: make fmt-check
       - run: make vet
-      - uses: golangci/golangci-lint-action@v6
+      - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.1.6
+          version: v2.16.0
       - run: make test
       - run: make go-build-check
 
