@@ -21,18 +21,9 @@ func handleGetGameState(ctx context.Context, playerID string, gameID string) {
 		if gameState != nil && gameState.Finished {
 			sendErrorToPlayer(ctx, playerID, "Cannot reconnect to finished game")
 			util.LogWarn("Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
-			// Remove player from game_players table for this finished game
-			if err := db.RemovePlayerFromGame(ctx, playerID, gameID); err != nil {
-				util.LogError("Error removing player from finished game", err, "player_id", playerID, "game_id", gameID)
-			}
 			return
 		}
-		// Ensure game state is initialized before sending
-		_, isNew := ensureGameStateInitialized(gameID, gameState)
-		if isNew && gameState != nil {
-			util.LogInfo("Initialized game state on get_game_state request", "game_id", gameID, "pending_attacks", len(gameState.PendingAttacks))
-		}
-		broadcastGameState(ctx, playerID, gameID)
+		sendCurrentGameState(ctx, playerID, gameID)
 	}
 }
 

@@ -172,7 +172,9 @@ func main() {
 	}
 
 	// Graceful shutdown
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		sigint := make(chan os.Signal, 1)
 		signal.Notify(sigint, os.Interrupt, syscall.SIGTERM)
 		<-sigint
@@ -184,6 +186,9 @@ func main() {
 
 		if err := srv.Shutdown(ctx); err != nil {
 			util.LogError("Server shutdown error", err)
+		}
+		if err := ws.Shutdown(ctx); err != nil {
+			util.LogError("WebSocket shutdown error", err)
 		}
 	}()
 
@@ -198,6 +203,8 @@ func main() {
 		os.Exit(1)
 	}
 
+	// ListenAndServe returns as soon as shutdown starts
+	<-shutdownDone
 	util.LogInfo("Server stopped")
 }
 

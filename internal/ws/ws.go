@@ -46,7 +46,7 @@ func sendNewGameEvent(ctx context.Context, gameState *db.GameModel, gameID strin
 			case <-time.After(100 * time.Millisecond):
 			}
 			// Send initial game state
-			broadcastGameState(ctx, p.ID, gameID)
+			sendCurrentGameState(ctx, p.ID, gameID)
 		} else {
 			util.LogDebug("Player not connected, skipping notification", "player_id", p.ID, "game_id", gameID)
 		}
@@ -172,9 +172,18 @@ func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
 	return nil
 }
 
+// sendCurrentGameState is broadcastGameState for callers that do not hold the game lock.
+func sendCurrentGameState(ctx context.Context, playerID, gameID string) {
+	unlock := lockGame(gameID)
+	defer unlock()
+	broadcastGameState(ctx, playerID, gameID)
+}
+
 // broadcastGameState sends the current game state to a specific player.
 // It loads the game from the database and sends all relevant information including
-// players, current round, table cards, and the player's hand.
+// players, current round, table cards, and the player's hand. The in-memory state is not used.
+//
+// The caller must hold the game lock, otherwise an older state may arrive after a newer one.
 func broadcastGameState(ctx context.Context, playerID, gameID string) {
 	// Check for context cancellation
 	select {
@@ -196,108 +205,28 @@ func broadcastGameState(ctx context.Context, playerID, gameID string) {
 		return
 	}
 
-	// Finished games: never add or sync in-memory gameStates (avoids resurrecting entries after clearGameState).
-	if gameState.Finished {
-		pendingAttacks := make([]string, len(gameState.PendingAttacks))
-		copy(pendingAttacks, gameState.PendingAttacks)
-		tableCards := make(map[string]string)
-
-		players := make([]PlayerInfo, 0, len(gameState.Players))
-		for _, p := range gameState.Players {
-			username := getUsernameForPlayerID(p.ID)
-			players = append(players, PlayerInfo{
-				ID:       p.ID,
-				Username: username,
-				HandSize: len(p.Hand),
-			})
-		}
-
-		msg := buildGameStateMessage(
-			gameID,
-			player.Hand,
-			gameState,
-			tableCards,
-			pendingAttacks,
-			players,
-			nil,
-		)
-		sendGameStateMessage(playerID, msg)
-		return
+	tableCards := gameState.TableCards
+	if gameState.Finished || tableCards == nil {
+		tableCards = map[string]string{}
 	}
-
-	// Get table cards for current round (attack/defend pairs) and pending attacks
-	gameStates.Lock()
-	gs, exists := gameStates.states[gameID]
-	tableCards := make(map[string]string)
-	pendingAttacks := make([]string, 0)
-	if !exists || gs == nil {
-		// Initialize game state if it doesn't exist (e.g., after server restart or reconnect).
-		// All persistent fields (table cards, pending attacks, last defend pair) are hydrated
-		// from the database via newGameStateFromModel.
-		gs = newGameStateFromModel(gameState)
-		gameStates.states[gameID] = gs
-		util.LogInfo("Initialized game state (reconnect scenario)",
-			"game_id", gameID,
-			"pending_attacks", len(gs.pendingAttacks),
-			"table_cards", len(gs.attackCards),
-		)
-	} else {
-		// Game state exists - sync pending attacks from database to ensure consistency
-		// This is important for reconnection scenarios
-		gs.Lock()
-		// Always sync pending attacks from database to ensure we have the latest state
-		if len(gameState.PendingAttacks) > 0 {
-			gs.pendingAttacks = make([]string, len(gameState.PendingAttacks))
-			copy(gs.pendingAttacks, gameState.PendingAttacks)
-			util.LogDebug("Synced pending attacks from database", "game_id", gameID, "pending_attacks", len(gameState.PendingAttacks))
-		} else if len(gs.pendingAttacks) > 0 {
-			// Memory has pending attacks but database doesn't - this shouldn't happen, but sync to DB
-			gameState.PendingAttacks = make([]string, len(gs.pendingAttacks))
-			copy(gameState.PendingAttacks, gs.pendingAttacks)
-		}
-		gs.Unlock()
-	}
-	gs.Lock()
-	for attackCard, defendCard := range gs.attackCards {
-		tableCards[attackCard] = defendCard
-	}
-	// Use pending attacks from in-memory state (which may have been synced from DB)
-	pendingAttacks = append(pendingAttacks, gs.pendingAttacks...)
-	gs.Unlock()
-	gameStates.Unlock()
 
 	// The opponent must not see the selected cards until the attacker ends the turn, only their number.
-	pendingCount := len(pendingAttacks)
-	if playerID != gameState.AttackerID {
+	pendingAttacks := gameState.PendingAttacks
+	if pendingAttacks == nil || playerID != gameState.AttackerID {
 		pendingAttacks = []string{}
 	}
 
 	// Build players list with usernames and hand sizes (using optimized structure)
 	players := make([]PlayerInfo, 0, len(gameState.Players))
 	for _, p := range gameState.Players {
-		username := getUsernameForPlayerID(p.ID)
 		players = append(players, PlayerInfo{
 			ID:       p.ID,
-			Username: username,
+			Username: getUsernameForPlayerID(p.ID),
 			HandSize: len(p.Hand), // Include hand size for displaying face-down cards
 		})
 	}
 
-	// Build optimized game state message
-	// Note: gs is already unlocked, but we need to lock it again to read lastDefend fields
-	gs.Lock()
-	msg := buildGameStateMessage(
-		gameID,
-		player.Hand,
-		gameState,
-		tableCards,
-		pendingAttacks,
-		players,
-		gs,
-	)
-	gs.Unlock()
-	msg.PendingCount = pendingCount
-
-	// Send using optimized message structure
+	msg := buildGameStateMessage(gameID, player.Hand, gameState, tableCards, pendingAttacks, players)
+	msg.PendingCount = len(gameState.PendingAttacks)
 	sendGameStateMessage(playerID, msg)
 }

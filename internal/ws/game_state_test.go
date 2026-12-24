@@ -139,10 +139,9 @@ func TestBuildGameStateMessage(t *testing.T) {
 		CurrentPlayerID: "a", AttackerID: "a", DefenderID: "b", Phase: gameLogic.PhaseDefend,
 		TrumpCard: "2H", Deck: []string{"3C", "2H"},
 		StartTime: now.Add(-90 * time.Second), TurnStartTime: now.Add(-10 * time.Second),
+		LastDefendAttack: "6S", LastDefendCard: "7S",
 	}
-	gs := &GameState{lastDefendAttack: "6S", lastDefendCard: "7S"}
-
-	msg := buildGameStateMessage("g", []string{"AS"}, g, nil, nil, nil, gs)
+	msg := buildGameStateMessage("g", []string{"AS"}, g, nil, nil, nil)
 	if msg.Type != "game_state" || msg.Phase != "defend" || msg.DeckSize != 2 {
 		t.Errorf("unexpected message: %+v", msg)
 	}
@@ -156,9 +155,9 @@ func TestBuildGameStateMessage(t *testing.T) {
 	// Unset or future timestamps must not produce negative values.
 	for _, start := range []time.Time{{}, now.Add(time.Hour)} {
 		g.StartTime, g.TurnStartTime = start, start
-		msg = buildGameStateMessage("g", nil, g, nil, nil, nil, nil)
-		if msg.ElapsedTime != 0 || msg.TurnElapsedTime != 0 || msg.LastDefendedPair != nil {
-			t.Errorf("start %v: elapsed = %d, turn = %d, pair = %v", start, msg.ElapsedTime, msg.TurnElapsedTime, msg.LastDefendedPair)
+		msg = buildGameStateMessage("g", nil, g, nil, nil, nil)
+		if msg.ElapsedTime != 0 || msg.TurnElapsedTime != 0 {
+			t.Errorf("start %v: elapsed = %d, turn = %d", start, msg.ElapsedTime, msg.TurnElapsedTime)
 		}
 	}
 }

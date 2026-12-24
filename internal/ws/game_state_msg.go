@@ -47,7 +47,6 @@ type PlayerInfo struct {
 
 // buildGameStateMessage efficiently builds a game state message structure.
 // This is more efficient than building a map[string]interface{}.
-// gs should be locked when calling this function if accessing gs fields
 func buildGameStateMessage(
 	gameID string,
 	playerHand []string,
@@ -55,7 +54,6 @@ func buildGameStateMessage(
 	tableCards map[string]string,
 	pendingAttacks []string,
 	players []PlayerInfo,
-	gs *GameState,
 ) *GameStateMessage {
 	// Calculate elapsed time in seconds
 	// Ensure both times are in UTC to avoid timezone issues
@@ -96,10 +94,10 @@ func buildGameStateMessage(
 
 	// Build last defended pair if available
 	var lastDefendedPair *LastDefendedPair
-	if gs != nil && gs.lastDefendAttack != "" && gs.lastDefendCard != "" {
+	if !gameState.Finished && gameState.LastDefendAttack != "" && gameState.LastDefendCard != "" {
 		lastDefendedPair = &LastDefendedPair{
-			AttackCard: gs.lastDefendAttack,
-			DefendCard: gs.lastDefendCard,
+			AttackCard: gameState.LastDefendAttack,
+			DefendCard: gameState.LastDefendCard,
 		}
 	}
 

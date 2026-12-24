@@ -12,12 +12,13 @@ import (
 // handleEndTurn commits the attacker's pending cards to the board and switches to defend phase
 func handleEndTurn(ctx context.Context, playerID string) {
 	// Find which game this player is in
-	gameState, gameID := findPlayerGame(ctx, playerID)
+	gameState, gameID, unlock := lockPlayerGame(ctx, playerID)
 	if gameState == nil {
 		util.LogWarn("Player not in any active game", "player_id", playerID)
 		sendErrorToPlayer(ctx, playerID, "You are not in any active game")
 		return
 	}
+	defer unlock()
 	util.LogInfo("Found game for player", "player_id", playerID, "game_id", gameID)
 
 	if gameState.Finished {

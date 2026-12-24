@@ -129,6 +129,12 @@ func InitWebSocketUpgrader(allowedOrigins []string) {
 // either as a query parameter (?token=...) or in the Authorization header.
 // JWT token is required - no backward compatibility with player_id.
 func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
+	if !tasks.begin() {
+		http.Error(w, "Server is shutting down", http.StatusServiceUnavailable)
+		return
+	}
+	defer tasks.end()
+
 	// Extract context from request for cancellation and timeouts
 	ctx := r.Context()
 
@@ -235,25 +241,15 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 			// Fall through to lobby
 		} else if gameState.Finished {
 			util.LogWarn("Player tried to reconnect to finished game", "player_id", playerID, "game_id", activeGameID)
-			// Game is finished, don't reconnect - clear the game from player's session
-			// Remove player from game_players table for this finished game
-			if err := db.RemovePlayerFromGame(ctx, playerID, activeGameID); err != nil {
-				util.LogError("Error removing player from finished game", err, "player_id", playerID, "game_id", activeGameID)
-			}
 			// Fall through to lobby
 		} else {
 			// Player has an active non-finished game, send game state immediately
 			util.LogInfo("Player reconnected to active game", "player_id", playerID, "game_id", activeGameID, "was_reconnecting", wasReconnecting)
 
-			gs, isNew := ensureGameStateInitialized(activeGameID, gameState)
-			if isNew {
-				util.LogInfo("Initialized game state on reconnect", "game_id", activeGameID, "pending_attacks", len(gs.pendingAttacks))
-			}
-
 			// Send the state before subscribing: subscribeForWebSocketEvents blocks until the
 			// connection closes. new_game is not sent, because the game is not new and
 			// game_state is enough for the client to restore it.
-			broadcastGameState(ctx, playerID, activeGameID)
+			sendCurrentGameState(ctx, playerID, activeGameID)
 			subscribeForWebSocketEvents(ctx, conn, playerID)
 			// Don't add to lobby if they have an active game
 			return
@@ -403,6 +399,10 @@ func subscribeForWebSocketEvents(ctx context.Context, conn *websocket.Conn, play
 	}
 	// Start reader goroutine
 	done := make(chan struct{})
+	defer func() {
+		_ = conn.Close() // unblocks the reader
+		<-done           // let it finish the current action: ctx is cancelled when the handler returns
+	}()
 	go func() {
 		defer close(done)
 		rateStrikes := 0
@@ -586,7 +586,8 @@ func cleanupConnection(playerID string, expectConnID int64) {
 		connToClose.Mu.Unlock()
 	}
 	// Only process cleanup if connection existed
-	if connExists {
+	// (during shutdown the lobby is left as is: it is cleared at startup)
+	if connExists && !tasks.isClosed() {
 		// Immediately remove from lobby to stop game search
 		// This prevents the player from being matched while disconnected
 		ctx := context.Background()
@@ -623,7 +624,8 @@ func cleanupConnectionWithoutClose(playerID string, expectConnID int64) {
 		wsReleaseIP(releaseIP)
 	}
 	// Only process cleanup if connection existed
-	if connExists {
+	// (during shutdown the lobby is left as is: it is cleared at startup)
+	if connExists && !tasks.isClosed() {
 		// Immediately remove from lobby to stop game search
 		// This prevents the player from being matched while disconnected
 		ctx := context.Background()

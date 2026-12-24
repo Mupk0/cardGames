@@ -14,7 +14,7 @@ import (
 
 	gameLogic "github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/util"
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
 
 const (
@@ -727,50 +727,27 @@ func GetActiveGames() ([]string, error) {
 	return gameIDs, nil
 }
 
-// GetFinishedGameIDs returns ids of finished games (for cleanup and metrics).
-func GetFinishedGameIDs(ctx context.Context) ([]string, error) {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
+// FilterFinishedGames returns those of the given games that are finished.
+func FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error) {
+	if len(gameIDs) == 0 {
+		return nil, nil
 	}
-	rows, err := queryGetFinishedGames(ctx)
+	rows, err := Conn.QueryContext(ctx, `SELECT id FROM games WHERE finished AND id = ANY($1)`, pq.Array(gameIDs))
 	if err != nil {
-		return nil, fmt.Errorf("get finished games: query: %w", err)
+		return nil, fmt.Errorf("filter finished games: query: %w", err)
 	}
 	defer rows.Close()
 
-	var gameIDs []string
+	var finished []string
 	for rows.Next() {
 		var gameID string
 		if err := rows.Scan(&gameID); err != nil {
-			return nil, fmt.Errorf("get finished games: scan: %w", err)
+			return nil, fmt.Errorf("filter finished games: scan: %w", err)
 		}
-		gameIDs = append(gameIDs, gameID)
+		finished = append(finished, gameID)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("get finished games: rows: %w", err)
+		return nil, fmt.Errorf("filter finished games: rows: %w", err)
 	}
-	return gameIDs, nil
-}
-
-// RemovePlayerFromGame removes a player from a specific game in the game_players table.
-// This is typically called when a player disconnects from a finished game.
-func RemovePlayerFromGame(ctx context.Context, playerID, gameID string) error {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
-	}
-	if err := util.ValidatePlayerID(playerID); err != nil {
-		return fmt.Errorf("remove player from game: %w", err)
-	}
-	if err := util.ValidateGameID(gameID); err != nil {
-		return fmt.Errorf("remove player from game: %w", err)
-	}
-	_, err := execRemovePlayerFromGame(ctx, playerID, gameID)
-	if err != nil {
-		return fmt.Errorf("remove player from game (playerID=%s, gameID=%s): %w", playerID, gameID, err)
-	}
-	return nil
+	return finished, nil
 }

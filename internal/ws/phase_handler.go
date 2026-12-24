@@ -32,11 +32,12 @@ func handlePlayCard(ctx context.Context, playerID string, msg WebSocketMessage) 
 	}
 
 	// Find which game this player is in
-	gameState, gameID := findPlayerGame(ctx, playerID)
+	gameState, gameID, unlock := lockPlayerGame(ctx, playerID)
 	if gameState == nil {
 		sendErrorToPlayer(ctx, playerID, "You are not in any active game")
 		return
 	}
+	defer unlock()
 
 	if gameState.Finished {
 		sendErrorToPlayer(ctx, playerID, "Game is finished")
@@ -330,11 +331,12 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 
 // handlePickup handles when defender picks up all cards (can't defend)
 func handlePickup(ctx context.Context, playerID string) {
-	gameState, gameID := findPlayerGame(ctx, playerID)
+	gameState, gameID, unlock := lockPlayerGame(ctx, playerID)
 	if gameState == nil {
 		sendErrorToPlayer(ctx, playerID, "You are not in any active game")
 		return
 	}
+	defer unlock()
 
 	if gameState.Finished {
 		sendErrorToPlayer(ctx, playerID, "Game is finished")
@@ -354,11 +356,8 @@ func handlePickup(ctx context.Context, playerID string) {
 	}
 
 	// Get game state
-	gameStates.Lock()
-	gs, exists := gameStates.states[gameID]
-	gameStates.Unlock()
-
-	if !exists || len(gs.attackCards) == 0 {
+	gs, _ := ensureGameStateInitialized(gameID, gameState)
+	if len(gs.attackCards) == 0 {
 		sendErrorToPlayer(ctx, playerID, "No cards to pick up")
 		return
 	}

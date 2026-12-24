@@ -138,19 +138,23 @@ func findPlayerIndex(gm *db.GameModel, playerID string) int {
 	return -1
 }
 
-func findPlayerGame(ctx context.Context, playerID string) (*db.GameModel, string) {
+// lockPlayerGame finds the player's active game, locks it (see lockGame) and loads it. If there is no
+// active game, it returns nil and there is nothing to unlock.
+func lockPlayerGame(ctx context.Context, playerID string) (gameState *db.GameModel, gameID string, unlock func()) {
 	gameID, err := GetActiveGameForPlayer(ctx, playerID)
 	if err != nil || gameID == "" {
-		return nil, ""
+		return nil, "", nil
 	}
 
-	gameState, err := db.LoadGame(ctx, gameID)
+	unlock = lockGame(gameID)
+	gameState, err = db.LoadGame(ctx, gameID)
 	if err != nil {
-		util.LogError("Error loading game in findPlayerGame", err, "player_id", playerID, "game_id", gameID)
-		return nil, ""
+		unlock()
+		util.LogError("Error loading the player's game", err, "player_id", playerID, "game_id", gameID)
+		return nil, "", nil
 	}
 
-	return gameState, gameID
+	return gameState, gameID, unlock
 }
 
 // getUsernameForPlayerID retrieves the username for a given player ID.
@@ -180,9 +184,16 @@ func getUsernameForPlayerID(playerID string) string {
 // If no in-memory state exists (e.g. the handler already cleared it because
 // the game finished), the supplied GameModel is saved as-is, which is the
 // correct behaviour: the game is over and only the final fields matter.
+//
+// If saving fails, the in-memory state is dropped: it already contains the rejected change, while the
+// next action must start from what is stored in the database.
 func persistGame(ctx context.Context, gameID string, gm *db.GameModel) error {
 	snapshotGameState(gameID, gm)
-	return db.SaveGame(ctx, gm)
+	if err := db.SaveGame(ctx, gm); err != nil {
+		clearGameState(gameID)
+		return err
+	}
+	return nil
 }
 
 // snapshotGameState copies the in-memory table state, if any, into gm.
@@ -243,9 +254,7 @@ func newGameStateFromModel(gameModel *db.GameModel) *GameState {
 
 // ensureGameStateInitialized ensures that a GameState exists in memory for the given gameID.
 // If it doesn't exist, it creates one hydrated from the database via newGameStateFromModel.
-// If it already exists, in-memory state is treated as authoritative (it has been mutating
-// since the last load) and only pending attacks are re-synced from the DB for backwards
-// compatibility with the previous behaviour.
+// If it already exists, in-memory state is authoritative. The caller must hold the game lock.
 // Returns the GameState and whether it was newly created.
 func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameState, bool) {
 	gameStates.Lock()
@@ -257,13 +266,6 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 		gameStates.states[gameID] = gs
 		return gs, true
 	}
-
-	gs.Lock()
-	if len(gameModel.PendingAttacks) > 0 {
-		gs.pendingAttacks = make([]string, len(gameModel.PendingAttacks))
-		copy(gs.pendingAttacks, gameModel.PendingAttacks)
-	}
-	gs.Unlock()
 
 	return gs, false
 }
@@ -296,6 +298,7 @@ func finishGame(ctx context.Context, gameID string, gm *db.GameModel, loserID st
 		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, playerIDs, loserID)
 		return err
 	})
+	clearGameState(gameID) // on failure as well, see persistGame
 	if err != nil {
 		return err
 	}
@@ -303,6 +306,5 @@ func finishGame(ctx context.Context, gameID string, gm *db.GameModel, loserID st
 	for _, id := range userIDs {
 		auth.InvalidateUserCache(id)
 	}
-	clearGameState(gameID)
 	return nil
 }

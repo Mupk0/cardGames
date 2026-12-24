@@ -19,7 +19,7 @@ var matchmakerOnce sync.Once
 // StartMatchmaker starts a background goroutine that periodically tries to match waiting players.
 func StartMatchmaker() {
 	matchmakerOnce.Do(func() {
-		go runMatchmaker(appCtx)
+		goBackground(func() { runMatchmaker(appCtx) })
 		util.LogInfo("Matchmaker started")
 	})
 }
@@ -43,14 +43,14 @@ func runMatchmaker(ctx context.Context) {
 // that caused the change: the other player must be notified even if this one drops.
 func startMatchesSoon() {
 	ctx := appCtx
-	go func() {
+	goBackground(func() {
 		// Small delay to ensure both players are fully connected
 		select {
 		case <-ctx.Done():
 		case <-time.After(200 * time.Millisecond):
 			startMatches(ctx)
 		}
-	}()
+	})
 }
 
 // startMatches starts games for all suitable pairs in the lobby and notifies their players.
@@ -70,7 +70,6 @@ func startMatches(ctx context.Context) {
 		if gameState.Finished {
 			continue
 		}
-		ensureGameStateInitialized(gameID, gameState)
 		sendNewGameEvent(ctx, gameState, gameID)
 	}
 	if len(gameIDs) > 0 {

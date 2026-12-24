@@ -2,7 +2,9 @@
 package ws
 
 import (
+	"maps"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -25,58 +27,37 @@ type GameStateMetrics struct {
 
 // GetGameStateMetrics returns current metrics about game state memory usage
 func GetGameStateMetrics() GameStateMetrics {
-	gameStates.Lock()
-	defer gameStates.Unlock()
-
-	activeCount := 0
-	finishedCount := 0
-	totalSize := int64(0)
-
-	// Check each game state to estimate memory usage
-	for _, gs := range gameStates.states {
-		if gs == nil {
-			continue
-		}
+	states := snapshotGameStates()
+	metrics := GameStateMetrics{TotalGamesCount: len(states)}
+	gameIDs := make([]string, 0, len(states))
+	for gameID, gs := range states {
+		gameIDs = append(gameIDs, gameID)
 
 		// Estimate memory: map overhead + string slices
 		// Rough estimate: 100 bytes base + 10 bytes per card + 50 bytes per key-value pair
 		gs.Lock()
-		estimatedSize := int64(100)
-		estimatedSize += int64(len(gs.pendingAttacks) * 10)
-		estimatedSize += int64(len(gs.attackCards) * 50)
+		metrics.MemoryUsageBytes += int64(100 + len(gs.pendingAttacks)*10 + len(gs.attackCards)*50)
 		gs.Unlock()
-
-		totalSize += estimatedSize
-		// We'll update finished count below by checking database
-		activeCount++
 	}
 
-	// Get actual finished games from database to accurately count
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
-	finishedGameIDs, err := db.GetFinishedGameIDs(ctx)
-	if err == nil {
-		finishedCount = 0
-		for _, gameID := range finishedGameIDs {
-			if _, exists := gameStates.states[gameID]; exists {
-				finishedCount++
-				if activeCount > 0 {
-					activeCount-- // Adjust active count
-				}
-			}
-		}
-	} else {
-		// If we can't query database, we can't accurately determine finished games
-		// So we'll just report what we have in memory
+	finished, err := db.FilterFinishedGames(ctx, gameIDs)
+	if err != nil {
+		// Report all games in memory as active
 		util.LogWarn("Could not query finished games for metrics", "error", err)
 	}
+	metrics.FinishedGamesCount = len(finished)
+	metrics.ActiveGamesCount = metrics.TotalGamesCount - metrics.FinishedGamesCount
+	return metrics
+}
 
-	return GameStateMetrics{
-		ActiveGamesCount:   activeCount,
-		FinishedGamesCount: finishedCount,
-		TotalGamesCount:    len(gameStates.states),
-		MemoryUsageBytes:   totalSize,
-	}
+// snapshotGameStates copies the map of in-memory states. Never query the database while holding the
+// gameStates lock: every action in every game needs it.
+func snapshotGameStates() map[string]*GameState {
+	gameStates.Lock()
+	defer gameStates.Unlock()
+	return maps.Clone(gameStates.states)
 }
 
 // StartGameStateCleanup starts a background goroutine that periodically cleans up finished games
@@ -91,7 +72,7 @@ func StartGameStateCleanup() {
 	}
 
 	cleanupRunning = true
-	go runGameStateCleanup()
+	goBackground(runGameStateCleanup)
 	util.LogInfo("Game state cleanup started")
 }
 
@@ -122,14 +103,10 @@ func cleanupFinishedGames() {
 	ctx, cancel := db.WithTimeout()
 	defer cancel()
 
-	// Get all finished game IDs from database
-	finishedGameIDs, err := db.GetFinishedGameIDs(ctx)
+	gameIDs := slices.Collect(maps.Keys(snapshotGameStates()))
+	finishedGameIDs, err := db.FilterFinishedGames(ctx, gameIDs)
 	if err != nil {
 		util.LogWarn("Error getting finished games for cleanup", "error", err)
-		return
-	}
-
-	if len(finishedGameIDs) == 0 {
 		return
 	}
 
@@ -145,7 +122,7 @@ func cleanupFinishedGames() {
 	gameStates.Unlock()
 
 	if removedCount > 0 {
-		util.LogInfo("Cleaned up finished games from memory", "removed_count", removedCount, "total_finished", len(finishedGameIDs))
+		util.LogInfo("Cleaned up finished games from memory", "removed_count", removedCount)
 	}
 }
 

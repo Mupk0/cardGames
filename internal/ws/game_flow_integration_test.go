@@ -385,7 +385,6 @@ func TestTurnTimeout(t *testing.T) {
 	t.Run("a finished game is left alone", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}})
 		handleGiveUp(ctx, tb.attacker)
-		handleTurnTimeout(ctx, tb.id)
 		checkGameTimeout(ctx, tb.id)
 		tb.wantFinished(tb.attacker)
 	})

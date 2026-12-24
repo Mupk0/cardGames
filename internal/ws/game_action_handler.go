@@ -3,10 +3,8 @@ package ws
 
 import (
 	"context"
-	"errors"
 	"time"
 
-	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/util"
 )
 
@@ -25,24 +23,19 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	}
 
 	// Find active game
-	gameState, gameID := findPlayerGame(ctx, playerID)
-	if gameState == nil || gameID == "" {
+	gameState, gameID, unlock := lockPlayerGame(ctx, playerID)
+	if gameState == nil {
 		util.LogWarn("Player not in any active game", "player_id", playerID)
 		sendErrorToPlayer(ctx, playerID, "No active game found")
 		return
 	}
+	defer unlock()
 	util.LogInfo("Processing give up", "player_id", playerID, "game_id", gameID)
-
-	// Ensure game state exists
-	_, isNew := ensureGameStateInitialized(gameID, gameState)
-	if isNew {
-		util.LogInfo("Initialized game state in handleGiveUp", "game_id", gameID)
-	}
 
 	// Check if already finished
 	if gameState.Finished {
-		util.LogWarn("Game already finished in handleGiveUp", "game_id", gameID, "player_id", playerID)
-		sendErrorToPlayer(ctx, playerID, "Game is already finished")
+		// The opponent finished the game first and has already broadcast the result.
+		util.LogInfo("Give up ignored: game already finished", "player_id", playerID, "game_id", gameID)
 		return
 	}
 
@@ -57,11 +50,6 @@ func handleGiveUp(ctx context.Context, playerID string) {
 	// Process give up
 	loserID := playerID
 	if err := finishGame(ctx, gameID, gameState, loserID); err != nil {
-		if errors.Is(err, db.ErrGameFinished) {
-			// The opponent finished the game first and has already broadcast the result.
-			util.LogInfo("Give up ignored: game already finished", "player_id", playerID, "game_id", gameID)
-			return
-		}
 		util.LogError("Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
 		sendErrorToPlayer(ctx, playerID, "Error processing give up")
 		return

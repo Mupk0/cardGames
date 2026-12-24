@@ -28,12 +28,10 @@ const (
 		FROM lobby l
 		INNER JOIN users u ON u.id = l.player_id
 		ORDER BY l.search_started_at ASC`
-	sqlUserExists           = `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`
-	sqlGetFinishedGames     = `SELECT id FROM games WHERE finished = true`
-	sqlUpdatePlayerConn     = `UPDATE players SET connected = $1, updated_at = now() WHERE id = $2`
-	sqlLobbyRemove          = `DELETE FROM lobby WHERE player_id=$1`
-	sqlRemovePlayerFromGame = `DELETE FROM game_players WHERE player_id = $1 AND game_id = $2`
-	sqlLobbyEnsurePlayer    = `
+	sqlUserExists        = `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`
+	sqlUpdatePlayerConn  = `UPDATE players SET connected = $1, updated_at = now() WHERE id = $2`
+	sqlLobbyRemove       = `DELETE FROM lobby WHERE player_id=$1`
+	sqlLobbyEnsurePlayer = `
 		INSERT INTO players (id, connected, user_id, updated_at)
 		VALUES ($1, true, $2, now())
 		ON CONFLICT (id) DO UPDATE SET 
@@ -60,10 +58,8 @@ type preparedStmts struct {
 	getActiveGames         *sql.Stmt
 	lobbyList              *sql.Stmt
 	userExists             *sql.Stmt
-	getFinishedGames       *sql.Stmt
 	updatePlayerConn       *sql.Stmt
 	lobbyRemove            *sql.Stmt
-	removePlayerFromGame   *sql.Stmt
 	lobbyEnsurePlayer      *sql.Stmt
 	lobbyUpsertRow         *sql.Stmt
 }
@@ -86,10 +82,8 @@ func PrepareStatements(ctx context.Context) error {
 		{&pstmts.getActiveGames, sqlGetActiveGames},
 		{&pstmts.lobbyList, sqlLobbyList},
 		{&pstmts.userExists, sqlUserExists},
-		{&pstmts.getFinishedGames, sqlGetFinishedGames},
 		{&pstmts.updatePlayerConn, sqlUpdatePlayerConn},
 		{&pstmts.lobbyRemove, sqlLobbyRemove},
-		{&pstmts.removePlayerFromGame, sqlRemovePlayerFromGame},
 		{&pstmts.lobbyEnsurePlayer, sqlLobbyEnsurePlayer},
 		{&pstmts.lobbyUpsertRow, sqlLobbyUpsertRow},
 	}
@@ -121,10 +115,8 @@ func closePreparedStatements() {
 	closeStmt(pstmts.getActiveGames)
 	closeStmt(pstmts.lobbyList)
 	closeStmt(pstmts.userExists)
-	closeStmt(pstmts.getFinishedGames)
 	closeStmt(pstmts.updatePlayerConn)
 	closeStmt(pstmts.lobbyRemove)
-	closeStmt(pstmts.removePlayerFromGame)
 	closeStmt(pstmts.lobbyEnsurePlayer)
 	closeStmt(pstmts.lobbyUpsertRow)
 	pstmts = preparedStmts{}
@@ -174,13 +166,6 @@ func queryRowUserExists(ctx context.Context, playerID string) *sql.Row {
 	return Conn.QueryRowContext(ctx, sqlUserExists, playerID)
 }
 
-func queryGetFinishedGames(ctx context.Context) (*sql.Rows, error) {
-	if pstmts.getFinishedGames != nil {
-		return pstmts.getFinishedGames.QueryContext(ctx)
-	}
-	return Conn.QueryContext(ctx, sqlGetFinishedGames)
-}
-
 func execUpdatePlayerConnected(ctx context.Context, connected bool, playerID string) (sql.Result, error) {
 	if pstmts.updatePlayerConn != nil {
 		return pstmts.updatePlayerConn.ExecContext(ctx, connected, playerID)
@@ -193,13 +178,6 @@ func execLobbyRemove(ctx context.Context, playerID string) (sql.Result, error) {
 		return pstmts.lobbyRemove.ExecContext(ctx, playerID)
 	}
 	return Conn.ExecContext(ctx, sqlLobbyRemove, playerID)
-}
-
-func execRemovePlayerFromGame(ctx context.Context, playerID, gameID string) (sql.Result, error) {
-	if pstmts.removePlayerFromGame != nil {
-		return pstmts.removePlayerFromGame.ExecContext(ctx, playerID, gameID)
-	}
-	return Conn.ExecContext(ctx, sqlRemovePlayerFromGame, playerID, gameID)
 }
 
 func execLobbyEnsurePlayer(ctx context.Context, playerID string) (sql.Result, error) {

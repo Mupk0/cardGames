@@ -29,7 +29,7 @@ func StartTurnTimeoutChecker() {
 	}
 
 	timeoutCheckerRunning = true
-	go runTurnTimeoutChecker()
+	goBackground(runTurnTimeoutChecker)
 	util.LogInfo("Turn timeout checker started")
 }
 
@@ -68,55 +68,48 @@ func checkAllGamesForTimeout() {
 	}
 }
 
-// checkGameTimeout checks if the current player's turn has timed out
+// checkGameTimeout ends the current turn if its time is up.
 func checkGameTimeout(ctx context.Context, gameID string) {
-	// Load game state from database
 	gameState, err := db.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogWarn("Error loading game for timeout check", "game_id", gameID, "error", err)
 		return
 	}
-
-	// Skip if game is finished
-	if gameState.Finished {
+	if !turnExpired(gameState) {
 		return
 	}
 
-	// Skip if no current player
-	if gameState.CurrentPlayerID == "" {
+	// Do not wait for an action in progress: it may be the missing move, and other games are waiting
+	// for this check. If the turn is still expired, the next tick will handle it.
+	unlock, ok := tryLockGame(gameID)
+	if !ok {
 		return
 	}
+	defer unlock()
 
-	// Skip if TurnStartTime is not set
-	if gameState.TurnStartTime.IsZero() {
-		return
-	}
-
-	// Calculate elapsed time
-	nowUTC := time.Now().UTC()
-	turnStartUTC := gameState.TurnStartTime.UTC()
-	elapsed := nowUTC.Sub(turnStartUTC)
-
-	// Check if timeout exceeded
-	if elapsed >= wsConfig.TurnTimeoutDuration {
-		util.LogInfo("Turn timeout detected", "game_id", gameID, "current_player", gameState.CurrentPlayerID, "elapsed", elapsed)
-		handleTurnTimeout(ctx, gameID)
-	}
-}
-
-// handleTurnTimeout handles the timeout based on the current phase and player role
-func handleTurnTimeout(ctx context.Context, gameID string) {
-	gameState, err := db.LoadGame(ctx, gameID)
+	// The player may have moved before the lock was taken.
+	gameState, err = db.LoadGame(ctx, gameID)
 	if err != nil {
 		util.LogError("Error reloading game for timeout handling", err, "game_id", gameID)
 		return
 	}
-
-	// Double-check game is still active and same player
-	if gameState.Finished || gameState.CurrentPlayerID == "" {
+	if !turnExpired(gameState) {
 		return
 	}
+	util.LogInfo("Turn timeout detected", "game_id", gameID, "current_player", gameState.CurrentPlayerID, "turn_start", gameState.TurnStartTime)
+	handleTurnTimeout(ctx, gameID, gameState)
+}
 
+func turnExpired(gameState *db.GameModel) bool {
+	if gameState.Finished || gameState.CurrentPlayerID == "" || gameState.TurnStartTime.IsZero() {
+		return false
+	}
+	return time.Since(gameState.TurnStartTime) >= wsConfig.TurnTimeoutDuration
+}
+
+// handleTurnTimeout handles the timeout based on the current phase and player role.
+// The caller must hold the game lock.
+func handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
 	currentPlayerID := gameState.CurrentPlayerID
 
 	gs, _ := ensureGameStateInitialized(gameID, gameState)
@@ -131,13 +124,13 @@ func handleTurnTimeout(ctx context.Context, gameID string) {
 		// Defender timeout - auto pickup cards
 		if gameState.DefenderID == currentPlayerID {
 			util.LogInfo("Defender timeout - auto pickup", "game_id", gameID, "defender", currentPlayerID)
-			handleDefenderTimeout(ctx, gameID, gameState)
+			handleDefenderTimeout(ctx, gameID, gameState, gs)
 		}
 	case gameLogic.PhaseAttack:
 		// Attacker timeout - skip turn, switch attacker
 		if gameState.AttackerID == currentPlayerID {
 			util.LogInfo("Attacker timeout - skip turn", "game_id", gameID, "attacker", currentPlayerID)
-			handleAttackerTimeout(ctx, gameID, gameState)
+			handleAttackerTimeout(ctx, gameID, gameState, gs)
 		}
 	}
 }
@@ -162,22 +155,7 @@ func finishAbandonedGame(ctx context.Context, gameID string, gameState *db.GameM
 }
 
 // handleDefenderTimeout automatically picks up cards for the defender
-func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
-	// Get game state
-	gameStates.Lock()
-	gs, exists := gameStates.states[gameID]
-	gameStates.Unlock()
-
-	if !exists {
-		// Initialize game state if it doesn't exist
-		gs, _ = ensureGameStateInitialized(gameID, gameState)
-	}
-
-	if gs == nil {
-		util.LogError("Could not get game state for defender timeout", nil, "game_id", gameID)
-		return
-	}
-
+func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
 	// Check if there are cards to pick up
 	if len(gs.attackCards) == 0 {
 		util.LogWarn("No cards to pick up on defender timeout", "game_id", gameID)
@@ -256,22 +234,7 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 }
 
 // handleAttackerTimeout skips the attacker's turn and switches to the next attacker
-func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
-	// Get game state
-	gameStates.Lock()
-	gs, exists := gameStates.states[gameID]
-	gameStates.Unlock()
-
-	if !exists {
-		// Initialize game state if it doesn't exist
-		gs, _ = ensureGameStateInitialized(gameID, gameState)
-	}
-
-	if gs == nil {
-		util.LogError("Could not get game state for attacker timeout", nil, "game_id", gameID)
-		return
-	}
-
+func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.GameModel, gs *GameState) {
 	// Clear any pending attacks (attacker loses their turn)
 	gs.Lock()
 	gs.pendingAttacks = make([]string, 0)
