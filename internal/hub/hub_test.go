@@ -152,3 +152,41 @@ func TestCloseCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestCompressedMessagesArriveUnchanged(t *testing.T) {
+	accepted := make(chan *websocket.Conn, 1)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := (&websocket.Upgrader{EnableCompression: true}).Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+		}
+		accepted <- c
+	}))
+	defer s.Close()
+	h := New(time.Second, 0)
+	var clients []*websocket.Conn
+	for i, compress := range []bool{true, false} { // clients with and without the extension
+		c, _, err := (&websocket.Dialer{EnableCompression: compress}).Dial("ws"+strings.TrimPrefix(s.URL, "http"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+		h.Add(string(rune('a'+i)), <-accepted, "", "ip")
+		clients = append(clients, c)
+	}
+	long, short := strings.Repeat("long ", minCompressedSize), "short"
+	for _, text := range []string{long, short, long} {
+		h.Broadcast(context.Background(), text)
+		h.Send(context.Background(), "a", text)
+		h.Send(context.Background(), "b", text)
+		for _, c := range clients {
+			for range 2 {
+				var got string
+				if err := c.ReadJSON(&got); err != nil || got != text {
+					t.Fatalf("received %d characters, want %d: %v", len(got), len(text), err)
+				}
+			}
+		}
+	}
+}

@@ -21,13 +21,21 @@ import (
 
 const testPassword = "correct-password"
 
-var initTestDB = sync.OnceFunc(func() {
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		panic("DATABASE_URL is required for integration tests")
+var (
+	testAccounts *Accounts
+	testHandlers *Handlers
+)
+
+func init() {
+	setUpDatabase = func() {
+		database, err := db.Open(context.Background(), os.Getenv("DATABASE_URL"), db.Options{MaxOpenConns: 10, MaxIdleConns: 10})
+		if err != nil {
+			panic(err)
+		}
+		testAccounts = NewAccounts(database, 0)
+		testHandlers = NewHandlers(testAccounts, testJWT, CookieOptions{})
 	}
-	db.InitDB(dsn)
-})
+}
 
 type session struct {
 	Token        string `json:"token"`
@@ -39,7 +47,6 @@ type session struct {
 // post calls the handler with a raw JSON body and returns the status, the error message and the session.
 func post(t *testing.T, h http.HandlerFunc, body string) (int, string, session) {
 	t.Helper()
-	initTestDB()
 	rec := httptest.NewRecorder()
 	h(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
 	var resp struct {
@@ -71,7 +78,7 @@ func register(t *testing.T) session {
 	if code != http.StatusCreated {
 		t.Fatalf("register: %d %s", code, msg)
 	}
-	t.Cleanup(func() { _, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, s.UserID) })
+	t.Cleanup(func() { _, _ = testAccounts.conn.Exec(`DELETE FROM users WHERE id = $1`, s.UserID) })
 	return s
 }
 
@@ -91,12 +98,12 @@ func accessError(token string) error {
 	if err != nil {
 		return err
 	}
-	return ValidateAccessSession(context.Background(), db.Conn, claims.UserID, claims.AuthSessionID)
+	return testAccounts.ValidateAccessSession(context.Background(), claims.UserID, claims.AuthSessionID)
 }
 
 func countRefreshTokens(t *testing.T, userID string) (n int) {
 	t.Helper()
-	if err := db.Conn.QueryRow(`SELECT count(*) FROM refresh_tokens WHERE user_id = $1`, userID).Scan(&n); err != nil {
+	if err := testAccounts.conn.QueryRow(`SELECT count(*) FROM refresh_tokens WHERE user_id = $1`, userID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -110,7 +117,7 @@ func TestRegister(t *testing.T) {
 	if code, msg, _ := refresh(t, s.RefreshToken); code != http.StatusOK {
 		t.Errorf("refresh token rejected: %d %s", code, msg)
 	}
-	user, err := GetUserByID(t.Context(), db.Conn, s.UserID)
+	user, err := testAccounts.GetUserByID(t.Context(), s.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +155,7 @@ func TestUsernameIsTrimmed(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("register: %d %s", code, msg)
 	}
-	t.Cleanup(func() { _, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, s.UserID) })
+	t.Cleanup(func() { _, _ = testAccounts.conn.Exec(`DELETE FROM users WHERE id = $1`, s.UserID) })
 	if s.Username != name {
 		t.Errorf("username = %q, want %q", s.Username, name)
 	}
@@ -167,7 +174,7 @@ func TestRegisterEmail(t *testing.T) {
 	registerWith := func(email string) (int, string, session) {
 		t.Helper()
 		code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": newUsername(), "email": email, "password": testPassword}))
-		t.Cleanup(func() { _, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, s.UserID) })
+		t.Cleanup(func() { _, _ = testAccounts.conn.Exec(`DELETE FROM users WHERE id = $1`, s.UserID) })
 		return code, msg, s
 	}
 	if code, msg, _ := registerWith(email); code != http.StatusCreated {
@@ -254,7 +261,7 @@ func TestRefreshRotatesToken(t *testing.T) {
 func TestRefreshTokenIsStoredHashed(t *testing.T) {
 	s := register(t)
 	var stored string
-	if err := db.Conn.QueryRow(`SELECT token_hash FROM refresh_tokens WHERE user_id = $1`, s.UserID).Scan(&stored); err != nil {
+	if err := testAccounts.conn.QueryRow(`SELECT token_hash FROM refresh_tokens WHERE user_id = $1`, s.UserID).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if sum := sha256.Sum256([]byte(s.RefreshToken)); stored != hex.EncodeToString(sum[:]) {
@@ -272,7 +279,7 @@ func TestRefreshRejectsInvalidToken(t *testing.T) {
 			t.Errorf("body %s: %d, want 400", body, code)
 		}
 	}
-	if _, err := db.Conn.Exec(`UPDATE refresh_tokens SET expires_at = $2 WHERE user_id = $1`,
+	if _, err := testAccounts.conn.Exec(`UPDATE refresh_tokens SET expires_at = $2 WHERE user_id = $1`,
 		s.UserID, time.Now().UTC().Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}

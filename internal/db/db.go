@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -20,30 +19,36 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const (
-	// ConnectionPoolMaxOpen is the maximum number of open connections to the database
-	ConnectionPoolMaxOpen = 25
-	// ConnectionPoolMaxIdle is the maximum number of idle connections in the pool
-	ConnectionPoolMaxIdle = 5
-	// ConnectionMaxLifetime is the maximum amount of time a connection may be reused (5 minutes)
-	ConnectionMaxLifetime = 5 * time.Minute
-)
-
-// Conn is the global database connection pool
-var Conn *sql.DB
-
-// GetConn returns the global database connection pool.
-// This is a getter function to avoid direct access to the Conn variable from other packages.
-func GetConn() *sql.DB {
-	return Conn
+// Options configures the connection pool and queries.
+type Options struct {
+	MaxOpenConns    int
+	MaxIdleConns    int           // a connection above this number is closed after use, and opening one again is slow
+	ConnMaxLifetime time.Duration // 0 = connections are reused forever
+	QueryTimeout    time.Duration // 0 = 10 seconds
 }
 
-// InitDB initializes the database connection pool with the provided DSN.
-// It sets up connection pool limits and verifies connectivity with a ping.
-// This function will terminate the program if connection fails.
-func InitDB(dsn string) {
-	var err error
-	Conn, err = otelsql.Open("postgres", dsn, otelsql.WithSpanOptions(otelsql.SpanOptions{
+// connMaxIdleTime returns connections that were only needed during a peak.
+const connMaxIdleTime = 5 * time.Minute
+
+// DB executes the queries of games and the lobby.
+type DB struct {
+	conn         *sql.DB
+	queryTimeout time.Duration
+	stmts        map[string]*sql.Stmt // prepared statements by their SQL; not changed after Open
+	lobby        lobbyCache
+}
+
+// New returns a DB that uses an open connection pool. Queries are not prepared in advance.
+func New(conn *sql.DB, queryTimeout time.Duration) *DB {
+	if queryTimeout <= 0 {
+		queryTimeout = 10 * time.Second
+	}
+	return &DB{conn: conn, queryTimeout: queryTimeout}
+}
+
+// Open connects to PostgreSQL, checks the connection and prepares frequent queries.
+func Open(ctx context.Context, dsn string, opts Options) (*DB, error) {
+	conn, err := otelsql.Open("postgres", dsn, otelsql.WithSpanOptions(otelsql.SpanOptions{
 		// Background polling would create a trace every second: trace only queries of a player's action.
 		SpanFilter: func(ctx context.Context, _ otelsql.Method, _ string, _ []driver.NamedValue) bool {
 			return trace.SpanContextFromContext(ctx).IsValid()
@@ -53,25 +58,37 @@ func InitDB(dsn string) {
 		DisableErrSkip:       true,
 	}))
 	if err != nil {
-		util.LogError("Failed to open database connection", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("open database: %w", err)
 	}
+	conn.SetMaxOpenConns(opts.MaxOpenConns)
+	conn.SetMaxIdleConns(opts.MaxIdleConns)
+	conn.SetConnMaxLifetime(opts.ConnMaxLifetime)
+	conn.SetConnMaxIdleTime(connMaxIdleTime)
 
-	// Configure connection pool
-	Conn.SetMaxOpenConns(ConnectionPoolMaxOpen)
-	Conn.SetMaxIdleConns(ConnectionPoolMaxIdle)
-	Conn.SetConnMaxLifetime(ConnectionMaxLifetime)
-
-	// Verify connection
-	if err = Conn.Ping(); err != nil {
-		util.LogError("Failed to ping database", err)
-		os.Exit(1)
+	d := New(conn, opts.QueryTimeout)
+	if err := conn.PingContext(ctx); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("ping database: %w", err)
 	}
-	util.LogInfo("Database connection established",
-		"max_open_connections", ConnectionPoolMaxOpen,
-		"max_idle_connections", ConnectionPoolMaxIdle,
-		"conn_max_lifetime", ConnectionMaxLifetime,
-	)
+	if err := d.prepareStatements(ctx); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return d, nil
+}
+
+// Conn returns the connection pool, for queries of other packages.
+func (d *DB) Conn() *sql.DB { return d.conn }
+
+// Close closes prepared statements and the pool.
+func (d *DB) Close() error {
+	d.closeStatements()
+	return d.conn.Close()
+}
+
+// WithTimeout limits the time of queries that belong to ctx.
+func (d *DB) WithTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, d.queryTimeout)
 }
 
 // PlayerModel represents a player in a game with their hand and connection status.
@@ -173,28 +190,33 @@ func validateGameModelForPersistence(g *GameModel) error {
 // ErrGameFinished is returned when saving a game that is already finished in the database.
 var ErrGameFinished = errors.New("game is already finished")
 
-// SaveGame saves or updates the complete game state including all players' hands.
-// A finished game is immutable: saving over it returns ErrGameFinished and changes nothing.
-// It uses a transaction to ensure atomicity. If the game already exists, it updates it.
-// This function also ensures players exist in the players table and links them to users.
-func SaveGame(ctx context.Context, game *GameModel) error {
-	return SaveGameWith(ctx, game, nil)
+// CreateGame saves a new game together with rows for its players, who must be registered users.
+func (d *DB) CreateGame(ctx context.Context, game *GameModel) error {
+	return d.saveGame(ctx, game, true, nil)
 }
 
-// SaveGameWith is SaveGame with an optional extra step that runs in the same transaction after the
-// game is written. If inTx fails, the game is not saved either.
-func SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) error) error {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
-	}
+// SaveGame updates the complete state of a game, including all players' hands, in one transaction.
+// A finished game is immutable: saving over it returns ErrGameFinished and changes nothing. The same
+// error is returned for a game that does not exist.
+func (d *DB) SaveGame(ctx context.Context, game *GameModel) error {
+	return d.saveGame(ctx, game, false, nil)
+}
+
+// SaveGameWith is SaveGame with an extra step that runs in the same transaction after the game is
+// written. If inTx fails, the game is not saved either.
+func (d *DB) SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) error) error {
+	return d.saveGame(ctx, game, false, inTx)
+}
+
+func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx func(tx *sql.Tx) error) error {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
 
 	if err := validateGameModelForPersistence(game); err != nil {
 		return fmt.Errorf("cannot save game: %w", err)
 	}
 
-	tx, err := BeginTx(ctx, nil)
+	tx, err := d.conn.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("save game: begin transaction (gameID=%s): %w", game.ID, err)
 	}
@@ -260,30 +282,15 @@ func SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) er
 		trumpCard = game.Deck[len(game.Deck)-1]
 	}
 
-	res, err := tx.ExecContext(ctx, `
-        INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, created_at, turn_start_time)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-        ON CONFLICT (id) DO UPDATE SET
-          current_round = EXCLUDED.current_round,
-          current_player = EXCLUDED.current_player,
-          attacker_id = EXCLUDED.attacker_id,
-          defender_id = EXCLUDED.defender_id,
-          phase = EXCLUDED.phase,
-          trump_card = EXCLUDED.trump_card,
-          deck = EXCLUDED.deck,
-          pending_attacks = EXCLUDED.pending_attacks,
-          discarded_cards = EXCLUDED.discarded_cards,
-          table_cards = EXCLUDED.table_cards,
-          last_defend_attack = EXCLUDED.last_defend_attack,
-          last_defend_card = EXCLUDED.last_defend_card,
-          winner = EXCLUDED.winner,
-          finished = EXCLUDED.finished,
-          turn_start_time = EXCLUDED.turn_start_time,
-          updated_at = now()
-        WHERE NOT games.finished
-    `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpCard, deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, lastDefendAttack, lastDefendCard, game.WinnerID, game.Finished, createdAtTime, turnStartTime)
+	query := sqlUpdateGame
+	args := []any{game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpCard, deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, lastDefendAttack, lastDefendCard, game.WinnerID, game.Finished, turnStartTime}
+	if create {
+		query = sqlInsertGame
+		args = append(args, createdAtTime)
+	}
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
-		return fmt.Errorf("save game: insert/update game (gameID=%s): %w", game.ID, err)
+		return fmt.Errorf("save game: write game (gameID=%s): %w", game.ID, err)
 	}
 	// No row is written when a concurrent handler has already finished the game.
 	if n, err := res.RowsAffected(); err != nil {
@@ -292,70 +299,32 @@ func SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) er
 		return fmt.Errorf("save game (gameID=%s): %w", game.ID, ErrGameFinished)
 	}
 
-	// Batch insert/update players and game_players for better performance
-	// Prepare data for batch operations
-	type playerData struct {
-		id        string
-		connected bool
-		handJSON  []byte
-	}
-	playerDataList := make([]playerData, 0, len(game.Players))
-
-	for _, p := range game.Players {
+	var players, hands []string
+	var playerArgs, handArgs []any
+	for i, p := range game.Players {
 		handJSON, err := marshalHand(p.Hand)
 		if err != nil {
 			return fmt.Errorf("save game: marshal hand (gameID=%s, playerID=%s): %w", game.ID, p.ID, err)
 		}
-		playerDataList = append(playerDataList, playerData{
-			id:        p.ID,
-			connected: p.Connected,
-			handJSON:  handJSON,
-		})
+		n := i * 3
+		players = append(players, fmt.Sprintf("($%d, $%d, $%d)", n+1, n+2, n+3))
+		playerArgs = append(playerArgs, p.ID, p.Connected, p.ID)
+		hands = append(hands, fmt.Sprintf("($%d, $%d, $%d)", n+1, n+2, n+3))
+		handArgs = append(handArgs, game.ID, p.ID, handJSON)
 	}
-
-	// Create missing players. Existing ones are not changed by a move: the connected flag in the model may
-	// be outdated, it is maintained by UpdatePlayerConnected.
-	if len(playerDataList) > 0 {
-		// Build VALUES clause for players
-		playerValues := make([]string, 0, len(playerDataList))
-		playerArgs := make([]interface{}, 0, len(playerDataList)*3)
-		argIndex := 1
-
-		for _, pd := range playerDataList {
-			playerValues = append(playerValues, fmt.Sprintf("($%d, $%d, $%d)", argIndex, argIndex+1, argIndex+2))
-			playerArgs = append(playerArgs, pd.id, pd.connected, pd.id)
-			argIndex += 3
-		}
-
-		playerQuery := fmt.Sprintf(`
-            INSERT INTO players (id, connected, user_id) VALUES %s
-            ON CONFLICT (id) DO NOTHING
-        `, joinStrings(playerValues, ", "))
-
-		_, err = tx.ExecContext(ctx, playerQuery, playerArgs...)
+	if create && len(players) > 0 {
+		// The connected flag of a known player is maintained by UpdatePlayerConnected.
+		_, err = tx.ExecContext(ctx, `INSERT INTO players (id, connected, user_id) VALUES `+strings.Join(players, ", ")+
+			` ON CONFLICT (id) DO NOTHING`, playerArgs...)
 		if err != nil {
-			return fmt.Errorf("save game: batch insert players (gameID=%s): %w", game.ID, err)
+			return fmt.Errorf("save game: insert players (gameID=%s): %w", game.ID, err)
 		}
-
-		// Build VALUES clause for game_players
-		gpValues := make([]string, 0, len(playerDataList))
-		gpArgs := make([]interface{}, 0, len(playerDataList)*3)
-		argIndex = 1
-
-		for _, pd := range playerDataList {
-			gpValues = append(gpValues, fmt.Sprintf("($%d, $%d, $%d)", argIndex, argIndex+1, argIndex+2))
-			gpArgs = append(gpArgs, game.ID, pd.id, pd.handJSON)
-			argIndex += 3
-		}
-
-		gpQuery := fmt.Sprintf(`
-            INSERT INTO game_players (game_id, player_id, hand) VALUES %s
-            ON CONFLICT (game_id, player_id) DO UPDATE SET hand=EXCLUDED.hand
-        `, joinStrings(gpValues, ", "))
-
-		_, err = tx.ExecContext(ctx, gpQuery, gpArgs...)
+	}
+	if len(hands) > 0 {
+		_, err = tx.ExecContext(ctx, `INSERT INTO game_players (game_id, player_id, hand) VALUES `+strings.Join(hands, ", ")+
+			` ON CONFLICT (game_id, player_id) DO UPDATE SET hand = EXCLUDED.hand`, handArgs...)
 		if err != nil {
-			return fmt.Errorf("save game: batch insert game_players (gameID=%s): %w", game.ID, err)
+			return fmt.Errorf("save game: write hands (gameID=%s): %w", game.ID, err)
 		}
 	}
 
@@ -374,24 +343,21 @@ func SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) er
 // LoadGame retrieves a complete game state from the database by game ID.
 // It loads the game metadata, all players, and their hands.
 // Returns an error if the game is not found or if there's a database error.
-func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
-	}
+func (d *DB) LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
 
 	if err := util.ValidateGameID(gameID); err != nil {
 		return nil, fmt.Errorf("load game: %w", err)
 	}
 
 	gm := &GameModel{ID: gameID}
-	row := queryRowLoadGameMeta(ctx, gameID)
+	row := d.queryRow(ctx, sqlLoadGame, gameID)
 
 	var attackerID, defenderID, phase, trumpCard, lastDefendAttack, lastDefendCard sql.NullString
-	var deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON []byte
+	var deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, playersJSON []byte
 	var startTime, turnStartTime sql.NullTime
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &tableCardsJSON, &lastDefendAttack, &lastDefendCard, &gm.WinnerID, &gm.Finished, &startTime, &turnStartTime); err != nil {
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &tableCardsJSON, &lastDefendAttack, &lastDefendCard, &gm.WinnerID, &gm.Finished, &startTime, &turnStartTime, &playersJSON); err != nil {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
 
@@ -473,35 +439,16 @@ func LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	}
 	// TrumpSuit is no longer stored - derive from TrumpCard when needed
 
-	// Load players from game_players table and join with players table to get connected status
-	rows, err := queryLoadGamePlayers(ctx, gameID)
-	if err != nil {
-		return nil, fmt.Errorf("load game: query game_players (gameID=%s): %w", gameID, err)
+	var players []struct {
+		ID        string   `json:"id"`
+		Hand      []string `json:"hand"`
+		Connected bool     `json:"connected"`
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var pid string
-		var handJSON []byte
-		var connected bool
-		if err := rows.Scan(&pid, &handJSON, &connected); err != nil {
-			return nil, fmt.Errorf("load game: scan game_player (gameID=%s, playerID=%s): %w", gameID, pid, err)
-		}
-
-		var hand []string
-		if err := json.Unmarshal(handJSON, &hand); err != nil {
-			return nil, fmt.Errorf("load game: unmarshal hand (gameID=%s, playerID=%s): %w", gameID, pid, err)
-		}
-
-		gm.Players = append(gm.Players, &PlayerModel{
-			ID:        pid,
-			Hand:      hand,
-			Connected: connected,
-		})
+	if err := json.Unmarshal(playersJSON, &players); err != nil {
+		return nil, fmt.Errorf("load game: unmarshal players (gameID=%s): %w", gameID, err)
 	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("load game: rows error (gameID=%s): %w", gameID, err)
+	for _, p := range players {
+		gm.Players = append(gm.Players, &PlayerModel{ID: p.ID, Hand: p.Hand, Connected: p.Connected})
 	}
 
 	if err := validateGameModelForPersistence(gm); err != nil {
@@ -523,12 +470,9 @@ type LobbyEntry struct {
 // It first ensures the player exists in the players table, then updates their lobby status.
 // This function sets the player's connected status to true.
 // The playerID should be a valid user_id that exists in the users table.
-func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
-	}
+func (d *DB) LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
 
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return fmt.Errorf("lobby upsert: %w", err)
@@ -537,7 +481,7 @@ func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 	// First verify that the user exists in the users table
 	// This prevents foreign key constraint violations
 	var userExists bool
-	err := queryRowUserExists(ctx, playerID).Scan(&userExists)
+	err := d.queryRow(ctx, sqlUserExists, playerID).Scan(&userExists)
 	if err != nil {
 		return fmt.Errorf("lobby upsert: check user exists (playerID=%s): %w", playerID, err)
 	}
@@ -548,35 +492,32 @@ func LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 	// Now ensure the player exists in the players table
 	// Set user_id to the same as id (since player ID = user ID for authenticated users)
 	// Only update user_id if it's currently NULL (preserve existing user_id if set)
-	_, err = execLobbyEnsurePlayer(ctx, playerID)
+	_, err = d.exec(ctx, sqlLobbyEnsurePlayer, playerID, playerID)
 	if err != nil {
 		return fmt.Errorf("lobby upsert: ensure player exists (playerID=%s): %w", playerID, err)
 	}
 
-	_, err = execLobbyUpsertRow(ctx, playerID, ready)
+	_, err = d.exec(ctx, sqlLobbyUpsertRow, playerID, ready)
 	if err != nil {
 		return fmt.Errorf("lobby upsert: upsert lobby entry (playerID=%s, ready=%v): %w", playerID, ready, err)
 	}
 
-	invalidateLobbyListCache()
+	d.lobby.invalidate()
 	return nil
 }
 
 // LobbyList retrieves all players currently in the lobby with their ready status.
 // Returns a slice of LobbyEntry sorted by database order.
-func LobbyList(ctx context.Context) ([]LobbyEntry, error) {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
-	}
+func (d *DB) LobbyList(ctx context.Context) ([]LobbyEntry, error) {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
 
-	if cached, ok := lobbyListCachedCopy(); ok {
+	if cached, ok := d.lobby.get(); ok {
 		return cached, nil
 	}
 
-	version := lobbyListCacheVersion()
-	rows, err := queryLobbyList(ctx)
+	version := d.lobby.currentVersion()
+	rows, err := d.query(ctx, sqlLobbyList)
 	if err != nil {
 		return nil, fmt.Errorf("lobby list: query lobby: %w", err)
 	}
@@ -595,35 +536,34 @@ func LobbyList(ctx context.Context) ([]LobbyEntry, error) {
 		return nil, fmt.Errorf("lobby list: rows error: %w", err)
 	}
 
-	storeLobbyListCache(res, version)
+	d.lobby.store(res, version)
 	return res, nil
 }
 
 // LobbyRemove removes a player from the lobby.
 // This is called when a player leaves the lobby or joins a game.
-func LobbyRemove(ctx context.Context, playerID string) error {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
-	}
+func (d *DB) LobbyRemove(ctx context.Context, playerID string) error {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
 
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return fmt.Errorf("lobby remove: %w", err)
 	}
 
-	_, err := execLobbyRemove(ctx, playerID)
+	_, err := d.exec(ctx, sqlLobbyRemove, playerID)
 	if err != nil {
 		return fmt.Errorf("lobby remove: remove player from lobby (playerID=%s): %w", playerID, err)
 	}
-	invalidateLobbyListCache()
+	d.lobby.invalidate()
 	return nil
 }
 
 // CountActiveGames returns the number of unfinished games.
-func CountActiveGames(ctx context.Context) (int, error) {
+func (d *DB) CountActiveGames(ctx context.Context) (int, error) {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
 	var n int
-	if err := Conn.QueryRowContext(ctx, `SELECT count(*) FROM games WHERE finished = false`).Scan(&n); err != nil {
+	if err := d.conn.QueryRowContext(ctx, `SELECT count(*) FROM games WHERE finished = false`).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count active games: %w", err)
 	}
 	return n, nil
@@ -631,62 +571,50 @@ func CountActiveGames(ctx context.Context) (int, error) {
 
 // ResetAllConnections sets all players' connected flag to false and clears the lobby
 // This should be called on server startup to ensure a clean state
-func ResetAllConnections() error {
-	ctx, cancel := WithTimeout()
+func (d *DB) ResetAllConnections(ctx context.Context) error {
+	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
 
 	// Set all players' connected flag to false
-	_, err := ExecContext(ctx, `UPDATE players SET connected = false, updated_at = now()`)
+	_, err := d.conn.ExecContext(ctx, `UPDATE players SET connected = false, updated_at = now()`)
 	if err != nil {
 		return fmt.Errorf("reset all connections: reset connected flags: %w", err)
 	}
 
 	// Clear the lobby
-	_, err = ExecContext(ctx, `DELETE FROM lobby`)
+	_, err = d.conn.ExecContext(ctx, `DELETE FROM lobby`)
 	if err != nil {
 		return fmt.Errorf("reset all connections: clear lobby: %w", err)
 	}
 
-	invalidateLobbyListCache()
+	d.lobby.invalidate()
 	util.LogInfo("Reset all player connections and cleared lobby")
 	return nil
 }
 
 // UpdatePlayerConnected updates the connected status of a player in the database.
-func UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
-	}
+func (d *DB) UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return fmt.Errorf("update player connected: %w", err)
 	}
-	_, err := execUpdatePlayerConnected(ctx, connected, playerID)
+	_, err := d.exec(ctx, sqlUpdatePlayerConn, connected, playerID)
 	if err != nil {
 		return fmt.Errorf("update player connected (playerID=%s, connected=%v): %w", playerID, connected, err)
 	}
 	return nil
 }
 
-// joinStrings joins a slice of strings with a separator.
-// This is a helper function for building SQL VALUES clauses.
-func joinStrings(inputStrings []string, sep string) string {
-	return strings.Join(inputStrings, sep)
-}
-
 // GetActiveGameForPlayer finds an active (non-finished) game for a given player.
 // Returns the game ID if found, empty string if no active game exists.
-func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error) {
-	if ctx == nil {
-		var cancel context.CancelFunc
-		ctx, cancel = WithTimeout()
-		defer cancel()
-	}
+func (d *DB) GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error) {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return "", fmt.Errorf("get active game for player: %w", err)
 	}
-	rows, err := queryGetActiveGameForPlayer(ctx, playerID)
+	rows, err := d.query(ctx, sqlGetActiveGameForPlayer, playerID)
 	if err != nil {
 		return "", fmt.Errorf("get active game for player: query (playerID=%s): %w", playerID, err)
 	}
@@ -709,8 +637,10 @@ func GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error
 }
 
 // GetExpiredGames returns ids of unfinished games whose current turn started at or before startedBefore.
-func GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error) {
-	rows, err := queryGetExpiredGames(ctx, startedBefore.UTC())
+func (d *DB) GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error) {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
+	rows, err := d.query(ctx, sqlGetExpiredGames, startedBefore.UTC())
 	if err != nil {
 		return nil, fmt.Errorf("get expired games: query: %w", err)
 	}
@@ -731,11 +661,13 @@ func GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, er
 }
 
 // FilterFinishedGames returns those of the given games that are finished.
-func FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error) {
+func (d *DB) FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error) {
 	if len(gameIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := Conn.QueryContext(ctx, `SELECT id FROM games WHERE finished AND id = ANY($1)`, pq.Array(gameIDs))
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
+	rows, err := d.conn.QueryContext(ctx, `SELECT id FROM games WHERE finished AND id = ANY($1)`, pq.Array(gameIDs))
 	if err != nil {
 		return nil, fmt.Errorf("filter finished games: query: %w", err)
 	}

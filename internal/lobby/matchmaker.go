@@ -59,6 +59,6 @@ func (s *Service) startMatches(ctx context.Context) {
 		s.games.AnnounceNewGame(ctx, gameID)
 	}
 	if len(gameIDs) > 0 {
-		s.Broadcast(ctx)
+		s.Broadcast()
 	}
 }

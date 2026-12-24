@@ -23,12 +23,12 @@ import (
 func createPlayer(t *testing.T, rating int) string {
 	t.Helper()
 	id := createUser(t)
-	if _, err := db.Conn.Exec(`UPDATE users SET rating = $2 WHERE id = $1`, id, rating); err != nil {
+	if _, err := testDB.Conn().Exec(`UPDATE users SET rating = $2 WHERE id = $1`, id, rating); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.Conn.Exec(`DELETE FROM games WHERE id IN (SELECT game_id FROM game_players WHERE player_id = $1)`, id)
-		_ = db.LobbyRemove(context.Background(), id)
+		_, _ = testDB.Conn().Exec(`DELETE FROM games WHERE id IN (SELECT game_id FROM game_players WHERE player_id = $1)`, id)
+		_ = testDB.LobbyRemove(context.Background(), id)
 	})
 	return id
 }
@@ -39,7 +39,7 @@ func createSearchers(t *testing.T, ratings ...int) []string {
 	ids := make([]string, 0, len(ratings))
 	for _, rating := range ratings {
 		id := createPlayer(t, rating)
-		if err := db.LobbyUpsert(context.Background(), id, true); err != nil {
+		if err := testDB.LobbyUpsert(context.Background(), id, true); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, id)
@@ -49,7 +49,7 @@ func createSearchers(t *testing.T, ratings ...int) []string {
 
 func lobbyEntry(t *testing.T, playerID string) (db.LobbyEntry, bool) {
 	t.Helper()
-	entries, err := db.LobbyList(context.Background())
+	entries, err := testDB.LobbyList(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func lobbyEntry(t *testing.T, playerID string) (db.LobbyEntry, bool) {
 
 func activeGame(t *testing.T, playerID string) string {
 	t.Helper()
-	id, err := db.GetActiveGameForPlayer(context.Background(), playerID)
+	id, err := testDB.GetActiveGameForPlayer(context.Background(), playerID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestReadyPlayersGetGame(t *testing.T) {
 func TestMatchmakingPairs(t *testing.T) {
 	t.Run("players who are not ready are skipped", func(t *testing.T) {
 		ids := createSearchers(t, 1500, 1500)
-		if err := db.LobbyUpsert(context.Background(), ids[1], false); err != nil {
+		if err := testDB.LobbyUpsert(context.Background(), ids[1], false); err != nil {
 			t.Fatal(err)
 		}
 		if got := tryStartGames(t); len(got) != 0 {
@@ -180,7 +180,7 @@ func TestMatchmakingPairs(t *testing.T) {
 	})
 	t.Run("a player with an active game is removed from the lobby", func(t *testing.T) {
 		gameID, busy, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
-		if err := db.LobbyUpsert(context.Background(), busy, true); err != nil {
+		if err := testDB.LobbyUpsert(context.Background(), busy, true); err != nil {
 			t.Fatal(err)
 		}
 		ids := createSearchers(t, 1500, 1500)
@@ -224,7 +224,7 @@ func TestConcurrentMatchmakingPairsEveryoneOnce(t *testing.T) {
 	}
 	for _, id := range ids {
 		var games int
-		if err := db.Conn.QueryRow(`SELECT count(*) FROM game_players WHERE player_id = $1`, id).Scan(&games); err != nil {
+		if err := testDB.Conn().QueryRow(`SELECT count(*) FROM game_players WHERE player_id = $1`, id).Scan(&games); err != nil {
 			t.Fatal(err)
 		}
 		if games != 1 {
@@ -239,7 +239,7 @@ func TestSearchTimeIsKeptUntilCancelled(t *testing.T) {
 	start, _ := lobbyEntry(t, id)
 	set := func(ready bool) time.Time {
 		t.Helper()
-		if err := db.LobbyUpsert(ctx, id, ready); err != nil {
+		if err := testDB.LobbyUpsert(ctx, id, ready); err != nil {
 			t.Fatal(err)
 		}
 		e, _ := lobbyEntry(t, id)
@@ -278,9 +278,9 @@ func TestSignInElsewhereEndsConnection(t *testing.T) {
 	creds := map[string]string{"username": "it_" + strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "_"), "password": "test-password"}
 	token, _, userID := signIn(t, testAuth.Register, creds)
 	t.Cleanup(func() {
-		_ = db.LobbyRemove(context.Background(), userID)
-		_, _ = db.Conn.Exec(`DELETE FROM players WHERE id = $1`, userID)
-		_, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, userID)
+		_ = testDB.LobbyRemove(context.Background(), userID)
+		_, _ = testDB.Conn().Exec(`DELETE FROM players WHERE id = $1`, userID)
+		_, _ = testDB.Conn().Exec(`DELETE FROM users WHERE id = $1`, userID)
 	})
 	old, _ := dialToken(t, url, token)
 	waitLobby(t, old, userID, "waiting")
@@ -332,7 +332,7 @@ func TestConnectWithTicket(t *testing.T) {
 	creds := map[string]string{"username": "it_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16], "password": "correct-password"}
 	srv, url := newServer(t)
 	token, _, userID := signIn(t, testAuth.Register, creds)
-	t.Cleanup(func() { _, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, userID) })
+	t.Cleanup(func() { _, _ = testDB.Conn().Exec(`DELETE FROM users WHERE id = $1`, userID) })
 
 	requestTicket := func(method, authorization string) (int, string) {
 		req := httptest.NewRequest(method, "/api/ws-ticket", nil)
@@ -399,11 +399,11 @@ func TestMatchmakerPairsWaitingPlayers(t *testing.T) {
 		id := createPlayer(t, rating)
 		conns = append(conns, dial(t, url, id))
 		waitLobby(t, conns[len(conns)-1], id, "waiting")
-		if err := db.LobbyUpsert(ctx, id, true); err != nil {
+		if err := testDB.LobbyUpsert(ctx, id, true); err != nil {
 			t.Fatal(err)
 		}
 		// A difference of 200 is allowed after 30 seconds.
-		if _, err := db.Conn.Exec(`UPDATE lobby SET search_started_at = now() - interval '28 seconds' WHERE player_id = $1`, id); err != nil {
+		if _, err := testDB.Conn().Exec(`UPDATE lobby SET search_started_at = now() - interval '28 seconds' WHERE player_id = $1`, id); err != nil {
 			t.Fatal(err)
 		}
 	}

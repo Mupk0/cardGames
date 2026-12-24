@@ -293,10 +293,13 @@ export const stateManager = {
   },
 };
 
+/**
+ * Remembers who is signed in, not how: the access token is kept in memory only, so that a script injected
+ * into the page finds nothing in the storage. After a reload the refresh cookie is exchanged for a new one.
+ */
 export const session = {
   save(): void {
-    if (state.authToken && state.playerId && state.username) {
-      localStorage.setItem("authToken", state.authToken);
+    if (state.playerId && state.username) {
       localStorage.setItem("playerId", state.playerId);
       localStorage.setItem("username", state.username);
       if (state.gameState.gameId) {
@@ -306,13 +309,12 @@ export const session = {
   },
 
   load(): boolean {
-    const token = localStorage.getItem("authToken");
+    localStorage.removeItem("authToken"); // saved by earlier versions
     const pid = localStorage.getItem("playerId");
     const uname = localStorage.getItem("username");
     const gid = localStorage.getItem("gameId");
 
-    if (token && pid && uname) {
-      state.authToken = token;
+    if (pid && uname) {
       state.playerId = pid;
       state.username = uname;
       if (gid) {

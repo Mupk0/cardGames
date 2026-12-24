@@ -146,7 +146,23 @@ func (m *Memory) LoadGame(ctx context.Context, gameID string) (*db.GameModel, er
 	return g, nil
 }
 
-// SaveGame implements play.GameRepository and lobby.LobbyRepository.
+// CreateGame implements lobby.LobbyRepository.
+func (m *Memory) CreateGame(_ context.Context, game *db.GameModel) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.games[game.ID] != nil {
+		return fmt.Errorf("game %s already exists", game.ID)
+	}
+	for _, p := range game.Players {
+		if _, known := m.online[p.ID]; !known {
+			m.online[p.ID] = p.Connected
+		}
+	}
+	m.games[game.ID] = clone(game)
+	return nil
+}
+
+// SaveGame implements play.GameRepository.
 func (m *Memory) SaveGame(ctx context.Context, game *db.GameModel) error {
 	return m.save(ctx, game, func() {})
 }
@@ -179,13 +195,8 @@ func (m *Memory) save(ctx context.Context, game *db.GameModel, extra func()) err
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if old := m.games[game.ID]; old != nil && old.Finished {
+	if old := m.games[game.ID]; old == nil || old.Finished {
 		return fmt.Errorf("save game: %w", db.ErrGameFinished)
-	}
-	for _, p := range game.Players {
-		if _, known := m.online[p.ID]; !known {
-			m.online[p.ID] = p.Connected
-		}
 	}
 	m.games[game.ID] = clone(game)
 	extra()

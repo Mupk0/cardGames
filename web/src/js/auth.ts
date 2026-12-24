@@ -30,6 +30,9 @@ const ACCESS_REFRESH_LEAD_MS = 60_000;
 /** If proactive refresh fails, retry once after this delay while the token is still valid. */
 const ACCESS_REFRESH_RETRY_MS = 30_000;
 
+/** Pause before a rejected refresh is repeated once, see requestRefresh. */
+const REJECTED_RETRY_MS = 700;
+
 /** Earlier versions kept the refresh token here; now it lives in an HttpOnly cookie. */
 const LEGACY_REFRESH_KEY = "refreshToken";
 
@@ -192,7 +195,7 @@ export async function login() {
     });
 }
 
-/** Logout requested by the user: also revokes the refresh token on the server. */
+/** Logout requested by the user: also ends the session on the server. */
 export function signOut(): void {
     const legacy = localStorage.getItem(LEGACY_REFRESH_KEY);
     pendingSignOut = fetch(apiUrl("/api/logout"), {
@@ -361,17 +364,12 @@ export function initFormValidation() {
     }
 }
 
-export async function restoreSession() {
+export function restoreSession(): void {
     if (session.load()) {
         log("🔄 Restoring session...");
         state.sessionExpired = false;
         updateAuthUI(true);
-        if (localStorage.getItem(LEGACY_REFRESH_KEY)) {
-            await refreshSession(); // moves the old token into the cookie
-        } else {
-            scheduleAccessTokenRefresh();
-        }
-        scheduleSocketConnect();
+        scheduleSocketConnect(); // gets an access token first
     }
 }
 
@@ -388,6 +386,17 @@ export async function refreshSession(): Promise<RefreshResult> {
 }
 
 async function requestRefresh(): Promise<RefreshResult> {
+    const result = await exchangeRefreshToken();
+    if (result !== "rejected" || !state.playerId) {
+        return result;
+    }
+    // If the page was reloaded during a refresh, the token has been used, and the response with the new
+    // cookie may arrive only now.
+    await new Promise((resolve) => setTimeout(resolve, REJECTED_RETRY_MS));
+    return state.playerId ? exchangeRefreshToken() : result;
+}
+
+async function exchangeRefreshToken(): Promise<RefreshResult> {
     const playerId = state.playerId;
     const legacy = localStorage.getItem(LEGACY_REFRESH_KEY);
     try {
@@ -395,6 +404,7 @@ async function requestRefresh(): Promise<RefreshResult> {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
+            keepalive: true, // the new cookie must be saved even if the page is closed now
             body: JSON.stringify(legacy ? { refresh_token: legacy, use_cookie: true } : {})
         });
         if (response.status === 400 || response.status === 401) {

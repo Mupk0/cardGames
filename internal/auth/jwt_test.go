@@ -10,8 +10,7 @@ import (
 )
 
 var (
-	testJWT      *JWTService
-	testHandlers *Handlers
+	testJWT *JWTService
 )
 
 func TestMain(m *testing.M) {
@@ -27,7 +26,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	testHandlers = NewHandlers(testJWT)
+	setUpDatabase()
 	os.Exit(m.Run())
 }
 
@@ -121,3 +120,6 @@ func TestJWTServicesAreIndependent(t *testing.T) {
 		t.Errorf("own token: %v", err)
 	}
 }
+
+// setUpDatabase is replaced in integration tests.
+var setUpDatabase = func() {}

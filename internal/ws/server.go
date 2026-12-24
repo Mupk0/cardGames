@@ -46,6 +46,7 @@ type Config struct {
 	MessagesPerSec       float64 // average rate of incoming messages per connection, 0 = no limit
 	MessageBurst         int     // 0 = derived from MessagesPerSec
 	MaxConnPerIP         int     // 0 = no limit
+	Compression          bool    // compress large messages if the client supports it
 }
 
 // pingPeriod must be less than PongWait.
@@ -87,7 +88,7 @@ func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repos
 		hub:      hub.New(cfg.WriteWait, cfg.MaxConnPerIP),
 		tasks:    tasks.NewGroup(ctx),
 		tickets:  newTicketStore(),
-		upgrader: newUpgrader(cfg.AllowedOrigins),
+		upgrader: newUpgrader(cfg.AllowedOrigins, cfg.Compression),
 	}
 	s.pendingDisconnects.timers = make(map[string]*time.Timer)
 	s.hub.OnBroken = s.cleanupConnection
@@ -107,7 +108,7 @@ func (s *Server) StartWorkers() {
 	s.games.StartCleanup()
 }
 
-func newUpgrader(allowedOrigins []string) websocket.Upgrader {
+func newUpgrader(allowedOrigins []string, compression bool) websocket.Upgrader {
 	allowed := make(map[string]bool, len(allowedOrigins))
 	for _, origin := range allowedOrigins {
 		allowed[origin] = true
@@ -131,6 +132,8 @@ func newUpgrader(allowedOrigins []string) websocket.Upgrader {
 		},
 		ReadBufferSize:  1024,
 		WriteBufferSize: 1024,
+		// The hub decides which messages are worth it
+		EnableCompression: compression,
 	}
 }
 

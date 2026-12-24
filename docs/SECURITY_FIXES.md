@@ -15,11 +15,13 @@
 - **`JWT_SECRET`**: минимум 32 символа; в **production** (`ENV` / `ENVIRONMENT` = `production`) недопустимы пустой секрет и прежнее значение из кода. Вне production без секрета берётся случайный, новый при каждом запуске — см. `internal/util/config.go`, `internal/auth/jwt.go`.
 - **`JWT_SECRET_PREVIOUS`**: опционально, для перекрывающей ротации HMAC; валидатор учитывает заголовок токена **`kid`** (`current` / `previous`).
 - Access JWT **короткоживущий** (по умолчанию 15 минут, **`ACCESS_TOKEN_TTL`** в секундах).
-- В claims есть **`auth_sid`**; значение должно совпадать с **`users.auth_session_id`**. При новом логине сессия инкрементируется (`internal/auth/session.go`), старые access для прежнего `auth_sid` сразу перестают приниматься. Текущее значение кэшируется в памяти на 30 секунд; новый логин обновляет кэш немедленно, а ручное изменение в БД подействует в течение этого времени.
-- **`POST /api/refresh`**: обмен opaque **refresh_token** на новую пару access + refresh (ротация в БД). Rate limit **30/мин/IP** — `cmd/server/main.go`, `internal/auth/handlers.go`, `internal/auth/refresh.go`.
+- В claims есть **`auth_sid`**; значение должно совпадать с **`users.auth_session_id`**. При новом логине и при выходе сессия инкрементируется (`internal/auth/session.go`), старые access для прежнего `auth_sid` сразу перестают приниматься. Текущее значение кэшируется в памяти на 30 секунд; логин и выход обновляют кэш немедленно, в других процессах — через `NOTIFY` (`internal/auth/session_listener.go`). Ручное изменение в БД подействует в течение 30 секунд. Через PgBouncer в режиме `transaction` уведомления не работают, остаётся тот же срок.
+- Веб-клиент хранит access JWT **только в памяти**; после перезагрузки страницы он получает новый по refresh-cookie — `web/src/js/auth.ts`, `web/src/js/state.ts`.
+- **`POST /api/refresh`**: обмен opaque **refresh_token** на новую пару access + refresh (ротация в БД). Rate limit **60/мин/IP** — `cmd/server/main.go`, `internal/auth/handlers.go`, `internal/auth/refresh.go`.
 
-- **Refresh-токен в cookie**: с `use_cookie: true` токен приходит только в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api`, при `HTTPS_ONLY` ещё и `Secure`). Запросы с cookie принимаются только с `Content-Type: application/json`, поэтому чужой сайт не может отправить их без разрешения CORS — `internal/auth/session_response.go`.
-- **`POST /api/logout`** отзывает refresh-токен и удаляет cookie.
+- **Refresh-токен в cookie**: с `use_cookie: true` токен приходит только в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api`, при `HTTPS_ONLY` ещё и `Secure`; **`COOKIE_SAMESITE`** меняет `SameSite`, если клиент на другом сайте). Запросы с cookie принимаются только с `Content-Type: application/json`, поэтому чужой сайт не может отправить их без разрешения CORS — `internal/auth/session_response.go`.
+- **`POST /api/logout`** завершает сессию: отзывает refresh-токен и access JWT, удаляет cookie.
+- **Журнал в клиенте** выводит сообщения как текст (`web/src/js/utils.ts`).
 
 ### Пароли и вход
 
@@ -34,7 +36,7 @@
 
 ### Rate limiting и тело запроса
 
-- **`internal/util/ratelimit.go`**: лимиты на **`/api/register`**, **`/api/login`** (5/мин/IP), **`/api/refresh`** (30/мин/IP). IP: `RemoteAddr` или адрес из **`X-Forwarded-For`**, добавленный доверенным прокси, при **`TRUST_PROXY`** (число прокси, `true` = 1) — `internal/util/clientip.go`.
+- **`internal/util/ratelimit.go`**: лимиты на **`/api/register`**, **`/api/login`** (5/мин/IP), **`/api/refresh`** и **`/api/logout`** (60/мин/IP). IP: `RemoteAddr` или адрес из **`X-Forwarded-For`**, добавленный доверенным прокси, при **`TRUST_PROXY`** (число прокси, `true` = 1) — `internal/util/clientip.go`.
 - **`MAX_REQUEST_BODY_SIZE`**: `http.MaxBytesReader` — `internal/util/middleware.go` (`MaxBodySizeMiddleware`); при превышении **413**.
 
 ### Прочее HTTP
@@ -46,20 +48,21 @@
 - **Статика**: раздаётся только `web/dist`; без сборки — ответ 503 с подсказкой.
 - **`X-Request-ID`** — `RequestIDMiddleware` в `internal/util/middleware.go`. Id от клиента принимается, если в нём до 64 символов `[A-Za-z0-9._-]`. В логах WebSocket это `request_id` соединения, `action` — номер сообщения в нём.
 - **БД**: в production `sslmode=disable` запрещён для удалённого хоста; для доверенной сети есть **`DB_ALLOW_PLAINTEXT=true`**.
-- **`DB_QUERY_TIMEOUT`** — контексты запросов: `internal/db/context.go`, использование в `internal/db/db.go`, auth, ws.
+- **`DB_QUERY_TIMEOUT`** — время каждой операции с БД: `DB.WithTimeout` в `internal/db/db.go`.
 
 ## WebSocket
 
 - Аутентификация: одноразовый тикет из **`POST /api/ws-ticket`** (30 с, для браузера) или access JWT в `Authorization: Bearer`. JWT в адресе не принимается — `internal/ws/ticket.go`.
 - **Лимит сообщений** на соединение: `golang.org/x/time/rate` в `internal/ws/connection.go` (настройки в `ws.Config`).
+- **Размер сообщения** (`WS_MAX_MESSAGE_SIZE`) проверяется и после распаковки сжатого сообщения.
 - **Лимит соединений с одного IP**: `internal/hub/hub.go`; IP согласован с HTTP при **`TRUST_PROXY`**.
-- Коды закрытия приложения: **4001** — истёк access; **4002** — rate limit сообщений; **4003** — замена сессии (новый логин / другой `auth_sid`). Детали в `docs/API.md`.
+- Коды закрытия приложения: **4001** — истёк access; **4002** — rate limit сообщений; **4003** — сессия завершена (выход, новый логин / другой `auth_sid`). Детали в `docs/API.md`.
 
 ## Конфигурация (переменные окружения)
 
 Полный список и значения по умолчанию — **`internal/util/config.go`** и таблица в **`docs/API.md`**.
 
-Ключевые: `DATABASE_URL`, `HTTP_ADDR`, `ALLOWED_ORIGINS`, `JWT_SECRET`, `JWT_SECRET_PREVIOUS`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `TRUST_PROXY`, `HTTPS_ONLY`, `DB_ALLOW_PLAINTEXT`, `MAX_REQUEST_BODY_SIZE`, `DB_QUERY_TIMEOUT`, параметры WebSocket и лимитов (`WS_*`, `TURN_TIMEOUT_DURATION`).
+Ключевые: `DATABASE_URL`, `HTTP_ADDR`, `ALLOWED_ORIGINS`, `JWT_SECRET`, `JWT_SECRET_PREVIOUS`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `TRUST_PROXY`, `HTTPS_ONLY`, `COOKIE_SAMESITE`, `DB_ALLOW_PLAINTEXT`, `MAX_REQUEST_BODY_SIZE`, `DB_QUERY_TIMEOUT`, параметры WebSocket и лимитов (`WS_*`, `TURN_TIMEOUT_DURATION`).
 
 ## Документация и спека
 
@@ -73,7 +76,3 @@ curl http://localhost:8080/health
 ```
 
 Для rate limit и валидации auth см. примеры в **`docs/API.md`** (сценарии интеграции).
-
-## Опциональные следующие шаги
-
-- Метрики (Prometheus), OpenTelemetry, расширенные health-эндпоинты — см. **`docs/IMPROVEMENTS.md`**.

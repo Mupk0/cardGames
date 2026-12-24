@@ -3,11 +3,13 @@
 package play
 
 import (
+	"context"
 	"os"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/store"
 	"github.com/google/uuid"
@@ -15,39 +17,46 @@ import (
 
 // Run with `make test-integration`: needs DATABASE_URL pointing to a migrated database.
 func TestMain(m *testing.M) {
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		panic("DATABASE_URL is required for integration tests")
+	var err error
+	testDB, err = db.Open(context.Background(), os.Getenv("DATABASE_URL"), db.Options{MaxOpenConns: 25, MaxIdleConns: 25})
+	if err != nil {
+		panic(err)
 	}
-	db.InitDB(dsn)
+	testAccounts = auth.NewAccounts(testDB, 0)
+	repo = store.NewPostgres(testDB, testAccounts)
+	svc = newTestService()
 	os.Exit(m.Run())
 }
 
-var repo = store.Postgres{}
+var (
+	testDB       *db.DB
+	testAccounts *auth.Accounts
+	repo         *store.Postgres
+)
 
 func createUser(t *testing.T) string {
 	t.Helper()
 	id := uuid.NewString()
 	username := "it_" + strings.ReplaceAll(id, "-", "")[:16]
-	if _, err := db.Conn.Exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, username); err != nil {
+	if _, err := testDB.Conn().Exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, username); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.Conn.Exec(`DELETE FROM players WHERE id = $1`, id)
-		_, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, id)
+		_, _ = testDB.Conn().Exec(`DELETE FROM players WHERE id = $1`, id)
+		_, _ = testDB.Conn().Exec(`DELETE FROM users WHERE id = $1`, id)
 	})
 	return id
 }
 
 func loadStats(t *testing.T, userID string) (s stats) {
 	t.Helper()
-	if err := db.Conn.QueryRow(`SELECT wins, losses, rating FROM users WHERE id = $1`, userID).Scan(&s.wins, &s.losses, &s.rating); err != nil {
+	if err := testDB.Conn().QueryRow(`SELECT wins, losses, rating FROM users WHERE id = $1`, userID).Scan(&s.wins, &s.losses, &s.rating); err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
 
-func deleteGame(gameID string) { _, _ = db.Conn.Exec(`DELETE FROM games WHERE id = $1`, gameID) }
+func deleteGame(gameID string) { _, _ = testDB.Conn().Exec(`DELETE FROM games WHERE id = $1`, gameID) }
 
 // blockSaves makes every attempt to save the game wait until release is called; reading still works.
 func blockSaves(t *testing.T, gameID string) (release func()) {
@@ -63,7 +72,7 @@ func blockFinishedQuery(t *testing.T) (release func()) {
 
 func holdLock(t *testing.T, query string, args ...any) (release func()) {
 	t.Helper()
-	tx, err := db.Conn.Begin()
+	tx, err := testDB.Conn().Begin()
 	if err != nil {
 		t.Fatal(err)
 	}

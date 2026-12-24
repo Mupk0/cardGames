@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -21,7 +22,7 @@ const (
 	CloseCodeTokenExpired = 4001
 	// CloseCodeRateLimited is sent when the client exceeds the per-connection message rate.
 	CloseCodeRateLimited = 4002
-	// CloseCodeSessionReplaced is sent when the account signed in elsewhere and this access token is no longer valid.
+	// CloseCodeSessionReplaced is sent when the session has ended: the user logged out or signed in elsewhere.
 	CloseCodeSessionReplaced = 4003
 )
 
@@ -35,7 +36,7 @@ type closeReason struct {
 var (
 	tokenExpired    = &closeReason{CloseCodeTokenExpired, "Token expired", "Your session has expired. Please log in again."}
 	rateLimited     = &closeReason{CloseCodeRateLimited, "Rate limited", "Message rate limit exceeded. Slow down or reconnect."}
-	sessionReplaced = &closeReason{CloseCodeSessionReplaced, "Session replaced", "You signed in from another device. This session has ended."}
+	sessionReplaced = &closeReason{CloseCodeSessionReplaced, "Session replaced", "This session has ended: you logged out or signed in elsewhere."}
 )
 
 // maxRateStrikes is how many messages in a row may exceed the rate limit before the connection is closed.
@@ -185,6 +186,25 @@ func (s *Server) serve(ctx context.Context, socket *websocket.Conn, playerID str
 }
 
 // readMessages checks and executes client messages one after another.
+// readMessage returns the next message. SetReadLimit counts received bytes, so a compressed message is
+// also limited after unpacking.
+func (s *Server) readMessage(socket *websocket.Conn) ([]byte, error) {
+	_, r, err := socket.NextReader()
+	if err != nil {
+		return nil, err
+	}
+	raw, err := io.ReadAll(io.LimitReader(r, s.cfg.MaxMessageSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > s.cfg.MaxMessageSize {
+		_ = socket.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseMessageTooBig, ""), time.Now().Add(s.cfg.WriteWait))
+		return nil, websocket.ErrReadLimit
+	}
+	return raw, nil
+}
+
 func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playerID string) {
 	var limiter *rate.Limiter
 	if s.cfg.MessagesPerSec > 0 {
@@ -193,7 +213,7 @@ func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playe
 	rateStrikes := 0
 
 	for action := int64(1); ctx.Err() == nil; action++ {
-		_, raw, err := socket.ReadMessage()
+		raw, err := s.readMessage(socket)
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
 				util.LogErrorContext(ctx, "WebSocket read error", err, "player_id", playerID)

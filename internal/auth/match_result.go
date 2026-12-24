@@ -11,7 +11,7 @@ import (
 
 // ApplyMatchResultTx records one loss for loserID and one win for every other player, inside the
 // caller's transaction. For exactly two players it also applies Elo deltas.
-// It returns the IDs of the updated users: the caller must pass them to InvalidateUserCache once the
+// It returns the IDs of the updated users: the caller must pass them to Accounts.InvalidateUserCache once the
 // transaction has committed.
 func ApplyMatchResultTx(ctx context.Context, tx *sql.Tx, playerIDs []string, loserID string) ([]string, error) {
 	type participant struct {

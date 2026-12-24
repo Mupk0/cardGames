@@ -1,12 +1,12 @@
 package play
 
 import (
+	"context"
 	"maps"
 	"runtime"
 	"slices"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -22,8 +22,7 @@ func (s *Service) Metrics() GameStateMetrics {
 	gameIDs := slices.Collect(maps.Keys(s.snapshotGameStates()))
 	metrics := GameStateMetrics{TotalGamesCount: len(gameIDs)}
 
-	ctx, cancel := db.WithTimeout()
-	defer cancel()
+	ctx := context.Background()
 	finished, err := s.repo.FilterFinishedGames(ctx, gameIDs)
 	if err != nil {
 		// Report all games in memory as active
@@ -75,8 +74,7 @@ func (s *Service) runGameStateCleanup() {
 
 // cleanupFinishedGames removes finished games from memory
 func (s *Service) cleanupFinishedGames() {
-	ctx, cancel := db.WithTimeout()
-	defer cancel()
+	ctx := context.Background()
 
 	gameIDs := slices.Collect(maps.Keys(s.snapshotGameStates()))
 	finishedGameIDs, err := s.repo.FilterFinishedGames(ctx, gameIDs)
@@ -90,7 +88,7 @@ func (s *Service) cleanupFinishedGames() {
 	removedCount := 0
 	for _, gameID := range finishedGameIDs {
 		if _, exists := s.states.byID[gameID]; exists {
-			delete(s.states.byID, gameID)
+			s.forgetGame(gameID)
 			removedCount++
 		}
 	}

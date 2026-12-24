@@ -157,17 +157,17 @@ func (r *failingRepo) UpdatePlayerConnected(ctx context.Context, id string, conn
 	return r.Memory.UpdatePlayerConnected(ctx, id, connected)
 }
 
-func (r *failingRepo) SaveGame(ctx context.Context, g *db.GameModel) error {
+func (r *failingRepo) CreateGame(ctx context.Context, g *db.GameModel) error {
 	if r.save {
 		return errDatabase
 	}
-	return r.Memory.SaveGame(ctx, g)
+	return r.Memory.CreateGame(ctx, g)
 }
 
 func TestLobbyIsNotSentWhenItCannotBeRead(t *testing.T) {
 	repo := storetest.NewMemory()
 	s, r := newService(t, &failingRepo{Memory: repo, list: true}, repo)
-	s.Broadcast(context.Background())
+	s.sendUpdate(context.Background())
 	if r.broadcasts != 0 {
 		t.Error("players were told that the lobby is empty")
 	}
@@ -244,5 +244,36 @@ func TestMatchmakerRunsPeriodically(t *testing.T) {
 		}
 		stop()
 		synctest.Wait() // a leaked worker would fail the test
+	})
+}
+
+func TestLobbyUpdatesAreJoined(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := storetest.NewMemory()
+		r := &recorder{}
+		s := New(Config{Repo: repo, Users: repo, Connections: r, Games: r, Tasks: tasks.NewGroup(t.Context())})
+		sent := func() int {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return r.broadcasts
+		}
+		for range 20 {
+			s.Broadcast()
+			time.Sleep(time.Millisecond)
+		}
+		if n := sent(); n != 0 {
+			t.Errorf("%d updates before the delay", n)
+		}
+		time.Sleep(updateDelay)
+		synctest.Wait()
+		if n := sent(); n != 1 {
+			t.Errorf("%d updates for one series of changes", n)
+		}
+		s.Broadcast() // a later change is sent again
+		time.Sleep(updateDelay)
+		synctest.Wait()
+		if n := sent(); n != 2 {
+			t.Errorf("%d updates, want 2", n)
+		}
 	})
 }

@@ -1,6 +1,7 @@
 package util
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -117,6 +118,63 @@ func TestLoadConfigFromEnv_messageRateLimit(t *testing.T) {
 		}
 		if cfg.WSMaxMessagesPerSec != want {
 			t.Errorf("WS_MAX_MESSAGES_PER_SEC=%q: got %v, want %v", value, cfg.WSMaxMessagesPerSec, want)
+		}
+	}
+}
+
+func TestLoadConfigFromEnv_databasePool(t *testing.T) {
+	load := func(open, idle, lifetime string) (*Config, error) {
+		env := map[string]string{"DB_MAX_OPEN_CONNS": open, "DB_MAX_IDLE_CONNS": idle, "DB_CONN_MAX_LIFETIME": lifetime}
+		return loadConfigFromEnv(func(k string) string { return env[k] })
+	}
+	for _, tt := range []struct {
+		open, idle, lifetime string
+		wantOpen, wantIdle   int
+		wantLifetime         time.Duration
+	}{
+		{"", "", "", 25, 25, 30 * time.Minute},
+		{"40", "", "0", 40, 40, 0}, // idle follows open
+		{"40", "10", "60", 40, 10, time.Minute},
+	} {
+		cfg, err := load(tt.open, tt.idle, tt.lifetime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.DBMaxOpenConns != tt.wantOpen || cfg.DBMaxIdleConns != tt.wantIdle || cfg.DBConnMaxLifetime != tt.wantLifetime {
+			t.Errorf("%+v: got %d, %d, %v", tt, cfg.DBMaxOpenConns, cfg.DBMaxIdleConns, cfg.DBConnMaxLifetime)
+		}
+	}
+	for _, bad := range [][3]string{{"0", "", ""}, {"many", "", ""}, {"", "-1", ""}, {"", "", "-1"}} {
+		if _, err := load(bad[0], bad[1], bad[2]); err == nil {
+			t.Errorf("%q must be refused", bad)
+		}
+	}
+}
+
+func TestLoadConfigFromEnv_cookieSameSite(t *testing.T) {
+	for _, tt := range []struct {
+		value, https string
+		want         http.SameSite // 0 = error
+	}{
+		{"", "", http.SameSiteStrictMode},
+		{"Lax", "", http.SameSiteLaxMode},
+		{"none", "true", http.SameSiteNoneMode},
+		{"none", "", 0},
+		{"other", "true", 0},
+	} {
+		env := map[string]string{"COOKIE_SAMESITE": tt.value, "HTTPS_ONLY": tt.https}
+		cfg, err := loadConfigFromEnv(func(k string) string { return env[k] })
+		if (err != nil) != (tt.want == 0) || err == nil && cfg.CookieSameSite != tt.want {
+			t.Errorf("%+v: %v", tt, err)
+		}
+	}
+}
+
+func TestLoadConfigFromEnv_compression(t *testing.T) {
+	for value, want := range map[string]bool{"": true, "true": true, "false": false, "0": false} {
+		cfg, err := loadConfigFromEnv(func(k string) string { return map[string]string{"WS_COMPRESSION": value}[k] })
+		if err != nil || cfg.WSCompression != want {
+			t.Errorf("WS_COMPRESSION=%q: %v, %v", value, cfg.WSCompression, err)
 		}
 	}
 }

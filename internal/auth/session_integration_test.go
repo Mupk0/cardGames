@@ -4,10 +4,9 @@ package auth
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
-
-	"github.com/Mupk0/cardsGo/internal/db"
 )
 
 func TestSessionCheckIsCached(t *testing.T) {
@@ -16,13 +15,13 @@ func TestSessionCheckIsCached(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A change made behind the server's back is not seen until the cache expires: no query is made.
-	if _, err := db.Conn.Exec(`UPDATE users SET auth_session_id = auth_session_id + 5 WHERE id = $1`, s.UserID); err != nil {
+	if _, err := testAccounts.conn.Exec(`UPDATE users SET auth_session_id = auth_session_id + 5 WHERE id = $1`, s.UserID); err != nil {
 		t.Fatal(err)
 	}
 	if err := accessError(s.Token); err != nil {
 		t.Errorf("the cached session was not used: %v", err)
 	}
-	cache := getCache()
+	cache := testAccounts.cache
 	cache.mu.Lock()
 	entry := cache.sessions[s.UserID]
 	entry.expiresAt = time.Now().Add(-time.Second)
@@ -38,13 +37,13 @@ func TestLoginReplacesCachedSessionAtOnce(t *testing.T) {
 	if err := accessError(s.Token); err != nil { // fills the cache
 		t.Fatal(err)
 	}
-	old, _ := getCache().getSession(s.UserID)
+	old, _ := testAccounts.cache.getSession(s.UserID)
 	code, msg, renewed := login(t, s.Username, testPassword)
 	if code != 200 {
 		t.Fatalf("login: %d %s", code, msg)
 	}
 	// A check that read the old id before the login finishes only now.
-	getCache().setSession(s.UserID, old)
+	testAccounts.cache.setSession(s.UserID, old)
 	if accessError(s.Token) == nil {
 		t.Error("the replaced session is still accepted")
 	}
@@ -55,11 +54,11 @@ func TestLoginReplacesCachedSessionAtOnce(t *testing.T) {
 
 func TestDeleteExpiredRefreshTokens(t *testing.T) {
 	expired, valid := register(t), register(t)
-	if _, err := db.Conn.Exec(`UPDATE refresh_tokens SET expires_at = $2 WHERE user_id = $1`,
+	if _, err := testAccounts.conn.Exec(`UPDATE refresh_tokens SET expires_at = $2 WHERE user_id = $1`,
 		expired.UserID, time.Now().UTC().Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := DeleteExpiredRefreshTokens(context.Background(), db.Conn); err != nil || n < 1 {
+	if n, err := testAccounts.DeleteExpiredRefreshTokens(context.Background()); err != nil || n < 1 {
 		t.Fatalf("deleted %d, %v", n, err)
 	}
 	if n := countRefreshTokens(t, expired.UserID); n != 0 {
@@ -72,9 +71,77 @@ func TestDeleteExpiredRefreshTokens(t *testing.T) {
 
 func TestRefreshTokenHashIsUnique(t *testing.T) {
 	s := register(t)
-	_, err := db.Conn.Exec(`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at)
+	_, err := testAccounts.conn.Exec(`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at)
 		SELECT id || '-copy', user_id, token_hash, expires_at FROM refresh_tokens WHERE user_id = $1`, s.UserID)
 	if err == nil {
 		t.Error("a second token with the same hash was accepted")
+	}
+}
+
+// TestSessionEndsInOtherProcesses uses two Accounts with their own caches, like two servers.
+func TestSessionEndsInOtherProcesses(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	other := NewAccounts(testAccounts.db, 0)
+	stopped := make(chan struct{})
+	go func() { other.ListenSessions(ctx, os.Getenv("DATABASE_URL")); close(stopped) }()
+	check := func(token string) error {
+		claims, err := testJWT.ValidateToken(token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return other.ValidateAccessSession(context.Background(), claims.UserID, claims.AuthSessionID)
+	}
+	ends := func(token, what string) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); check(token) == nil; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the session is still valid in the other process after %s", what)
+			}
+		}
+	}
+
+	s := register(t)
+	// The listener has started once a notification arrives.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := testAccounts.conn.Exec(`SELECT pg_notify('` + sessionsChannel + `', 'probe 1')`); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := other.cache.getSession("probe"); ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("not listening")
+		}
+	}
+	if err := check(s.Token); err != nil { // now cached for 30 seconds
+		t.Fatal(err)
+	}
+	_, _, renewed := login(t, s.Username, testPassword)
+	ends(s.Token, "a login")
+	if err := check(renewed.Token); err != nil {
+		t.Fatal(err)
+	}
+	post(t, testHandlers.Logout, toJSON(map[string]string{"refresh_token": renewed.RefreshToken}))
+	ends(renewed.Token, "a logout")
+
+	// A change made while the connection is broken is noticed when it is restored.
+	_, _, last := login(t, s.Username, testPassword)
+	if err := check(last.Token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testAccounts.conn.Exec(`UPDATE users SET auth_session_id = auth_session_id + 1 WHERE id = $1`, s.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testAccounts.conn.Exec(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+		WHERE query LIKE 'LISTEN%' AND datname = current_database() AND pid <> pg_backend_pid()`); err != nil {
+		t.Fatal(err)
+	}
+	ends(last.Token, "the connection was restored")
+
+	stop()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Error("the listener did not stop")
 	}
 }

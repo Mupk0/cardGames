@@ -3,7 +3,6 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"sync"
 	"time"
@@ -35,17 +34,6 @@ type userCache struct {
 	playerToUserID  map[string]*cachedUserIDEntry
 	sessions        map[string]cachedSessionEntry
 	defaultTTL      time.Duration
-	cleanupInterval time.Duration
-	stopCleanup     chan struct{}
-}
-
-// getDBConnection extracts and validates a *sql.DB from the interface{} parameter.
-func getDBConnection(dbConn interface{}) (*sql.DB, error) {
-	db, ok := dbConn.(*sql.DB)
-	if !ok {
-		return nil, fmt.Errorf("invalid database connection type: expected *sql.DB")
-	}
-	return db, nil
 }
 
 // isExpired checks if a cache entry has expired.
@@ -53,35 +41,14 @@ func isExpired(expiresAt time.Time) bool {
 	return time.Now().After(expiresAt)
 }
 
-var (
-	// Default cache TTL: 5 minutes
-	defaultCacheTTL = 5 * time.Minute
-	// Cleanup interval: 1 minute
-	defaultCleanupInterval = 1 * time.Minute
-	// Global user cache instance
-	globalUserCache *userCache
-	cacheOnce       sync.Once
-)
-
-// initUserCache initializes the global user cache.
-func initUserCache() {
-	globalUserCache = &userCache{
+func newUserCache(ttl time.Duration) *userCache {
+	return &userCache{
 		usersByID:       make(map[string]*cachedUserEntry),
 		usersByUsername: make(map[string]*cachedUserEntry),
 		playerToUserID:  make(map[string]*cachedUserIDEntry),
 		sessions:        make(map[string]cachedSessionEntry),
-		defaultTTL:      defaultCacheTTL,
-		cleanupInterval: defaultCleanupInterval,
-		stopCleanup:     make(chan struct{}),
+		defaultTTL:      ttl,
 	}
-	// Start cleanup goroutine
-	go globalUserCache.cleanupExpired()
-}
-
-// getCache returns the global user cache instance, initializing it if necessary.
-func getCache() *userCache {
-	cacheOnce.Do(initUserCache)
-	return globalUserCache
 }
 
 // getUserByIDFromCache retrieves a user from the cache by ID.
@@ -119,27 +86,20 @@ func (c *userCache) setUserInCache(user *User) {
 
 // GetUserByIDCached retrieves a user by ID from cache or database.
 // If the user is not in cache or expired, it queries the database and caches the result.
-func GetUserByIDCached(ctx context.Context, dbConn interface{}, userID string) (*User, error) {
-	cache := getCache()
-
+func (a *Accounts) GetUserByIDCached(ctx context.Context, userID string) (*User, error) {
 	// Try cache first
-	if user, found := cache.getUserByIDFromCache(userID); found {
+	if user, found := a.cache.getUserByIDFromCache(userID); found {
 		return user, nil
 	}
 
 	// Cache miss or expired - query database
-	db, err := getDBConnection(dbConn)
-	if err != nil {
-		return nil, fmt.Errorf("get user by ID cached: %w", err)
-	}
-
-	user, err := GetUserByID(ctx, db, userID)
+	user, err := a.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get user by ID cached (userID=%s): %w", userID, err)
 	}
 
 	// Cache the result
-	cache.setUserInCache(user)
+	a.cache.setUserInCache(user)
 	return user, nil
 }
 
@@ -161,27 +121,20 @@ func (c *userCache) getUserByUsernameFromCache(username string) (*User, bool) {
 
 // GetUserByUsernameCached retrieves a user by username from cache or database.
 // If the user is not in cache or expired, it queries the database and caches the result.
-func GetUserByUsernameCached(ctx context.Context, dbConn interface{}, username string) (*User, error) {
-	cache := getCache()
-
+func (a *Accounts) GetUserByUsernameCached(ctx context.Context, username string) (*User, error) {
 	// Try cache first
-	if user, found := cache.getUserByUsernameFromCache(username); found {
+	if user, found := a.cache.getUserByUsernameFromCache(username); found {
 		return user, nil
 	}
 
 	// Cache miss or expired - query database
-	db, err := getDBConnection(dbConn)
-	if err != nil {
-		return nil, fmt.Errorf("get user by username cached: %w", err)
-	}
-
-	user, err := GetUserByUsername(ctx, db, username)
+	user, err := a.GetUserByUsername(ctx, username)
 	if err != nil {
 		return nil, fmt.Errorf("get user by username cached (username=%s): %w", username, err)
 	}
 
 	// Cache the result (by both ID and username)
-	cache.setUserInCache(user)
+	a.cache.setUserInCache(user)
 	return user, nil
 }
 
@@ -212,27 +165,20 @@ func (c *userCache) setPlayerToUserIDInCache(playerID, userID string) {
 
 // GetUserIDFromPlayerIDCached retrieves the user ID for a player ID from cache or database.
 // If the mapping is not in cache or expired, it queries the database and caches the result.
-func GetUserIDFromPlayerIDCached(ctx context.Context, dbConn interface{}, playerID string) (string, error) {
-	cache := getCache()
-
+func (a *Accounts) GetUserIDFromPlayerIDCached(ctx context.Context, playerID string) (string, error) {
 	// Try cache first
-	if userID, found := cache.getUserIDFromPlayerIDCache(playerID); found {
+	if userID, found := a.cache.getUserIDFromPlayerIDCache(playerID); found {
 		return userID, nil
 	}
 
 	// Cache miss or expired - query database
-	db, err := getDBConnection(dbConn)
-	if err != nil {
-		return "", fmt.Errorf("get user ID from player ID cached: %w", err)
-	}
-
-	userID, err := GetUserIDFromPlayerID(ctx, db, playerID)
+	userID, err := a.GetUserIDFromPlayerID(ctx, playerID)
 	if err != nil {
 		return "", fmt.Errorf("get user ID from player ID cached (playerID=%s): %w", playerID, err)
 	}
 
 	// Cache the result
-	cache.setPlayerToUserIDInCache(playerID, userID)
+	a.cache.setPlayerToUserIDInCache(playerID, userID)
 	return userID, nil
 }
 
@@ -252,9 +198,8 @@ func (c *userCache) removeUserFromCache(userID string) {
 
 // InvalidateUserCache removes a user from the cache by ID.
 // This should be called when user data is updated (e.g., wins/losses).
-func InvalidateUserCache(userID string) {
-	cache := getCache()
-	cache.removeUserFromCache(userID)
+func (a *Accounts) InvalidateUserCache(userID string) {
+	a.cache.removeUserFromCache(userID)
 }
 
 func (c *userCache) getSession(userID string) (int64, bool) {
@@ -276,6 +221,13 @@ func (c *userCache) setSession(userID string, sessionID int64) {
 		return
 	}
 	c.sessions[userID] = cachedSessionEntry{sessionID: sessionID, expiresAt: time.Now().Add(sessionCacheTTL)}
+}
+
+// clearSessions forgets all session ids.
+func (c *userCache) clearSessions() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.sessions)
 }
 
 func (c *userCache) removeSession(userID string) {
@@ -313,21 +265,6 @@ func (c *userCache) cleanupExpiredEntries() {
 	for userID, entry := range c.sessions {
 		if isExpired(entry.expiresAt) {
 			delete(c.sessions, userID)
-		}
-	}
-}
-
-// cleanupExpired periodically removes expired entries from the cache.
-func (c *userCache) cleanupExpired() {
-	ticker := time.NewTicker(c.cleanupInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ticker.C:
-			c.cleanupExpiredEntries()
-		case <-c.stopCleanup:
-			return
 		}
 	}
 }

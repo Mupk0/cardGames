@@ -21,15 +21,21 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-var testAuth = auth.NewHandlers(testJWT)
+var (
+	testDB       *db.DB
+	testAccounts *auth.Accounts
+	testAuth     *auth.Handlers
+)
 
 // Run with `make test-integration`: needs DATABASE_URL pointing to a migrated database.
 func TestMain(m *testing.M) {
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		panic("DATABASE_URL is required for integration tests")
+	var err error
+	testDB, err = db.Open(context.Background(), os.Getenv("DATABASE_URL"), db.Options{MaxOpenConns: 25, MaxIdleConns: 25})
+	if err != nil {
+		panic(err)
 	}
-	db.InitDB(dsn)
+	testAccounts = auth.NewAccounts(testDB, 0)
+	testAuth = auth.NewHandlers(testAccounts, testJWT, auth.CookieOptions{})
 	os.Exit(m.Run())
 }
 
@@ -37,12 +43,12 @@ func createUser(t *testing.T) string {
 	t.Helper()
 	id := uuid.NewString()
 	username := "it_" + strings.ReplaceAll(id, "-", "")[:16]
-	if _, err := db.Conn.Exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, username); err != nil {
+	if _, err := testDB.Conn().Exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, username); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.Conn.Exec(`DELETE FROM players WHERE id = $1`, id)
-		_, _ = db.Conn.Exec(`DELETE FROM users WHERE id = $1`, id)
+		_, _ = testDB.Conn().Exec(`DELETE FROM players WHERE id = $1`, id)
+		_, _ = testDB.Conn().Exec(`DELETE FROM users WHERE id = $1`, id)
 	})
 	return id
 }
@@ -53,7 +59,7 @@ func createGame(t *testing.T, attackerHand, defenderHand, deck []string) (gameID
 	attacker, defender = createUser(t), createUser(t)
 	gameID = "it-" + uuid.NewString()
 	now := time.Now().UTC()
-	err := db.SaveGame(context.Background(), &db.GameModel{
+	err := testDB.CreateGame(context.Background(), &db.GameModel{
 		ID: gameID, TrumpCard: "2H", Phase: gameLogic.PhaseAttack, Deck: deck,
 		CurrentPlayerID: attacker, AttackerID: attacker, DefenderID: defender,
 		StartTime: now, TurnStartTime: now,
@@ -63,14 +69,14 @@ func createGame(t *testing.T, attackerHand, defenderHand, deck []string) (gameID
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.Conn.Exec(`DELETE FROM games WHERE id = $1`, gameID)
+		_, _ = testDB.Conn().Exec(`DELETE FROM games WHERE id = $1`, gameID)
 	})
 	return gameID, attacker, defender
 }
 
 func loadGame(t *testing.T, gameID string) *db.GameModel {
 	t.Helper()
-	g, err := db.LoadGame(context.Background(), gameID)
+	g, err := testDB.LoadGame(context.Background(), gameID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +87,7 @@ type stats struct{ wins, losses, rating int }
 
 func loadStats(t *testing.T, userID string) (s stats) {
 	t.Helper()
-	if err := db.Conn.QueryRow(`SELECT wins, losses, rating FROM users WHERE id = $1`, userID).Scan(&s.wins, &s.losses, &s.rating); err != nil {
+	if err := testDB.Conn().QueryRow(`SELECT wins, losses, rating FROM users WHERE id = $1`, userID).Scan(&s.wins, &s.losses, &s.rating); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -90,7 +96,7 @@ func loadStats(t *testing.T, userID string) (s stats) {
 // newServer returns a server that works with the database and its address.
 func newServer(t *testing.T) (*Server, string) {
 	t.Helper()
-	return startServer(t, testConfig, store.Postgres{})
+	return startServer(t, testConfig, store.NewPostgres(testDB, testAccounts))
 }
 
 func TestSimultaneousGiveUpCountsOnce(t *testing.T) {
@@ -145,7 +151,7 @@ func TestReconnectReceivesGameState(t *testing.T) {
 // blockSaves makes every attempt to save the game wait until release is called; reading still works.
 func blockSaves(t *testing.T, gameID string) (release func()) {
 	t.Helper()
-	tx, err := db.Conn.Begin()
+	tx, err := testDB.Conn().Begin()
 	if err != nil {
 		t.Fatal(err)
 	}

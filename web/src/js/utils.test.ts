@@ -1,13 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { appendLogLineHtml } from "./utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { log } from "./utils";
 
-describe("appendLogLineHtml", () => {
-  it("appends a bracketed time label and line break", () => {
-    expect(appendLogLineHtml("", "hello", "14:30:00")).toBe("[14:30:00] hello<br>");
-  });
+describe("log", () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("preserves previous HTML", () => {
-    const first = appendLogLineHtml("", "a", "t1");
-    expect(appendLogLineHtml(first, "b", "t2")).toBe("[t1] a<br>[t2] b<br>");
+  it("adds the message as text, not as HTML", () => {
+    const lines: { textContent: string }[] = [];
+    vi.stubGlobal("document", {
+      getElementById: () => ({ append: (line: { textContent: string }) => lines.push(line) }),
+      createElement: () => ({ textContent: "" }),
+    });
+    log("first");
+    log("<img src=x onerror=alert(1)>");
+    expect(lines).toHaveLength(2);
+    expect(Object.keys(lines[1])).toEqual(["textContent"]); // innerHTML was not touched
+    expect(lines[1].textContent).toMatch(/^\[.+\] <img src=x onerror=alert\(1\)>$/);
   });
 });

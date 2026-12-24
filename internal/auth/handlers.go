@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -20,12 +19,17 @@ type JSONResponse struct {
 
 // Handlers serves the authentication endpoints.
 type Handlers struct {
-	jwt *JWTService
+	accounts *Accounts
+	jwt      *JWTService
+	cookies  CookieOptions
 }
 
 // NewHandlers returns handlers that issue access tokens with jwt.
-func NewHandlers(jwt *JWTService) *Handlers {
-	return &Handlers{jwt: jwt}
+func NewHandlers(accounts *Accounts, jwt *JWTService, cookies CookieOptions) *Handlers {
+	if cookies.SameSite == 0 {
+		cookies.SameSite = http.SameSiteStrictMode
+	}
+	return &Handlers{accounts: accounts, jwt: jwt, cookies: cookies}
 }
 
 // Register handles user registration requests.
@@ -67,7 +71,7 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Create user
-	user, err := CreateUser(r.Context(), req.Username, req.Email, req.Password)
+	user, err := h.accounts.CreateUser(r.Context(), req.Username, req.Email, req.Password)
 	if errors.Is(err, errCreateUser) {
 		util.LogErrorContext(r.Context(), "Registration failed because of a server error", err)
 		writeError(w, http.StatusInternalServerError, "could not create account; please try again")
@@ -79,7 +83,7 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	sid, err := GetAuthSessionID(ctx, db.Conn, user.ID)
+	sid, err := h.accounts.GetAuthSessionID(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error reading auth session after registration", err, "user_id", user.ID)
 		writeError(w, http.StatusInternalServerError, "Failed to issue session")
@@ -93,14 +97,14 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	refreshRaw, err := CreateRefreshToken(ctx, db.Conn, user.ID)
+	refreshRaw, err := h.accounts.CreateRefreshToken(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error creating refresh token during registration", err, "user_id", user.ID)
 		writeError(w, http.StatusInternalServerError, "Failed to issue session")
 		return
 	}
 
-	writeSession(w, r, http.StatusCreated, "register", user, token, refreshRaw, req.UseCookie)
+	h.writeSession(w, r, http.StatusCreated, "register", user, token, refreshRaw, req.UseCookie)
 }
 
 // Login handles user login requests.
@@ -142,7 +146,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Authenticate user
-	user, err := AuthenticateUser(r.Context(), db.Conn, req.Username, req.Password)
+	user, err := h.accounts.AuthenticateUser(r.Context(), req.Username, req.Password)
 	if errors.Is(err, ErrInvalidCredentials) {
 		// The entered username is not logged: people sometimes type the password there.
 		util.LogWarnContext(r.Context(), "Login failed", "ip", util.RequestIP(r))
@@ -156,13 +160,13 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if err := RevokeAllRefreshTokensForUser(ctx, db.Conn, user.ID); err != nil {
+	if err := h.accounts.RevokeAllRefreshTokensForUser(ctx, user.ID); err != nil {
 		util.LogErrorContext(r.Context(), "Error revoking refresh tokens on login", err, "user_id", user.ID)
 		writeError(w, http.StatusInternalServerError, "Failed to issue session")
 		return
 	}
 
-	sid, err := BumpAuthSessionID(ctx, db.Conn, user.ID)
+	sid, err := h.accounts.BumpAuthSessionID(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error bumping auth session on login", err, "user_id", user.ID)
 		writeError(w, http.StatusInternalServerError, "Failed to issue session")
@@ -176,20 +180,20 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	refreshRaw, err := CreateRefreshToken(ctx, db.Conn, user.ID)
+	refreshRaw, err := h.accounts.CreateRefreshToken(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error creating refresh token during login", err, "user_id", user.ID)
 		writeError(w, http.StatusInternalServerError, "Failed to issue session")
 		return
 	}
 
-	writeSession(w, r, http.StatusOK, "login", user, token, refreshRaw, req.UseCookie)
+	h.writeSession(w, r, http.StatusOK, "login", user, token, refreshRaw, req.UseCookie)
 }
 
 // Refresh exchanges a refresh token for a new access token and rotated refresh token.
 //
 //	@Summary		Refresh tokens
-//	@Description	Exchanges a refresh token for a new pair of tokens; the old refresh token stops working. Rate limit: 30 requests/minute per IP.
+//	@Description	Exchanges a refresh token for a new pair of tokens; the old refresh token stops working. Rate limit: 60 requests/minute per IP.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -219,7 +223,7 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
-	userID, newRefresh, err := RotateRefreshToken(ctx, db.Conn, raw)
+	userID, newRefresh, err := h.accounts.RotateRefreshToken(ctx, raw)
 	if errors.Is(err, ErrInvalidRefreshToken) {
 		// The cookie is not cleared: another tab may have just replaced it with a valid one.
 		util.LogWarnContext(ctx, "Refresh refused", "ip", util.RequestIP(r), "reason", err)
@@ -232,14 +236,14 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := GetUserByID(ctx, db.Conn, userID)
+	user, err := h.accounts.GetUserByID(ctx, userID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Refresh: user lookup failed", err, "user_id", userID)
 		writeError(w, http.StatusInternalServerError, "Failed to load user")
 		return
 	}
 
-	sid, err := GetAuthSessionID(ctx, db.Conn, user.ID)
+	sid, err := h.accounts.GetAuthSessionID(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Refresh: auth session lookup failed", err, "user_id", user.ID)
 		writeError(w, http.StatusInternalServerError, "Failed to generate token")
@@ -253,7 +257,7 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeSession(w, r, http.StatusOK, "refresh", user, access, newRefresh, useCookie)
+	h.writeSession(w, r, http.StatusOK, "refresh", user, access, newRefresh, useCookie)
 }
 
 // readRefreshToken takes the token from the JSON body or, if it is not there, from the cookie. The new
@@ -281,10 +285,10 @@ func readRefreshToken(w http.ResponseWriter, r *http.Request) (raw string, useCo
 	return raw, useCookie, true
 }
 
-// Logout revokes the refresh token and removes the cookie.
+// Logout ends the session: the refresh token and all access tokens stop working. It also removes the cookie.
 //
 //	@Summary		Log out
-//	@Description	Revokes the refresh token from the JSON body or the cookie and removes the cookie. Rate limit: 30 requests/minute per IP, shared with /api/refresh.
+//	@Description	Ends the session of the refresh token from the JSON body or the cookie: its access tokens stop working too. Removes the cookie. Rate limit: 60 requests/minute per IP, shared with /api/refresh.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -308,15 +312,18 @@ func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw != "" {
-		if err := DeleteRefreshToken(r.Context(), db.Conn, raw); err != nil {
-			util.LogErrorContext(r.Context(), "Error revoking refresh token on logout", err)
+		userID, err := h.accounts.EndSession(r.Context(), raw)
+		if err != nil {
+			util.LogErrorContext(r.Context(), "Error ending the session on logout", err)
 			writeError(w, http.StatusInternalServerError, "Could not log out; please try again")
 			return
 		}
-		util.LogInfoContext(r.Context(), "Refresh token revoked", "event", "logout", "ip", util.RequestIP(r))
+		if userID != "" {
+			util.LogInfoContext(r.Context(), "Session ended", "event", "logout", "user_id", userID, "ip", util.RequestIP(r))
+		}
 	}
 	if useCookie {
-		setRefreshCookie(w, "", -1)
+		h.setRefreshCookie(w, "", -1)
 	}
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(JSONResponse{Status: "ok"})

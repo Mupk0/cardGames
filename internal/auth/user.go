@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
@@ -73,7 +72,7 @@ func CheckPasswordHash(password, hash string) bool {
 // Spaces around the username and email are removed, so that look-alike accounts cannot be created.
 // Validates input, hashes the password, and stores the user in the database.
 // Returns the created User or an error if validation or database operation fails.
-func CreateUser(ctx context.Context, username, email, password string) (*User, error) {
+func (a *Accounts) CreateUser(ctx context.Context, username, email, password string) (*User, error) {
 	username = strings.TrimSpace(username)
 	email = strings.TrimSpace(email)
 	if err := util.ValidateUsername(username); err != nil {
@@ -104,9 +103,9 @@ func CreateUser(ctx context.Context, username, email, password string) (*User, e
 		PasswordHash: passwordHash,
 	}
 
-	ctx, cancel := db.WithTimeoutFrom(ctx)
+	ctx, cancel := a.db.WithTimeout(ctx)
 	defer cancel()
-	err = db.QueryRowContext(ctx, insertUserQuery, userID, username, emailPtr, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
+	err = a.conn.QueryRowContext(ctx, insertUserQuery, userID, username, emailPtr, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
@@ -155,12 +154,12 @@ func scanUserFromRow(row *sql.Row) (*User, error) {
 
 // GetUserByUsername retrieves a user from the database by username.
 // Returns the User or an error if the user is not found or database operation fails.
-func GetUserByUsername(ctx context.Context, dbConn *sql.DB, username string) (*User, error) {
-	ctx, cancel := db.WithTimeoutFrom(ctx)
+func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*User, error) {
+	ctx, cancel := a.db.WithTimeout(ctx)
 	defer cancel()
 
 	query := selectUserFields + ` WHERE username = $1`
-	row := dbConn.QueryRowContext(ctx, query, username)
+	row := a.conn.QueryRowContext(ctx, query, username)
 	user, err := scanUserFromRow(row)
 	if err != nil {
 		// Don't include the username in the error message to avoid leaking
@@ -172,12 +171,12 @@ func GetUserByUsername(ctx context.Context, dbConn *sql.DB, username string) (*U
 
 // GetUserByID retrieves a user from the database by user ID.
 // Returns the User or an error if the user is not found or database operation fails.
-func GetUserByID(ctx context.Context, dbConn *sql.DB, userID string) (*User, error) {
-	ctx, cancel := db.WithTimeoutFrom(ctx)
+func (a *Accounts) GetUserByID(ctx context.Context, userID string) (*User, error) {
+	ctx, cancel := a.db.WithTimeout(ctx)
 	defer cancel()
 
 	query := selectUserFields + ` WHERE id = $1`
-	row := dbConn.QueryRowContext(ctx, query, userID)
+	row := a.conn.QueryRowContext(ctx, query, userID)
 	user, err := scanUserFromRow(row)
 	if err != nil {
 		return nil, fmt.Errorf("get user by ID (userID=%s): %w", userID, err)
@@ -197,8 +196,8 @@ var ErrInvalidCredentials = errors.New("invalid credentials")
 // Returns an error with generic message "invalid credentials" if authentication fails
 // (to prevent username enumeration attacks).
 // Uses cached user lookup to reduce database queries.
-func AuthenticateUser(ctx context.Context, dbConn *sql.DB, username, password string) (*User, error) {
-	user, err := GetUserByUsernameCached(ctx, dbConn, strings.TrimSpace(username))
+func (a *Accounts) AuthenticateUser(ctx context.Context, username, password string) (*User, error) {
+	user, err := a.GetUserByUsernameCached(ctx, strings.TrimSpace(username))
 	if err != nil {
 		if !errors.Is(err, errUserNotFound) {
 			return nil, fmt.Errorf("authenticate user: %w", err)
@@ -210,39 +209,39 @@ func AuthenticateUser(ctx context.Context, dbConn *sql.DB, username, password st
 	if !CheckPasswordHash(password, user.PasswordHash) {
 		return nil, ErrInvalidCredentials
 	}
-	upgradePasswordHash(ctx, dbConn, user, password)
+	a.upgradePasswordHash(ctx, user, password)
 
 	return user, nil
 }
 
 // upgradePasswordHash replaces a hash made with a lower cost. A failure does not prevent the login.
-func upgradePasswordHash(ctx context.Context, dbConn *sql.DB, user *User, password string) {
+func (a *Accounts) upgradePasswordHash(ctx context.Context, user *User, password string) {
 	if cost, err := bcrypt.Cost([]byte(user.PasswordHash)); err != nil || cost >= bcryptCost {
 		return
 	}
 	hash, err := HashPassword(password)
 	if err == nil {
-		ctx, cancel := db.WithTimeoutFrom(ctx)
+		ctx, cancel := a.db.WithTimeout(ctx)
 		defer cancel()
 		// The old hash in the condition protects a password that was changed in the meantime.
-		_, err = dbConn.ExecContext(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3`, hash, user.ID, user.PasswordHash)
+		_, err = a.conn.ExecContext(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3`, hash, user.ID, user.PasswordHash)
 	}
 	if err != nil {
 		util.LogErrorContext(ctx, "Could not upgrade the password hash", err, "user_id", user.ID)
 		return
 	}
-	InvalidateUserCache(user.ID)
+	a.InvalidateUserCache(user.ID)
 }
 
 // GetUserIDFromPlayerID retrieves the user_id associated with a player_id.
 // This is used to link game players to user accounts for statistics tracking.
 // Returns the user_id or an error if the player has no associated user.
-func GetUserIDFromPlayerID(ctx context.Context, dbConn *sql.DB, playerID string) (string, error) {
-	ctx, cancel := db.WithTimeoutFrom(ctx)
+func (a *Accounts) GetUserIDFromPlayerID(ctx context.Context, playerID string) (string, error) {
+	ctx, cancel := a.db.WithTimeout(ctx)
 	defer cancel()
 
 	var userID sql.NullString
-	err := dbConn.QueryRowContext(ctx, `SELECT user_id FROM players WHERE id = $1`, playerID).Scan(&userID)
+	err := a.conn.QueryRowContext(ctx, `SELECT user_id FROM players WHERE id = $1`, playerID).Scan(&userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", fmt.Errorf("get user ID from player ID: player %s not found", playerID)

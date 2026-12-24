@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -23,6 +24,10 @@ type Config struct {
 	HTTPSOnly               bool          // The site is served over HTTPS (by a proxy): send HSTS and mark cookies as Secure
 	AllowedOrigins          []string      // Allowed CORS origins
 	QueryTimeout            time.Duration // Database query timeout (default: 10s)
+	DBMaxOpenConns          int           // Maximum number of database connections (default: 25)
+	DBMaxIdleConns          int           // Connections kept open when idle (default: DBMaxOpenConns)
+	DBConnMaxLifetime       time.Duration // Age at which a database connection is replaced (default: 30m, 0 = never)
+	CookieSameSite          http.SameSite // SameSite of the refresh cookie (default: Strict)
 	MaxRequestBodySize      int64         // Maximum request body size in bytes (default: 1MB)
 	ReconnectGracePeriod    time.Duration // Time allowed for reconnection before removing from lobby (default: 5s)
 	WebSocketWriteWait      time.Duration // Time allowed to write a message to peer (default: 10s)
@@ -34,6 +39,7 @@ type Config struct {
 	WSMessageBurst      int
 	// Max concurrent WebSocket connections per client IP (0 = unlimited). Shared NAT may hit one IP — tune carefully.
 	WSMaxConnPerIP int
+	WSCompression  bool // Compress large outgoing messages (default: true)
 	// Access and refresh token lifetimes
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
@@ -63,6 +69,19 @@ func isPlaintextRemoteDB(dbURL string) bool {
 
 // getenvFunc resolves one environment variable by key (e.g. os.Getenv).
 type getenvFunc func(key string) string
+
+// envInt reads a whole number that is not less than minimum.
+func envInt(getenv getenvFunc, key string, def, minimum int) (int, error) {
+	v := strings.TrimSpace(getenv(key))
+	if v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < minimum {
+		return 0, fmt.Errorf("invalid %s: must be a whole number, at least %d, got: %s", key, minimum, v)
+	}
+	return n, nil
+}
 
 // loadConfigFromEnv builds configuration from getenv. It returns an error when
 // values are invalid (same conditions LoadConfig previously panicked on).
@@ -142,6 +161,34 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		}
 	}
 
+	dbMaxOpen, err := envInt(getenv, "DB_MAX_OPEN_CONNS", 25, 1)
+	if err != nil {
+		return nil, err
+	}
+	dbMaxIdle, err := envInt(getenv, "DB_MAX_IDLE_CONNS", dbMaxOpen, 0)
+	if err != nil {
+		return nil, err
+	}
+	dbLifetime, err := envInt(getenv, "DB_CONN_MAX_LIFETIME", 30*60, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	httpsOnly := envBool(getenv("HTTPS_ONLY"))
+	sameSite := http.SameSiteStrictMode
+	switch v := strings.ToLower(strings.TrimSpace(getenv("COOKIE_SAMESITE"))); v {
+	case "", "strict":
+	case "lax":
+		sameSite = http.SameSiteLaxMode
+	case "none":
+		if !httpsOnly {
+			return nil, fmt.Errorf("COOKIE_SAMESITE=none requires HTTPS_ONLY=true: browsers reject such cookies without Secure")
+		}
+		sameSite = http.SameSiteNoneMode
+	default:
+		return nil, fmt.Errorf("invalid COOKIE_SAMESITE: must be strict, lax or none, got: %s", v)
+	}
+
 	maxRequestBodySize := int64(1024 * 1024)
 	if sizeEnv := getenv("MAX_REQUEST_BODY_SIZE"); sizeEnv != "" {
 		if sizeBytes, err := strconv.ParseInt(sizeEnv, 10, 64); err == nil && sizeBytes > 0 {
@@ -204,6 +251,8 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		}
 	}
 
+	wsCompression := strings.TrimSpace(getenv("WS_COMPRESSION"))
+
 	accessTTL := 15 * time.Minute
 	if v := strings.TrimSpace(getenv("ACCESS_TOKEN_TTL")); v != "" {
 		if sec, err := strconv.Atoi(v); err == nil && sec > 0 {
@@ -225,7 +274,12 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		JWTSecret:               jwtSecret,
 		JWTSecretPrevious:       jwtSecretPrevious,
 		TrustedProxies:          trustedProxies,
-		HTTPSOnly:               envBool(getenv("HTTPS_ONLY")),
+		HTTPSOnly:               httpsOnly,
+		CookieSameSite:          sameSite,
+		DBMaxOpenConns:          dbMaxOpen,
+		DBMaxIdleConns:          dbMaxIdle,
+		DBConnMaxLifetime:       time.Duration(dbLifetime) * time.Second,
+		WSCompression:           wsCompression == "" || envBool(wsCompression),
 		AllowedOrigins:          allowedOrigins,
 		QueryTimeout:            queryTimeout,
 		MaxRequestBodySize:      maxRequestBodySize,

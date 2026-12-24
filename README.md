@@ -52,7 +52,7 @@
 
 - Go **1.27.5** или новее (см. `go.mod`); более старая версия с настройками по умолчанию скачает нужную сама
 - PostgreSQL **12+**; `setup.sh` ожидает роль `postgres` с паролем `postgres`
-- Node.js и npm для веб-клиента (в CI используется Node 20)
+- Node.js и npm для веб-клиента (в CI используется Node 24)
 
 Отдельно ставить [golang-migrate](https://github.com/golang-migrate/migrate) не нужно: `make migrate` запускает его через `go run` (при первом запуске нужна сеть).
 
@@ -141,7 +141,7 @@ make build
 - `GET /live` — процесс работает, `GET /ready` (или `/health`) — отвечает и БД.
 - `POST /api/register`, `POST /api/login` — в ответе поля `token` (access JWT), `refresh_token`, `user_id`, `username`.
 - `POST /api/refresh` — тело `{"refresh_token":"..."}` или cookie, новая пара токенов.
-- `POST /api/logout` — отзывает refresh-токен.
+- `POST /api/logout` — завершает сессию: refresh-токен и access JWT перестают действовать.
 - `POST /api/ws-ticket` — одноразовый тикет для WebSocket.
 
 Игра и лобби — **только через WebSocket** `GET /ws` с одноразовым тикетом `?ticket=...` (браузер) или access JWT в заголовке `Authorization: Bearer ...`. Подробности и коды закрытия сокета — в **`docs/API.md`**.

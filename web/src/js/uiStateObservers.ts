@@ -18,9 +18,8 @@ export function initUIStateObservers() {
     }, true);
     
     // Observe authentication state
-    uiObservers.observe('authToken', (token) => {
-        const isLoggedIn = !!token;
-        // Update auth UI when auth token changes
+    uiObservers.observe('playerId', (playerId) => {
+        const isLoggedIn = !!playerId;
         updateAuthUI(isLoggedIn);
     }, true);
     

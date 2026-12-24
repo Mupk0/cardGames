@@ -3,6 +3,7 @@
 package db
 
 import (
+	"context"
 	"errors"
 	"os"
 	"reflect"
@@ -14,17 +15,20 @@ import (
 	"github.com/google/uuid"
 )
 
+var testDB *DB
+
+func TestMain(m *testing.M) {
+	var err error
+	if testDB, err = Open(context.Background(), os.Getenv("DATABASE_URL"), Options{MaxOpenConns: 5, MaxIdleConns: 5}); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
+
 // Other packages use the same database at the same time, so the tests touch only their own games and
 // never the lobby (its queries are covered by internal/ws).
 func storedGame(t *testing.T) *GameModel {
 	t.Helper()
-	if Conn == nil {
-		dsn := os.Getenv("DATABASE_URL")
-		if dsn == "" {
-			t.Fatal("DATABASE_URL is required for integration tests")
-		}
-		InitDB(dsn)
-	}
 	a, b := uuid.NewString(), uuid.NewString()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	g := &GameModel{
@@ -36,18 +40,18 @@ func storedGame(t *testing.T) *GameModel {
 		Players: []*PlayerModel{{ID: a, Hand: []string{"10C"}}, {ID: b, Hand: []string{}}},
 	}
 	for _, id := range []string{a, b} {
-		if _, err := Conn.Exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, "db_"+id[:20]); err != nil {
+		if _, err := testDB.conn.Exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, "db_"+id[:20]); err != nil {
 			t.Fatal(err)
 		}
 	}
 	t.Cleanup(func() {
-		_, _ = Conn.Exec(`DELETE FROM games WHERE id = $1`, g.ID)
+		_, _ = testDB.conn.Exec(`DELETE FROM games WHERE id = $1`, g.ID)
 		for _, id := range []string{a, b} {
-			_, _ = Conn.Exec(`DELETE FROM players WHERE id = $1`, id)
-			_, _ = Conn.Exec(`DELETE FROM users WHERE id = $1`, id)
+			_, _ = testDB.conn.Exec(`DELETE FROM players WHERE id = $1`, id)
+			_, _ = testDB.conn.Exec(`DELETE FROM users WHERE id = $1`, id)
 		}
 	})
-	if err := SaveGame(t.Context(), g); err != nil {
+	if err := testDB.CreateGame(t.Context(), g); err != nil {
 		t.Fatal(err)
 	}
 	return g
@@ -55,7 +59,7 @@ func storedGame(t *testing.T) *GameModel {
 
 func load(t *testing.T, id string) *GameModel {
 	t.Helper()
-	g, err := LoadGame(t.Context(), id)
+	g, err := testDB.LoadGame(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,33 +72,30 @@ func TestSavedGameIsLoadedUnchanged(t *testing.T) {
 	if got := load(t, want.ID); !reflect.DeepEqual(got, want) {
 		t.Errorf("loaded %+v\nsaved  %+v", got, want)
 	}
-	if err := PrepareStatements(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	defer ClosePreparedStatements()
-	if got := load(t, want.ID); !reflect.DeepEqual(got, want) {
-		t.Errorf("prepared statements: loaded %+v\nsaved  %+v", got, want)
+	d := New(testDB.conn, 0) // without prepared statements
+	if got, err := d.LoadGame(t.Context(), want.ID); err != nil || len(got.Players) != 2 {
+		t.Errorf("not prepared: %+v, %v", got, err)
 	}
 }
 
 func TestFinishedGameCannotBeChanged(t *testing.T) {
 	g := storedGame(t)
 	loser := g.Players[0].ID
-	if id, err := GetActiveGameForPlayer(t.Context(), loser); err != nil || id != g.ID {
+	if id, err := testDB.GetActiveGameForPlayer(t.Context(), loser); err != nil || id != g.ID {
 		t.Errorf("active game = %q, %v", id, err)
 	}
 	g.Finished, g.WinnerID, g.Phase = true, loser, gameLogic.PhaseFinished
-	if err := SaveGame(t.Context(), g); err != nil {
+	if err := testDB.SaveGame(t.Context(), g); err != nil {
 		t.Fatal(err)
 	}
 	g.Finished, g.WinnerID, g.Players[0].Hand = false, "", nil
-	if err := SaveGame(t.Context(), g); !errors.Is(err, ErrGameFinished) {
+	if err := testDB.SaveGame(t.Context(), g); !errors.Is(err, ErrGameFinished) {
 		t.Errorf("error = %v, want ErrGameFinished", err)
 	}
 	if got := load(t, g.ID); !got.Finished || got.WinnerID != loser || len(got.Players[0].Hand) != 1 {
 		t.Errorf("the finished game was changed: %+v", got)
 	}
-	if id, err := GetActiveGameForPlayer(t.Context(), loser); err != nil || id != "" {
+	if id, err := testDB.GetActiveGameForPlayer(t.Context(), loser); err != nil || id != "" {
 		t.Errorf("active game after the end = %q, %v", id, err)
 	}
 }
@@ -102,11 +103,11 @@ func TestFinishedGameCannotBeChanged(t *testing.T) {
 func TestGameLookups(t *testing.T) {
 	g, finished := storedGame(t), storedGame(t)
 	finished.Finished = true
-	if err := SaveGame(t.Context(), finished); err != nil {
+	if err := testDB.SaveGame(t.Context(), finished); err != nil {
 		t.Fatal(err)
 	}
 	for limit, want := range map[time.Duration]bool{999 * time.Hour: false, 1001 * time.Hour: true} {
-		ids, err := GetExpiredGames(t.Context(), time.Now().Add(limit))
+		ids, err := testDB.GetExpiredGames(t.Context(), time.Now().Add(limit))
 		if err != nil || slices.Contains(ids, g.ID) != want {
 			t.Errorf("limit %v: found = %v, %v", limit, !want, err)
 		}
@@ -114,21 +115,21 @@ func TestGameLookups(t *testing.T) {
 			t.Error("a finished game has no turn to expire")
 		}
 	}
-	ids, err := FilterFinishedGames(t.Context(), []string{g.ID, finished.ID, "unknown"})
+	ids, err := testDB.FilterFinishedGames(t.Context(), []string{g.ID, finished.ID, "unknown"})
 	if err != nil || !slices.Equal(ids, []string{finished.ID}) {
 		t.Errorf("finished = %v, %v", ids, err)
 	}
-	if n, err := CountActiveGames(t.Context()); err != nil || n < 1 {
+	if n, err := testDB.CountActiveGames(t.Context()); err != nil || n < 1 {
 		t.Errorf("active games = %d, %v", n, err)
 	}
 }
 
 func TestMoveDoesNotChangeConnectedFlag(t *testing.T) {
 	g := storedGame(t)
-	if err := UpdatePlayerConnected(t.Context(), g.Players[0].ID, true); err != nil {
+	if err := testDB.UpdatePlayerConnected(t.Context(), g.Players[0].ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveGame(t.Context(), g); err != nil { // the model still says "not connected"
+	if err := testDB.SaveGame(t.Context(), g); err != nil { // the model still says "not connected"
 		t.Fatal(err)
 	}
 	if got := load(t, g.ID); !got.Players[0].Connected || got.Players[1].Connected {

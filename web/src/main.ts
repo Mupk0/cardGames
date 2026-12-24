@@ -93,12 +93,12 @@ window.addEventListener("load", () => {
   initUIStateObservers();
   initFormValidation();
   initDragAndDrop();
-  updateAuthUI(!!state.authToken);
-  void restoreSession();
+  updateAuthUI(!!state.playerId);
+  restoreSession();
 });
 
 document.addEventListener("visibilitychange", async () => {
-  if (!document.hidden && state.authToken && state.socket) {
+  if (!document.hidden && state.playerId && state.socket) {
     if (state.socket.readyState === WebSocket.CLOSED || state.socket.readyState === WebSocket.CLOSING) {
       const { log } = await import("./js/utils");
       log("🔄 Connection lost, attempting to reconnect...");

@@ -22,11 +22,20 @@ type Conn struct {
 	writeWait time.Duration
 }
 
+// minCompressedSize is the size from which a message is compressed, if the connection supports it. For
+// shorter ones the gain is not worth the processor time.
+const minCompressedSize = 512
+
 func (c *Conn) write(b []byte) error {
+	return c.locked(len(b), func() error { return c.socket.WriteMessage(websocket.TextMessage, b) })
+}
+
+func (c *Conn) locked(size int, send func() error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	_ = c.socket.SetWriteDeadline(time.Now().Add(c.writeWait))
-	return c.socket.WriteMessage(websocket.TextMessage, b)
+	c.socket.EnableWriteCompression(size >= minCompressedSize)
+	return send()
 }
 
 // SendError sends an error message through this very connection, even if it has already been replaced.
@@ -194,8 +203,14 @@ func (h *Hub) Broadcast(ctx context.Context, msg any) {
 		util.LogErrorContext(ctx, "Error marshaling broadcast message", err)
 		return
 	}
+	// Compressed only once for all connections
+	prepared, err := websocket.NewPreparedMessage(websocket.TextMessage, b)
+	if err != nil {
+		util.LogErrorContext(ctx, "Error preparing broadcast message", err)
+		return
+	}
 	for playerID, c := range h.snapshot() {
-		if err := c.write(b); err != nil {
+		if err := c.locked(len(b), func() error { return c.socket.WritePreparedMessage(prepared) }); err != nil {
 			util.LogErrorContext(ctx, "Error writing broadcast message", err, "player_id", playerID)
 			// OnBroken may broadcast as well, so it must not delay the other players.
 			go h.OnBroken(playerID, c.ID)

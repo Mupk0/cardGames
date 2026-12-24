@@ -80,7 +80,7 @@ const docTemplate = `{
         },
         "/api/logout": {
             "post": {
-                "description": "Revokes the refresh token from the JSON body or the cookie and removes the cookie. Rate limit: 30 requests/minute per IP, shared with /api/refresh.",
+                "description": "Ends the session of the refresh token from the JSON body or the cookie: its access tokens stop working too. Removes the cookie. Rate limit: 60 requests/minute per IP, shared with /api/refresh.",
                 "consumes": [
                     "application/json"
                 ],
@@ -137,7 +137,7 @@ const docTemplate = `{
         },
         "/api/refresh": {
             "post": {
-                "description": "Exchanges a refresh token for a new pair of tokens; the old refresh token stops working. Rate limit: 30 requests/minute per IP.",
+                "description": "Exchanges a refresh token for a new pair of tokens; the old refresh token stops working. Rate limit: 60 requests/minute per IP.",
                 "consumes": [
                     "application/json"
                 ],

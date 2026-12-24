@@ -79,11 +79,12 @@ async function requestTicket(): Promise<TicketResult> {
 
 /** Like requestTicket, but renews an expired session once. */
 async function requestTicketWithRefresh(): Promise<TicketResult> {
-  const result = await requestTicket();
+  // There is no access token after a page reload
+  const result = state.authToken ? await requestTicket() : "unauthorized";
   if (result !== "unauthorized") {
     return result;
   }
-  log("🔒 Access token rejected — attempting refresh");
+  log("🔒 No valid access token — refreshing the session");
   const refreshed = await refreshSession();
   if (refreshed === "renewed") {
     return requestTicket();
@@ -105,13 +106,13 @@ function endExpiredSession(): void {
 }
 
 function scheduleReconnect(): void {
-  if (!state.authToken || state.sessionExpired) {
+  if (!state.playerId || state.sessionExpired) {
     return;
   }
   retryConnection(
     () => {
       if (
-        state.authToken &&
+        state.playerId &&
         !state.sessionExpired &&
         (!state.socket || state.socket.readyState === WebSocket.CLOSED)
       ) {
@@ -129,8 +130,8 @@ function scheduleReconnect(): void {
 }
 
 export async function connectWebSocket(): Promise<void> {
-  if (!state.authToken) {
-    log("⚠️ Cannot connect: no authentication token");
+  if (!state.playerId) {
+    log("⚠️ Cannot connect: not signed in");
     return;
   }
 
@@ -160,7 +161,7 @@ export async function connectWebSocket(): Promise<void> {
   } finally {
     requestingTicket = false;
   }
-  if (!state.authToken) {
+  if (!state.playerId) {
     return; // logged out meanwhile
   }
   if (state.playerId !== playerId) {
@@ -226,11 +227,11 @@ export async function connectWebSocket(): Promise<void> {
     }
 
     if (event.code === 4003) {
-      log("🔒 Session ended: signed in elsewhere (4003)");
+      log("🔒 Session ended: logged out or signed in elsewhere (4003)");
       resetRetryState();
       state.sessionExpired = true;
       handleErrorCentralized(
-        new Error("You signed in from another device. This session has ended."),
+        new Error("This session has ended: you logged out or signed in elsewhere."),
         ErrorCategory.AUTHENTICATION,
         ErrorSeverity.HIGH,
         { closeCode: event.code, reason: event.reason },

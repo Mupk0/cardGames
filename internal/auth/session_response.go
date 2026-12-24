@@ -14,23 +14,25 @@ const (
 	refreshCookiePath = "/api"
 )
 
-// secureCookies adds the Secure attribute to the refresh cookie (see InitSecureCookies).
-var secureCookies bool
-
-// InitSecureCookies must be called with true when the site is served over HTTPS only.
-func InitSecureCookies(secure bool) {
-	secureCookies = secure
+// CookieOptions configures the refresh cookie.
+type CookieOptions struct {
+	Secure bool // the site is served over HTTPS only
+	// SameSite is Strict by default. None allows a client on another site and requires Secure; other sites
+	// still cannot use the cookie, see isJSONRequest.
+	SameSite http.SameSite
 }
 
-func setRefreshCookie(w http.ResponseWriter, value string, maxAge int) {
+func (h *Handlers) setRefreshCookie(w http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     refreshCookieName,
 		Value:    value,
 		Path:     refreshCookiePath,
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		Secure:   secureCookies,
-		SameSite: http.SameSiteStrictMode,
+		Secure:   h.cookies.Secure,
+		SameSite: h.cookies.SameSite,
+		// Browsers that block third-party cookies accept those bound to the site of the client.
+		Partitioned: h.cookies.SameSite == http.SameSiteNoneMode,
 	})
 }
 
@@ -48,14 +50,14 @@ func writeError(w http.ResponseWriter, code int, message string) {
 
 // writeSession sends a new pair of tokens. With useCookie the refresh token goes only to an HttpOnly
 // cookie, so that scripts on the page cannot read it.
-func writeSession(w http.ResponseWriter, r *http.Request, code int, event string, user *User, access, refresh string, useCookie bool) {
+func (h *Handlers) writeSession(w http.ResponseWriter, r *http.Request, code int, event string, user *User, access, refresh string, useCookie bool) {
 	data := map[string]interface{}{
 		"token":    access,
 		"user_id":  user.ID,
 		"username": user.Username,
 	}
 	if useCookie {
-		setRefreshCookie(w, refresh, int(refreshTokenTTL/time.Second))
+		h.setRefreshCookie(w, refresh, int(h.accounts.refreshTTL/time.Second))
 	} else {
 		data["refresh_token"] = refresh
 	}

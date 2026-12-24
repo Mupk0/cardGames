@@ -13,6 +13,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/google/uuid"
 )
 
 // table is a game prepared for a rule test: hearts are trumps, both players are connected.
@@ -655,5 +656,35 @@ func TestFinishedGameCannotBeOverwritten(t *testing.T) {
 	}
 	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != attacker {
 		t.Fatalf("finished=%v loser=%q: stale save changed the result", g.Finished, g.WinnerID)
+	}
+}
+
+// TestGameEndedElsewhere: the service remembers the player's game, but it was finished by another process.
+func TestGameEndedElsewhere(t *testing.T) {
+	ctx := context.Background()
+	old := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
+	old.play(old.attacker, "6S", "")
+	g := old.load()
+	if len(g.PendingAttacks) != 1 {
+		t.Fatalf("the move was not made: %+v", g)
+	}
+	g.Finished = true
+	if err := repo.SaveGame(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	next := *g
+	next.ID, next.Finished, next.PendingAttacks = "it-"+uuid.NewString(), false, nil
+	next.Players = []*db.PlayerModel{{ID: old.attacker, Hand: []string{"6C", "9C"}}, {ID: old.defender, Hand: []string{"7C"}}}
+	if err := repo.CreateGame(ctx, &next); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { deleteGame(next.ID) })
+	old.play(old.attacker, "6C", "")
+	got, err := repo.LoadGame(ctx, next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PendingAttacks) != 1 {
+		t.Errorf("the move in the new game was not made: %+v", got)
 	}
 }

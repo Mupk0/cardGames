@@ -26,7 +26,7 @@ function toInt(value: number | string | undefined): number {
 }
 
 export function loadUserStats() {
-    if (!state.authToken) {
+    if (!state.playerId) {
         log("⚠️ Could load stats without auth");
         return;
     }
@@ -196,7 +196,7 @@ export function toggleSearch() {
 }
 
 async function startConnectWebSocket() {
-    if (!state.authToken) {
+    if (!state.playerId) {
         showWarning(t("lobby.loginFirst"));
         return;
     }
@@ -261,7 +261,7 @@ export function stopSearch() {
 export async function rejoinGame() {
     // Prevent double-submission
     return preventDoubleSubmission('rejoinGame', async () => {
-        if (!state.authToken) {
+        if (!state.playerId) {
             showWarning(t("lobby.loginFirst"));
             return;
         }

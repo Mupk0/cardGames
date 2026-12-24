@@ -16,7 +16,7 @@ import (
 type GameRepository interface {
 	// LoadGame returns a copy that the caller may change.
 	LoadGame(ctx context.Context, gameID string) (*db.GameModel, error)
-	// SaveGame creates or updates a game. Saving over a finished game returns db.ErrGameFinished.
+	// SaveGame updates a game. Saving over a finished game returns db.ErrGameFinished.
 	SaveGame(ctx context.Context, game *db.GameModel) error
 	// FinishGame is SaveGame for a finished game. Player statistics are updated together with it or not
 	// at all; an empty loserID means a draw, which does not change them.
@@ -62,6 +62,9 @@ type Service struct {
 	states struct {
 		sync.Mutex
 		byID map[string]*GameState
+		// gameOf holds the unfinished games of players by player ID, so that a move needs no search. A game
+		// may have ended in another process, so check the loaded game before using it.
+		gameOf map[string]string
 	}
 	// locks holds one mutex per game that is being used right now
 	locks struct {
@@ -69,7 +72,7 @@ type Service struct {
 		byID map[string]*gameLock
 	}
 	// timeoutSlots limits how many expired games are handled at once, so that players' actions always have
-	// free database connections (see db.ConnectionPoolMaxOpen).
+	// free database connections (see DB_MAX_OPEN_CONNS).
 	timeoutSlots chan struct{}
 
 	timeoutCheckerOnce, cleanupOnce sync.Once
@@ -86,6 +89,7 @@ func New(cfg Config) *Service {
 		timeoutSlots: make(chan struct{}, 8),
 	}
 	s.states.byID = make(map[string]*GameState)
+	s.states.gameOf = make(map[string]string)
 	s.locks.byID = make(map[string]*gameLock)
 	return s
 }

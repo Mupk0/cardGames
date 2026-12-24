@@ -47,7 +47,6 @@ func main() {
 	cfg := util.LoadConfig()
 
 	util.SetTrustedProxies(cfg.TrustedProxies)
-	auth.InitSecureCookies(cfg.HTTPSOnly)
 
 	// Initialize JWT with secrets, TTLs, and key IDs for access tokens
 	jwt, err := auth.NewJWTService(auth.JWTOptions{
@@ -61,9 +60,6 @@ func main() {
 		util.LogError("Invalid JWT configuration", err)
 		os.Exit(1)
 	}
-
-	// Refresh token lifetime for opaque tokens
-	auth.InitRefreshTTL(cfg.RefreshTokenTTL)
 
 	util.LogInfo("WebSocket configuration initialized",
 		"reconnect_grace_period", cfg.ReconnectGracePeriod,
@@ -84,25 +80,29 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Initialize database
-	db.InitDB(cfg.DatabaseURL)
-
-	// Initialize database query timeout
-	db.InitQueryTimeout(cfg.QueryTimeout)
-	util.LogInfo("Database query timeout configured", "timeout", cfg.QueryTimeout)
-
-	prepCtx, prepCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	if err := db.PrepareStatements(prepCtx); err != nil {
-		prepCancel()
-		util.LogError("Failed to prepare database statements", err)
+	openCtx, openCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	database, err := db.Open(openCtx, cfg.DatabaseURL, db.Options{
+		MaxOpenConns:    cfg.DBMaxOpenConns,
+		MaxIdleConns:    cfg.DBMaxIdleConns,
+		ConnMaxLifetime: cfg.DBConnMaxLifetime,
+		QueryTimeout:    cfg.QueryTimeout,
+	})
+	openCancel()
+	if err != nil {
+		util.LogError("Failed to initialize the database", err)
 		os.Exit(1)
 	}
-	prepCancel()
-	defer db.ClosePreparedStatements()
-	util.LogInfo("Database prepared statements ready")
+	defer func() { _ = database.Close() }()
+	util.LogInfo("Database connection established",
+		"max_open_connections", cfg.DBMaxOpenConns,
+		"max_idle_connections", cfg.DBMaxIdleConns,
+		"conn_max_lifetime", cfg.DBConnMaxLifetime,
+		"query_timeout", cfg.QueryTimeout,
+	)
+	accounts := auth.NewAccounts(database, cfg.RefreshTokenTTL)
 
 	// Reset all connections on server startup
-	if err := db.ResetAllConnections(); err != nil {
+	if err := database.ResetAllConnections(context.Background()); err != nil {
 		util.LogWarn("Failed to reset connections", "error", err)
 	}
 
@@ -119,15 +119,17 @@ func main() {
 		MessagesPerSec:       cfg.WSMaxMessagesPerSec,
 		MessageBurst:         cfg.WSMessageBurst,
 		MaxConnPerIP:         cfg.WSMaxConnPerIP,
-	}, jwt, store.Postgres{})
+		Compression:          cfg.WSCompression,
+	}, jwt, store.NewPostgres(database, accounts))
 	wsServer.StartWorkers()
 
-	// Delete expired refresh tokens periodically
-	auth.StartRefreshTokenCleanup(appCtx)
+	accounts.StartCleanup(appCtx)
+	// Logins and logouts handled by other server processes
+	go accounts.ListenSessions(appCtx, cfg.DatabaseURL)
 
 	// Create rate limiters
 	authRateLimiter := util.NewRateLimiter(5, time.Minute)     // register / login
-	refreshRateLimiter := util.NewRateLimiter(30, time.Minute) // refresh endpoint
+	refreshRateLimiter := util.NewRateLimiter(60, time.Minute) // refresh / logout; every page load refreshes the session
 
 	mux := http.NewServeMux()
 
@@ -135,13 +137,13 @@ func main() {
 	mux.Handle("/swagger/", httpSwagger.WrapHandler)
 
 	// Health checks
-	ready := readyHandler(db.Conn.PingContext)
+	ready := readyHandler(database.Conn().PingContext)
 	mux.HandleFunc("/live", liveHandler)
 	mux.HandleFunc("/ready", ready)
 	mux.HandleFunc("/health", ready)
 
 	// Public auth endpoints with rate limiting
-	authHandlers := auth.NewHandlers(jwt)
+	authHandlers := auth.NewHandlers(accounts, jwt, auth.CookieOptions{Secure: cfg.HTTPSOnly, SameSite: cfg.CookieSameSite})
 	authHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(authHandlers.Register))
 	mux.Handle("/api/register", authHandler)
 
@@ -186,7 +188,7 @@ func main() {
 		IdleTimeout:       2 * time.Minute,
 	}
 
-	telemetry.RegisterGauges(wsServer.ConnectionCount, db.CountActiveGames)
+	telemetry.RegisterGauges(wsServer.ConnectionCount, database.CountActiveGames)
 	metricsServer := startMetricsServer(cfg.MetricsAddr)
 
 	// Graceful shutdown

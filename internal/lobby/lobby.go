@@ -27,8 +27,7 @@ func (s *Service) TryStartGames() ([]string, error) {
 	s.startGameMutex.Lock()
 	defer s.startGameMutex.Unlock()
 
-	ctx, cancel := db.WithTimeout()
-	defer cancel()
+	ctx := context.Background() // games are started completely even during shutdown
 
 	var started []string
 	now := time.Now()
@@ -135,7 +134,7 @@ func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB strin
 		}
 	}
 
-	if err := s.repo.SaveGame(ctx, gameState); err != nil {
+	if err := s.repo.CreateGame(ctx, gameState); err != nil {
 		return "", fmt.Errorf("failed to save game: %w", err)
 	}
 	telemetry.GamesStarted.Inc()

@@ -15,11 +15,15 @@ import (
 
 var (
 	conns = &fakeConns{inboxes: make(map[string]*inbox)}
-	svc   = New(Config{
+	svc   = newTestService()
+)
+
+func newTestService() *Service {
+	return New(Config{
 		Repo: repo, Players: repo, Connections: conns,
 		Tasks: tasks.NewGroup(context.Background()), TurnTimeout: 30 * time.Second,
 	})
-)
+}
 
 // fakeConns keeps the messages sent to connected players instead of a WebSocket.
 type fakeConns struct {
@@ -108,7 +112,7 @@ func createGame(t *testing.T, attackerHand, defenderHand, deck []string) (gameID
 	attacker, defender = createUser(t), createUser(t)
 	gameID = "it-" + uuid.NewString()
 	now := time.Now().UTC()
-	err := repo.SaveGame(context.Background(), &db.GameModel{
+	err := repo.CreateGame(context.Background(), &db.GameModel{
 		ID: gameID, TrumpCard: "2H", Phase: gameLogic.PhaseAttack, Deck: deck,
 		CurrentPlayerID: attacker, AttackerID: attacker, DefenderID: defender,
 		StartTime: now, TurnStartTime: now,

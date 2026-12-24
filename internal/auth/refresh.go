@@ -12,42 +12,39 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/google/uuid"
 )
 
 // ErrInvalidRefreshToken means that the client has to sign in again.
 var ErrInvalidRefreshToken = errors.New("invalid refresh token")
 
-var refreshTokenTTL = 168 * time.Hour
-
-// InitRefreshTTL sets refresh token lifetime for newly issued tokens.
-func InitRefreshTTL(d time.Duration) {
-	if d > 0 {
-		refreshTokenTTL = d
-	}
+// execer is a connection pool or a transaction.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// RefreshTokenTTL returns the configured refresh token lifetime.
-func RefreshTokenTTL() time.Duration {
-	return refreshTokenTTL
+func hashRefreshToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
 // CreateRefreshToken inserts a new refresh token and returns the raw secret (show once to client).
-func CreateRefreshToken(ctx context.Context, db *sql.DB, userID string) (raw string, err error) {
+func (a *Accounts) CreateRefreshToken(ctx context.Context, userID string) (raw string, err error) {
+	ctx, cancel := a.db.WithTimeout(ctx)
+	defer cancel()
+	return a.insertRefreshToken(ctx, a.conn, userID)
+}
+
+func (a *Accounts) insertRefreshToken(ctx context.Context, e execer, userID string) (raw string, err error) {
 	rawBytes := make([]byte, 32)
 	if _, err := rand.Read(rawBytes); err != nil {
 		return "", fmt.Errorf("refresh token entropy: %w", err)
 	}
 	raw = base64.RawURLEncoding.EncodeToString(rawBytes)
-	sum := sha256.Sum256([]byte(raw))
-	hashHex := hex.EncodeToString(sum[:])
-
-	id := uuid.New().String()
-	expires := time.Now().UTC().Add(refreshTokenTTL)
-
-	_, err = db.ExecContext(ctx,
+	_, err = e.ExecContext(ctx,
 		`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)`,
-		id, userID, hashHex, expires,
+		uuid.New().String(), userID, hashRefreshToken(raw), time.Now().UTC().Add(a.refreshTTL),
 	)
 	if err != nil {
 		return "", fmt.Errorf("insert refresh token: %w", err)
@@ -56,14 +53,14 @@ func CreateRefreshToken(ctx context.Context, db *sql.DB, userID string) (raw str
 }
 
 // RotateRefreshToken validates raw, deletes that row, and issues a new refresh token (rotation).
-func RotateRefreshToken(ctx context.Context, db *sql.DB, raw string) (userID string, newRaw string, err error) {
+func (a *Accounts) RotateRefreshToken(ctx context.Context, raw string) (userID string, newRaw string, err error) {
 	if raw == "" {
 		return "", "", fmt.Errorf("%w: empty", ErrInvalidRefreshToken)
 	}
-	sum := sha256.Sum256([]byte(raw))
-	hashHex := hex.EncodeToString(sum[:])
+	ctx, cancel := a.db.WithTimeout(ctx)
+	defer cancel()
 
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := a.conn.BeginTx(ctx, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -73,7 +70,7 @@ func RotateRefreshToken(ctx context.Context, db *sql.DB, raw string) (userID str
 	var exp time.Time
 	err = tx.QueryRowContext(ctx,
 		`DELETE FROM refresh_tokens WHERE token_hash = $1 RETURNING user_id, expires_at`,
-		hashHex,
+		hashRefreshToken(raw),
 	).Scan(&uid, &exp)
 	if err == sql.ErrNoRows {
 		return "", "", fmt.Errorf("%w: unknown or already used", ErrInvalidRefreshToken)
@@ -85,7 +82,7 @@ func RotateRefreshToken(ctx context.Context, db *sql.DB, raw string) (userID str
 		return "", "", fmt.Errorf("%w: expired", ErrInvalidRefreshToken)
 	}
 
-	newRaw, err = createRefreshTokenTx(ctx, tx, uid)
+	newRaw, err = a.insertRefreshToken(ctx, tx, uid)
 	if err != nil {
 		return "", "", err
 	}
@@ -95,37 +92,52 @@ func RotateRefreshToken(ctx context.Context, db *sql.DB, raw string) (userID str
 	return uid, newRaw, nil
 }
 
-func createRefreshTokenTx(ctx context.Context, tx *sql.Tx, userID string) (raw string, err error) {
-	rawBytes := make([]byte, 32)
-	if _, err := rand.Read(rawBytes); err != nil {
-		return "", err
-	}
-	raw = base64.RawURLEncoding.EncodeToString(rawBytes)
-	sum := sha256.Sum256([]byte(raw))
-	hashHex := hex.EncodeToString(sum[:])
-	id := uuid.New().String()
-	expires := time.Now().UTC().Add(refreshTokenTTL)
-	_, err = tx.ExecContext(ctx,
-		`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)`,
-		id, userID, hashHex, expires,
-	)
-	if err != nil {
-		return "", fmt.Errorf("insert refresh token: %w", err)
-	}
-	return raw, nil
-}
-
-// RevokeAllRefreshTokensForUser removes all refresh tokens for a user (e.g. password change — optional).
-func RevokeAllRefreshTokensForUser(ctx context.Context, db *sql.DB, userID string) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE user_id = $1`, userID)
+// RevokeAllRefreshTokensForUser removes all refresh tokens of a user.
+func (a *Accounts) RevokeAllRefreshTokensForUser(ctx context.Context, userID string) error {
+	ctx, cancel := a.db.WithTimeout(ctx)
+	defer cancel()
+	_, err := a.conn.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE user_id = $1`, userID)
 	return err
 }
 
-// DeleteRefreshToken revokes one refresh token. An unknown token is not an error.
-func DeleteRefreshToken(ctx context.Context, db *sql.DB, raw string) error {
-	sum := sha256.Sum256([]byte(raw))
-	if _, err := db.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE token_hash = $1`, hex.EncodeToString(sum[:])); err != nil {
-		return fmt.Errorf("delete refresh token: %w", err)
+// EndSession revokes a refresh token together with the access tokens of the same session. It returns ""
+// if the token is unknown: it has already been used, revoked or replaced by a newer login.
+func (a *Accounts) EndSession(ctx context.Context, raw string) (userID string, err error) {
+	ctx, cancel := a.db.WithTimeout(ctx)
+	defer cancel()
+	userID, _, err = a.changeSession(ctx, `WITH t AS (
+			DELETE FROM refresh_tokens WHERE token_hash = $1 RETURNING user_id
+		), u AS (
+			UPDATE users SET auth_session_id = auth_session_id + 1, updated_at = now() FROM t WHERE users.id = t.user_id
+			RETURNING users.id, users.auth_session_id
+		)`+notifySession, hashRefreshToken(raw))
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
 	}
-	return nil
+	if err != nil {
+		return "", fmt.Errorf("end session: %w", err)
+	}
+	return userID, nil
+}
+
+func (a *Accounts) cleanupExpiredRefreshTokens(ctx context.Context) {
+	n, err := a.DeleteExpiredRefreshTokens(ctx)
+	if err != nil {
+		util.LogWarn("Could not delete expired refresh tokens", "error", err)
+		return
+	}
+	if n > 0 {
+		util.LogInfo("Deleted expired refresh tokens", "count", n)
+	}
+}
+
+// DeleteExpiredRefreshTokens removes refresh tokens that can no longer be used and returns their number.
+func (a *Accounts) DeleteExpiredRefreshTokens(ctx context.Context) (int64, error) {
+	ctx, cancel := a.db.WithTimeout(ctx)
+	defer cancel()
+	res, err := a.conn.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE expires_at < $1`, time.Now().UTC())
+	if err != nil {
+		return 0, fmt.Errorf("delete expired refresh tokens: %w", err)
+	}
+	return res.RowsAffected()
 }

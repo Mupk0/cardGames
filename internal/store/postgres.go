@@ -10,29 +10,42 @@ import (
 	"github.com/Mupk0/cardsGo/internal/db"
 )
 
-// Postgres uses the connection opened with db.InitDB.
-type Postgres struct{}
-
-// LoadGame implements play.GameRepository.
-func (Postgres) LoadGame(ctx context.Context, gameID string) (*db.GameModel, error) {
-	return db.LoadGame(ctx, gameID)
+// Postgres stores games, the lobby and accounts in one database.
+type Postgres struct {
+	db       *db.DB
+	accounts *auth.Accounts
 }
 
-// SaveGame implements play.GameRepository and lobby.LobbyRepository.
-func (Postgres) SaveGame(ctx context.Context, game *db.GameModel) error {
-	return db.SaveGame(ctx, game)
+// NewPostgres combines the parts of the store.
+func NewPostgres(database *db.DB, accounts *auth.Accounts) *Postgres {
+	return &Postgres{db: database, accounts: accounts}
+}
+
+// LoadGame implements play.GameRepository.
+func (p *Postgres) LoadGame(ctx context.Context, gameID string) (*db.GameModel, error) {
+	return p.db.LoadGame(ctx, gameID)
+}
+
+// CreateGame implements lobby.LobbyRepository.
+func (p *Postgres) CreateGame(ctx context.Context, game *db.GameModel) error {
+	return p.db.CreateGame(ctx, game)
+}
+
+// SaveGame implements play.GameRepository.
+func (p *Postgres) SaveGame(ctx context.Context, game *db.GameModel) error {
+	return p.db.SaveGame(ctx, game)
 }
 
 // FinishGame implements play.GameRepository: the game and the statistics are written in one transaction.
-func (Postgres) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
+func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
 	if loserID == "" {
-		return db.SaveGame(ctx, game)
+		return p.db.SaveGame(ctx, game)
 	}
 	var userIDs []string
-	err := db.SaveGameWith(ctx, game, func(tx *sql.Tx) error {
+	err := p.db.SaveGameWith(ctx, game, func(tx *sql.Tx) error {
 		playerIDs := make([]string, 0, len(game.Players))
-		for _, p := range game.Players {
-			playerIDs = append(playerIDs, p.ID)
+		for _, player := range game.Players {
+			playerIDs = append(playerIDs, player.ID)
 		}
 		var err error
 		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, playerIDs, loserID)
@@ -42,57 +55,57 @@ func (Postgres) FinishGame(ctx context.Context, game *db.GameModel, loserID stri
 		return err
 	}
 	for _, id := range userIDs {
-		auth.InvalidateUserCache(id)
+		p.accounts.InvalidateUserCache(id)
 	}
 	return nil
 }
 
 // GetActiveGameForPlayer implements play.GameRepository and lobby.LobbyRepository.
-func (Postgres) GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error) {
-	return db.GetActiveGameForPlayer(ctx, playerID)
+func (p *Postgres) GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error) {
+	return p.db.GetActiveGameForPlayer(ctx, playerID)
 }
 
 // GetExpiredGames implements play.GameRepository.
-func (Postgres) GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error) {
-	return db.GetExpiredGames(ctx, startedBefore)
+func (p *Postgres) GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error) {
+	return p.db.GetExpiredGames(ctx, startedBefore)
 }
 
 // FilterFinishedGames implements play.GameRepository.
-func (Postgres) FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error) {
-	return db.FilterFinishedGames(ctx, gameIDs)
+func (p *Postgres) FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error) {
+	return p.db.FilterFinishedGames(ctx, gameIDs)
 }
 
 // LobbyUpsert implements lobby.LobbyRepository.
-func (Postgres) LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
-	return db.LobbyUpsert(ctx, playerID, ready)
+func (p *Postgres) LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
+	return p.db.LobbyUpsert(ctx, playerID, ready)
 }
 
 // LobbyList implements lobby.LobbyRepository.
-func (Postgres) LobbyList(ctx context.Context) ([]db.LobbyEntry, error) {
-	return db.LobbyList(ctx)
+func (p *Postgres) LobbyList(ctx context.Context) ([]db.LobbyEntry, error) {
+	return p.db.LobbyList(ctx)
 }
 
 // LobbyRemove implements lobby.LobbyRepository.
-func (Postgres) LobbyRemove(ctx context.Context, playerID string) error {
-	return db.LobbyRemove(ctx, playerID)
+func (p *Postgres) LobbyRemove(ctx context.Context, playerID string) error {
+	return p.db.LobbyRemove(ctx, playerID)
 }
 
 // UpdatePlayerConnected implements lobby.LobbyRepository.
-func (Postgres) UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error {
-	return db.UpdatePlayerConnected(ctx, playerID, connected)
+func (p *Postgres) UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error {
+	return p.db.UpdatePlayerConnected(ctx, playerID, connected)
 }
 
 // UserOfPlayer implements lobby.Users.
-func (Postgres) UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {
-	userID, err := auth.GetUserIDFromPlayerIDCached(ctx, db.GetConn(), playerID)
+func (p *Postgres) UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {
+	userID, err := p.accounts.GetUserIDFromPlayerIDCached(ctx, playerID)
 	if err != nil {
 		return nil, err
 	}
-	return auth.GetUserByIDCached(ctx, db.GetConn(), userID)
+	return p.accounts.GetUserByIDCached(ctx, userID)
 }
 
 // Username implements play.Players. If the user is not found, it returns the player ID.
-func (p Postgres) Username(ctx context.Context, playerID string) string {
+func (p *Postgres) Username(ctx context.Context, playerID string) string {
 	user, err := p.UserOfPlayer(ctx, playerID)
 	if err != nil {
 		return playerID
@@ -101,11 +114,11 @@ func (p Postgres) Username(ctx context.Context, playerID string) string {
 }
 
 // User implements ws.Accounts.
-func (Postgres) User(ctx context.Context, userID string) (*auth.User, error) {
-	return auth.GetUserByIDCached(ctx, db.GetConn(), userID)
+func (p *Postgres) User(ctx context.Context, userID string) (*auth.User, error) {
+	return p.accounts.GetUserByIDCached(ctx, userID)
 }
 
 // ValidateAccessSession implements ws.Accounts.
-func (Postgres) ValidateAccessSession(ctx context.Context, userID string, sessionID int64) error {
-	return auth.ValidateAccessSession(ctx, db.Conn, userID, sessionID)
+func (p *Postgres) ValidateAccessSession(ctx context.Context, userID string, sessionID int64) error {
+	return p.accounts.ValidateAccessSession(ctx, userID, sessionID)
 }

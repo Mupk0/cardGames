@@ -129,8 +129,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'Revokes the refresh token from the JSON body or the cookie and
-        removes the cookie. Rate limit: 30 requests/minute per IP, shared with /api/refresh.'
+      description: 'Ends the session of the refresh token from the JSON body or the
+        cookie: its access tokens stop working too. Removes the cookie. Rate limit:
+        60 requests/minute per IP, shared with /api/refresh.'
       parameters:
       - description: Refresh token, if it is not in the cookie
         in: body
@@ -168,7 +169,7 @@ paths:
       consumes:
       - application/json
       description: 'Exchanges a refresh token for a new pair of tokens; the old refresh
-        token stops working. Rate limit: 30 requests/minute per IP.'
+        token stops working. Rate limit: 60 requests/minute per IP.'
       parameters:
       - description: Refresh token
         in: body

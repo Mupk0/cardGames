@@ -112,6 +112,7 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     stateManager.reset();
     vi.clearAllMocks();
     MockWebSocket.last = null;
+    state.playerId = "p1";
     state.authToken = "tok";
     mocks.fetch.mockReset().mockImplementation(async () => ticketResponse());
     void connectWebSocket();
@@ -177,6 +178,18 @@ describe("connectWebSocket (mocked WebSocket)", () => {
       expect(mocks.logout).not.toHaveBeenCalled();
     });
 
+    it("gets an access token first after a page reload", async () => {
+      state.authToken = "";
+      mocks.refreshSession.mockImplementation(async () => {
+        expect(mocks.fetch).not.toHaveBeenCalled();
+        state.authToken = "new";
+        return "renewed";
+      });
+      await connectWebSocket();
+      expect(mocks.fetch).toHaveBeenCalledTimes(1);
+      expect(MockWebSocket.last).toBeTruthy();
+    });
+
     it("logs out if the session cannot be renewed", async () => {
       mocks.fetch.mockResolvedValue(new Response("{}", { status: 401 }));
       mocks.refreshSession.mockResolvedValue("rejected");
@@ -194,7 +207,7 @@ describe("connectWebSocket (mocked WebSocket)", () => {
 
     it("does not connect if the user logged out meanwhile", async () => {
       const connecting = connectWebSocket();
-      state.authToken = "";
+      state.playerId = state.authToken = "";
       await connecting;
       expect(MockWebSocket.last).toBeNull();
     });

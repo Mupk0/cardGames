@@ -48,6 +48,10 @@ docker compose exec -T postgres pg_dump -U postgres -Fc cardgame > cardgame.dump
 
 Соберите `make build`, примените `make migrate` и запускайте `./server` из каталога, где лежит `web/dist`. Обязательные в production переменные — в [API.md](API.md#переменные-окружения).
 
+## Соединения с БД
+
+Сервер держит до `DB_MAX_OPEN_CONNS` (25) соединений и ещё одно для уведомлений о сессиях. Сумма по всем серверам должна быть меньше `max_connections` PostgreSQL (по умолчанию 100). Если под нагрузкой растёт `db_client_operation_duration_seconds_count{db_operation_name="sql.conn.prepare"}`, соединения открываются заново: увеличьте `DB_MAX_IDLE_CONNS`.
+
 ## Проверки состояния
 
 | Адрес | Что значит `200` | Для чего |

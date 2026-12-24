@@ -31,7 +31,7 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 		s.games.Pickup(ctx, playerID)
 	case "give_up":
 		if s.games.GiveUp(ctx, playerID) {
-			s.lobby.Broadcast(ctx) // ratings have changed
+			s.lobby.Broadcast() // ratings have changed
 		}
 	case "get_game_state":
 		s.games.RequestState(ctx, playerID, m.String("game_id"))

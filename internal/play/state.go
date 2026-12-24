@@ -61,7 +61,13 @@ func (s *Service) inMemory(gameID string) *GameState {
 func (s *Service) clearGameState(gameID string) {
 	s.states.Lock()
 	defer s.states.Unlock()
+	s.forgetGame(gameID)
+}
+
+// forgetGame must be called with s.states locked.
+func (s *Service) forgetGame(gameID string) {
 	delete(s.states.byID, gameID)
+	maps.DeleteFunc(s.states.gameOf, func(_, id string) bool { return id == gameID })
 }
 
 // rulesState returns the position of a stored game. It shares no hands and no table with the model, so
@@ -91,22 +97,48 @@ func applyRulesState(gm *db.GameModel, st *gameLogic.State) {
 }
 
 // lockPlayerGame finds the player's active game, locks it (see lockGame) and loads it. If there is no
-// active game, it returns nil and there is nothing to unlock.
+// active game, it returns nil and there is nothing to unlock. The game may have finished while the lock
+// was awaited, so check Finished.
 func (s *Service) lockPlayerGame(ctx context.Context, playerID string) (gameState *db.GameModel, gameID string, unlock func()) {
-	gameID, err := s.ActiveGame(ctx, playerID)
-	if err != nil || gameID == "" {
-		return nil, "", nil
+	s.states.Lock()
+	known := s.states.gameOf[playerID]
+	s.states.Unlock()
+	if known != "" {
+		if gameState, unlock = s.lockAndLoad(ctx, playerID, known); gameState != nil && !gameState.Finished {
+			return gameState, known, unlock
+		}
 	}
 
-	unlock = s.lockGame(gameID)
-	gameState, err = s.repo.LoadGame(ctx, gameID)
+	gameID, err := s.ActiveGame(ctx, playerID)
+	if err != nil || gameID == "" {
+		return gameState, known, unlock // the known game if it has finished
+	}
+	if gameState != nil {
+		unlock()
+	}
+	gameState, unlock = s.lockAndLoad(ctx, playerID, gameID)
+	return gameState, gameID, unlock
+}
+
+// lockAndLoad locks and loads a game of the player and remembers it until it is finished. If loading
+// fails, it returns nil and the game is not locked.
+func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*db.GameModel, func()) {
+	unlock := s.lockGame(gameID)
+	gameState, err := s.repo.LoadGame(ctx, gameID)
 	if err != nil {
 		unlock()
 		util.LogErrorContext(ctx, "Error loading the player's game", err, "player_id", playerID, "game_id", gameID)
-		return nil, "", nil
+		return nil, nil
 	}
-
-	return gameState, gameID, unlock
+	if gameState.Finished {
+		s.clearGameState(gameID)
+		return gameState, unlock
+	}
+	s.inMemory(gameID) // lets the periodic cleanup find the game
+	s.states.Lock()
+	s.states.gameOf[playerID] = gameID
+	s.states.Unlock()
+	return gameState, unlock
 }
 
 // finishGame marks the game as finished and saves it together with player statistics in a single

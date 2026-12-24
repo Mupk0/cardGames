@@ -4,6 +4,7 @@ package auth
 
 import (
 	"bytes"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -11,14 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"golang.org/x/crypto/bcrypt"
 )
 
 // send calls the handler like a browser: with a content type and, if set, the refresh cookie.
 func send(h http.HandlerFunc, contentType, body, cookie string) *httptest.ResponseRecorder {
-	initTestDB()
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 	if cookie != "" {
@@ -62,10 +61,13 @@ func TestRefreshCookie(t *testing.T) {
 		t.Errorf("the refresh token is visible to scripts: %s", rec.Body)
 	}
 
-	InitSecureCookies(true)
-	rec = send(testHandlers.Refresh, jsonType, `{}`, first.Value)
-	InitSecureCookies(false)
+	secure := NewHandlers(testAccounts, testJWT, CookieOptions{Secure: true})
+	rec = send(secure.Refresh, jsonType, `{}`, first.Value)
 	second := refreshCookie(t, rec)
+	var access struct{ Data session }
+	if err := json.Unmarshal(rec.Body.Bytes(), &access); err != nil || accessError(access.Data.Token) != nil {
+		t.Errorf("access token: %v, %s", err, rec.Body)
+	}
 	if rec.Code != http.StatusOK || second.Value == first.Value || !second.Secure {
 		t.Errorf("refresh: %d, cookie %+v", rec.Code, second)
 	}
@@ -86,6 +88,9 @@ func TestRefreshCookie(t *testing.T) {
 	rec = send(testHandlers.Logout, jsonType, `{}`, second.Value)
 	if c := refreshCookie(t, rec); rec.Code != http.StatusOK || c.MaxAge >= 0 {
 		t.Errorf("logout: %d, cookie %+v", rec.Code, c)
+	}
+	if accessError(access.Data.Token) == nil {
+		t.Error("the access token works after the logout")
 	}
 	if n := countRefreshTokens(t, s.UserID); n != 0 {
 		t.Errorf("%d refresh tokens left after logout", n)
@@ -145,13 +150,13 @@ func TestLoginUpgradesPasswordHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	setHash := func() {
-		if _, err := db.Conn.Exec(`UPDATE users SET password_hash = $1 WHERE id = $2`, string(weak), s.UserID); err != nil {
+		if _, err := testAccounts.conn.Exec(`UPDATE users SET password_hash = $1 WHERE id = $2`, string(weak), s.UserID); err != nil {
 			t.Fatal(err)
 		}
-		InvalidateUserCache(s.UserID)
+		testAccounts.InvalidateUserCache(s.UserID)
 	}
 	storedCost := func() int {
-		user, err := GetUserByID(t.Context(), db.Conn, s.UserID)
+		user, err := testAccounts.GetUserByID(t.Context(), s.UserID)
 		if err != nil {
 			t.Fatal(err)
 		}

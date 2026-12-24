@@ -366,7 +366,7 @@ func TestDisconnectIsFinalizedAfterGracePeriod(t *testing.T) {
 }
 
 func TestOriginCheck(t *testing.T) {
-	check := newUpgrader([]string{"https://game.example"}).CheckOrigin
+	check := newUpgrader([]string{"https://game.example"}, false).CheckOrigin
 	for origin, want := range map[string]bool{
 		"": true, "https://game.example": true, "http://server.local": true, "https://evil.example": false,
 	} {
@@ -374,6 +374,34 @@ func TestOriginCheck(t *testing.T) {
 		r.Header.Set("Origin", origin)
 		if got := check(r); got != want {
 			t.Errorf("origin %q: %v, want %v", origin, got, want)
+		}
+	}
+}
+
+func TestCompression(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		cfg := testConfig
+		cfg.Compression = enabled
+		repo := storetest.NewMemory()
+		_, url := startServer(t, cfg, repo)
+		token, err := testJWT.GenerateToken(repo.AddUser(1500), "test", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dialer := websocket.Dialer{EnableCompression: true}
+		c, resp, err := dialer.Dial(url, http.Header{"Authorization": {"Bearer " + token}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+		if got := strings.Contains(resp.Header.Get("Sec-Websocket-Extensions"), "permessage-deflate"); got != enabled {
+			t.Errorf("enabled = %v, negotiated = %v", enabled, got)
+		}
+		send(t, c, `{"type":"get_user_info"}`)
+		readUntil(t, c, "user_info", func(m lobbyMessage) bool { return m.Type == "user_info" })
+		if enabled { // a few bytes that become more than the limit
+			send(t, c, `{"type":"`+strings.Repeat("a", 50*int(cfg.MaxMessageSize))+`"}`)
+			wantClosed(t, c, websocket.CloseMessageTooBig)
 		}
 	}
 }

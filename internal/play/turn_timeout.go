@@ -40,9 +40,7 @@ func (s *Service) runTurnTimeoutChecker() {
 // checkAllGamesForTimeout starts handling of all expired turns. It does not wait for the results, so a
 // slow game delays neither the others nor the next check.
 func (s *Service) checkAllGamesForTimeout() {
-	ctx, cancel := db.WithTimeout()
-	defer cancel()
-
+	ctx := context.Background() // each query has its own time limit
 	gameIDs, err := s.repo.GetExpiredGames(ctx, time.Now().Add(-s.turnTimeout))
 	if err != nil {
 		util.LogWarnContext(ctx, "Error getting expired games for timeout check", "error", err)
@@ -57,9 +55,7 @@ func (s *Service) checkAllGamesForTimeout() {
 		}
 		s.tasks.Go(func() {
 			defer func() { <-s.timeoutSlots }()
-			ctx, cancel := db.WithTimeout()
-			defer cancel()
-			ctx, span := telemetry.StartSpan(ctx, "turn timeout")
+			ctx, span := telemetry.StartSpan(context.Background(), "turn timeout")
 			defer span.End()
 			s.checkGameTimeout(ctx, gameID)
 		})

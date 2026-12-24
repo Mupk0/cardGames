@@ -101,7 +101,7 @@ func TestBackgroundWorkers(t *testing.T) {
 
 		finishedID := "it-" + uuid.NewString()
 		s.inMemory(finishedID)
-		if err := repo.SaveGame(ctx, &db.GameModel{ID: finishedID, Finished: true}); err != nil {
+		if err := repo.CreateGame(ctx, &db.GameModel{ID: finishedID, Finished: true}); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(5 * time.Minute)

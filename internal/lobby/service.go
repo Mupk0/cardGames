@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
@@ -20,7 +22,8 @@ type LobbyRepository interface {
 	UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error
 	// GetActiveGameForPlayer returns "" if the player has no unfinished game.
 	GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error)
-	SaveGame(ctx context.Context, game *db.GameModel) error
+	// CreateGame saves a new game.
+	CreateGame(ctx context.Context, game *db.GameModel) error
 }
 
 // Users provides names and statistics of players.
@@ -58,6 +61,9 @@ type Service struct {
 
 	startGameMutex sync.Mutex // prevents concurrent game starts
 	matchmakerOnce sync.Once
+
+	updateScheduled atomic.Bool // a lobby_update is going to be sent
+	updateMutex     sync.Mutex  // keeps the updates in order: an older list must not arrive last
 }
 
 // New creates a service. The periodic matchmaking is started separately.
@@ -72,7 +78,7 @@ func (s *Service) Join(ctx context.Context, playerID string) {
 	} else {
 		util.LogInfoContext(ctx, "Player joined lobby", "player_id", playerID)
 	}
-	s.Broadcast(ctx)
+	s.Broadcast()
 	s.startMatchesSoon()
 }
 
@@ -93,7 +99,7 @@ func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
 	if err := s.repo.LobbyUpsert(ctx, playerID, ready); err != nil {
 		util.LogErrorContext(ctx, "Error updating lobby status", err, "player_id", playerID, "ready", ready)
 	}
-	s.Broadcast(ctx)
+	s.Broadcast()
 	// Try to start game if enough players are ready
 	s.startMatchesSoon()
 }
@@ -106,7 +112,7 @@ func (s *Service) Leave(ctx context.Context, playerID string) {
 		util.LogInfoContext(ctx, "Player left lobby", "player_id", playerID)
 	}
 	s.SetConnected(ctx, playerID, false)
-	s.Broadcast(ctx)
+	s.Broadcast()
 }
 
 // Drop removes a player whose connection is lost, so that they are not matched while disconnected.
@@ -116,7 +122,7 @@ func (s *Service) Drop(ctx context.Context, playerID string) {
 		return
 	}
 	util.LogInfoContext(ctx, "Player removed from lobby immediately on disconnect", "player_id", playerID)
-	s.Broadcast(ctx)
+	s.Broadcast()
 }
 
 // SetConnected stores whether the player is connected.
@@ -126,8 +132,31 @@ func (s *Service) SetConnected(ctx context.Context, playerID string, connected b
 	}
 }
 
-// Broadcast sends the current lobby state to all connected players.
-func (s *Service) Broadcast(ctx context.Context) {
+// updateDelay joins changes of the lobby that follow each other into one lobby_update.
+const updateDelay = 150 * time.Millisecond
+
+// Broadcast sends the lobby state to all connected players soon. Changes made in the meantime are
+// included, so calling it again before that costs nothing.
+func (s *Service) Broadcast() {
+	if s.updateScheduled.Swap(true) {
+		return
+	}
+	ctx := s.tasks.Context()
+	s.tasks.Go(func() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(updateDelay):
+		}
+		// Before reading the list: a change made after that needs another update
+		s.updateScheduled.Store(false)
+		s.sendUpdate(ctx)
+	})
+}
+
+func (s *Service) sendUpdate(ctx context.Context) {
+	s.updateMutex.Lock()
+	defer s.updateMutex.Unlock()
 	players, err := s.playerList(ctx)
 	if err != nil {
 		util.LogWarnContext(ctx, "Error loading the lobby for lobby_update", "error", err)

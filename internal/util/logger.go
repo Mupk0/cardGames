@@ -11,30 +11,28 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-var (
-	// Logger is the global-structured logger instance
-	Logger *slog.Logger
-)
+// Logger is the global structured logger. It exists from the start, because the first records may be
+// written concurrently.
+var Logger, _ = newLogger()
 
-// InitLogger initializes the global structured logger.
-// It uses JSON output in production and text output in development. LOG_LEVEL is debug, info, warn or
-// error.
+// InitLogger applies the current environment and reports an invalid LOG_LEVEL.
 func InitLogger() {
-	level, levelErr := parseLogLevel(os.Getenv("LOG_LEVEL"))
-	opts := &slog.HandlerOptions{Level: level}
-
-	// Check if we're in development mode
-	env := os.Getenv("ENV")
-	if env == "" || env == "development" {
-		// Use text handler for development (more readable)
-		Logger = slog.New(slog.NewTextHandler(os.Stdout, opts))
-	} else {
-		// Use JSON handler for production (better for log aggregation)
-		Logger = slog.New(slog.NewJSONHandler(os.Stdout, opts))
-	}
+	var levelErr error
+	Logger, levelErr = newLogger()
 	if levelErr != nil {
 		LogWarn("Invalid LOG_LEVEL, using info", "error", levelErr)
 	}
+}
+
+// newLogger uses JSON output in production and text output in development. LOG_LEVEL is debug, info, warn
+// or error.
+func newLogger() (*slog.Logger, error) {
+	level, err := parseLogLevel(os.Getenv("LOG_LEVEL"))
+	opts := &slog.HandlerOptions{Level: level}
+	if env := os.Getenv("ENV"); env == "" || env == "development" {
+		return slog.New(slog.NewTextHandler(os.Stdout, opts)), err
+	}
+	return slog.New(slog.NewJSONHandler(os.Stdout, opts)), err
 }
 
 // parseLogLevel returns the info level for an empty or invalid value.
@@ -52,34 +50,22 @@ func parseLogLevel(value string) (slog.Level, error) {
 
 // LogError logs an error with context.
 func LogError(msg string, err error, fields ...any) {
-	if Logger == nil {
-		InitLogger()
-	}
 	allFields := append(fields, "error", err.Error())
 	Logger.Error(msg, allFields...)
 }
 
 // LogInfo logs an info message with fields.
 func LogInfo(msg string, fields ...any) {
-	if Logger == nil {
-		InitLogger()
-	}
 	Logger.Info(msg, fields...)
 }
 
 // LogWarn logs a warning message with fields.
 func LogWarn(msg string, fields ...any) {
-	if Logger == nil {
-		InitLogger()
-	}
 	Logger.Warn(msg, fields...)
 }
 
 // LogDebug logs a debug message with fields.
 func LogDebug(msg string, fields ...any) {
-	if Logger == nil {
-		InitLogger()
-	}
 	Logger.Debug(msg, fields...)
 }
 

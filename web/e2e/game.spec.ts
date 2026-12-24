@@ -5,8 +5,16 @@ test("register, log out and log in", async ({ browser }) => {
   const page = await openClient(browser);
   const username = await register(page);
 
-  await page.reload(); // the session survives
+  // The access token must not be stored where scripts can find it
+  expect(await page.evaluate(() => Object.keys(localStorage).sort())).not.toContain("authToken");
+
+  // The session survives a reload, also when it interrupts the refresh of the previous one
+  for (const delay of [0, 5, 15, 30, 60]) {
+    await page.reload({ waitUntil: "load" });
+    await page.waitForTimeout(delay);
+  }
   await expect(page.locator("#currentUsername")).toHaveText(username);
+  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
 
   await page.locator("#logoutBtn").click();
   await expect(page.locator("#loginForm")).toBeVisible();
