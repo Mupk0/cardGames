@@ -314,9 +314,9 @@ func handleDefendPhase(ctx context.Context, playerID, card string, cardIndex int
 		return
 	}
 
-	// Check win condition
-	if player != nil && len(player.Hand) == 0 {
-		checkDurakWinCondition(ctx, gameState, gameID)
+	// Once the attack is beaten and hands are refilled, either player may be out of cards:
+	// the attacker as well, if they attacked with their last ones.
+	if allDefended && checkDurakWinCondition(ctx, gameState, gameID) {
 		return
 	}
 
@@ -405,7 +405,9 @@ func handlePickup(ctx context.Context, playerID string) {
 	}
 
 	// Check win condition
-	checkDurakWinCondition(ctx, gameState, gameID)
+	if checkDurakWinCondition(ctx, gameState, gameID) {
+		return
+	}
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
@@ -413,73 +415,41 @@ func handlePickup(ctx context.Context, playerID string) {
 	}
 }
 
-// declareDraw declares a draw when deck is empty, one player has no cards, and all attacks are covered
+// declareDraw finishes the game as a draw: the deck is empty and both players are out of cards.
 func declareDraw(ctx context.Context, gameState *db.GameModel, gameID string) {
-	util.LogInfo("Draw declared: deck empty, one player has no cards, all attacks covered", "game_id", gameID)
-
-	gameState.Finished = true
-	gameState.WinnerID = "" // Empty winner ID indicates a draw
-	gameState.CurrentPlayerID = ""
-	gameState.AttackerID = ""
-	gameState.DefenderID = ""
-	gameState.Phase = gameLogic.PhaseFinished
-
-	if err := persistGame(ctx, gameID, gameState); err != nil {
+	if err := finishGame(ctx, gameID, gameState, ""); err != nil {
 		util.LogError("Error saving draw game", err, "game_id", gameID)
 		return
 	}
-
-	// No statistics update for draws (no wins or losses)
-
-	// Clear game state from memory since game is finished
-	clearGameState(gameID)
-
-	// Broadcast final state
 	for _, p := range gameState.Players {
 		broadcastGameState(ctx, p.ID, gameID)
 	}
-
 	util.LogInfo("Draw game finished", "game_id", gameID)
 }
 
-// checkDurakWinCondition checks if game should end (only one player has cards left)
-func checkDurakWinCondition(ctx context.Context, gameState *db.GameModel, gameID string) {
+// checkDurakWinCondition ends the game if only one player still has cards: that player is the durak.
+// It returns true when the game is over and the caller has nothing left to broadcast.
+func checkDurakWinCondition(ctx context.Context, gameState *db.GameModel, gameID string) bool {
 	playersWithCards := 0
 	var loserID string
-
 	for _, p := range gameState.Players {
 		if len(p.Hand) > 0 {
 			playersWithCards++
 			loserID = p.ID
 		}
 	}
-
-	// If only one player has cards, they lose (are the durak)
-	if playersWithCards == 1 {
-		gameState.Finished = true
-		gameState.WinnerID = loserID // In Durak, "winner" is actually the loser (durak)
-		gameState.CurrentPlayerID = ""
-		gameState.AttackerID = ""
-		gameState.DefenderID = ""
-		gameState.Phase = gameLogic.PhaseFinished
-
-		if err := persistGame(ctx, gameID, gameState); err != nil {
-			util.LogError("Error saving finished game", err, "game_id", gameID, "loser_id", loserID)
-			return
-		}
-
-		// Update statistics: loser gets a loss, others get wins
-		// Note: In Durak, the "winner" is actually the loser (durak)
-		updatePlayerStatistics(gameState, loserID)
-
-		// Clear game state from memory since game is finished
-		clearGameState(gameID)
-
-		// Broadcast final state
-		for _, p := range gameState.Players {
-			broadcastGameState(ctx, p.ID, gameID)
-		}
+	if playersWithCards != 1 {
+		return false
 	}
+
+	if err := finishGame(ctx, gameID, gameState, loserID); err != nil {
+		util.LogError("Error saving finished game", err, "game_id", gameID, "loser_id", loserID)
+		return true
+	}
+	for _, p := range gameState.Players {
+		broadcastGameState(ctx, p.ID, gameID)
+	}
+	return true
 }
 
 // dealCardsToPlayers deals cards from the deck to all players until each has at least MinHandSize cards.

@@ -8,7 +8,7 @@
 - **`cmd/server/main.go`** — точка входа.
 - **`internal/db/db.go`** — слой базы данных.
 - **`internal/ws/*.go`** — WebSocket и игровая логика (`connection_handler.go`, `lobby_handler.go`, обработчики ходов, `turn_timeout.go`, `cleanup.go` и др.).
-- **`internal/auth/handlers.go`**, **`internal/auth/batch.go`** — аутентификация.
+- **`internal/auth/handlers.go`** — аутентификация.
 
 **Формат вывода:** при пустом `ENV` или `ENV` = `development` — **текст**; для остальных значений (например `production`) — **JSON**. См. `InitLogger` в `internal/util/logger.go`.
 

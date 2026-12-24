@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -158,10 +159,20 @@ func validateGameModelForPersistence(g *GameModel) error {
 	return nil
 }
 
+// ErrGameFinished is returned when saving a game that is already finished in the database.
+var ErrGameFinished = errors.New("game is already finished")
+
 // SaveGame saves or updates the complete game state including all players' hands.
+// A finished game is immutable: saving over it returns ErrGameFinished and changes nothing.
 // It uses a transaction to ensure atomicity. If the game already exists, it updates it.
 // This function also ensures players exist in the players table and links them to users.
 func SaveGame(ctx context.Context, game *GameModel) error {
+	return SaveGameWith(ctx, game, nil)
+}
+
+// SaveGameWith is SaveGame with an optional extra step that runs in the same transaction after the
+// game is written. If inTx fails, the game is not saved either.
+func SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) error) error {
 	if ctx == nil {
 		var cancel context.CancelFunc
 		ctx, cancel = WithTimeout()
@@ -238,7 +249,7 @@ func SaveGame(ctx context.Context, game *GameModel) error {
 		trumpCard = game.Deck[len(game.Deck)-1]
 	}
 
-	_, err = tx.ExecContext(ctx, `
+	res, err := tx.ExecContext(ctx, `
         INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, created_at, turn_start_time)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
         ON CONFLICT (id) DO UPDATE SET
@@ -258,9 +269,16 @@ func SaveGame(ctx context.Context, game *GameModel) error {
           finished = EXCLUDED.finished,
           turn_start_time = EXCLUDED.turn_start_time,
           updated_at = now()
+        WHERE NOT games.finished
     `, game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpCard, deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, lastDefendAttack, lastDefendCard, game.WinnerID, game.Finished, createdAtTime, turnStartTime)
 	if err != nil {
 		return fmt.Errorf("save game: insert/update game (gameID=%s): %w", game.ID, err)
+	}
+	// No row is written when a concurrent handler has already finished the game.
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("save game: rows affected (gameID=%s): %w", game.ID, err)
+	} else if n == 0 {
+		return fmt.Errorf("save game (gameID=%s): %w", game.ID, ErrGameFinished)
 	}
 
 	// Batch insert/update players and game_players for better performance
@@ -329,6 +347,12 @@ func SaveGame(ctx context.Context, game *GameModel) error {
 		_, err = tx.ExecContext(ctx, gpQuery, gpArgs...)
 		if err != nil {
 			return fmt.Errorf("save game: batch insert game_players (gameID=%s): %w", game.ID, err)
+		}
+	}
+
+	if inTx != nil {
+		if err := inTx(tx); err != nil {
+			return fmt.Errorf("save game: extra step (gameID=%s): %w", game.ID, err)
 		}
 	}
 

@@ -68,17 +68,18 @@ export function handleNewGame(gameId) {
 export function handleActiveGame(data) {
     if (data.data && data.data.game_id) {
         const gameId = data.data.game_id;
+        // On connect the server pushes game_state itself, so the game may already be on screen
+        const alreadyShown =
+            state.gameState.gameId === gameId &&
+            document.getElementById("gameSection")?.classList.contains("hidden") === false;
         log("🎮 Found active game: " + gameId);
 
         state.gameState.gameId = gameId;
         session.save();
         state.isSearchingForGame = false;
 
-        // Show active game notice
-        const activeGameNotice = document.getElementById("activeGameNotice");
-        if (activeGameNotice) {
-            activeGameNotice.classList.remove("hidden");
-        }
+        // Offer to rejoin unless the player is already in the game
+        document.getElementById("activeGameNotice")?.classList.toggle("hidden", alreadyShown);
 
         // Hide search button since we have an active game
         updateSearchButton({ text: "", hidden: true });

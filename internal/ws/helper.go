@@ -3,12 +3,13 @@ package ws
 
 import (
 	"context"
+	"database/sql"
 	"sync"
 	"time"
 
 	"github.com/example/cardgame-backend/internal/auth"
 	"github.com/example/cardgame-backend/internal/db"
-	"github.com/example/cardgame-backend/internal/rating"
+	gameLogic "github.com/example/cardgame-backend/internal/game"
 	"github.com/example/cardgame-backend/internal/util"
 	"github.com/gorilla/websocket"
 )
@@ -71,20 +72,6 @@ func sendErrorToPlayer(ctx context.Context, playerID string, message string) {
 		"type":    "error",
 		"message": message,
 	})
-}
-
-// broadcastGameStateIfActive loads the game and sends state only if it is still
-// in progress. Used after delays (e.g. reconnect) so a finished game is not
-// broadcast (and does not recreate in-memory game state).
-func broadcastGameStateIfActive(ctx context.Context, playerID, gameID string) {
-	if ctx.Err() != nil {
-		return
-	}
-	g, err := db.LoadGame(ctx, gameID)
-	if err != nil || g.Finished {
-		return
-	}
-	broadcastGameState(ctx, playerID, gameID)
 }
 
 // sendGameStateMessage sends a game state message using the optimized structure.
@@ -167,6 +154,12 @@ func getUsernameForPlayerID(playerID string) string {
 // the game finished), the supplied GameModel is saved as-is, which is the
 // correct behaviour: the game is over and only the final fields matter.
 func persistGame(ctx context.Context, gameID string, gm *db.GameModel) error {
+	snapshotGameState(gameID, gm)
+	return db.SaveGame(ctx, gm)
+}
+
+// snapshotGameState copies the in-memory table state, if any, into gm.
+func snapshotGameState(gameID string, gm *db.GameModel) {
 	gameStates.Lock()
 	gs := gameStates.states[gameID]
 	gameStates.Unlock()
@@ -188,8 +181,6 @@ func persistGame(ctx context.Context, gameID string, gm *db.GameModel) error {
 		gm.LastDefendAttack = lastDefendAttack
 		gm.LastDefendCard = lastDefendCard
 	}
-
-	return db.SaveGame(ctx, gm)
 }
 
 // clearGameState clears and removes the in-memory game state for a given game ID.
@@ -250,90 +241,41 @@ func ensureGameStateInitialized(gameID string, gameModel *db.GameModel) (*GameSt
 	return gs, false
 }
 
-// updatePlayerStatistics updates win/loss statistics for all players in a game.
-// loserID is the player who lost (gets a loss), all others get wins.
-// Uses batched updates for better performance.
-// For exactly two players, Elo rating deltas are applied from the pre-game ratings.
-func updatePlayerStatistics(gameState *db.GameModel, loserID string) {
-	// Collect all user ID mappings first
-	userIDMap := make(map[string]string) // playerID -> userID
-	for _, p := range gameState.Players {
-		userID, err := auth.GetUserIDFromPlayerIDCached(db.GetConn(), p.ID)
-		if err != nil {
-			util.LogError("Error getting user ID for player", err, "player_id", p.ID)
-			continue
+// finishGame marks the game as finished and saves it together with player statistics in a single
+// transaction, then drops the in-memory state. An empty loserID means a draw: statistics are unchanged.
+//
+// When several handlers finish the same game at once, only the first one succeeds; the others get
+// db.ErrGameFinished and must not broadcast a result.
+func finishGame(ctx context.Context, gameID string, gm *db.GameModel, loserID string) error {
+	gm.Finished = true
+	gm.WinnerID = loserID // In Durak, "winner" is actually the loser (durak)
+	gm.CurrentPlayerID = ""
+	gm.AttackerID = ""
+	gm.DefenderID = ""
+	gm.Phase = gameLogic.PhaseFinished
+	snapshotGameState(gameID, gm)
+	gm.PendingAttacks = []string{}
+
+	var userIDs []string
+	err := db.SaveGameWith(ctx, gm, func(tx *sql.Tx) error {
+		if loserID == "" {
+			return nil
 		}
-		userIDMap[p.ID] = userID
+		playerIDs := make([]string, 0, len(gm.Players))
+		for _, p := range gm.Players {
+			playerIDs = append(playerIDs, p.ID)
+		}
+		var err error
+		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, playerIDs, loserID)
+		return err
+	})
+	if err != nil {
+		return err
 	}
 
-	ratingDeltas := make(map[string]int)
-	if len(gameState.Players) == 2 {
-		var winnerPID, loserPID string
-		for _, p := range gameState.Players {
-			if p.ID == loserID {
-				loserPID = p.ID
-			} else {
-				winnerPID = p.ID
-			}
-		}
-		winUID, wok := userIDMap[winnerPID]
-		loseUID, lok := userIDMap[loserPID]
-		if wok && lok {
-			wUser, errW := auth.GetUserByIDCached(db.GetConn(), winUID)
-			lUser, errL := auth.GetUserByIDCached(db.GetConn(), loseUID)
-			if errW == nil && errL == nil {
-				dw, dl := rating.DeltasAfterMatch(
-					wUser.Rating, lUser.Rating,
-					wUser.Wins+wUser.Losses,
-					lUser.Wins+lUser.Losses,
-				)
-				ratingDeltas[winUID] = dw
-				ratingDeltas[loseUID] = dl
-			}
-		}
+	for _, id := range userIDs {
+		auth.InvalidateUserCache(id)
 	}
-
-	// Build batched update map
-	updates := make(map[string]auth.UserStatUpdate)
-	for _, p := range gameState.Players {
-		userID, exists := userIDMap[p.ID]
-		if !exists {
-			continue
-		}
-
-		rd := ratingDeltas[userID]
-		if p.ID == loserID {
-			updates[userID] = auth.UserStatUpdate{Wins: 0, Losses: 1, RatingDelta: rd}
-		} else {
-			updates[userID] = auth.UserStatUpdate{Wins: 1, Losses: 0, RatingDelta: rd}
-		}
-	}
-
-	// Perform batched update
-	if len(updates) > 0 {
-		if err := auth.BatchUpdateUserStats(db.GetConn(), updates); err != nil {
-			util.LogError("Error in batched stats update", err, "player_count", len(gameState.Players))
-			// Fallback to individual updates if batch fails
-			for _, p := range gameState.Players {
-				userID, exists := userIDMap[p.ID]
-				if !exists {
-					continue
-				}
-				if p.ID == loserID {
-					if err := auth.IncrementLoss(db.GetConn(), userID); err != nil {
-						util.LogError("Error incrementing loss (fallback)", err, "player_id", p.ID, "user_id", userID)
-					}
-				} else {
-					if err := auth.IncrementWin(db.GetConn(), userID); err != nil {
-						util.LogError("Error incrementing win (fallback)", err, "player_id", p.ID, "user_id", userID)
-					}
-				}
-				if d := ratingDeltas[userID]; d != 0 {
-					if err := auth.ApplyRatingDelta(db.GetConn(), userID, d); err != nil {
-						util.LogError("Error applying rating delta (fallback)", err, "player_id", p.ID, "user_id", userID)
-					}
-				}
-			}
-		}
-	}
+	clearGameState(gameID)
+	return nil
 }

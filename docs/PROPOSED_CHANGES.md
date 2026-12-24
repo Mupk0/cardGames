@@ -214,23 +214,9 @@ func scheduleBroadcastLobby(ctx context.Context) {
 
 ---
 
-### PERF-2 — Вынести `updatePlayerStatistics` в background goroutine
+### PERF-2 — Статистика в background goroutine (отклонено)
 
-**Файл:** `internal/ws/helper.go`
-
-`updatePlayerStatistics` выполняется синхронно при завершении игры: 4–6 DB-запросов в hot path. При slow DB или network hiccup — задержка финального сообщения игрокам.
-
-**Что сделать:**
-
-```go
-go func() {
-    if err := updatePlayerStatistics(gameState, loserID); err != nil {
-        util.LogError("updatePlayerStatistics failed", err)
-    }
-}()
-```
-
-Перед этим убедиться, что `gameState` не мутируется после передачи в горутину.
+Статистика теперь сохраняется в одной транзакции с завершением партии (`finishGame`). Вынос в фон снова допустил бы потерю или двойной учёт результата.
 
 ---
 

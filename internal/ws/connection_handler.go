@@ -245,40 +245,17 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		} else {
 			// Player has an active non-finished game, send game state immediately
 			util.LogInfo("Player reconnected to active game", "player_id", playerID, "game_id", activeGameID, "was_reconnecting", wasReconnecting)
-			subscribeForWebSocketEvents(ctx, conn, playerID)
 
-			// Ensure game state is initialized in memory
 			gs, isNew := ensureGameStateInitialized(activeGameID, gameState)
 			if isNew {
 				util.LogInfo("Initialized game state on reconnect", "game_id", activeGameID, "pending_attacks", len(gs.pendingAttacks))
-			} else if len(gameState.PendingAttacks) > 0 {
-				util.LogInfo("Synced pending attacks from database on reconnect", "game_id", activeGameID, "pending_attacks", len(gameState.PendingAttacks))
 			}
 
-			// Only send new_game event if this is NOT a reconnection (wasReconnecting is false)
-			// If wasReconnecting is true, the player was already in the game and just reconnected,
-			// so we should only send the game state, not the new_game event
-			if !wasReconnecting {
-				// Send new_game event first so client knows which game to display
-				// This notifies the frontend that the user has an active game
-				util.LogDebug("Sending new_game event to player connecting to active game", "player_id", playerID, "game_id", activeGameID)
-				notifyNewGame(ctx, playerID, activeGameID)
-			} else {
-				util.LogDebug("Skipping new_game event for reconnecting player", "player_id", playerID, "game_id", activeGameID)
-			}
-			// Send full game state immediately after reconnect
-			// Use a small delay to ensure client WebSocket is fully ready to receive messages
-			go func() {
-				select {
-				case <-ctx.Done():
-					return
-				case <-appCtx.Done():
-					return
-				case <-time.After(100 * time.Millisecond):
-					util.LogDebug("Sending game_state to reconnected player", "player_id", playerID, "game_id", activeGameID)
-					broadcastGameStateIfActive(ctx, playerID, activeGameID)
-				}
-			}()
+			// Send the state before subscribing: subscribeForWebSocketEvents blocks until the
+			// connection closes. new_game is not sent, because the game is not new and
+			// game_state is enough for the client to restore it.
+			broadcastGameState(ctx, playerID, activeGameID)
+			subscribeForWebSocketEvents(ctx, conn, playerID)
 			// Don't add to lobby if they have an active game
 			return
 		}

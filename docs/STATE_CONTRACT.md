@@ -46,7 +46,7 @@
 - `connections` (`internal/ws/connection_handler.go`) — открытые WebSocket-соединения.
 - `pendingDisconnects` — окно reconnect-grace для дисконнектнувшихся игроков.
 - Лимиты по IP, токен-бакеты, тикеры таймаутов, `appCtx`.
-- Read-через TTL-кэши (`internal/db/read_cache.go`, `auth/batch.go`) — наполняются по обращениям после рестарта.
+- Read-через TTL-кэши (`internal/db/read_cache.go`, `internal/auth/cache.go`) — наполняются по обращениям после рестарта.
 - `GameState.round` — дубль `GameModel.CurrentRound`, восстанавливается из БД через `newGameStateFromModel`.
 
 ## Правила, которые делают контракт работоспособным
@@ -57,7 +57,9 @@
 
 3. **Гидратация in-memory `GameState` из `GameModel` живёт в одном месте — `newGameStateFromModel`** (`internal/ws/helper.go`). Им пользуются и `ensureGameStateInitialized`, и init-ветка в `broadcastGameState`. Это гарантирует, что после рестарта первый же `LoadGame` восстанавливает стол ровно в том виде, в каком он был зафиксирован последним `persistGame`.
 
-4. **Создание новой игры (`internal/lobby/lobby.go`) — единственный легитимный вызов `db.SaveGame` вне пакета `ws`**, потому что in-memory `GameState` для игры ещё не существует и снимать с него нечего; `table_cards` запишется как `{}`.
+4. **Партия завершается только через `finishGame`** (`internal/ws/helper.go`): финальное состояние, победы, поражения и рейтинг пишутся одной транзакцией. Завершённая партия неизменяема: повторное сохранение возвращает `db.ErrGameFinished`, поэтому при одновременном завершении результат засчитывается один раз.
+
+5. **Создание новой игры (`internal/lobby/lobby.go`) — единственный легитимный вызов `db.SaveGame` вне пакета `ws`**, потому что in-memory `GameState` для игры ещё не существует и снимать с него нечего; `table_cards` запишется как `{}`.
 
 ## Что можно потерять при сбое процесса
 

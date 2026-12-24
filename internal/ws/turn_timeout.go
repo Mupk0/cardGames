@@ -216,7 +216,9 @@ func handleDefenderTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	}
 
 	// Check win condition
-	checkDurakWinCondition(ctx, gameState, gameID)
+	if checkDurakWinCondition(ctx, gameState, gameID) {
+		return
+	}
 
 	// Broadcast game state
 	for _, p := range gameState.Players {
@@ -284,7 +286,9 @@ func handleAttackerTimeout(ctx context.Context, gameID string, gameState *db.Gam
 	}
 
 	// Check win condition
-	checkDurakWinCondition(ctx, gameState, gameID)
+	if checkDurakWinCondition(ctx, gameState, gameID) {
+		return
+	}
 
 	// Broadcast game state
 	for _, p := range gameState.Players {

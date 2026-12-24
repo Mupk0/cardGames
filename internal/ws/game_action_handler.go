@@ -3,9 +3,10 @@ package ws
 
 import (
 	"context"
+	"errors"
 	"time"
 
-	gameLogic "github.com/example/cardgame-backend/internal/game"
+	"github.com/example/cardgame-backend/internal/db"
 	"github.com/example/cardgame-backend/internal/util"
 )
 
@@ -55,27 +56,16 @@ func handleGiveUp(ctx context.Context, playerID string) {
 
 	// Process give up
 	loserID := playerID
-	gameState.Finished = true
-	gameState.WinnerID = loserID
-	gameState.CurrentPlayerID = ""
-	gameState.AttackerID = ""
-	gameState.DefenderID = ""
-	gameState.Phase = gameLogic.PhaseFinished
-
-	// Clear game state
-	clearGameState(gameID)
-	gameState.PendingAttacks = make([]string, 0)
-
-	// Save game
-	if err := persistGame(ctx, gameID, gameState); err != nil {
+	if err := finishGame(ctx, gameID, gameState, loserID); err != nil {
+		if errors.Is(err, db.ErrGameFinished) {
+			// The opponent finished the game first and has already broadcast the result.
+			util.LogInfo("Give up ignored: game already finished", "player_id", playerID, "game_id", gameID)
+			return
+		}
 		util.LogError("Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
 		sendErrorToPlayer(ctx, playerID, "Error processing give up")
 		return
 	}
-
-	// Update statistics
-	updatePlayerStatistics(gameState, loserID)
-	util.LogInfo("Updated statistics after give up", "loser_id", loserID, "game_id", gameID)
 
 	// Broadcast to all players with delay to ensure message delivery
 	for _, p := range gameState.Players {

@@ -24,11 +24,6 @@ const (
 		VALUES ($1, $2, $3, $4, 0, 0, 1500, now(), now())
 		RETURNING created_at, updated_at
 	`
-	// SQL query to increment wins
-	incrementWinQuery = `UPDATE users SET wins = wins + 1, updated_at = now() WHERE id = $1`
-	// SQL query to increment losses
-	incrementLossQuery    = `UPDATE users SET losses = losses + 1, updated_at = now() WHERE id = $1`
-	applyRatingDeltaQuery = `UPDATE users SET rating = GREATEST(100, rating + $2), updated_at = now() WHERE id = $1`
 )
 
 // User represents a user account in the system with authentication and statistics.
@@ -183,46 +178,6 @@ func AuthenticateUser(dbConn *sql.DB, username, password string) (*User, error) 
 	}
 
 	return user, nil
-}
-
-// incrementUserStat increments a user statistic and invalidates the cache.
-func incrementUserStat(dbConn *sql.DB, userID string, query string, statName string) error {
-	ctx, cancel := db.WithTimeout()
-	defer cancel()
-
-	_, err := dbConn.ExecContext(ctx, query, userID)
-	if err != nil {
-		return fmt.Errorf("increment %s (userID=%s): %w", statName, userID, err)
-	}
-
-	// Invalidate cache since user stats changed
-	InvalidateUserCache(userID)
-	return nil
-}
-
-// IncrementWin increments the win counter for a user by 1.
-// Updates the updated_at timestamp and invalidates the user cache.
-func IncrementWin(dbConn *sql.DB, userID string) error {
-	return incrementUserStat(dbConn, userID, incrementWinQuery, "win")
-}
-
-// IncrementLoss increments the loss counter for a user by 1.
-// Updates the updated_at timestamp and invalidates the user cache.
-func IncrementLoss(dbConn *sql.DB, userID string) error {
-	return incrementUserStat(dbConn, userID, incrementLossQuery, "loss")
-}
-
-// ApplyRatingDelta adds delta to a user's rating (clamped at floor 100) and invalidates cache.
-func ApplyRatingDelta(dbConn *sql.DB, userID string, delta int) error {
-	ctx, cancel := db.WithTimeout()
-	defer cancel()
-
-	_, err := dbConn.ExecContext(ctx, applyRatingDeltaQuery, userID, delta)
-	if err != nil {
-		return fmt.Errorf("apply rating delta (userID=%s): %w", userID, err)
-	}
-	InvalidateUserCache(userID)
-	return nil
 }
 
 // GetUserIDFromPlayerID retrieves the user_id associated with a player_id.
