@@ -10,6 +10,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/hub"
 	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/gorilla/websocket"
 	"golang.org/x/time/rate"
@@ -54,12 +55,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	playerID, token, err := s.authenticate(r)
 	if err != nil {
+		telemetry.WebSocketRefused.WithLabelValues(telemetry.RefusedAuth).Inc()
 		util.LogWarnContext(ctx, "WebSocket sign-in refused", "ip", clientIP, "error", err)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
 
 	if !s.hub.Allows(playerID, clientIP) {
+		telemetry.WebSocketRefused.WithLabelValues(telemetry.RefusedIPLimit).Inc()
 		util.LogWarnContext(ctx, "WebSocket per-IP connection limit exceeded", "ip", clientIP, "player_id", playerID)
 		http.Error(w, "Too many connections from this address. Try again later.", http.StatusTooManyRequests)
 		return

@@ -110,6 +110,18 @@ jobs:
             web/playwright-report
             web/test-results
 
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-password
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait server
+      - run: curl -fsS http://127.0.0.1:8080/ready
+      - if: failure()
+        run: docker compose logs
+
   web:
     runs-on: ubuntu-latest
     steps:

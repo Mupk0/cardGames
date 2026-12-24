@@ -67,7 +67,7 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Create user
-	user, err := CreateUser(req.Username, req.Email, req.Password)
+	user, err := CreateUser(r.Context(), req.Username, req.Email, req.Password)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -137,7 +137,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Authenticate user
-	user, err := AuthenticateUser(db.Conn, req.Username, req.Password)
+	user, err := AuthenticateUser(r.Context(), db.Conn, req.Username, req.Password)
 	if errors.Is(err, ErrInvalidCredentials) {
 		// The entered username is not logged: people sometimes type the password there.
 		util.LogWarnContext(r.Context(), "Login failed", "ip", util.RequestIP(r))
@@ -227,7 +227,7 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := GetUserByID(db.Conn, userID)
+	user, err := GetUserByID(ctx, db.Conn, userID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Refresh: user lookup failed", err, "user_id", userID)
 		writeError(w, http.StatusInternalServerError, "Failed to load user")

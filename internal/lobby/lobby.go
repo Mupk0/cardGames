@@ -10,6 +10,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gm "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -137,6 +138,7 @@ func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB strin
 	if err := s.repo.SaveGame(ctx, gameState); err != nil {
 		return "", fmt.Errorf("failed to save game: %w", err)
 	}
+	telemetry.GamesStarted.Inc()
 
 	for _, pid := range readyOrder {
 		if err := s.repo.LobbyRemove(ctx, pid); err != nil {

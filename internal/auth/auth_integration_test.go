@@ -113,7 +113,7 @@ func TestRegister(t *testing.T) {
 	if code, msg, _ := refresh(t, s.RefreshToken); code != http.StatusOK {
 		t.Errorf("refresh token rejected: %d %s", code, msg)
 	}
-	user, err := GetUserByID(db.Conn, s.UserID)
+	user, err := GetUserByID(t.Context(), db.Conn, s.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}

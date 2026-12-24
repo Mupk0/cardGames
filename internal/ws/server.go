@@ -23,7 +23,7 @@ import (
 type Accounts interface {
 	// ValidateAccessSession fails if the session has been replaced by a newer login.
 	ValidateAccessSession(ctx context.Context, userID string, sessionID int64) error
-	User(userID string) (*auth.User, error)
+	User(ctx context.Context, userID string) (*auth.User, error)
 }
 
 // Repository is everything the server stores; store.Postgres implements it.
@@ -133,6 +133,9 @@ func newUpgrader(allowedOrigins []string) websocket.Upgrader {
 		WriteBufferSize: 1024,
 	}
 }
+
+// ConnectionCount returns the number of open connections.
+func (s *Server) ConnectionCount() int { return s.hub.Count() }
 
 // Shutdown rejects new connections, closes the open ones and waits until the actions in progress are
 // saved. Cancel the context given to NewServer first: background workers are waited for as well.

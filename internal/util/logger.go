@@ -6,6 +6,9 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strings"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 var (
@@ -14,11 +17,11 @@ var (
 )
 
 // InitLogger initializes the global structured logger.
-// It uses JSON output in production and text output in development.
+// It uses JSON output in production and text output in development. LOG_LEVEL is debug, info, warn or
+// error.
 func InitLogger() {
-	opts := &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	}
+	level, levelErr := parseLogLevel(os.Getenv("LOG_LEVEL"))
+	opts := &slog.HandlerOptions{Level: level}
 
 	// Check if we're in development mode
 	env := os.Getenv("ENV")
@@ -29,6 +32,22 @@ func InitLogger() {
 		// Use JSON handler for production (better for log aggregation)
 		Logger = slog.New(slog.NewJSONHandler(os.Stdout, opts))
 	}
+	if levelErr != nil {
+		LogWarn("Invalid LOG_LEVEL, using info", "error", levelErr)
+	}
+}
+
+// parseLogLevel returns the info level for an empty or invalid value.
+func parseLogLevel(value string) (slog.Level, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return slog.LevelInfo, nil
+	}
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(value)); err != nil {
+		return slog.LevelInfo, err
+	}
+	return level, nil
 }
 
 // LogError logs an error with context.
@@ -83,6 +102,9 @@ func contextFields(ctx context.Context, fields []any) []any {
 	}
 	if n, ok := ctx.Value(actionKey).(int64); ok {
 		fields = append(fields, "action", n)
+	}
+	if sc := trace.SpanContextFromContext(ctx); sc.IsSampled() {
+		fields = append(fields, "trace_id", sc.TraceID().String())
 	}
 	return fields
 }

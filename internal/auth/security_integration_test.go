@@ -151,7 +151,7 @@ func TestLoginUpgradesPasswordHash(t *testing.T) {
 		InvalidateUserCache(s.UserID)
 	}
 	storedCost := func() int {
-		user, err := GetUserByID(db.Conn, s.UserID)
+		user, err := GetUserByID(t.Context(), db.Conn, s.UserID)
 		if err != nil {
 			t.Fatal(err)
 		}

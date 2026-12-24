@@ -83,17 +83,17 @@ func (Postgres) UpdatePlayerConnected(ctx context.Context, playerID string, conn
 }
 
 // UserOfPlayer implements lobby.Users.
-func (Postgres) UserOfPlayer(playerID string) (*auth.User, error) {
-	userID, err := auth.GetUserIDFromPlayerIDCached(db.GetConn(), playerID)
+func (Postgres) UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {
+	userID, err := auth.GetUserIDFromPlayerIDCached(ctx, db.GetConn(), playerID)
 	if err != nil {
 		return nil, err
 	}
-	return auth.GetUserByIDCached(db.GetConn(), userID)
+	return auth.GetUserByIDCached(ctx, db.GetConn(), userID)
 }
 
 // Username implements play.Players. If the user is not found, it returns the player ID.
-func (p Postgres) Username(playerID string) string {
-	user, err := p.UserOfPlayer(playerID)
+func (p Postgres) Username(ctx context.Context, playerID string) string {
+	user, err := p.UserOfPlayer(ctx, playerID)
 	if err != nil {
 		return playerID
 	}
@@ -101,8 +101,8 @@ func (p Postgres) Username(playerID string) string {
 }
 
 // User implements ws.Accounts.
-func (Postgres) User(userID string) (*auth.User, error) {
-	return auth.GetUserByIDCached(db.GetConn(), userID)
+func (Postgres) User(ctx context.Context, userID string) (*auth.User, error) {
+	return auth.GetUserByIDCached(ctx, db.GetConn(), userID)
 }
 
 // ValidateAccessSession implements ws.Accounts.

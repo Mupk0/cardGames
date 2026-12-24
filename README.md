@@ -50,7 +50,7 @@
 
 ## Требования
 
-- Go **1.25** или новее (см. `go.mod`)
+- Go **1.26** или новее (см. `go.mod`)
 - PostgreSQL **12+**; `setup.sh` ожидает роль `postgres` с паролем `postgres`
 - Node.js и npm для веб-клиента (в CI используется Node 20)
 
@@ -134,9 +134,11 @@ make build
 
 Сервер слушает адрес из `HTTP_ADDR` (по умолчанию `http://localhost:8080`). Интерактивная спецификация REST: **`http://localhost:8080/swagger/`**. Регенерация OpenAPI: `make swagger`.
 
+**В контейнерах, метрики, трассировка, production** — [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## REST (кратко)
 
-- `GET /health` — проверка доступности и БД.
+- `GET /live` — процесс работает, `GET /ready` (или `/health`) — отвечает и БД.
 - `POST /api/register`, `POST /api/login` — в ответе поля `token` (access JWT), `refresh_token`, `user_id`, `username`.
 - `POST /api/refresh` — тело `{"refresh_token":"..."}` или cookie, новая пара токенов.
 - `POST /api/logout` — отзывает refresh-токен.
@@ -162,9 +164,11 @@ make build
 │   ├── play/             # Партии: ходы, таймауты, сдача, рассылка состояния
 │   ├── rating/           # Рейтинг Elo
 │   ├── store/            # Репозитории на PostgreSQL; storetest — в памяти, для тестов
+│   ├── telemetry/        # Метрики Prometheus и трассировка OpenTelemetry
 │   ├── tasks/            # Учёт фоновых задач для корректной остановки
 │   ├── util/             # Конфиг, middleware, логи, валидация, rate limit
 │   └── ws/               # WebSocket: подключение, тикеты, маршрутизация сообщений
+├── Dockerfile, compose.yaml  # Запуск в контейнерах (docs/DEPLOYMENT.md)
 ├── migrations/           # golang-migrate: *.up.sql / *.down.sql
 ├── swagger/              # Сгенерированный OpenAPI (make swagger)
 ├── web/                  # Веб-клиент: Vite + TypeScript → web/dist (раздаётся Go, если dist есть)

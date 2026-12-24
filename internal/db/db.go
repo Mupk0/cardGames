@@ -5,6 +5,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +15,9 @@ import (
 
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/XSAM/otelsql"
 	"github.com/lib/pq"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -40,7 +43,15 @@ func GetConn() *sql.DB {
 // This function will terminate the program if connection fails.
 func InitDB(dsn string) {
 	var err error
-	Conn, err = sql.Open("postgres", dsn)
+	Conn, err = otelsql.Open("postgres", dsn, otelsql.WithSpanOptions(otelsql.SpanOptions{
+		// Background polling would create a trace every second: trace only queries of a player's action.
+		SpanFilter: func(ctx context.Context, _ otelsql.Method, _ string, _ []driver.NamedValue) bool {
+			return trace.SpanContextFromContext(ctx).IsValid()
+		},
+		OmitConnResetSession: true,
+		OmitRows:             true,
+		DisableErrSkip:       true,
+	}))
 	if err != nil {
 		util.LogError("Failed to open database connection", err)
 		os.Exit(1)
@@ -607,6 +618,15 @@ func LobbyRemove(ctx context.Context, playerID string) error {
 	}
 	invalidateLobbyListCache()
 	return nil
+}
+
+// CountActiveGames returns the number of unfinished games.
+func CountActiveGames(ctx context.Context) (int, error) {
+	var n int
+	if err := Conn.QueryRowContext(ctx, `SELECT count(*) FROM games WHERE finished = false`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count active games: %w", err)
+	}
+	return n, nil
 }
 
 // ResetAllConnections sets all players' connected flag to false and clears the lobby

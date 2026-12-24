@@ -99,7 +99,7 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.
 	for _, p := range gameState.Players {
 		players = append(players, PlayerInfo{
 			ID:       p.ID,
-			Username: s.players.Username(p.ID),
+			Username: s.players.Username(ctx, p.ID),
 			HandSize: len(p.Hand), // Include hand size for displaying face-down cards
 		})
 	}

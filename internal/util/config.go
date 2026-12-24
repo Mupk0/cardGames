@@ -16,6 +16,7 @@ import (
 type Config struct {
 	DatabaseURL             string        // PostgresSQL connection string
 	HTTPAddr                string        // HTTP server address (host:port)
+	MetricsAddr             string        // Address of the separate server with /metrics (empty = disabled)
 	JWTSecret               string        // JWT secret key for token signing
 	JWTSecretPrevious       string        // Optional previous HMAC secret for rotation (validated with kid)
 	TrustedProxies          int           // Number of trusted reverse proxies that append to X-Forwarded-For (0 = ignore the header)
@@ -83,6 +84,11 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 
 	if !strings.Contains(httpAddr, ":") {
 		return nil, fmt.Errorf("invalid HTTP_ADDR format: must be in format host:port, got: %s", httpAddr)
+	}
+
+	metricsAddr := strings.TrimSpace(getenv("METRICS_ADDR"))
+	if metricsAddr != "" && !strings.Contains(metricsAddr, ":") {
+		return nil, fmt.Errorf("invalid METRICS_ADDR format: must be in format host:port, got: %s", metricsAddr)
 	}
 
 	jwtSecret := getenv("JWT_SECRET")
@@ -215,6 +221,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 	return &Config{
 		DatabaseURL:             dbURL,
 		HTTPAddr:                httpAddr,
+		MetricsAddr:             metricsAddr,
 		JWTSecret:               jwtSecret,
 		JWTSecretPrevious:       jwtSecretPrevious,
 		TrustedProxies:          trustedProxies,

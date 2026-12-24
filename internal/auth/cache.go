@@ -2,6 +2,7 @@
 package auth
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"sync"
@@ -117,7 +118,7 @@ func (c *userCache) setUserInCache(user *User) {
 
 // GetUserByIDCached retrieves a user by ID from cache or database.
 // If the user is not in cache or expired, it queries the database and caches the result.
-func GetUserByIDCached(dbConn interface{}, userID string) (*User, error) {
+func GetUserByIDCached(ctx context.Context, dbConn interface{}, userID string) (*User, error) {
 	cache := getCache()
 
 	// Try cache first
@@ -131,7 +132,7 @@ func GetUserByIDCached(dbConn interface{}, userID string) (*User, error) {
 		return nil, fmt.Errorf("get user by ID cached: %w", err)
 	}
 
-	user, err := GetUserByID(db, userID)
+	user, err := GetUserByID(ctx, db, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get user by ID cached (userID=%s): %w", userID, err)
 	}
@@ -159,7 +160,7 @@ func (c *userCache) getUserByUsernameFromCache(username string) (*User, bool) {
 
 // GetUserByUsernameCached retrieves a user by username from cache or database.
 // If the user is not in cache or expired, it queries the database and caches the result.
-func GetUserByUsernameCached(dbConn interface{}, username string) (*User, error) {
+func GetUserByUsernameCached(ctx context.Context, dbConn interface{}, username string) (*User, error) {
 	cache := getCache()
 
 	// Try cache first
@@ -173,7 +174,7 @@ func GetUserByUsernameCached(dbConn interface{}, username string) (*User, error)
 		return nil, fmt.Errorf("get user by username cached: %w", err)
 	}
 
-	user, err := GetUserByUsername(db, username)
+	user, err := GetUserByUsername(ctx, db, username)
 	if err != nil {
 		return nil, fmt.Errorf("get user by username cached (username=%s): %w", username, err)
 	}
@@ -210,7 +211,7 @@ func (c *userCache) setPlayerToUserIDInCache(playerID, userID string) {
 
 // GetUserIDFromPlayerIDCached retrieves the user ID for a player ID from cache or database.
 // If the mapping is not in cache or expired, it queries the database and caches the result.
-func GetUserIDFromPlayerIDCached(dbConn interface{}, playerID string) (string, error) {
+func GetUserIDFromPlayerIDCached(ctx context.Context, dbConn interface{}, playerID string) (string, error) {
 	cache := getCache()
 
 	// Try cache first
@@ -224,7 +225,7 @@ func GetUserIDFromPlayerIDCached(dbConn interface{}, playerID string) (string, e
 		return "", fmt.Errorf("get user ID from player ID cached: %w", err)
 	}
 
-	userID, err := GetUserIDFromPlayerID(db, playerID)
+	userID, err := GetUserIDFromPlayerID(ctx, db, playerID)
 	if err != nil {
 		return "", fmt.Errorf("get user ID from player ID cached (playerID=%s): %w", playerID, err)
 	}

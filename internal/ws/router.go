@@ -2,13 +2,20 @@ package ws
 
 import (
 	"context"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 // handleMessage executes a validated client message.
 func (s *Server) handleMessage(ctx context.Context, playerID string, m message.Message) {
+	// The type is one of the known ones, see message.Validate.
+	ctx, span := telemetry.StartSpan(ctx, "ws "+m.Type())
+	defer span.End()
+	defer telemetry.ObserveAction(m.Type(), time.Now())
+
 	switch m.Type() {
 	case "set_ready":
 		// A player joins the lobby not ready; the search starts with this message
@@ -39,7 +46,7 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 
 // sendUserInfo sends the current user's profile.
 func (s *Server) sendUserInfo(ctx context.Context, playerID string) {
-	user, err := s.accounts.User(playerID)
+	user, err := s.accounts.User(ctx, playerID)
 	if err != nil {
 		s.hub.SendError(ctx, playerID, "User not found")
 		return

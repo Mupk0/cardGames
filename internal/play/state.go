@@ -9,6 +9,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -123,6 +124,9 @@ func (s *Service) finishGame(ctx context.Context, gm *db.GameModel, loserID stri
 	gm.PendingAttacks = nil
 
 	err := s.repo.FinishGame(ctx, gm, loserID)
+	if err == nil {
+		telemetry.GamesFinished.Inc()
+	}
 	if err == nil || errors.Is(err, db.ErrGameFinished) {
 		s.clearGameState(gm.ID)
 	}

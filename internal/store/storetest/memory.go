@@ -280,7 +280,7 @@ func (m *Memory) UpdatePlayerConnected(_ context.Context, playerID string, conne
 }
 
 // User implements ws.Accounts.
-func (m *Memory) User(userID string) (*auth.User, error) {
+func (m *Memory) User(_ context.Context, userID string) (*auth.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	user := m.users[userID]
@@ -292,11 +292,13 @@ func (m *Memory) User(userID string) (*auth.User, error) {
 }
 
 // UserOfPlayer implements lobby.Users.
-func (m *Memory) UserOfPlayer(playerID string) (*auth.User, error) { return m.User(playerID) }
+func (m *Memory) UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {
+	return m.User(ctx, playerID)
+}
 
 // Username implements play.Players.
-func (m *Memory) Username(playerID string) string {
-	user, err := m.User(playerID)
+func (m *Memory) Username(ctx context.Context, playerID string) string {
+	user, err := m.User(ctx, playerID)
 	if err != nil {
 		return playerID
 	}

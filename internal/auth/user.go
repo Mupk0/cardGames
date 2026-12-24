@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -72,7 +73,7 @@ func CheckPasswordHash(password, hash string) bool {
 // Spaces around the username and email are removed, so that look-alike accounts cannot be created.
 // Validates input, hashes the password, and stores the user in the database.
 // Returns the created User or an error if validation or database operation fails.
-func CreateUser(username, email, password string) (*User, error) {
+func CreateUser(ctx context.Context, username, email, password string) (*User, error) {
 	username = strings.TrimSpace(username)
 	email = strings.TrimSpace(email)
 	if err := util.ValidateUsername(username); err != nil {
@@ -103,7 +104,7 @@ func CreateUser(username, email, password string) (*User, error) {
 		PasswordHash: passwordHash,
 	}
 
-	ctx, cancel := db.WithTimeout()
+	ctx, cancel := db.WithTimeoutFrom(ctx)
 	defer cancel()
 	err = db.QueryRowContext(ctx, insertUserQuery, userID, username, emailPtr, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
@@ -154,8 +155,8 @@ func scanUserFromRow(row *sql.Row) (*User, error) {
 
 // GetUserByUsername retrieves a user from the database by username.
 // Returns the User or an error if the user is not found or database operation fails.
-func GetUserByUsername(dbConn *sql.DB, username string) (*User, error) {
-	ctx, cancel := db.WithTimeout()
+func GetUserByUsername(ctx context.Context, dbConn *sql.DB, username string) (*User, error) {
+	ctx, cancel := db.WithTimeoutFrom(ctx)
 	defer cancel()
 
 	query := selectUserFields + ` WHERE username = $1`
@@ -171,8 +172,8 @@ func GetUserByUsername(dbConn *sql.DB, username string) (*User, error) {
 
 // GetUserByID retrieves a user from the database by user ID.
 // Returns the User or an error if the user is not found or database operation fails.
-func GetUserByID(dbConn *sql.DB, userID string) (*User, error) {
-	ctx, cancel := db.WithTimeout()
+func GetUserByID(ctx context.Context, dbConn *sql.DB, userID string) (*User, error) {
+	ctx, cancel := db.WithTimeoutFrom(ctx)
 	defer cancel()
 
 	query := selectUserFields + ` WHERE id = $1`
@@ -193,8 +194,8 @@ var ErrInvalidCredentials = errors.New("invalid credentials")
 // Returns an error with generic message "invalid credentials" if authentication fails
 // (to prevent username enumeration attacks).
 // Uses cached user lookup to reduce database queries.
-func AuthenticateUser(dbConn *sql.DB, username, password string) (*User, error) {
-	user, err := GetUserByUsernameCached(dbConn, strings.TrimSpace(username))
+func AuthenticateUser(ctx context.Context, dbConn *sql.DB, username, password string) (*User, error) {
+	user, err := GetUserByUsernameCached(ctx, dbConn, strings.TrimSpace(username))
 	if err != nil {
 		if !errors.Is(err, errUserNotFound) {
 			return nil, fmt.Errorf("authenticate user: %w", err)
@@ -206,25 +207,25 @@ func AuthenticateUser(dbConn *sql.DB, username, password string) (*User, error) 
 	if !CheckPasswordHash(password, user.PasswordHash) {
 		return nil, ErrInvalidCredentials
 	}
-	upgradePasswordHash(dbConn, user, password)
+	upgradePasswordHash(ctx, dbConn, user, password)
 
 	return user, nil
 }
 
 // upgradePasswordHash replaces a hash made with a lower cost. A failure does not prevent the login.
-func upgradePasswordHash(dbConn *sql.DB, user *User, password string) {
+func upgradePasswordHash(ctx context.Context, dbConn *sql.DB, user *User, password string) {
 	if cost, err := bcrypt.Cost([]byte(user.PasswordHash)); err != nil || cost >= bcryptCost {
 		return
 	}
 	hash, err := HashPassword(password)
 	if err == nil {
-		ctx, cancel := db.WithTimeout()
+		ctx, cancel := db.WithTimeoutFrom(ctx)
 		defer cancel()
 		// The old hash in the condition protects a password that was changed in the meantime.
 		_, err = dbConn.ExecContext(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3`, hash, user.ID, user.PasswordHash)
 	}
 	if err != nil {
-		util.LogError("Could not upgrade the password hash", err, "user_id", user.ID)
+		util.LogErrorContext(ctx, "Could not upgrade the password hash", err, "user_id", user.ID)
 		return
 	}
 	InvalidateUserCache(user.ID)
@@ -233,8 +234,8 @@ func upgradePasswordHash(dbConn *sql.DB, user *User, password string) {
 // GetUserIDFromPlayerID retrieves the user_id associated with a player_id.
 // This is used to link game players to user accounts for statistics tracking.
 // Returns the user_id or an error if the player has no associated user.
-func GetUserIDFromPlayerID(dbConn *sql.DB, playerID string) (string, error) {
-	ctx, cancel := db.WithTimeout()
+func GetUserIDFromPlayerID(ctx context.Context, dbConn *sql.DB, playerID string) (string, error) {
+	ctx, cancel := db.WithTimeoutFrom(ctx)
 	defer cancel()
 
 	var userID sql.NullString

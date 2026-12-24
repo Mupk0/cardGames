@@ -6,6 +6,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -58,6 +59,8 @@ func (s *Service) checkAllGamesForTimeout() {
 			defer func() { <-s.timeoutSlots }()
 			ctx, cancel := db.WithTimeout()
 			defer cancel()
+			ctx, span := telemetry.StartSpan(ctx, "turn timeout")
+			defer span.End()
 			s.checkGameTimeout(ctx, gameID)
 		})
 	}

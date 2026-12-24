@@ -295,14 +295,60 @@ const docTemplate = `{
         },
         "/health": {
             "get": {
-                "description": "Returns 200 with body ` + "`" + `ok` + "`" + ` if the database is reachable; 503 otherwise.",
+                "description": "Returns 200 with body ` + "`" + `ok` + "`" + ` if the database is reachable; 503 otherwise. ` + "`" + `/health` + "`" + ` is the older name.",
                 "produces": [
                     "text/plain"
                 ],
                 "tags": [
                     "health"
                 ],
-                "summary": "Health check",
+                "summary": "Readiness",
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "unhealthy: database connection failed",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/live": {
+            "get": {
+                "description": "Returns 200 with body ` + "`" + `ok` + "`" + ` while the server is running. Does not check the database.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "health"
+                ],
+                "summary": "Liveness",
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/ready": {
+            "get": {
+                "description": "Returns 200 with body ` + "`" + `ok` + "`" + ` if the database is reachable; 503 otherwise. ` + "`" + `/health` + "`" + ` is the older name.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "health"
+                ],
+                "summary": "Readiness",
                 "responses": {
                     "200": {
                         "description": "ok",

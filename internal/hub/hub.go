@@ -145,6 +145,13 @@ func (h *Hub) Get(playerID string) *Conn {
 	return h.conns[playerID]
 }
 
+// Count returns the number of open connections.
+func (h *Hub) Count() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.conns)
+}
+
 // IsConnected reports whether the player has an open connection.
 func (h *Hub) IsConnected(playerID string) bool { return h.Get(playerID) != nil }
 

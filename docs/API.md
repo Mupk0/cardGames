@@ -31,10 +31,17 @@
 
 ## REST API
 
-### `GET /health`
+### `GET /live`, `GET /ready`, `GET /health`
 
 | | |
 |---|---|
+| **`/live`** | `200`, текст `ok`, пока сервер работает. БД не проверяется. |
+| **`/ready`** | `200`, текст `ok`, если БД отвечает; иначе (или дольше 2 секунд) `503`, текст `unhealthy: database connection failed`. |
+| **`/health`** | Прежнее имя `/ready`. |
+
+Как их использовать, а также метрики и трассировка — в [DEPLOYMENT.md](DEPLOYMENT.md).
+
+---|---|
 | **Назначение** | Проверка живости сервиса и соединения с БД. |
 | **Успех** | `200`, тело: текст `ok`. |
 | **Ошибка** | `503`, текст: `unhealthy: database connection failed`, если проверка БД не прошла. |
@@ -362,6 +369,9 @@ sequenceDiagram
 |------------|--------------|----------------|
 | `HTTP_ADDR` | `0.0.0.0:8080` | Адрес прослушивания |
 | `DATABASE_URL` | локальный Postgres | БД |
+| `LOG_LEVEL` | `info` | Уровень логов: `debug`, `info`, `warn`, `error` |
+| `METRICS_ADDR` | выкл. | Отдельный адрес для `/metrics` (Prometheus), не должен быть публичным |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | выкл. | Коллектор OpenTelemetry для трассировки; действуют и другие стандартные переменные `OTEL_*` |
 | `ALLOWED_ORIGINS` | localhost:8080, 127.0.0.1:8080 | CORS и Origin для WS |
 | `ENV` / `ENVIRONMENT` | — | Значение `production` требует заданный **`JWT_SECRET`** и шифрованное соединение с удалённой БД |
 | `JWT_SECRET` | случайный при каждом запуске | Подпись access JWT (≥ 32 символов); в production обязателен |
@@ -391,6 +401,8 @@ sequenceDiagram
 | Область | Пакет / файл |
 |---------|----------------|
 | Маршруты HTTP | `cmd/server/main.go` |
+| Проверки состояния | `cmd/server/health.go` |
+| Метрики и трассировка | `internal/telemetry` |
 | Регистрация / логин / refresh / выход | `internal/auth/handlers.go` |
 | JWT, refresh, сессия | `internal/auth/jwt.go`, `internal/auth/refresh.go`, `internal/auth/session.go` |
 | Тикеты для WebSocket | `internal/ws/ticket.go` |

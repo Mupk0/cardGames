@@ -39,7 +39,8 @@
 
 ### Прочее HTTP
 
-- **`GET /health`** — ping БД, `cmd/server/main.go`.
+- **`GET /live`, `/ready`, `/health`** — `cmd/server/health.go`.
+- **`/metrics`** — только на отдельном адресе `METRICS_ADDR`, по умолчанию выключены.
 - **Заголовки** (`SecurityHeadersMiddleware`): CSP разрешает только скрипты и соединения своего сервера (для Swagger UI — отдельная, мягче), `X-Frame-Options`, `nosniff`; с **`HTTPS_ONLY=true`** — HSTS на год.
 - **Таймауты сервера**: заголовки 10 с, запрос 30 с, ответ 60 с, простой 2 мин — `cmd/server/main.go`. На открытые WebSocket не влияют.
 - **Статика**: раздаётся только `web/dist`; без сборки — ответ 503 с подсказкой.

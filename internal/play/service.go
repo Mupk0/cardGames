@@ -31,7 +31,7 @@ type GameRepository interface {
 
 // Players provides information about players.
 type Players interface {
-	Username(playerID string) string
+	Username(ctx context.Context, playerID string) string
 }
 
 // Connections delivers messages to players. Messages to players who are not connected are dropped.

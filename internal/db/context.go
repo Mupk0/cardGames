@@ -19,11 +19,16 @@ func InitQueryTimeout(timeout time.Duration) {
 // WithTimeout creates a context with the default query timeout.
 // If timeout is 0, uses a default of 10 seconds.
 func WithTimeout() (context.Context, context.CancelFunc) {
+	return WithTimeoutFrom(context.Background())
+}
+
+// WithTimeoutFrom is WithTimeout for a query that belongs to ctx, e.g. to a request.
+func WithTimeoutFrom(ctx context.Context) (context.Context, context.CancelFunc) {
 	timeout := DefaultQueryTimeout
 	if timeout == 0 {
 		timeout = 10 * time.Second
 	}
-	return context.WithTimeout(context.Background(), timeout)
+	return context.WithTimeout(ctx, timeout)
 }
 
 // ExecContext executes a query with context and timeout.

@@ -15,7 +15,7 @@ func createUser(*testing.T) string { return repo.AddUser(1500) }
 
 func loadStats(t *testing.T, userID string) stats {
 	t.Helper()
-	u, err := repo.User(userID)
+	u, err := repo.User(t.Context(), userID)
 	if err != nil {
 		t.Fatal(err)
 	}

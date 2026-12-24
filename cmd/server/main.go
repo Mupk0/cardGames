@@ -33,6 +33,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/store"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/Mupk0/cardsGo/internal/ws"
 
@@ -75,6 +76,13 @@ func main() {
 		"max_conn_per_ip", cfg.WSMaxConnPerIP,
 		"trusted_proxies", cfg.TrustedProxies,
 	)
+
+	// Before the database, so that its queries are measured
+	telemetryShutdown, err := telemetry.Setup(context.Background())
+	if err != nil {
+		util.LogError("Invalid telemetry configuration", err)
+		os.Exit(1)
+	}
 
 	// Initialize database
 	db.InitDB(cfg.DatabaseURL)
@@ -126,8 +134,11 @@ func main() {
 	// OpenAPI/Swagger UI (generated spec: swagger/swagger.json)
 	mux.Handle("/swagger/", httpSwagger.WrapHandler)
 
-	// Health check endpoint
-	mux.HandleFunc("/health", healthCheckHandler)
+	// Health checks
+	ready := readyHandler(db.Conn.PingContext)
+	mux.HandleFunc("/live", liveHandler)
+	mux.HandleFunc("/ready", ready)
+	mux.HandleFunc("/health", ready)
 
 	// Public auth endpoints with rate limiting
 	authHandlers := auth.NewHandlers(jwt)
@@ -155,7 +166,7 @@ func main() {
 	handler := util.SecurityHeadersMiddleware(cfg.HTTPSOnly)(
 		util.RequestIDMiddleware(
 			util.MaxBodySizeMiddleware(cfg.MaxRequestBodySize)(
-				util.CORSMiddleware(cfg.AllowedOrigins)(mux),
+				util.CORSMiddleware(cfg.AllowedOrigins)(telemetry.Middleware(mux)),
 			),
 		),
 	)
@@ -174,6 +185,9 @@ func main() {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
+
+	telemetry.RegisterGauges(wsServer.ConnectionCount, db.CountActiveGames)
+	metricsServer := startMetricsServer(cfg.MetricsAddr)
 
 	// Graceful shutdown
 	shutdownDone := make(chan struct{})
@@ -194,6 +208,12 @@ func main() {
 		if err := wsServer.Shutdown(ctx); err != nil {
 			util.LogError("WebSocket shutdown error", err)
 		}
+		if err := telemetryShutdown(ctx); err != nil {
+			util.LogError("Telemetry shutdown error", err)
+		}
+		if metricsServer != nil {
+			_ = metricsServer.Close()
+		}
 	}()
 
 	util.LogInfo("Server starting",
@@ -212,6 +232,25 @@ func main() {
 	util.LogInfo("Server stopped")
 }
 
+// startMetricsServer serves /metrics on its own address, so that it is not public together with the game.
+// An empty address disables it.
+func startMetricsServer(addr string) *http.Server {
+	if addr == "" {
+		return nil
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", telemetry.MetricsHandler())
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second}
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			util.LogError("Metrics server failed to start", err, "addr", addr)
+			os.Exit(1)
+		}
+	}()
+	util.LogInfo("Metrics enabled", "addr", addr)
+	return srv
+}
+
 // staticHandler serves the built web client. Without a build it explains what to do: the sources in web/
 // do not work in a browser and must not be published together with node_modules.
 func staticHandler(dir string) http.Handler {
@@ -222,28 +261,4 @@ func staticHandler(dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "The web client is not built. Run `make web-build` and restart the server.", http.StatusServiceUnavailable)
 	})
-}
-
-// healthCheckHandler provides a health check endpoint for monitoring.
-//
-//	@Summary		Health check
-//	@Description	Returns 200 with body `ok` if the database is reachable; 503 otherwise.
-//	@Tags			health
-//	@Produce		plain
-//	@Success		200	{string}	string	"ok"
-//	@Failure		503	{string}	string	"unhealthy: database connection failed"
-//	@Router			/health [get]
-func healthCheckHandler(w http.ResponseWriter, _ *http.Request) {
-	// Check database connection
-	if err := db.Conn.Ping(); err != nil {
-		http.Error(w, "unhealthy: database connection failed", http.StatusServiceUnavailable)
-		return
-	}
-
-	w.WriteHeader(http.StatusOK)
-	_, err := w.Write([]byte("ok"))
-	if err != nil {
-		util.LogError("Server failed to write", err)
-		return
-	}
 }

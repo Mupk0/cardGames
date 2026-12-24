@@ -6,7 +6,11 @@ export const PASSWORD = "e2e-password-1";
 /** Opens the client as a new visitor with their own cookies, storage and IP address. */
 export async function openClient(browser: Browser): Promise<Page> {
   const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
-  const context = await browser.newContext({ extraHTTPHeaders: { "X-Forwarded-For": ip } });
+  const context = await browser.newContext({
+    extraHTTPHeaders: { "X-Forwarded-For": ip },
+    // The table and the hand must be visible together: a drag cannot start if the page has to scroll.
+    viewport: { width: 1280, height: 2000 },
+  });
   const page = await context.newPage();
   await page.goto("/");
   return page;

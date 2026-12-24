@@ -25,7 +25,7 @@ type LobbyRepository interface {
 
 // Users provides names and statistics of players.
 type Users interface {
-	UserOfPlayer(playerID string) (*auth.User, error)
+	UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error)
 }
 
 // Connections delivers messages to players.
@@ -145,7 +145,7 @@ func (s *Service) playerList(ctx context.Context) ([]map[string]any, error) {
 	var players []map[string]any
 	for _, e := range entries {
 		username, wins, losses, rating := e.PlayerID, 0, 0, e.Rating
-		if user, err := s.users.UserOfPlayer(e.PlayerID); err == nil {
+		if user, err := s.users.UserOfPlayer(ctx, e.PlayerID); err == nil {
 			username, wins, losses, rating = user.Username, user.Wins, user.Losses, user.Rating
 		}
 		players = append(players, map[string]any{
