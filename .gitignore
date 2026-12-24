@@ -1,6 +1,6 @@
 # Binaries
-server
-server.exe
+/server
+/server.exe
 *.exe
 *.dll
 *.so
