@@ -798,7 +798,7 @@ button:disabled {
     text-align: center;
 }
 
-/* The header is full: messages go to the bottom, over the journal */
+/* The header is full: messages go to the bottom */
 @media (max-width: 1199px) {
     .toast-container {
         top: auto;

@@ -127,18 +127,9 @@ test("a new visitor sees the language of their browser and gets the page afresh"
   }
 });
 
-test("a name with a hyphen is accepted, and the journal is in Russian", async ({ browser }) => {
+test("a name with a hyphen is accepted", async ({ browser }) => {
   const page = await openClient(browser);
-  await page.locator('[data-locale="ru"]').click();
   await register(page, "mary-");
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchBtn").click();
-  await choose(page, "logout");
-
-  const journal = page.locator("#log");
-  await expect(journal).toContainText("Вы вышли из аккаунта");
-  await expect(journal).toContainText("Поиск отменён");
-  expect(await journal.innerText()).not.toMatch(/[a-z]{3,}/i);
 });
 
 test("an unexpected client error is reported without personal data", async ({ browser }) => {
@@ -312,12 +303,10 @@ test("a selected card can be taken back, and giving up has to be confirmed", asy
   await expect(attacker).not.toHaveTitle(/Your turn/);
 });
 
-test("the journal is collapsed, and the choice of sound is remembered", async ({ browser }) => {
+test("players do not see the journal, and the choice of sound is remembered", async ({ browser }) => {
   const page = await openClient(browser);
   await register(page);
-  await expect(page.locator("#log")).toBeHidden();
-  await page.locator("#log-heading").click();
-  await expect(page.locator("#log")).toBeVisible();
+  await expect(page.locator("#logSection")).toHaveCount(0); // only `npm run dev` has it
 
   const sound = page.locator("#turnSoundBtn");
   await expect(sound).toHaveAttribute("aria-pressed", "true");
@@ -757,7 +746,7 @@ test("the sign-in screen: the cards stay clear of the form, and the password can
   await page.locator("#openRegisterBtn").click();
   await expect(page.locator("#openRegisterBtn")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#registerBtn")).toBeInViewport({ ratio: 1 });
-  for (const id of ["turnSoundBtn", "logSection"]) await expect(page.locator(`#${id}`)).toBeHidden();
+  await expect(page.locator("#turnSoundBtn")).toBeHidden();
 
   const password = page.locator("#regPassword");
   const eye = page.locator('[data-reveals="regPassword"]');

@@ -29,6 +29,9 @@ import { refreshChromeI18n, revealPassword, toggleGameInfo, updateAuthUI } from 
 import { initUIStateObservers } from "./js/uiStateObservers";
 import { reconnectAfterOffline, reconnectNow, sendMessage } from "./js/websocket";
 
+// The journal is for debugging: players see notifications instead. Without the panel log() does nothing.
+if (import.meta.env.PROD) document.getElementById("logSection")?.remove();
+
 initI18n();
 
 setLocaleChangeHandler(() => {
