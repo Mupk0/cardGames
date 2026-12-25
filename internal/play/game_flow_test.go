@@ -167,6 +167,7 @@ func TestActionsOutsideOfGameAreRejected(t *testing.T) {
 	conn := attachConn(t, id)
 	actions := map[string]func(){
 		"play_card": func() { svc.PlayCard(ctx, id, "6S", "") },
+		"unselect":  func() { svc.UnselectCard(ctx, id, "6S") },
 		"end_turn":  func() { svc.EndTurn(ctx, id) },
 		"pickup":    func() { svc.Pickup(ctx, id) },
 		"give_up":   func() { svc.GiveUp(ctx, id) },
@@ -198,6 +199,22 @@ func TestAttackSelectsThenCommitsCards(t *testing.T) {
 	}
 	tb.wantHand(tb.attacker, "9D")
 	tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
+}
+
+func TestSelectedCardCanBeTakenBack(t *testing.T) {
+	tb := newTable(t, setup{attacker: []string{"6S", "6C"}, defender: []string{"7S", "8D"}, pending: []string{"6S", "6C"}})
+	before := tb.load().TurnStartTime
+	svc.UnselectCard(context.Background(), tb.attacker, "6S")
+	if got := readState(t, tb.attackerConn); !reflect.DeepEqual(got.PendingAttacks, []string{"6C"}) || got.TurnTimeout != 30 {
+		t.Errorf("state of the attacker = %+v", got)
+	}
+	if got := readState(t, tb.defenderConn); got.PendingCount != 1 {
+		t.Errorf("pending count of the defender = %d, want 1", got.PendingCount)
+	}
+	tb.wantHand(tb.attacker, "6S", "6C")
+	if after := tb.load().TurnStartTime; !after.Equal(before) {
+		t.Errorf("the turn started again: %v, was %v", after, before)
+	}
 }
 
 func TestEndTurnWhenDefenderCannotBeat(t *testing.T) {

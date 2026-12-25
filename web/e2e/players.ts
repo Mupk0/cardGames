@@ -50,3 +50,9 @@ export async function byRole(pages: [Page, Page]): Promise<[Page, Page]> {
   await expect.poll(async () => (await playable(pages[0])) + (await playable(pages[1]))).toBeGreaterThan(0);
   return (await playable(pages[0])) > 0 ? pages : [pages[1], pages[0]];
 }
+
+/** Gives up the current game and confirms it. */
+export async function giveUp(page: Page): Promise<void> {
+  await page.locator("#giveUpBtn").click();
+  await page.locator("#giveUpConfirmBtn").click();
+}

@@ -72,6 +72,7 @@ const renderGameInternal = () => {
     lastTurnElapsedTimeUpdate: gs.lastTurnElapsedTimeUpdate,
     lastTurnElapsedTime: gs.lastTurnElapsedTime,
     turnElapsedTime: gs.turnElapsedTime,
+    turnTimeout: gs.turnTimeout,
   });
 
   const hudSlice: GameHudPatchSlice = hudSliceFromGameState(

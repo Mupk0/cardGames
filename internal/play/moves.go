@@ -25,6 +25,13 @@ func (s *Service) PlayCard(ctx context.Context, playerID, card, attackCard strin
 	})
 }
 
+// UnselectCard takes a selected card back from the attack. Like selecting, it is not a played turn.
+func (s *Service) UnselectCard(ctx context.Context, playerID, card string) {
+	s.move(ctx, playerID, "unselect_card", func(st *gameLogic.State) (bool, error) {
+		return false, st.UnselectCard(playerID, card)
+	})
+}
+
 // EndTurn puts the attacker's selected cards on the table.
 func (s *Service) EndTurn(ctx context.Context, playerID string) {
 	s.move(ctx, playerID, "end_turn", func(st *gameLogic.State) (bool, error) {

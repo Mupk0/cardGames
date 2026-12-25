@@ -17,9 +17,9 @@ import { syncConnectionBadge } from './ui';
 import {showError, showInfo, showWarning} from './notifications';
 import {ErrorCategory, withErrorHandling} from './errorHandler';
 import {buttonStateManager, preventDoubleSubmission} from './loading';
-import { registerHandPlayHandler } from './handPlayAction';
+import { registerHandPlayHandler, registerUnselectHandler } from './handPlayAction';
 import { hideBeatenCards, showBeatenCards } from './gameUi/beatenCards';
-import { chooseAttackCard } from './gameUi/cardKeyboard';
+import { chooseAttackCard, focusHand } from './gameUi/cardKeyboard';
 import { dismissGameResult, showGameResult } from './gameUi/gameResult';
 
 export type PlayTurnContext = {
@@ -109,18 +109,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             }
         }
         
-        // Update turn time display only if it's the logged-in user's turn
-        if (data.current_player === state.playerId) {
-            updateTurnTimeDisplay();
-        } else {
-            // Not the logged-in user's turn - hide turn time
-            // End Turn button visibility is handled by state observers
-            const turnTimeEl = document.getElementById("turnTime");
-            const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
-            if (turnTimeContainer) {
-                turnTimeContainer.classList.add("hidden");
-            }
-        }
+        updateTurnTimeDisplay();
     }
     if (data.attacker_id) state.gameState.attackerId = data.attacker_id;
     if (data.defender_id) state.gameState.defenderId = data.defender_id;
@@ -188,6 +177,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         updateGameTimeDisplay();
     }
     
+    if (data.turn_timeout) state.gameState.turnTimeout = data.turn_timeout;
     // Update turn elapsed time from backend (source of truth)
     if (data.turn_elapsed_time !== undefined) {
         // Store backend value as source of truth
@@ -195,17 +185,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         state.gameState.lastTurnElapsedTime = data.turn_elapsed_time;
         state.gameState.lastTurnElapsedTimeUpdate = Date.now();
         
-        // Update turn time display only if it's the logged-in user's turn
-        if (data.current_player === state.playerId) {
-            updateTurnTimeDisplay();
-        } else {
-            // Not the logged-in user's turn - hide turn time
-            const turnTimeEl = document.getElementById("turnTime");
-            const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
-            if (turnTimeContainer) {
-                turnTimeContainer.classList.add("hidden");
-            }
-        }
+        updateTurnTimeDisplay();
     }
 
     // Handle finished game
@@ -381,6 +361,18 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
     });
 }
 
+/** Takes a card selected for the attack back into the hand. */
+export function unselectCard(card: CardCode): void {
+    if (!sendMessage({ type: "unselect_card", card })) {
+        showError(t("game.play.notConnected"));
+        return;
+    }
+    log(t("journal.attackUnselected", { card }));
+    state.gameState.pendingAttacks = state.gameState.pendingAttacks.filter((c) => c !== card);
+    renderGame();
+    focusHand(card);
+}
+
 export function endTurn() {
     // Prevent double-submission
     return preventDoubleSubmission('endTurn', () => {
@@ -519,3 +511,4 @@ export function giveUp() {
 }
 
 registerHandPlayHandler(playCard);
+registerUnselectHandler(unselectCard);

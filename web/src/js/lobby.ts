@@ -56,6 +56,7 @@ export function handleNewGame(gameId: string) {
     dismissGameResult();
     // Nothing of the previous game may stay on the table
     state.gameState.finished = false;
+    state.gameState.currentPlayer = null;
     state.gameState.tableCards = {};
     hideBeatenCards();
     state.gameState.gameId = gameId;

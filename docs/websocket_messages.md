@@ -15,6 +15,7 @@
 |--------|-------------------------|------------|
 | `set_ready` | `type`, `ready` | `ready`: логическое значение или строки `"true"` / `"false"` |
 | `play_card` | `type`, `card`, `attack_card`, `card_index`, `defending_card` | `card`: ранг+масть, например `AS`, `10H`. При защите обязателен `attack_card` — какую карту бьёте. `card_index` и `defending_card` допускаются, но не используются |
+| `unselect_card` | `type`, `card` | Вернуть в руку карту, выбранную для атаки, до `end_turn` |
 | `end_turn` | только `type` | |
 | `get_game_state` | `type`, при необходимости `game_id` | Непустой `game_id` должен соответствовать формату идентификатора игры на сервере |
 | `give_up` | только `type` | |

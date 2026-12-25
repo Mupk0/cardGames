@@ -25,6 +25,8 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 		s.lobby.Leave(ctx, playerID)
 	case "play_card":
 		s.games.PlayCard(ctx, playerID, m.String("card"), m.String("attack_card"))
+	case "unselect_card":
+		s.games.UnselectCard(ctx, playerID, m.String("card"))
 	case "end_turn":
 		s.games.EndTurn(ctx, playerID)
 	case "pickup":

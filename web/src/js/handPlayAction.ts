@@ -10,3 +10,13 @@ export function registerHandPlayHandler(fn: (card: CardCode) => void): void {
 export function playCardFromHandUi(card: CardCode): void {
   handPlayHandler?.(card);
 }
+
+let unselectHandler: ((card: CardCode) => void) | null = null;
+
+export function registerUnselectHandler(fn: (card: CardCode) => void): void {
+  unselectHandler = fn;
+}
+
+export function unselectCardFromUi(card: CardCode): void {
+  unselectHandler?.(card);
+}

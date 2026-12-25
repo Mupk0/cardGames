@@ -108,5 +108,6 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.
 
 	msg := buildGameStateMessage(gameState.ID, player.Hand, gameState, tableCards, pendingAttacks, players)
 	msg.PendingCount = len(gameState.PendingAttacks)
+	msg.TurnTimeout = int(s.turnTimeout.Seconds())
 	s.conns.Send(ctx, playerID, msg)
 }

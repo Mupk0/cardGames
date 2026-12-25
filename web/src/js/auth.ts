@@ -199,6 +199,11 @@ export async function login() {
     });
 }
 
+function reportSignOutFailure(): void {
+    log(t("journal.signOutFailed"));
+    showWarning(t("journal.signOutFailed"));
+}
+
 /** Logout requested by the user: also ends the session on the server. */
 export function signOut(): void {
     const legacy = localStorage.getItem(LEGACY_REFRESH_KEY);
@@ -210,9 +215,9 @@ export function signOut(): void {
         body: JSON.stringify(legacy ? { refresh_token: legacy } : {})
     }).then(
         (response) => {
-            if (!response.ok) log(t("journal.signOutFailed"));
+            if (!response.ok) reportSignOutFailure();
         },
-        () => log(t("journal.signOutFailed"))
+        reportSignOutFailure
     );
     logout();
 }

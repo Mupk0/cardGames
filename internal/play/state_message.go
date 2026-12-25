@@ -29,6 +29,7 @@ type GameStateMessage struct {
 	FinishReason     string            `json:"finish_reason,omitempty"`      // Why the game has ended, see reasonCards
 	ElapsedTime      int               `json:"elapsed_time"`                 // Elapsed time in seconds since game started
 	TurnElapsedTime  int               `json:"turn_elapsed_time"`            // Elapsed time in seconds for current player's turn
+	TurnTimeout      int               `json:"turn_timeout"`                 // Seconds a player has for a turn
 	LastDefendedPair *LastDefendedPair `json:"last_defended_pair,omitempty"` // Last attack/defend card pair
 }
 

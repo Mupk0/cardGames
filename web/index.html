@@ -11,6 +11,7 @@
         <header class="app-header flex flex-wrap gap-lg mb-xl">
             <h1 id="app-title" data-i18n="app.heading">🂡 Card Game — Web Client</h1>
             <div class="locale-switcher flex gap-sm">
+                <button type="button" id="turnSoundBtn" class="btn btn--icon" aria-pressed="true" data-i18n-aria-label="turnSound.label" data-i18n-title="turnSound.label">🔔</button>
                 <label for="localeSelect" data-i18n="locale.label">Language</label>
                 <select id="localeSelect" data-i18n-aria-label="locale.label">
                     <option id="localeOptionEn" value="en">English</option>
@@ -112,6 +113,15 @@
                 </button>
             </div>
         </section>
+
+        <dialog id="giveUpDialog" class="dialog" aria-labelledby="giveUpDialogTitle" aria-describedby="giveUpDialogText">
+            <h3 id="giveUpDialogTitle" data-i18n="game.giveUpConfirm.title">Give up?</h3>
+            <p id="giveUpDialogText" data-i18n="game.giveUpConfirm.text">You will lose this game.</p>
+            <div class="dialog__actions">
+                <button type="button" id="giveUpCancelBtn" class="btn btn--muted" autofocus data-i18n="game.giveUpConfirm.cancel">Keep playing</button>
+                <button type="button" id="giveUpConfirmBtn" class="btn btn--danger" data-i18n="game.giveUpBtn">🏳️ Give Up</button>
+            </div>
+        </dialog>
 
         <!-- Top Section: Auth and Connection side by side -->
         <div class="flex gap-2xl mb-xl flex-wrap">
@@ -221,8 +231,10 @@
 
         <!-- Log Section -->
         <section class="section" aria-labelledby="log-heading">
-            <h3 id="log-heading" data-i18n="game.logHeading">Log</h3>
-            <div id="log" role="log" aria-live="polite" aria-relevant="additions" class="app-log"></div>
+            <details>
+                <summary><h3 id="log-heading" class="log-heading" data-i18n="game.logHeading">Log</h3></summary>
+                <div id="log" role="log" aria-live="polite" aria-relevant="additions" class="app-log"></div>
+            </details>
         </section>
     </main>
 

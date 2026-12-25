@@ -74,12 +74,23 @@ export function keepHandFocus(rebuild: () => void): void {
   if (focused >= 0) cards[index].focus({ preventScroll: true });
 }
 
-/** Moves the focus to the hand, e.g. when the button that had it disappears. */
-export function focusHand(): void {
+/** Moves the focus to the hand, e.g. when the button that had it disappears; to the given card if it is there. */
+export function focusHand(card?: string): void {
+  const cards = handCards();
+  const index = cards.findIndex((el) => el.dataset.card === card);
+  if (index >= 0) setCurrent(cards, index);
   document.querySelector<HTMLElement>('#hand .card[tabindex="0"]')?.focus({ preventScroll: true });
 }
 
 let cancelChoice: (() => void) | null = null;
+
+/** Makes a card on the table a button, which can also be pressed from the keyboard. */
+export function makeCardButton(card: HTMLElement, label: string, onPress: () => void): void {
+  makeOperable([card], 0);
+  card.setAttribute("aria-label", label);
+  card.title = label;
+  card.onclick = onPress;
+}
 
 /** Lets the player choose which of the attack cards to beat, with a click or from the keyboard. */
 export function chooseAttackCard(card: string, attackCards: string[], onChoice: (attackCard: string) => void): void {

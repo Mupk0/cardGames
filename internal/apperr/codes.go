@@ -37,6 +37,7 @@ const (
 	CardAlreadySelected = "card_already_selected"
 	CardCannotBeat      = "card_cannot_beat" // card, attack_card
 	CardNotInHand       = "card_not_in_hand" // card
+	CardNotSelected     = "card_not_selected"
 	CardRankMismatch    = "card_rank_mismatch"
 	MustPickUp          = "must_pick_up"
 	NoCardsOnTable      = "no_cards_on_table"

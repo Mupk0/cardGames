@@ -63,6 +63,23 @@ func TestValidate_typeOnly(t *testing.T) {
 	}
 }
 
+func TestValidateUnselectCardMessage(t *testing.T) {
+	if err := Validate(Message{"type": "unselect_card", "card": "10H"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []Message{
+		{"type": "unselect_card"},
+		{"type": "unselect_card", "card": ""},
+		{"type": "unselect_card", "card": "XX"},
+		{"type": "unselect_card", "card": nil},
+		{"type": "unselect_card", "card": "10H", "attack_card": "7H"},
+	} {
+		if Validate(msg) == nil {
+			t.Errorf("%v is accepted", msg)
+		}
+	}
+}
+
 func TestValidate_unknownType(t *testing.T) {
 	err := Validate(Message{"type": "nope"})
 	if err == nil {

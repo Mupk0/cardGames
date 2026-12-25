@@ -3,6 +3,8 @@
 
 import { state, stateManager } from './state';
 import { ObserverManager } from './stateObservers';
+import { closeGiveUpDialog } from './gameUi/giveUpDialog';
+import { updateTurnSignal } from './turnSignal';
 import {updateAuthUI, syncConnectionBadge} from './ui';
 
 // Global observer manager for UI updates
@@ -23,23 +25,16 @@ export function initUIStateObservers() {
         updateAuthUI(isLoggedIn);
     }, true);
     
-    // Observe current player changes
-    uiObservers.observe('gameState.currentPlayer', (currentPlayer) => {
-        const playerId = stateManager.get('playerId');
-        const isMyTurn = currentPlayer === playerId;
-        
-        // Update turn time display visibility
-        const turnTimeEl = document.getElementById("turnTime");
-        const turnTimeContainer = turnTimeEl ? turnTimeEl.closest('.info-item') : null;
-        if (turnTimeContainer) {
-            if (isMyTurn) {
-                turnTimeContainer.classList.remove('hidden');
-            } else {
-                turnTimeContainer.classList.add('hidden');
-            }
-        }
-    }, true);
-    
+    // The title and the sound follow whose turn it is
+    for (const path of ['playerId', 'gameState.gameId', 'gameState.finished', 'gameState.currentPlayer']) {
+        uiObservers.observe(path, updateTurnSignal, true);
+    }
+
+    // The question whether to give up makes no sense once the game is over
+    uiObservers.observe('gameState.gameId', (gameId) => {
+        if (!gameId) closeGiveUpDialog();
+    });
+
     // Observe End Turn button visibility
     // This requires observing multiple state paths
     const endTurnBtn = document.getElementById("endTurnBtn");

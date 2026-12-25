@@ -11,6 +11,7 @@ import { initDragAndDrop } from "./js/dragDrop";
 import { initFormValidation, login, register, restoreSession, showLogin, showRegister, signOut } from "./js/auth";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
+import { closeGiveUpDialog, openGiveUpDialog } from "./js/gameUi/giveUpDialog";
 import { focusHand } from "./js/gameUi/cardKeyboard";
 import { dismissGameResult, renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
@@ -19,6 +20,7 @@ import { refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/l
 import { playAgain, rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
 import { renderGame, renderOpponentsHands } from "./js/render";
 import { state } from "./js/state";
+import { initTurnSignal, toggleTurnSound, updateTurnSignal } from "./js/turnSignal";
 import { refreshChromeI18n, toggleGameInfo, updateAuthUI } from "./js/ui";
 import { initUIStateObservers } from "./js/uiStateObservers";
 import { connectWebSocket, sendMessage } from "./js/websocket";
@@ -30,6 +32,7 @@ setLocaleChangeHandler(() => {
   syncSearchButtonI18n();
   renderHistory();
   renderLeaderboard();
+  updateTurnSignal();
   if (state.gameState.gameId || state.gameState.finished) {
     resetSliceCache(); // the state is the same, but the texts are not
     renderGame();
@@ -87,7 +90,17 @@ bindClick("searchBtn", () => {
 bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
 });
+bindClick("turnSoundBtn", () => {
+  toggleTurnSound();
+});
 bindClick("giveUpBtn", () => {
+  openGiveUpDialog();
+});
+bindClick("giveUpCancelBtn", () => {
+  closeGiveUpDialog();
+});
+bindClick("giveUpConfirmBtn", () => {
+  closeGiveUpDialog();
   void giveUp();
 });
 bindClick("endTurnBtn", () => {
@@ -121,6 +134,7 @@ document.getElementById("regPassword")?.addEventListener("keypress", (e) => {
 
 window.addEventListener("load", () => {
   setupGlobalErrorHandlers();
+  initTurnSignal();
   initUIStateObservers();
   initFormValidation();
   initDragAndDrop();

@@ -36,6 +36,7 @@ const MaxCardIndex = 64
 var allowedKeys = map[string][]string{
 	"set_ready":       {"type", "ready"},
 	"play_card":       {"type", "card", "card_index", "defending_card", "attack_card"},
+	"unselect_card":   {"type", "card"},
 	"get_game_state":  {"type", "game_id"},
 	"end_turn":        {"type"},
 	"give_up":         {"type"},
@@ -125,12 +126,8 @@ func parseCardIndex(raw interface{}) error {
 	}
 }
 
-// validatePlayCard validates a "play_card" message.
-func validatePlayCard(msg Message) error {
-	if err := rejectInvalidJSONValueKinds(msg); err != nil {
-		return err
-	}
-
+// validateCardField validates the required "card" field.
+func validateCardField(msg Message) error {
 	card, ok := msg["card"].(string)
 	if !ok {
 		return fmt.Errorf("\"card\" must be text (a string), e.g. \"AS\" or \"10H\"")
@@ -138,7 +135,16 @@ func validatePlayCard(msg Message) error {
 	if card == "" {
 		return fmt.Errorf("set \"card\" to the card you play, e.g. \"AS\" or \"10H\"")
 	}
-	if err := util.ValidateCard(card); err != nil {
+	return util.ValidateCard(card)
+}
+
+// validatePlayCard validates a "play_card" message.
+func validatePlayCard(msg Message) error {
+	if err := rejectInvalidJSONValueKinds(msg); err != nil {
+		return err
+	}
+
+	if err := validateCardField(msg); err != nil {
 		return err
 	}
 
@@ -177,6 +183,14 @@ func validatePlayCard(msg Message) error {
 	return nil
 }
 
+// validateUnselectCard validates an "unselect_card" message.
+func validateUnselectCard(msg Message) error {
+	if err := rejectInvalidJSONValueKinds(msg); err != nil {
+		return err
+	}
+	return validateCardField(msg)
+}
+
 // validateGetGameState validates a "get_game_state" message.
 func validateGetGameState(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
@@ -206,6 +220,7 @@ func validateType(msg Message) error {
 	validTypes := map[string]bool{
 		"set_ready":       true,
 		"play_card":       true,
+		"unselect_card":   true,
 		"end_turn":        true,
 		"get_game_state":  true,
 		"give_up":         true,
@@ -216,7 +231,7 @@ func validateType(msg Message) error {
 	}
 
 	if !validTypes[msgType] {
-		return fmt.Errorf("unknown command %q. Allowed: set_ready, play_card, end_turn, get_game_state, give_up, pickup, leave_lobby, get_user_info, get_active_game", msgType)
+		return fmt.Errorf("unknown command %q. Allowed: set_ready, play_card, unselect_card, end_turn, get_game_state, give_up, pickup, leave_lobby, get_user_info, get_active_game", msgType)
 	}
 
 	return nil
@@ -253,6 +268,8 @@ func Validate(msg Message) error {
 		return validateSetReady(msg)
 	case "play_card":
 		return validatePlayCard(msg)
+	case "unselect_card":
+		return validateUnselectCard(msg)
 	case "get_game_state":
 		return validateGetGameState(msg)
 	case "end_turn", "give_up", "pickup", "leave_lobby", "get_user_info", "get_active_game":

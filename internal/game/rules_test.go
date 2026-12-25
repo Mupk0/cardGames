@@ -60,6 +60,9 @@ func TestIllegalMoves(t *testing.T) {
 	play := func(id, card, attackCard string) func(*State) error {
 		return func(s *State) error { _, err := s.PlayCard(id, card, attackCard); return err }
 	}
+	unselect := func(id, card string) func(*State) error {
+		return func(s *State) error { return s.UnselectCard(id, card) }
+	}
 	end := func(id string) func(*State) error { return func(s *State) error { return s.EndTurn(id) } }
 	take := func(id string) func(*State) error { return func(s *State) error { return s.Pickup(id) } }
 
@@ -74,6 +77,9 @@ func TestIllegalMoves(t *testing.T) {
 		{selected, play("a", "6S", ""), "already selected"},
 		{selected, play("a", "9D", ""), "same value"},
 		{full, play("a", "6D", ""), "more cards than the defender has (2 cards)"},
+		{selected, unselect("b", "6S"), "Not your turn to attack"},
+		{selected, unselect("a", "6C"), "not selected"},
+		{defend, unselect("a", "9D"), "during attack phase"},
 		{defend, play("a", "9D", "6S"), "Not your turn to defend"},
 		{defend, play("b", "7S", ""), "must specify"},
 		{defend, play("b", "7S", "KS"), "Invalid attack card"},
@@ -126,6 +132,23 @@ func TestAttack(t *testing.T) {
 	wantHands(t, s, "9D", "7S 8D")
 	if !maps.Equal(s.Table, map[string]string{"6S": "", "6C": ""}) || len(s.Pending) != 0 || s.Phase != PhaseDefend || s.CurrentPlayerID() != "b" {
 		t.Errorf("after the attack: %+v", s)
+	}
+}
+
+func TestUnselectCard(t *testing.T) {
+	s := position(PhaseAttack, "6S 6C 9D", "7S 8D", nil)
+	s.Pending = []string{"6S", "6C"}
+	for _, card := range []string{"6S", "6C"} {
+		if err := s.UnselectCard("a", card); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantHands(t, s, "6S 6C 9D", "7S 8D")
+	if len(s.Pending) != 0 || s.CurrentPlayerID() != "a" {
+		t.Errorf("after taking the cards back: %+v", s)
+	}
+	if _, err := s.PlayCard("a", "9D", ""); err != nil { // any rank can be chosen again
+		t.Error(err)
 	}
 }
 

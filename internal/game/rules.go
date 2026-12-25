@@ -109,6 +109,21 @@ func (s *State) selectCard(playerID, card string) error {
 	return nil
 }
 
+// UnselectCard takes a selected card back from the attack.
+func (s *State) UnselectCard(playerID, card string) error {
+	if s.Phase != PhaseAttack {
+		return apperr.New(apperr.WrongPhase, "You can only take a card back during attack phase")
+	}
+	if playerID != s.AttackerID {
+		return apperr.New(apperr.NotYourAttack, "Not your turn to attack")
+	}
+	if !slices.Contains(s.Pending, card) {
+		return apperr.New(apperr.CardNotSelected, "Card is not selected")
+	}
+	s.Pending = removeCard(s.Pending, card)
+	return nil
+}
+
 func (s *State) beat(playerID, card, attackCard string) (turnOver bool, err error) {
 	if playerID != s.DefenderID {
 		return false, apperr.New(apperr.NotYourDefence, "Not your turn to defend")

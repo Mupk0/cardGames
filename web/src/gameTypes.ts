@@ -48,6 +48,8 @@ export interface ServerGameStatePayload {
   finish_reason?: string;
   elapsed_time?: number;
   turn_elapsed_time?: number;
+  /** Seconds a player has for a turn. */
+  turn_timeout?: number;
   last_defended_pair?: ServerLastDefendedPair | null;
 }
 

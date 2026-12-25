@@ -23,6 +23,7 @@ function slice(over: Partial<GameStateShape>): GameStateShape {
     elapsedTime: 0,
     gameStartTime: null,
     turnElapsedTime: 0,
+    turnTimeout: 30,
     lastTurnElapsedTime: 0,
     lastTurnElapsedTimeUpdate: null,
     showBeatenCards: false,

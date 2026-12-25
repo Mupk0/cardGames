@@ -194,8 +194,16 @@ func TestPlayersMeetAndPlay(t *testing.T) {
 	if got := readState(t, conns[attacker]); len(got.PendingAttacks) != 1 {
 		t.Errorf("pending = %v", got.PendingAttacks)
 	}
+	send(t, conns[attacker], `{"type":"unselect_card","card":"`+states[attacker].Hand[0]+`"}`)
+	if got := readState(t, conns[attacker]); len(got.PendingAttacks) != 0 {
+		t.Errorf("pending after taking the card back = %v", got.PendingAttacks)
+	}
+	send(t, conns[attacker], `{"type":"play_card","card":"`+states[attacker].Hand[0]+`"}`)
+	readState(t, conns[attacker])
 	send(t, conns[attacker], `{"type":"end_turn"}`)
-	readState(t, conns[defender])
+	for range 3 { // selected, taken back, selected
+		readState(t, conns[defender])
+	}
 	if got := readState(t, conns[defender]); len(got.TableCards) != 1 || got.CurrentPlayer != defender {
 		t.Errorf("after the attack: %+v", got)
 	}

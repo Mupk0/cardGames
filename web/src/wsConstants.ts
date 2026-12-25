@@ -7,6 +7,7 @@
 export const CLIENT_MESSAGE_TYPES = {
   SET_READY: "set_ready",
   PLAY_CARD: "play_card",
+  UNSELECT_CARD: "unselect_card",
   END_TURN: "end_turn",
   GET_GAME_STATE: "get_game_state",
   GIVE_UP: "give_up",
@@ -41,6 +42,7 @@ export type ClientJSONMessage =
       defending_card?: string;
       attack_card?: string;
     }
+  | { type: typeof CLIENT_MESSAGE_TYPES.UNSELECT_CARD; card: string }
   | { type: typeof CLIENT_MESSAGE_TYPES.END_TURN }
   | { type: typeof CLIENT_MESSAGE_TYPES.GET_GAME_STATE; game_id?: string }
   | { type: typeof CLIENT_MESSAGE_TYPES.GIVE_UP }

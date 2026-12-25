@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { byRole, openClient, PASSWORD, register, startGame } from "./players";
+import { byRole, giveUp, openClient, PASSWORD, register, startGame } from "./players";
 
 test("register, log out and log in", async ({ browser }) => {
   const page = await openClient(browser);
@@ -111,7 +111,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   expect(defended).toBe(true);
 
   const [loser, winner] = pages;
-  await loser.locator("#giveUpBtn").click();
+  await giveUp(loser);
   await expect(loser.locator("#gameResultTitle")).toContainText("You Lost");
   await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1476 (−24)");
   await expect(winner.locator("#gameResultTitle")).toContainText("You Won");
@@ -144,7 +144,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   }
 
   // An open history is updated after the next game, and closed on logout
-  await winner.locator("#giveUpBtn").click();
+  await giveUp(winner);
   await expect(loser.locator("#historyList li")).toHaveText([/Won/, /Lost/]);
 
   // Each player finds themselves in the leaderboard, wherever they are ranked
@@ -158,6 +158,67 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   await expect(loser.locator("#historySection")).toBeHidden();
   await expect(loser.locator("#historyList li")).toHaveCount(0);
   await expect(loser.locator("#leaderboardSection")).toBeHidden();
+});
+
+test("a selected card can be taken back, and giving up has to be confirmed", async ({ browser }) => {
+  const pages = await startGame(browser);
+  const [attacker, defender] = await byRole(pages);
+  await expect(attacker).toHaveTitle(/Your turn/);
+  await expect(defender).not.toHaveTitle(/Your turn/);
+  for (const page of pages) {
+    await expect(page.locator("#turnTime")).toHaveText(/^\d+s$/); // the opponent's time is visible too
+  }
+
+  // With the mouse
+  const cards = attacker.locator("#hand .card");
+  const selected = attacker.locator("#tableCards .board-card-area--pending .card");
+  const hidden = defender.locator("#tableCards .board-card-area--pending .card");
+  await cards.first().click();
+  await expect(hidden).toHaveCount(1);
+  await selected.click();
+  await expect(cards).toHaveCount(5);
+  await expect(hidden).toHaveCount(0);
+  await expect(attacker.locator("#endTurnBtn")).toBeHidden();
+  await expect(attacker.locator("#hand .draggable-card")).toHaveCount(5); // any card can be chosen again
+
+  // From the keyboard
+  const code = await cards.nth(2).getAttribute("data-card");
+  await cards.nth(2).click();
+  await expect(hidden).toHaveCount(1);
+  await expect(selected).toHaveAccessibleName(/^Take back: /);
+  await selected.focus();
+  await attacker.keyboard.press("Enter");
+  await expect(hidden).toHaveCount(0);
+  await expect(attacker.locator(`#hand [data-card="${code}"]`)).toBeFocused();
+
+  await attacker.locator("#giveUpBtn").click();
+  await expect(attacker.locator("#giveUpCancelBtn")).toBeFocused(); // Enter by mistake does no harm
+  await attacker.keyboard.press("Enter");
+  await expect(attacker.locator("#giveUpDialog")).toBeHidden();
+  await attacker.locator("#giveUpBtn").click();
+  await attacker.keyboard.press("Escape");
+  await expect(attacker.locator("#giveUpDialog")).toBeHidden();
+  await expect(cards).toHaveCount(5);
+
+  // The question disappears if the opponent ends the game first
+  await attacker.locator("#giveUpBtn").click();
+  await giveUp(defender);
+  await expect(attacker.locator("#gameResultTitle")).toContainText("You Won");
+  await expect(attacker.locator("#giveUpDialog")).toBeHidden();
+  await expect(attacker).not.toHaveTitle(/Your turn/);
+});
+
+test("the journal is collapsed, and the choice of sound is remembered", async ({ browser }) => {
+  const page = await openClient(browser);
+  await expect(page.locator("#log")).toBeHidden();
+  await page.locator("#log-heading").click();
+  await expect(page.locator("#log")).toBeVisible();
+
+  const sound = page.locator("#turnSoundBtn");
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await sound.click();
+  await page.reload();
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the whole game fits on the screen and can be played from the keyboard", async ({ browser }) => {
@@ -339,7 +400,7 @@ test("a game that ended without a connection does not stay on the screen", async
   online = false;
   await server?.close();
   await current?.close({ code: 4500, reason: "connection lost" });
-  await second.locator("#giveUpBtn").click();
+  await giveUp(second);
   await expect(second.locator("#gameResult")).toBeVisible();
   online = true;
   await expect(first.locator("#gameSection")).toBeHidden({ timeout: 20_000 });

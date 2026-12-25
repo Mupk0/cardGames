@@ -3,8 +3,6 @@
 
 import { state } from './state';
 
-const TURN_TIMEOUT_SECONDS = 30; // Match backend TurnTimeoutDuration
-
 export function formatGameTime(seconds: number) {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
@@ -55,6 +53,7 @@ export interface TurnTimeDisplaySlice {
     lastTurnElapsedTimeUpdate: number | null;
     lastTurnElapsedTime: number;
     turnElapsedTime: number;
+    turnTimeout: number;
 }
 
 /** Patch #turnTime visibility and countdown from an explicit slice. */
@@ -67,7 +66,7 @@ export function patchTurnTimeDisplayFromSlice(
 
     const isMyTurn = slice.currentPlayer === slice.playerId;
 
-    if (!slice.finished && slice.currentPlayer && isMyTurn) {
+    if (!slice.finished && slice.currentPlayer) {
         if (turnTimeContainer) {
             turnTimeContainer.classList.remove("hidden");
         }
@@ -88,7 +87,7 @@ export function patchTurnTimeDisplayFromSlice(
             elapsed = slice.turnElapsedTime;
         }
 
-        const remaining = Math.max(0, TURN_TIMEOUT_SECONDS - elapsed);
+        const remaining = Math.max(0, slice.turnTimeout - elapsed);
 
         if (remaining >= 60) {
             const minutes = Math.floor(remaining / 60);
@@ -103,9 +102,10 @@ export function patchTurnTimeDisplayFromSlice(
             "turn-time-display--warn",
             "turn-time-display--critical"
         );
-        if (remaining <= 5) {
+        // Only the player's own time is a reason to hurry
+        if (isMyTurn && remaining <= 5) {
             turnTimeEl.classList.add("turn-time-display--critical");
-        } else if (remaining <= 10) {
+        } else if (isMyTurn && remaining <= 10) {
             turnTimeEl.classList.add("turn-time-display--warn");
         } else {
             turnTimeEl.classList.add("turn-time-display--normal");
@@ -125,6 +125,7 @@ export function updateTurnTimeDisplay() {
         lastTurnElapsedTimeUpdate: state.gameState.lastTurnElapsedTimeUpdate,
         lastTurnElapsedTime: state.gameState.lastTurnElapsedTime,
         turnElapsedTime: state.gameState.turnElapsedTime,
+        turnTimeout: state.gameState.turnTimeout,
     });
 }
 
@@ -140,10 +141,7 @@ export function startGameTimer() {
             if (state.gameState.gameStartTime) {
                 updateGameTimeDisplay();
             }
-            // Update turn countdown only if it's the logged-in user's turn
-            if (state.gameState.currentPlayer === state.playerId) {
-                updateTurnTimeDisplay();
-            }
+            updateTurnTimeDisplay();
         }
     }, 1000);
 }

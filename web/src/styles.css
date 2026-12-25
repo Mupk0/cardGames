@@ -1989,3 +1989,50 @@ body:has(#gameSection:not(.hidden)) {
         display: none;
     }
 }
+
+/* Confirmation */
+.dialog {
+    max-width: 360px;
+    padding: var(--spacing-xl);
+    text-align: center;
+    color: var(--color-text-primary);
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-bg-tertiary);
+    border-radius: var(--radius-lg);
+}
+.dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+}
+.dialog h3 {
+    margin: 0;
+}
+.dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--spacing-sm);
+}
+.dialog__actions button {
+    margin: 0;
+}
+
+.locale-switcher {
+    align-items: center;
+}
+.btn--icon {
+    margin: 0;
+    padding: 4px 8px;
+    font-size: var(--font-md);
+    background: var(--color-bg-tertiary);
+}
+
+/* A card selected for the attack can be taken back */
+.card.card--selected {
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.log-heading {
+    display: inline;
+    cursor: pointer;
+}

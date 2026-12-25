@@ -53,6 +53,11 @@ describe("websocket_messages.md — client → server", () => {
     expect(CARD_WIRE_RE.test(String(full.attack_card))).toBe(true);
   });
 
+  it("unselect_card: type and card", () => {
+    const o = roundTripClient({ type: CLIENT_MESSAGE_TYPES.UNSELECT_CARD, card: "10H" });
+    expect(o).toEqual({ type: "unselect_card", card: "10H" });
+  });
+
   it("end_turn, give_up, pickup, leave_lobby, get_user_info, get_active_game: only type", () => {
     const onlyType: ClientJSONMessage[] = [
       { type: CLIENT_MESSAGE_TYPES.END_TURN },
