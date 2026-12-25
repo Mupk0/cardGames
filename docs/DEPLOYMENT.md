@@ -80,6 +80,7 @@ docker compose exec -T postgres pg_dump -U postgres -Fc cardgame > cardgame.dump
 | `cardsgo_websocket_refused_total{reason}` | Отказы в соединении: `auth` — вход не подтверждён, `ip_limit` — лимит на адрес |
 | `cardsgo_games_active` | Незавершённые партии в БД. Пропадает, если БД не отвечает |
 | `cardsgo_games_started_total`, `cardsgo_games_finished_total` | Начатые и завершённые партии |
+| `cardsgo_panics_total` | Перехваченные паники в сообщениях игроков и фоновых задачах. Каждая — ошибка в коде, стек записан в лог (`Panic recovered`) |
 | `cardsgo_client_errors_total{category}` | Ошибки, о которых сообщил веб-клиент. Адрес открыт всем, поэтому число можно накрутить |
 | `cardsgo_action_duration_seconds{action}` | Время обработки сообщения игрока вместе с сохранением. `give_up` включает намеренную паузу около 0,1 с |
 | `http_server_request_duration_seconds{http_route,http_request_method,http_response_status_code}` | Запросы к `/api/`: число и время |

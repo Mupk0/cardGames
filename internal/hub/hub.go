@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/gorilla/websocket"
 )
@@ -227,7 +228,7 @@ func (h *Hub) Broadcast(ctx context.Context, msg any) {
 		if err := c.locked(len(b), func() error { return c.socket.WritePreparedMessage(prepared) }); err != nil {
 			util.LogErrorContext(ctx, "Error writing broadcast message", err, "player_id", playerID)
 			// OnBroken may broadcast as well, so it must not delay the other players.
-			go h.OnBroken(playerID, c.ID)
+			go telemetry.Protect(ctx, "broken connection cleanup", func() { h.OnBroken(playerID, c.ID) })
 		}
 	}
 }

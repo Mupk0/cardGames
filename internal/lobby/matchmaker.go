@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -29,7 +30,7 @@ func (s *Service) runMatchmaker(ctx context.Context) {
 			util.LogInfoContext(ctx, "Matchmaker stopped")
 			return
 		case <-ticker.C:
-			s.startMatches(ctx)
+			telemetry.Protect(ctx, "matchmaking", func() { s.startMatches(ctx) })
 		}
 	}
 }

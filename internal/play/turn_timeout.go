@@ -32,7 +32,7 @@ func (s *Service) runTurnTimeoutChecker() {
 			util.LogInfo("Turn timeout checker stopped")
 			return
 		case <-ticker.C:
-			s.checkAllGamesForTimeout()
+			telemetry.Protect(context.Background(), "turn timeout check", s.checkAllGamesForTimeout)
 		}
 	}
 }
@@ -109,15 +109,18 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 	} else {
 		err = st.Pickup(absentID)
 	}
+	var finished bool
 	if err == nil {
-		err = s.saveMove(ctx, gameState, st)
+		finished, err = s.saveMove(ctx, gameState, st)
 	}
 	if err != nil {
 		util.LogErrorContext(ctx, "Error ending an expired turn", err, "game_id", gameID, "phase", gameState.Phase)
 		return
 	}
-	gs.recordMissedTurn(absentID)
-	s.finishOrBroadcast(ctx, gameState, st)
+	if !finished {
+		gs.recordMissedTurn(absentID)
+	}
+	s.broadcastState(ctx, gameState)
 }
 
 // finishAbandonedGame ends the game when the current player has missed too many turns in a row.
@@ -136,5 +139,9 @@ func (s *Service) finishAbandonedGame(ctx context.Context, gameState *db.GameMod
 	if bothAbsent {
 		loserID = ""
 	}
-	s.finishAndBroadcast(ctx, gameState, loserID, reasonMissedTurns)
+	if err := s.finishGame(ctx, gameState, loserID, reasonMissedTurns); err != nil {
+		util.LogErrorContext(ctx, "Error saving an abandoned game", err, "game_id", gameState.ID, "loser_id", loserID)
+		return
+	}
+	s.broadcastState(ctx, gameState)
 }

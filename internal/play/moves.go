@@ -67,7 +67,8 @@ func (s *Service) move(ctx context.Context, playerID, action string, apply func(
 		s.conns.SendError(ctx, playerID, err)
 		return
 	}
-	if err := s.saveMove(ctx, gameState, st); err != nil {
+	finished, err := s.saveMove(ctx, gameState, st)
+	if err != nil {
 		if !errors.Is(err, db.ErrGameFinished) {
 			util.LogErrorContext(ctx, "Error saving move", err, "player_id", playerID, "game_id", gameID, "action", action)
 		}
@@ -76,39 +77,24 @@ func (s *Service) move(ctx context.Context, playerID, action string, apply func(
 	}
 	util.LogInfoContext(ctx, "Move played", "player_id", playerID, "game_id", gameID, "action", action, "phase", gameState.Phase, "round", gameState.CurrentRound)
 
-	if played {
+	if played && !finished {
 		s.inMemory(gameID).recordPlayedTurn(playerID)
 	}
-	s.finishOrBroadcast(ctx, gameState, st)
+	s.broadcastState(ctx, gameState)
 }
 
-// saveMove writes the position after a move to the game and stores it.
-func (s *Service) saveMove(ctx context.Context, gameState *db.GameModel, st *gameLogic.State) error {
+// saveMove writes the position after a move to the game and stores it. If the move has decided the game,
+// the result is saved in the same transaction: a decided game must not stay unfinished.
+func (s *Service) saveMove(ctx context.Context, gameState *db.GameModel, st *gameLogic.State) (finished bool, err error) {
 	previous, round := gameState.CurrentPlayerID, gameState.CurrentRound
 	applyRulesState(gameState, st)
 	if gameState.CurrentPlayerID != previous || gameState.CurrentRound != round {
 		gameState.TurnStartTime = time.Now().UTC() // the next player gets a full turn
 	}
-	return s.repo.SaveGame(ctx, gameState)
-}
-
-// finishOrBroadcast ends the game if the last move has decided it, otherwise sends the new position.
-func (s *Service) finishOrBroadcast(ctx context.Context, gameState *db.GameModel, st *gameLogic.State) {
 	if loserID, over := st.Result(); over {
-		s.finishAndBroadcast(ctx, gameState, loserID, reasonCards)
-		return
+		return true, s.finishGame(ctx, gameState, loserID, reasonCards)
 	}
-	s.broadcastState(ctx, gameState)
-}
-
-// finishAndBroadcast finishes the game and sends the result; an empty loserID means a draw.
-func (s *Service) finishAndBroadcast(ctx context.Context, gameState *db.GameModel, loserID, reason string) {
-	if err := s.finishGame(ctx, gameState, loserID, reason); err != nil {
-		util.LogErrorContext(ctx, "Error saving finished game", err, "game_id", gameState.ID, "loser_id", loserID)
-		return
-	}
-	s.broadcastState(ctx, gameState)
-	util.LogInfoContext(ctx, "Game finished", "game_id", gameState.ID, "loser_id", loserID, "reason", reason)
+	return false, s.repo.SaveGame(ctx, gameState)
 }
 
 // broadcastState is sendState for all players of the game.

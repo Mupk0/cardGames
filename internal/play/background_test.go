@@ -5,6 +5,7 @@ package play
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -71,6 +72,64 @@ func newService(ctx context.Context, r *failingRepo) *Service {
 	return New(Config{Repo: r, Players: repo, Connections: conns, Tasks: tasks.NewGroup(ctx), TurnTimeout: 30 * time.Second})
 }
 
+// panickingRepo has a bug in one operation until it is fixed.
+type panickingRepo struct {
+	GameRepository
+	load, expired atomic.Bool
+}
+
+func (r *panickingRepo) LoadGame(ctx context.Context, id string) (*db.GameModel, error) {
+	if r.load.Load() {
+		panic("bug in LoadGame")
+	}
+	return r.GameRepository.LoadGame(ctx, id)
+}
+
+func (r *panickingRepo) GetExpiredGames(ctx context.Context, before time.Time) ([]string, error) {
+	if r.expired.Load() {
+		panic("bug in GetExpiredGames")
+	}
+	return r.GameRepository.GetExpiredGames(ctx, before)
+}
+
+func TestPanicDoesNotStopTheGame(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithCancel(t.Context())
+		r := &panickingRepo{GameRepository: repo}
+		s := New(Config{Repo: r, Players: repo, Connections: conns, Tasks: tasks.NewGroup(ctx), TurnTimeout: 30 * time.Second})
+		tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
+
+		r.load.Store(true)
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("no panic")
+				}
+			}()
+			s.PlayCard(ctx, tb.attacker, "6S", "")
+		}()
+		r.load.Store(false)
+		if unlock, ok := s.tryLockGame(tb.id); !ok {
+			t.Fatal("the game stays locked after a panic")
+		} else {
+			unlock()
+		}
+
+		r.expired.Store(true)
+		s.StartTurnTimeoutChecker()
+		time.Sleep(31 * time.Second)
+		synctest.Wait()
+		r.expired.Store(false)
+		time.Sleep(1500 * time.Millisecond)
+		synctest.Wait()
+		if tb.load().AttackerID != tb.defender {
+			t.Error("the timeout checker has not survived a panic")
+		}
+		stop()
+		synctest.Wait()
+	})
+}
+
 func TestBackgroundWorkers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
@@ -134,7 +193,7 @@ func TestDatabaseErrors(t *testing.T) {
 		{"search for the game", failingRepo{active: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "You are not in any active game"},
 		{"load", failingRepo{load: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "You are not in any active game"},
 		{"save a move", failingRepo{save: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "Error saving game state"},
-		{"finish by a move", failingRepo{finish: true}, lastCard, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, ""},
+		{"finish by a move", failingRepo{finish: true}, lastCard, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "Error saving game state"},
 		{"give up", failingRepo{finish: true}, attack, func(s *Service, tb *table) {
 			if s.GiveUp(ctx, tb.defender) {
 				t.Error("give up reported success")
@@ -158,6 +217,9 @@ func TestDatabaseErrors(t *testing.T) {
 				t.Errorf("missed turns = %d: a turn that was not ended is not missed", n)
 			}
 		}, ""},
+		{"timeout: finish", failingRepo{finish: true}, lastCard, func(s *Service, tb *table) {
+			s.handleTurnTimeout(ctx, tb.id, tb.load())
+		}, ""},
 		{"metrics and cleanup", failingRepo{filter: true}, attack, func(s *Service, tb *table) {
 			s.inMemory(tb.id)
 			s.cleanupFinishedGames()
@@ -170,6 +232,7 @@ func TestDatabaseErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newService(ctx, &tt.repo)
 			tb := newTable(t, tt.setup)
+			before := tb.load()
 			tt.act(s, tb)
 			if tt.wantErr != "" {
 				if got := readError(t, tb.defenderConn); got != tt.wantErr {
@@ -179,8 +242,8 @@ func TestDatabaseErrors(t *testing.T) {
 			if len(tb.defenderConn.messages) != 0 {
 				t.Errorf("unexpected message: %s", tb.defenderConn.next(t))
 			}
-			if g := tb.load(); g.Finished {
-				t.Error("the game must not be finished")
+			if after := tb.load(); !reflect.DeepEqual(after, before) {
+				t.Errorf("the game has changed:\n got %+v\nwant %+v", after, before)
 			}
 		})
 	}

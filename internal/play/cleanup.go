@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -52,9 +53,13 @@ func (s *Service) StartCleanup() {
 
 // runGameStateCleanup periodically checks for finished games and removes them from memory
 func (s *Service) runGameStateCleanup() {
-	// Run cleanup immediately on startup
-	s.cleanupFinishedGames()
-	s.logGameStateMetrics()
+	cleanup := func() {
+		telemetry.Protect(context.Background(), "game state cleanup", func() {
+			s.cleanupFinishedGames()
+			s.logGameStateMetrics()
+		})
+	}
+	cleanup() // immediately on startup
 
 	// Then run periodically
 	ticker := time.NewTicker(5 * time.Minute) // Check every 5 minutes
@@ -66,8 +71,7 @@ func (s *Service) runGameStateCleanup() {
 			util.LogInfo("Game state cleanup stopped")
 			return
 		case <-ticker.C:
-			s.cleanupFinishedGames()
-			s.logGameStateMetrics()
+			cleanup()
 		}
 	}
 }

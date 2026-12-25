@@ -124,12 +124,18 @@ func (s *Service) lockPlayerGame(ctx context.Context, playerID string) (gameStat
 // fails, it returns nil and the game is not locked.
 func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*db.GameModel, func()) {
 	unlock := s.lockGame(gameID)
+	loaded := false
+	defer func() {
+		if !loaded { // also after a panic: the game would stay locked forever
+			unlock()
+		}
+	}()
 	gameState, err := s.repo.LoadGame(ctx, gameID)
 	if err != nil {
-		unlock()
 		util.LogErrorContext(ctx, "Error loading the player's game", err, "player_id", playerID, "game_id", gameID)
 		return nil, nil
 	}
+	loaded = true
 	if gameState.Finished {
 		s.clearGameState(gameID)
 		return gameState, unlock
@@ -166,6 +172,7 @@ func (s *Service) finishGame(ctx context.Context, gm *db.GameModel, loserID, rea
 	err := s.repo.FinishGame(ctx, gm, loserID)
 	if err == nil {
 		telemetry.GamesFinished.Inc()
+		util.LogInfoContext(ctx, "Game finished", "game_id", gm.ID, "loser_id", loserID, "reason", reason)
 	}
 	if err == nil || errors.Is(err, db.ErrGameFinished) {
 		s.clearGameState(gm.ID)

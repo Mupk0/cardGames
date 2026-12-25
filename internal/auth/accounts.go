@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 )
 
 const (
@@ -36,7 +37,7 @@ func NewAccounts(database *db.DB, refreshTTL time.Duration) *Accounts {
 func (a *Accounts) StartCleanup(ctx context.Context) {
 	go every(ctx, cacheCleanupInterval, a.cache.cleanupExpiredEntries)
 	go func() {
-		a.cleanupExpiredRefreshTokens(ctx)
+		telemetry.Protect(ctx, "account cleanup", func() { a.cleanupExpiredRefreshTokens(ctx) })
 		every(ctx, tokenCleanupInterval, func() { a.cleanupExpiredRefreshTokens(ctx) })
 	}()
 }
@@ -49,7 +50,7 @@ func every(ctx context.Context, interval time.Duration, fn func()) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			fn()
+			telemetry.Protect(ctx, "account cleanup", fn)
 		}
 	}
 }

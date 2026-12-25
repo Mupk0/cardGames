@@ -4,6 +4,8 @@ package tasks
 import (
 	"context"
 	"sync"
+
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 )
 
 // Group counts running tasks.
@@ -56,13 +58,14 @@ func (g *Group) Close() <-chan struct{} {
 	return done
 }
 
-// Go runs fn in a goroutine that shutdown waits for.
+// Go runs fn in a goroutine that shutdown waits for. A panic ends fn, but not the server; periodic workers
+// must also protect every iteration, see telemetry.Protect.
 func (g *Group) Go(fn func()) {
 	if !g.Begin() {
 		return
 	}
 	go func() {
 		defer g.End()
-		fn()
+		telemetry.Protect(g.ctx, "background task", fn)
 	}()
 }

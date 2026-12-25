@@ -41,6 +41,10 @@ var (
 	ClientErrors = factory.NewCounterVec(prometheus.CounterOpts{
 		Name: "cardsgo_client_errors_total", Help: "Errors reported by the web client, by category.",
 	}, []string{"category"})
+	// Panics counts panics that Protect has recovered from. Each one is a bug: see the log.
+	Panics = factory.NewCounter(prometheus.CounterOpts{
+		Name: "cardsgo_panics_total", Help: "Recovered panics in WebSocket handlers and background tasks.",
+	})
 	// WebSocketRefused counts connections refused before the upgrade, by reason.
 	WebSocketRefused = factory.NewCounterVec(prometheus.CounterOpts{
 		Name: "cardsgo_websocket_refused_total", Help: "WebSocket connections refused, by reason.",

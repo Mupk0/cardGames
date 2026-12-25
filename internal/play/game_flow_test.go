@@ -478,6 +478,9 @@ func TestFinishReasonOfPlayedGame(t *testing.T) {
 	svc.EndTurn(ctx, tb.attacker)
 	tb.play(tb.defender, "7S", "6S")
 	tb.wantFinished(tb.defender)
+	if svc.snapshotGameStates()[tb.id] != nil {
+		t.Error("the finished game is still in memory")
+	}
 	wantFinishReason(t, tb.attackerConn, reasonCards)
 	wantFinishReason(t, tb.defenderConn, reasonCards)
 }
@@ -685,7 +688,7 @@ func TestFinishedGameCannotBeOverwritten(t *testing.T) {
 	if err := svc.finishGame(ctx, loadGame(t, gameID), attacker, reasonGiveUp); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.saveMove(ctx, stale, rulesState(stale)); !errors.Is(err, db.ErrGameFinished) {
+	if _, err := svc.saveMove(ctx, stale, rulesState(stale)); !errors.Is(err, db.ErrGameFinished) {
 		t.Fatalf("err = %v, want ErrGameFinished", err)
 	}
 	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != attacker {

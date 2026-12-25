@@ -193,7 +193,7 @@ make web-build          # собрать фронт в web/dist (Node/npm)
 make build              # web-build + собрать бинарник server
 make run                # go run ./cmd/server (фронт не собирает)
 make dev              # air, если установлен
-make test             # тесты Go без БД, включая партии и лобби
+make test             # тесты Go с -race без БД, включая партии и лобби (нужен компилятор C)
 make test-integration # партии, лобби, вход и refresh на реальной БД (нужен DATABASE_URL с миграциями; сервер на этой БД остановите)
 make test-e2e         # тесты в браузере (нужен DATABASE_URL с миграциями; один раз: cd web && npx playwright install chromium)
 make load-test        # нагрузка на запущенный сервер (TRUST_PROXY=1, только одноразовая БД: создаёт пользователей load_*)

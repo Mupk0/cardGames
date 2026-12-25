@@ -163,7 +163,11 @@ func (s *Server) serve(ctx context.Context, socket *websocket.Conn, playerID str
 	}()
 	go func() {
 		defer close(done)
-		s.readMessages(ctx, socket, playerID)
+		if !telemetry.Protect(ctx, "websocket messages", func() { s.readMessages(ctx, socket, playerID) }) {
+			// The client reconnects and receives the saved state
+			_ = socket.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(websocket.CloseInternalServerErr, "Internal error"), time.Now().Add(s.cfg.WriteWait))
+		}
 	}()
 
 	for {
@@ -284,10 +288,12 @@ func (s *Server) scheduleDisconnect(playerID string) {
 	}
 	var timer *time.Timer
 	timer = time.AfterFunc(s.cfg.ReconnectGracePeriod, func() {
-		if !s.hub.IsConnected(playerID) {
-			s.lobby.SetConnected(context.Background(), playerID, false)
-			util.LogInfo("Player disconnect finalized after grace period", "player_id", playerID)
-		}
+		telemetry.Protect(context.Background(), "disconnect after grace period", func() {
+			if !s.hub.IsConnected(playerID) {
+				s.lobby.SetConnected(context.Background(), playerID, false)
+				util.LogInfo("Player disconnect finalized after grace period", "player_id", playerID)
+			}
+		})
 		timers.Lock()
 		defer timers.Unlock()
 		if timers.timers[playerID] == timer { // it may already belong to a newer disconnect
