@@ -129,19 +129,10 @@ export function applyDomI18n(root: ParentNode = document): void {
   }
 }
 
-function syncLocaleSelect(): void {
-  const sel = document.getElementById("localeSelect") as HTMLSelectElement | null;
-  if (sel) {
-    sel.value = currentLocale;
-  }
-  const optEn = document.getElementById("localeOptionEn");
-  const optRu = document.getElementById("localeOptionRu");
-  if (optEn) {
-    optEn.textContent = t("locale.en");
-  }
-  if (optRu) {
-    optRu.textContent = t("locale.ru");
-  }
+function syncLocaleButtons(): void {
+  document.querySelectorAll<HTMLElement>("[data-locale]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.locale === currentLocale));
+  });
 }
 
 export function setLocale(code: LocaleCode): void {
@@ -153,7 +144,7 @@ export function setLocale(code: LocaleCode): void {
   localStorage.setItem(STORAGE_KEY, code);
   document.documentElement.lang = code;
   applyDomI18n();
-  syncLocaleSelect();
+  syncLocaleButtons();
   localeChangeHandler?.();
 }
 
@@ -167,5 +158,5 @@ export function initI18n(): void {
   messages = catalogs[currentLocale];
   document.documentElement.lang = currentLocale;
   applyDomI18n();
-  syncLocaleSelect();
+  syncLocaleButtons();
 }

@@ -3,21 +3,41 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title data-i18n="app.pageTitle">Card Game — Web Client</title>
+    <title data-i18n="app.pageTitle">Card Game</title>
 </head>
 <body>
     <a class="skip-link" href="#main" data-i18n="app.skipLink">Skip to main content</a>
     <main class="container" id="main" aria-labelledby="app-title">
-        <header class="app-header flex flex-wrap gap-lg mb-xl">
-            <h1 id="app-title" data-i18n="app.heading">🂡 Card Game — Web Client</h1>
-            <div class="locale-switcher flex gap-sm">
-                <button type="button" id="turnSoundBtn" class="btn btn--icon" aria-pressed="true" data-i18n-aria-label="turnSound.label" data-i18n-title="turnSound.label">🔔</button>
-                <label for="localeSelect" data-i18n="locale.label">Language</label>
-                <select id="localeSelect" data-i18n-aria-label="locale.label">
-                    <option id="localeOptionEn" value="en">English</option>
-                    <option id="localeOptionRu" value="ru">Русский</option>
-                </select>
+        <header class="app-header">
+            <h1 id="app-title" data-i18n="app.pageTitle">Card Game</h1>
+            <span id="connectionStatus" class="status-badge waiting hidden" role="status" aria-live="polite" aria-atomic="true" data-i18n="connection.statusDisconnected">Disconnected</span>
+            <button type="button" id="turnSoundBtn" class="btn btn--icon" aria-pressed="true" data-i18n-aria-label="turnSound.label" data-i18n-title="turnSound.label">🔔</button>
+            <!-- The flags are drawn: Windows has no emoji for them -->
+            <div class="locale-switcher" role="group" data-i18n-aria-label="locale.label">
+                <button type="button" class="flag-btn" data-locale="ru" lang="ru" aria-label="Русский" title="Русский">
+                    <svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#fff" d="M0 0h60v14H0z"/><path fill="#0039a6" d="M0 13.3h60v13.4H0z"/><path fill="#d52b1e" d="M0 26.7h60V40H0z"/></svg>
+                </button>
+                <button type="button" class="flag-btn" data-locale="en" lang="en" aria-label="English" title="English">
+                    <svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="M0 0l60 40M60 0L0 40"/><path stroke="#c8102e" stroke-width="3" d="M0 0l60 40M60 0L0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/></svg>
+                </button>
             </div>
+            <details id="userInfo" class="menu player-menu hidden">
+                <summary data-i18n-title="auth.menu">
+                    <span id="userAvatar" class="player-menu__avatar" aria-hidden="true"></span>
+                    <span id="currentUsername" class="player-menu__name"></span>
+                </summary>
+                <div class="menu__items">
+                    <strong id="menuUsername" class="player-menu__title"></strong>
+                    <div id="userStats" class="user-stats">
+                        <span><span data-i18n="auth.statRating"></span> <strong id="userRating" class="user-stats__rating">1500</strong></span>
+                        <span><span data-i18n="auth.statWins"></span> <strong id="userWins" class="user-stats__wins">0</strong></span>
+                        <span><span data-i18n="auth.statLosses"></span> <strong id="userLosses" class="user-stats__losses">0</strong></span>
+                    </div>
+                    <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">📜 Game history</button>
+                    <button type="button" id="leaderboardBtn" class="btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">🏆 Leaderboard</button>
+                    <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">🚪 Logout</button>
+                </div>
+            </details>
         </header>
 
         <!-- Game Section: comes first, so that the whole game is visible without scrolling -->
@@ -39,9 +59,9 @@
                     <h3 class="visually-hidden" data-i18n="game.opponentsHeading">Opponents:</h3>
                     <div id="opponentsContainer"></div>
                 </div>
-                <details id="gameMenu" class="game-menu">
+                <details id="gameMenu" class="menu game-menu">
                     <summary data-i18n-aria-label="game.menu" aria-label="Menu">⋯</summary>
-                    <div class="game-menu__items">
+                    <div class="menu__items">
                         <button type="button" id="toggleGameInfoBtn" class="btn btn--muted" aria-controls="gameInfoContainer" aria-expanded="false" data-i18n="game.showInfo">Show Info</button>
                         <button type="button" id="giveUpBtn" class="btn btn--danger" data-i18n="game.giveUpBtn" data-i18n-title="game.giveUpHint">🏳️ Give Up</button>
                     </div>
@@ -115,88 +135,73 @@
             </div>
         </dialog>
 
-        <!-- Top Section: Auth and Connection side by side -->
-        <div class="flex gap-2xl mb-xl flex-wrap">
-            <!-- Auth Section -->
-            <section class="section section--flex-fill" id="authSection" aria-labelledby="auth-heading">
-                <h3 id="auth-heading" data-i18n="auth.heading">Authentication</h3>
-                <div id="loginForm">
-                    <div class="form-field">
-                        <label for="loginUsername" data-i18n="auth.loginUsernameLabel">Username:</label>
-                        <input id="loginUsername" type="text" data-i18n-placeholder="auth.loginUsernamePlaceholder" placeholder="Enter username" autocomplete="username" required>
-                        <div id="loginUsernameError" class="field-error hidden"></div>
-                    </div>
-                    <div class="form-field">
-                        <label for="loginPassword" data-i18n="auth.loginPasswordLabel">Password:</label>
-                        <input id="loginPassword" type="password" data-i18n-placeholder="auth.loginPasswordPlaceholder" placeholder="Enter password" autocomplete="current-password" required>
-                        <div id="loginPasswordError" class="field-error hidden"></div>
-                    </div>
-                    <button type="button" id="loginBtn" data-i18n="auth.loginBtn">🔐 Login</button>
-                    <button type="button" id="openRegisterBtn" data-i18n="auth.openRegisterBtn">📝 Register</button>
+        <section class="section auth-card" id="authSection" data-i18n-aria-label="auth.heading">
+            <div id="loginForm">
+                <h2 data-i18n="auth.loginHeading">Sign in</h2>
+                <div class="form-field">
+                    <label for="loginUsername" data-i18n="auth.loginUsernameLabel">Username:</label>
+                    <input id="loginUsername" type="text" data-i18n-placeholder="auth.loginUsernamePlaceholder" placeholder="Enter username" autocomplete="username" required>
+                    <div id="loginUsernameError" class="field-error hidden"></div>
                 </div>
-                <div id="registerForm" class="hidden">
-                    <div class="form-field">
-                        <label for="regUsername" data-i18n="auth.regUsernameLabel">Username:</label>
-                        <input id="regUsername" type="text" data-i18n-placeholder="auth.regUsernamePlaceholder" placeholder="Choose username" autocomplete="username" required>
-                        <div id="regUsernameError" class="field-error hidden"></div>
-                    </div>
-                    <div class="form-field">
-                        <label for="regEmail" data-i18n="auth.regEmailLabel">Email (optional):</label>
-                        <input id="regEmail" type="email" data-i18n-placeholder="auth.regEmailPlaceholder" placeholder="your@email.com" autocomplete="email">
-                        <div id="regEmailError" class="field-error hidden"></div>
-                    </div>
-                    <div class="form-field">
-                        <label for="regPassword" data-i18n="auth.regPasswordLabel">Password:</label>
-                        <input id="regPassword" type="password" data-i18n-placeholder="auth.regPasswordPlaceholder" placeholder="Min 8 characters" autocomplete="new-password" required>
-                        <div id="regPasswordStrength" class="password-strength hidden">
-                            <div class="strength-bar">
-                                <div class="strength-bar-fill"></div>
-                            </div>
-                            <div class="strength-label"></div>
+                <div class="form-field">
+                    <label for="loginPassword" data-i18n="auth.loginPasswordLabel">Password:</label>
+                    <input id="loginPassword" type="password" data-i18n-placeholder="auth.loginPasswordPlaceholder" placeholder="Enter password" autocomplete="current-password" required>
+                    <div id="loginPasswordError" class="field-error hidden"></div>
+                </div>
+                <button type="button" id="loginBtn" class="btn btn--primary" data-i18n="auth.loginBtn">🔐 Login</button>
+                <button type="button" id="openRegisterBtn" class="btn btn--link" data-i18n="auth.openRegisterBtn">📝 Register</button>
+            </div>
+            <div id="registerForm" class="hidden">
+                <h2 data-i18n="auth.registerHeading">New player</h2>
+                <div class="form-field">
+                    <label for="regUsername" data-i18n="auth.regUsernameLabel">Username:</label>
+                    <input id="regUsername" type="text" data-i18n-placeholder="auth.regUsernamePlaceholder" placeholder="Choose username" autocomplete="username" required>
+                    <div id="regUsernameError" class="field-error hidden"></div>
+                </div>
+                <div class="form-field">
+                    <label for="regEmail" data-i18n="auth.regEmailLabel">Email (optional):</label>
+                    <input id="regEmail" type="email" data-i18n-placeholder="auth.regEmailPlaceholder" placeholder="your@email.com" autocomplete="email">
+                    <div id="regEmailError" class="field-error hidden"></div>
+                </div>
+                <div class="form-field">
+                    <label for="regPassword" data-i18n="auth.regPasswordLabel">Password:</label>
+                    <input id="regPassword" type="password" data-i18n-placeholder="auth.regPasswordPlaceholder" placeholder="Min 8 characters" autocomplete="new-password" required>
+                    <div id="regPasswordStrength" class="password-strength hidden">
+                        <div class="strength-bar">
+                            <div class="strength-bar-fill"></div>
                         </div>
-                        <div id="regPasswordError" class="field-error hidden"></div>
+                        <div class="strength-label"></div>
                     </div>
-                    <button type="button" id="registerBtn" data-i18n="auth.registerBtn">✅ Register</button>
-                    <button type="button" id="backToLoginBtn" data-i18n="auth.backToLoginBtn">← Back to Login</button>
+                    <div id="regPasswordError" class="field-error hidden"></div>
                 </div>
-                <div id="userInfo" class="hidden mt-lg p-md bg-primary rounded-md">
-                    <div><span data-i18n="auth.loggedInAs"></span> <strong id="currentUsername"></strong></div>
-                    <div id="userStats" class="user-stats">
-                        <span><span data-i18n="auth.statWins"></span> <strong id="userWins" class="user-stats__wins">0</strong></span>
-                        <span class="user-stats__gap"><span data-i18n="auth.statLosses"></span> <strong id="userLosses" class="user-stats__losses">0</strong></span>
-                        <span class="user-stats__gap"><span data-i18n="auth.statRating"></span> <strong id="userRating" class="user-stats__rating">1500</strong></span>
-                    </div>
-                    <button type="button" id="historyBtn" class="btn btn--history" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">📜 Game history</button>
-                    <button type="button" id="leaderboardBtn" class="btn btn--history" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">🏆 Leaderboard</button>
-                    <button type="button" id="logoutBtn" class="btn btn--logout" data-i18n="auth.logoutBtn">🚪 Logout</button>
-                </div>
-            </section>
+                <button type="button" id="registerBtn" class="btn btn--primary" data-i18n="auth.registerBtn">✅ Register</button>
+                <button type="button" id="backToLoginBtn" class="btn btn--link" data-i18n="auth.backToLoginBtn">← Back to Login</button>
+            </div>
+        </section>
 
-            <!-- Connection Section -->
-            <section class="section section--flex-fill hidden" id="connectionSection" aria-labelledby="conn-heading">
-                <h3 id="conn-heading" data-i18n="connection.heading">Connection</h3>
-                <div id="activeGameNotice" class="hidden active-game-notice mb-lg p-lg">
-                    <div class="active-game-notice__row">
-                        <div>
-                            <strong data-i18n="connection.activeGameTitle">🎮 Active Game Found!</strong>
-                            <div class="text-sm mt-sm active-game-notice__desc" data-i18n="connection.activeGameDesc">
-                                You have an active game. Click "Rejoin Game" to continue playing.
-                            </div>
+        <section class="section lobby hidden" id="lobbySection" aria-labelledby="lobby-heading">
+            <h2 id="lobby-heading" class="visually-hidden" data-i18n="connection.heading">New game</h2>
+            <div id="activeGameNotice" class="hidden active-game-notice mb-lg p-lg">
+                <div class="active-game-notice__row">
+                    <div>
+                        <strong data-i18n="connection.activeGameTitle">🎮 Active Game Found!</strong>
+                        <div class="text-sm mt-sm active-game-notice__desc" data-i18n="connection.activeGameDesc">
+                            You have an active game. Click "Rejoin Game" to continue playing.
                         </div>
-                        <button type="button" id="rejoinGameBtn" class="btn btn--rejoin" data-i18n="connection.rejoinBtn">🔄 Rejoin Game</button>
                     </div>
+                    <button type="button" id="rejoinGameBtn" class="btn btn--rejoin" data-i18n="connection.rejoinBtn">🔄 Rejoin Game</button>
                 </div>
-                <div>
-                    <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">🔍 Search Game</button>
-                    <span id="connectionStatus" class="status-badge waiting" role="status" aria-live="polite" aria-atomic="true" data-i18n="connection.statusDisconnected">Disconnected</span>
-                </div>
-                <div id="searchStatus" class="mt-md text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
-            </section>
-        </div>
+            </div>
+            <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">🔍 Search Game</button>
+            <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
+        </section>
 
         <!-- Leaderboard Section -->
         <section class="section hidden" id="leaderboardSection" aria-labelledby="leaderboard-heading">
-            <h3 id="leaderboard-heading" data-i18n="leaderboard.heading">Best players</h3>
+            <div class="section-head">
+                <h3 id="leaderboard-heading" data-i18n="leaderboard.heading">Best players</h3>
+                <button type="button" id="leaderboardCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+            </div>
             <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">
                 <thead>
                     <tr>
@@ -215,7 +220,10 @@
 
         <!-- History Section -->
         <section class="section hidden" id="historySection" aria-labelledby="history-heading">
-            <h3 id="history-heading" data-i18n="history.heading">Finished games</h3>
+            <div class="section-head">
+                <h3 id="history-heading" data-i18n="history.heading">Finished games</h3>
+                <button type="button" id="historyCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+            </div>
             <ul id="historyList" class="history-list"></ul>
             <p id="historyStatus" class="history-status" role="status"></p>
             <button type="button" id="historyMoreBtn" class="btn btn--history hidden"></button>

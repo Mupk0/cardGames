@@ -118,26 +118,6 @@
 }
 
 /* ---- Layout ---- */
-.visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-}
-body:has(#gameSection:not(.hidden)) {
-    padding-top: var(--spacing-sm);
-}
-.container:has(#gameSection:not(.hidden)) .app-header {
-    align-items: center;
-    margin-bottom: var(--spacing-sm);
-}
-.container:has(#gameSection:not(.hidden)) h1 {
-    margin: 0;
-    font-size: var(--font-md);
-}
 .game-section {
     padding: var(--spacing-md) var(--spacing-lg);
     color: var(--on-felt);
@@ -221,7 +201,6 @@ body:has(#gameSection:not(.hidden)) {
 
 /* ---- Menu ---- */
 .game-menu {
-    position: relative;
     align-self: flex-start;
 }
 .game-menu summary {
@@ -231,35 +210,16 @@ body:has(#gameSection:not(.hidden)) {
     height: 40px;
     font-size: var(--font-xl);
     line-height: 1;
-    list-style: none;
     background: var(--felt-dark);
     border-radius: 50%;
-    cursor: pointer;
 }
-.game-menu summary::-webkit-details-marker {
-    display: none;
+.game-menu .menu__items {
+    background: var(--felt-dark);
+    border-color: var(--felt-light);
 }
 .game-section :is(summary, button):focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 2px;
-}
-.game-menu__items {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 4px);
-    right: 0;
-    display: grid;
-    gap: var(--spacing-sm);
-    min-width: 180px;
-    padding: var(--spacing-sm);
-    background: var(--felt-dark);
-    border: 1px solid var(--felt-light);
-    border-radius: var(--radius-lg);
-}
-.game-menu__items .btn {
-    margin: 0;
-    padding: 10px var(--spacing-md);
-    font-size: var(--font-sm);
 }
 .game-info {
     display: flex;
@@ -505,10 +465,6 @@ body:has(#gameSection:not(.hidden)) {
 @media (max-width: 600px) {
     body {
         padding: var(--spacing-sm);
-    }
-    .section--flex-fill {
-        flex-basis: 100%;
-        min-width: 0;
     }
     .game-section {
         padding: var(--spacing-sm);

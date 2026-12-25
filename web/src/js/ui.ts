@@ -2,40 +2,29 @@
 // Handles UI state updates and DOM manipulation
 
 import { t } from "../i18n/i18n";
+import { setText } from "./dom";
 import { state } from "./state";
+import { initials } from "./timers";
 
+/** A player sees the lobby and their menu, a visitor sees the login form. */
 export function updateAuthUI(isLoggedIn: boolean): void {
-    const loginForm = document.getElementById("loginForm");
-    const registerForm = document.getElementById("registerForm");
-    const userInfo = document.getElementById("userInfo");
-    const currentUsername = document.getElementById("currentUsername");
-    const connectionSection = document.getElementById("connectionSection");
-    const gameSection = document.getElementById("gameSection");
-    const activeGameNotice = document.getElementById("activeGameNotice");
-    const searchBtn = document.getElementById("searchBtn");
-    
+    const show = (id: string, visible: boolean) =>
+        document.getElementById(id)?.classList.toggle("hidden", !visible);
+
+    show("authSection", !isLoggedIn);
+    show("lobbySection", isLoggedIn);
+    show("connectionStatus", isLoggedIn);
+    show("userInfo", isLoggedIn);
+    show("searchBtn", true); // hidden again if there is an active game
     if (isLoggedIn) {
-        if (loginForm) loginForm.classList.add("hidden");
-        if (registerForm) registerForm.classList.add("hidden");
-        if (userInfo) userInfo.classList.remove("hidden");
-        if (currentUsername) currentUsername.textContent = state.username;
-        if (connectionSection) connectionSection.classList.remove("hidden");
-        // Show search button by default (will be hidden if active game found)
-        if (searchBtn) {
-            searchBtn.classList.remove("hidden");
-        }
+        setText("currentUsername", state.username ?? "");
+        setText("menuUsername", state.username ?? "");
+        setText("userAvatar", initials(state.username ?? ""));
     } else {
-        if (loginForm) loginForm.classList.remove("hidden");
-        if (registerForm) registerForm.classList.add("hidden");
-        if (userInfo) userInfo.classList.add("hidden");
-        if (connectionSection) connectionSection.classList.add("hidden");
-        if (gameSection) gameSection.classList.add("hidden");
-        // Hide active game notices
-        if (activeGameNotice) activeGameNotice.classList.add("hidden");
-        // Show search button (no active game after logout)
-        if (searchBtn) {
-            searchBtn.classList.remove("hidden");
-        }
+        show("loginForm", true);
+        show("registerForm", false);
+        show("gameSection", false);
+        show("activeGameNotice", false);
     }
 }
 
@@ -48,11 +37,11 @@ export function updateConnectionStatus(connected: boolean, isSearching = false):
         } else {
             statusEl.textContent = t("connection.statusConnected");
         }
-        statusEl.className = "status-badge ready";
     } else {
         statusEl.textContent = t("connection.statusDisconnected");
-        statusEl.className = "status-badge waiting";
     }
+    statusEl.classList.toggle("ready", connected);
+    statusEl.classList.toggle("waiting", !connected);
 }
 
 /** Updates the connection badge from current socket state and `state.isSearchingForGame`. */

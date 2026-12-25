@@ -12,14 +12,14 @@ import { initDragAndDrop } from "./js/dragDrop";
 import { initFormValidation, login, register, restoreSession, showLogin, showRegister, signOut } from "./js/auth";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
-import { closeGameMenu, initGameMenu } from "./js/gameUi/gameMenu";
 import { closeGiveUpDialog, openGiveUpDialog } from "./js/gameUi/giveUpDialog";
 import { focusHand } from "./js/gameUi/cardKeyboard";
 import { dismissGameResult, renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
-import { loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
-import { refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
+import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
+import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
+import { closeMenu, initMenus } from "./js/menus";
 import { renderGame, renderOpponentsHands } from "./js/render";
 import { state } from "./js/state";
 import { initTurnSignal, toggleTurnSound, updateTurnSignal } from "./js/turnSignal";
@@ -43,11 +43,8 @@ setLocaleChangeHandler(() => {
   }
 });
 
-document.getElementById("localeSelect")?.addEventListener("change", (ev) => {
-  const v = (ev.target as HTMLSelectElement).value;
-  if (v === "en" || v === "ru") {
-    setLocale(v as LocaleCode);
-  }
+document.querySelectorAll<HTMLElement>("[data-locale]").forEach((button) => {
+  button.addEventListener("click", () => setLocale(button.dataset.locale as LocaleCode));
 });
 
 function bindClick(id: string, handler: () => void): void {
@@ -69,13 +66,22 @@ bindClick("backToLoginBtn", () => {
   showLogin();
 });
 bindClick("logoutBtn", () => {
+  closeMenu("userInfo");
   signOut();
 });
 bindClick("historyBtn", () => {
+  closeMenu("userInfo");
   toggleHistory();
 });
 bindClick("leaderboardBtn", () => {
+  closeMenu("userInfo");
   toggleLeaderboard();
+});
+bindClick("historyCloseBtn", () => {
+  closeHistory();
+});
+bindClick("leaderboardCloseBtn", () => {
+  closeLeaderboard();
 });
 bindClick("leaderboardRetryBtn", () => {
   refreshLeaderboard();
@@ -91,13 +97,13 @@ bindClick("searchBtn", () => {
 });
 bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
-  closeGameMenu();
+  closeMenu("gameMenu");
 });
 bindClick("turnSoundBtn", () => {
   toggleTurnSound();
 });
 bindClick("giveUpBtn", () => {
-  closeGameMenu(); // first, so that the dialog returns the focus to the menu button
+  closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
   openGiveUpDialog();
 });
 bindClick("giveUpCancelBtn", () => {
@@ -139,7 +145,7 @@ document.getElementById("regPassword")?.addEventListener("keypress", (e) => {
 window.addEventListener("load", () => {
   setupGlobalErrorHandlers();
   initTurnSignal();
-  initGameMenu();
+  initMenus();
   initUIStateObservers();
   initFormValidation();
   initDragAndDrop();

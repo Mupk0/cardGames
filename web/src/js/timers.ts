@@ -56,10 +56,15 @@ export interface TurnTimeDisplaySlice {
     turnTimeout: number;
 }
 
+/** The beginning of the name, for an avatar. */
+export function initials(name: string): string {
+    return [...name].slice(0, 2).join("").toUpperCase();
+}
+
 /** Says whose avatar it is. Outside of the player's turn it shows the beginning of the name. */
 export function setAvatarPlayer(avatar: HTMLElement, playerId: string, name: string): void {
     avatar.dataset.player = playerId;
-    avatar.dataset.initials = [...name].slice(0, 2).join("").toUpperCase();
+    avatar.dataset.initials = initials(name);
 }
 
 function secondsLeft(slice: TurnTimeDisplaySlice): number {

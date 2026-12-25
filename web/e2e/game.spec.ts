@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { askToGiveUp, byRole, giveUp, openClient, PASSWORD, register, startGame } from "./players";
+import { askToGiveUp, byRole, choose, giveUp, openClient, PASSWORD, register, startGame } from "./players";
 
 test("register, log out and log in", async ({ browser }) => {
   const page = await openClient(browser);
@@ -16,8 +16,11 @@ test("register, log out and log in", async ({ browser }) => {
   await expect(page.locator("#currentUsername")).toHaveText(username);
   await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
 
-  await page.locator("#logoutBtn").click();
+  await choose(page, "logout");
   await expect(page.locator("#loginForm")).toBeVisible();
+  for (const id of ["connectionStatus", "userInfo", "lobbySection"]) {
+    await expect(page.locator(`#${id}`)).toBeHidden(); // they are for players only
+  }
   await page.locator("#loginUsername").fill(username);
   await page.locator("#loginPassword").fill("wrong-password");
   await page.locator("#loginBtn").click();
@@ -32,20 +35,49 @@ test("register, log out and log in", async ({ browser }) => {
 
 test("server errors are shown in the chosen language", async ({ browser }) => {
   const page = await openClient(browser);
-  await page.locator("#localeSelect").selectOption("ru");
+  await page.locator('[data-locale="ru"]').click();
   await page.locator("#loginUsername").fill("nobody_here");
   await page.locator("#loginPassword").fill("wrong-password");
   await page.locator("#loginBtn").click();
   await expect(page.locator(".toast-error")).toContainText("Неверное имя пользователя или пароль");
 });
 
+test("the header fits on a phone, also without a connection", async ({ browser }) => {
+  const page = await openClient(browser);
+  await page.setViewportSize({ width: 360, height: 640 });
+  let online = true;
+  let current: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    if (!online) return void ws.close({ code: 4500 });
+    current = ws;
+    ws.connectToServer();
+  });
+  await page.reload(); // the route works only for a page loaded after it
+  await page.locator('[data-locale="ru"]').click(); // the longer texts
+  await expect(page.locator('[data-locale="ru"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-locale="en"]')).toHaveAttribute("aria-pressed", "false");
+  await register(page);
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  expect(await fits()).toBe(true);
+  await page.locator("#userInfo summary").click();
+  await expect(page.locator("#logoutBtn")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#logoutBtn")).toBeHidden();
+
+  online = false;
+  await current?.close({ code: 4500, reason: "connection lost" });
+  await expect(page.locator("#connectionStatus")).toHaveText("Не подключено");
+  await expect(page.locator("#userInfo summary")).toBeInViewport({ ratio: 1 });
+  expect(await fits()).toBe(true);
+});
+
 test("a name with a hyphen is accepted, and the journal is in Russian", async ({ browser }) => {
   const page = await openClient(browser);
-  await page.locator("#localeSelect").selectOption("ru");
+  await page.locator('[data-locale="ru"]').click();
   await register(page, "mary-");
   await page.locator("#searchBtn").click();
   await page.locator("#searchBtn").click();
-  await page.locator("#logoutBtn").click();
+  await choose(page, "logout");
 
   const journal = page.locator("#log");
   await expect(journal).toContainText("Вы вышли из аккаунта");
@@ -123,7 +155,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
 
   // Both see the game in the history
   for (const [page, row] of [[loser, /Lost.*vs \S+ · gave up.*1476 \(−24\)/], [winner, /Won.*vs \S+ · gave up.*1524 \(\+24\)/]] as const) {
-    await page.locator("#historyBtn").click();
+    await choose(page, "history");
     await expect(page.locator("#historyList li")).toHaveText([row]);
     await expect(page.locator("#historyMoreBtn")).toBeHidden();
   }
@@ -149,12 +181,12 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
 
   // Each player finds themselves in the leaderboard, wherever they are ranked
   for (const page of pages) {
-    await page.locator("#leaderboardBtn").click();
+    await choose(page, "leaderboard");
     await expect(page.locator(".leaderboard-me")).toHaveText(/\(you\)\d+11$/); // one win, one loss
   }
-  await loser.locator("#localeSelect").selectOption("ru");
+  await loser.locator('[data-locale="ru"]').click();
   await expect(loser.locator("#historyList li").first()).toContainText("Победа");
-  await loser.locator("#logoutBtn").click();
+  await choose(loser, "logout");
   await expect(loser.locator("#historySection")).toBeHidden();
   await expect(loser.locator("#historyList li")).toHaveCount(0);
   await expect(loser.locator("#leaderboardSection")).toBeHidden();
