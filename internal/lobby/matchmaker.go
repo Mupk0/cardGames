@@ -49,7 +49,9 @@ func (s *Service) startMatchesSoon() {
 	})
 }
 
-// startMatches starts games for all suitable pairs in the lobby and notifies their players.
+// startMatches starts games for all suitable pairs in the lobby and notifies their players. It does not
+// wait for the notifications: the time of the first turn is already running, so the players of one game
+// must not wait for the others, and a slow connection must not delay the next matches.
 func (s *Service) startMatches(ctx context.Context) {
 	gameIDs, err := s.TryStartGames()
 	if err != nil {
@@ -57,7 +59,7 @@ func (s *Service) startMatches(ctx context.Context) {
 		util.LogErrorContext(ctx, "Error trying to start game", err)
 	}
 	for _, gameID := range gameIDs {
-		s.games.AnnounceNewGame(ctx, gameID)
+		s.tasks.Go(func() { s.games.AnnounceNewGame(ctx, gameID) })
 	}
 	if len(gameIDs) > 0 {
 		s.Broadcast()

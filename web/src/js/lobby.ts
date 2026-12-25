@@ -175,6 +175,10 @@ export function handleError(data: ServerError) {
         console.debug("🔒 User not found - logging out...");
         logout(true);
     }
+    if (data.code === "search_failed" && state.isSearchingForGame) {
+        // The server is not looking for an opponent, so the player must not go on waiting
+        resetSearch();
+    }
     showError(text);
 }
 
@@ -258,12 +262,16 @@ export function playAgain(): void {
 }
 
 export function stopSearch() {
-    state.isSearchingForGame = false;
-
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
         sendMessage({ type: "set_ready", ready: false });
         log(t("journal.searchCanceled"));
     }
+    resetSearch();
+}
+
+/** Shows that there is no search. The server is not told about it. */
+function resetSearch(): void {
+    state.isSearchingForGame = false;
 
     buttonStateManager.reset("searchBtn");
     updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });

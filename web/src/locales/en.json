@@ -220,6 +220,7 @@
   "serverError.game_finished": "The game is already finished.",
   "serverError.game_not_found": "The game was not found.",
   "serverError.no_active_game": "You have no active game.",
+  "serverError.search_failed": "Could not start the search. Please try again.",
   "serverError.attack_card_invalid": "This card is no longer on the table.",
   "serverError.attack_card_required": "Choose the card you want to beat.",
   "serverError.card_already_beaten": "This card is already beaten.",

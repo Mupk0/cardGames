@@ -29,6 +29,7 @@ const (
 	GameFinished  = "game_finished"
 	GameNotFound  = "game_not_found"
 	NoActiveGame  = "no_active_game"
+	SearchFailed  = "search_failed"
 
 	// Moves
 	AttackCardInvalid   = "attack_card_invalid"

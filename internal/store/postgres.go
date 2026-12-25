@@ -87,11 +87,6 @@ func (p *Postgres) LobbyRemove(ctx context.Context, playerID string) error {
 	return p.db.LobbyRemove(ctx, playerID)
 }
 
-// UpdatePlayerConnected implements lobby.LobbyRepository.
-func (p *Postgres) UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error {
-	return p.db.UpdatePlayerConnected(ctx, playerID, connected)
-}
-
 // UserOfPlayer implements lobby.Users.
 func (p *Postgres) UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {
 	userID, err := p.accounts.GetUserIDFromPlayerIDCached(ctx, playerID)

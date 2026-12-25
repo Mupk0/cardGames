@@ -89,9 +89,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	util.LogInfoContext(ctx, "WebSocket connected", "player_id", playerID, "ip", clientIP)
 
-	s.cancelPendingDisconnect(playerID)
-	s.lobby.SetConnected(ctx, playerID, true)
-
 	_ = socket.SetReadDeadline(time.Now().Add(s.cfg.PongWait))
 	socket.SetPongHandler(func(string) error {
 		_ = socket.SetReadDeadline(time.Now().Add(s.cfg.PongWait))
@@ -263,9 +260,9 @@ func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playe
 	}
 }
 
-// cleanupConnection handles the loss of a connection: it immediately removes the player from the lobby
-// (stops the search) and gives them time to reconnect before marking them as disconnected. It does
-// nothing if the connection has already been cleaned up or replaced by a newer one.
+// cleanupConnection handles the loss of a connection: it removes the player from the lobby, which stops the
+// search. An unfinished game goes on, and the player may return to it. It does nothing if the connection has
+// already been cleaned up or replaced by a newer one.
 func (s *Server) cleanupConnection(playerID string, connID int64) {
 	if !s.hub.Remove(playerID, connID) {
 		return
@@ -275,45 +272,6 @@ func (s *Server) cleanupConnection(playerID string, connID int64) {
 		return
 	}
 	s.lobby.Drop(context.Background(), playerID)
-	s.scheduleDisconnect(playerID)
-}
-
-// scheduleDisconnect marks the player as disconnected if they do not return within ReconnectGracePeriod.
-func (s *Server) scheduleDisconnect(playerID string) {
-	timers := &s.pendingDisconnects
-	timers.Lock()
-	defer timers.Unlock()
-	if existing := timers.timers[playerID]; existing != nil {
-		existing.Stop()
-	}
-	var timer *time.Timer
-	timer = time.AfterFunc(s.cfg.ReconnectGracePeriod, func() {
-		telemetry.Protect(context.Background(), "disconnect after grace period", func() {
-			if !s.hub.IsConnected(playerID) {
-				s.lobby.SetConnected(context.Background(), playerID, false)
-				util.LogInfo("Player disconnect finalized after grace period", "player_id", playerID)
-			}
-		})
-		timers.Lock()
-		defer timers.Unlock()
-		if timers.timers[playerID] == timer { // it may already belong to a newer disconnect
-			delete(timers.timers, playerID)
-		}
-	})
-	timers.timers[playerID] = timer
-	util.LogInfo("Player disconnected, grace period started", "player_id", playerID, "grace_period", s.cfg.ReconnectGracePeriod)
-}
-
-// cancelPendingDisconnect is called when the player has returned or has left on their own.
-func (s *Server) cancelPendingDisconnect(playerID string) {
-	s.pendingDisconnects.Lock()
-	defer s.pendingDisconnects.Unlock()
-	timer := s.pendingDisconnects.timers[playerID]
-	if timer != nil {
-		timer.Stop()
-		delete(s.pendingDisconnects.timers, playerID)
-		util.LogDebug("Cancelled pending disconnect timer", "player_id", playerID)
-	}
 }
 
 // authenticate checks the request by a one-time ticket (?ticket=..., for browsers) or by an access token

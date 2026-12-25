@@ -220,6 +220,7 @@
   "serverError.game_finished": "Игра уже завершена.",
   "serverError.game_not_found": "Игра не найдена.",
   "serverError.no_active_game": "У вас нет активной игры.",
+  "serverError.search_failed": "Не удалось начать поиск. Повторите попытку.",
   "serverError.attack_card_invalid": "Этой карты уже нет на столе.",
   "serverError.attack_card_required": "Выберите карту, которую хотите побить.",
   "serverError.card_already_beaten": "Эта карта уже отбита.",

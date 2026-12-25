@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleActiveGame, stopSearch, toggleSearch } from "./lobby";
+import { handleActiveGame, handleError, stopSearch, toggleSearch } from "./lobby";
 import { state, stateManager } from "./state";
 
+vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
 vi.mock("./websocket", async () => {
   const { state } = await import("./state");
   return {
@@ -90,6 +91,17 @@ describe("search for an opponent", () => {
     stopSearch();
     toggleSearch();
     expect(socket.send.mock.calls).toEqual([[START], [STOP], [START]]);
+  });
+
+  it("ends if the server could not start it, and can be started again", () => {
+    const socket = connect();
+    toggleSearch();
+    handleError({ code: "server_error", message: "" });
+    expect(state.isSearchingForGame).toBe(true);
+    handleError({ code: "search_failed", message: "" });
+    expect(state.isSearchingForGame).toBe(false);
+    toggleSearch();
+    expect(socket.send.mock.calls).toEqual([[START], [START]]);
   });
 
   it("needs a signed-in player", () => {

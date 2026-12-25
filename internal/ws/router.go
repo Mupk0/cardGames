@@ -21,7 +21,6 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 		// A player joins the lobby not ready; the search starts with this message
 		s.lobby.SetReady(ctx, playerID, m.Bool("ready"))
 	case "leave_lobby":
-		s.cancelPendingDisconnect(playerID) // the player has left on their own
 		s.lobby.Leave(ctx, playerID)
 	case "play_card":
 		s.games.PlayCard(ctx, playerID, m.String("card"), m.String("attack_card"))

@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/store/storetest"
 	"github.com/Mupk0/cardsGo/internal/tasks"
@@ -19,14 +20,17 @@ import (
 type recorder struct {
 	mu         sync.Mutex
 	errors     []string
+	codes      []string
 	announced  []string
 	broadcasts int
+	delay      time.Duration // of an announcement
 }
 
 func (r *recorder) SendError(_ context.Context, _ string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.errors = append(r.errors, err.Error())
+	r.codes = append(r.codes, apperr.From(err).Code)
 }
 
 func (r *recorder) Broadcast(context.Context, any) {
@@ -36,6 +40,7 @@ func (r *recorder) Broadcast(context.Context, any) {
 }
 
 func (r *recorder) AnnounceNewGame(_ context.Context, gameID string) {
+	time.Sleep(r.delay)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.announced = append(r.announced, gameID)
@@ -92,32 +97,36 @@ func TestReadyPlayersAreMatched(t *testing.T) {
 }
 
 func TestMatchmakerWidensRatingWindow(t *testing.T) {
-	ctx := context.Background()
-	repo := storetest.NewMemory()
-	s, r := newService(t, repo, repo)
-	ids := []string{repo.AddUser(1500), repo.AddUser(1700)}
-	for _, id := range ids {
-		if err := repo.LobbyUpsert(ctx, id, true); err != nil {
-			t.Fatal(err)
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		repo := storetest.NewMemory()
+		s, r := newService(t, repo, repo)
+		ids := []string{repo.AddUser(1500), repo.AddUser(1700)}
+		for _, id := range ids {
+			if err := repo.LobbyUpsert(ctx, id, true); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	s.startMatches(ctx)
-	if got := r.games(); len(got) != 0 {
-		t.Fatalf("started %v: the difference of 200 is allowed after 30 seconds only", got)
-	}
-	for _, id := range ids {
-		repo.SetSearchStart(id, time.Now().Add(-31*time.Second))
-	}
-	s.startMatches(ctx)
-	if got := r.games(); len(got) != 1 {
-		t.Errorf("started %v, want one game", got)
-	}
+		s.startMatches(ctx)
+		synctest.Wait()
+		if got := r.games(); len(got) != 0 {
+			t.Fatalf("started %v: the difference of 200 is allowed after 30 seconds only", got)
+		}
+		for _, id := range ids {
+			repo.SetSearchStart(id, time.Now().Add(-31*time.Second))
+		}
+		s.startMatches(ctx)
+		synctest.Wait()
+		if got := r.games(); len(got) != 1 {
+			t.Errorf("started %v, want one game", got)
+		}
+	})
 }
 
 // failingRepo fails the chosen operations as an unavailable database does.
 type failingRepo struct {
 	*storetest.Memory
-	list, upsert, remove, active, connected, save bool
+	list, upsert, remove, active, save bool
 }
 
 var errDatabase = errors.New("database is unavailable")
@@ -150,13 +159,6 @@ func (r *failingRepo) GetActiveGameForPlayer(ctx context.Context, id string) (st
 	return r.Memory.GetActiveGameForPlayer(ctx, id)
 }
 
-func (r *failingRepo) UpdatePlayerConnected(ctx context.Context, id string, connected bool) error {
-	if r.connected {
-		return errDatabase
-	}
-	return r.Memory.UpdatePlayerConnected(ctx, id, connected)
-}
-
 func (r *failingRepo) CreateGame(ctx context.Context, g *db.GameModel) error {
 	if r.save {
 		return errDatabase
@@ -174,49 +176,87 @@ func TestLobbyIsNotSentWhenItCannotBeRead(t *testing.T) {
 }
 
 func TestDatabaseErrors(t *testing.T) {
-	ctx := context.Background()
-	memory := storetest.NewMemory()
-	repo := &failingRepo{Memory: memory}
-	s, r := newService(t, repo, memory)
-	a, b := memory.AddUser(1500), memory.AddUser(1500)
-	inLobby := func() int { l, _ := memory.LobbyList(ctx); return len(l) }
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		memory := storetest.NewMemory()
+		repo := &failingRepo{Memory: memory}
+		s, r := newService(t, repo, memory)
+		a, b := memory.AddUser(1500), memory.AddUser(1500)
+		inLobby := func() int { l, _ := memory.LobbyList(ctx); return len(l) }
 
-	repo.active = true
-	s.SetReady(ctx, a, true)
-	if len(r.errors) != 1 || !strings.Contains(r.errors[0], "Could not verify game state") || inLobby() != 0 {
-		t.Errorf("errors = %v, in lobby: %d", r.errors, inLobby())
-	}
-	repo.active = false
-
-	repo.upsert = true
-	s.Join(ctx, a)
-	s.SetReady(ctx, a, false)
-	repo.upsert = false
-
-	for _, id := range []string{a, b} {
-		if err := memory.LobbyUpsert(ctx, id, true); err != nil {
-			t.Fatal(err)
+		repo.active = true
+		s.SetReady(ctx, a, true)
+		if len(r.errors) != 1 || !strings.Contains(r.errors[0], "Could not verify game state") || inLobby() != 0 {
+			t.Errorf("errors = %v, in lobby: %d", r.errors, inLobby())
 		}
-	}
-	// Nobody may be lost from the lobby because a game could not be started.
-	for name, broken := range map[string]*bool{"save": &repo.save, "active": &repo.active, "list": &repo.list} {
-		*broken = true
-		s.startMatches(ctx)
-		*broken = false
-		if len(r.games()) != 0 || inLobby() != 2 {
-			t.Errorf("%s fails: started %v, in lobby: %d", name, r.games(), inLobby())
-		}
-	}
+		repo.active = false
 
-	repo.remove, repo.connected = true, true
-	s.Leave(ctx, a)
-	s.Drop(ctx, a)
-	repo.remove, repo.connected = false, false
-	s.Leave(ctx, a)
-	s.Drop(ctx, b)
-	if inLobby() != 0 {
-		t.Errorf("in lobby: %d, want nobody", inLobby())
-	}
+		repo.upsert = true
+		s.Join(ctx, a)
+		s.SetReady(ctx, a, true)
+		s.SetReady(ctx, a, false)
+		repo.upsert = false
+		if want := []string{apperr.SearchFailed, apperr.SearchFailed, apperr.ServerError}; !slices.Equal(r.codes, want) {
+			t.Errorf("error codes = %v, want %v", r.codes, want)
+		}
+
+		for _, id := range []string{a, b} {
+			if err := memory.LobbyUpsert(ctx, id, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Nobody may be lost from the lobby because a game could not be started.
+		for name, broken := range map[string]*bool{"save": &repo.save, "active": &repo.active, "list": &repo.list} {
+			*broken = true
+			s.startMatches(ctx)
+			synctest.Wait()
+			*broken = false
+			if len(r.games()) != 0 || inLobby() != 2 {
+				t.Errorf("%s fails: started %v, in lobby: %d", name, r.games(), inLobby())
+			}
+		}
+
+		repo.remove = true
+		s.Leave(ctx, a)
+		s.Drop(ctx, a)
+		repo.remove = false
+		s.Leave(ctx, a)
+		s.Drop(ctx, b)
+		if inLobby() != 0 {
+			t.Errorf("in lobby: %d, want nobody", inLobby())
+		}
+	})
+}
+
+// slowRepo takes time to create a game: IDs of games are made from the time.
+type slowRepo struct{ *storetest.Memory }
+
+func (r slowRepo) CreateGame(ctx context.Context, g *db.GameModel) error {
+	time.Sleep(time.Microsecond)
+	return r.Memory.CreateGame(ctx, g)
+}
+
+func TestPlayersDoNotWaitForOtherGames(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := slowRepo{storetest.NewMemory()}
+		s, r := newService(t, repo, repo)
+		r.delay = 200 * time.Millisecond
+		for range 40 {
+			if err := repo.LobbyUpsert(t.Context(), repo.AddUser(1500), true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		start := time.Now()
+		s.startMatches(t.Context())
+		if waited := time.Since(start); waited >= r.delay {
+			t.Errorf("matchmaking waited %v for the announcements", waited)
+		}
+		time.Sleep(r.delay)
+		synctest.Wait()
+		if n := len(r.games()); n != 20 {
+			t.Errorf("%d games announced in %v, want 20", n, r.delay)
+		}
+	})
 }
 
 func TestMatchmakerRunsPeriodically(t *testing.T) {

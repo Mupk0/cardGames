@@ -29,7 +29,6 @@ type Config struct {
 	DBConnMaxLifetime       time.Duration // Age at which a database connection is replaced (default: 30m, 0 = never)
 	CookieSameSite          http.SameSite // SameSite of the refresh cookie (default: Strict)
 	MaxRequestBodySize      int64         // Maximum request body size in bytes (default: 1MB)
-	ReconnectGracePeriod    time.Duration // Time allowed for reconnection before removing from lobby (default: 5s)
 	WebSocketWriteWait      time.Duration // Time allowed to write a message to peer (default: 10s)
 	WebSocketPongWait       time.Duration // Time allowed to read next pong message (default: 60s)
 	WebSocketMaxMessageSize int64         // Maximum message size allowed from peer in bytes (default: 512)
@@ -198,13 +197,6 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		}
 	}
 
-	reconnectGracePeriod := 5 * time.Second
-	if gracePeriodEnv := getenv("WS_RECONNECT_GRACE_PERIOD"); gracePeriodEnv != "" {
-		if gracePeriodSeconds, err := strconv.Atoi(gracePeriodEnv); err == nil && gracePeriodSeconds > 0 {
-			reconnectGracePeriod = time.Duration(gracePeriodSeconds) * time.Second
-		}
-	}
-
 	wsWriteWait := 10 * time.Second
 	if writeWaitEnv := getenv("WS_WRITE_WAIT"); writeWaitEnv != "" {
 		if writeWaitSeconds, err := strconv.Atoi(writeWaitEnv); err == nil && writeWaitSeconds > 0 {
@@ -287,7 +279,6 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		AllowedOrigins:          allowedOrigins,
 		QueryTimeout:            queryTimeout,
 		MaxRequestBodySize:      maxRequestBodySize,
-		ReconnectGracePeriod:    reconnectGracePeriod,
 		WebSocketWriteWait:      wsWriteWait,
 		WebSocketPongWait:       wsPongWait,
 		WebSocketMaxMessageSize: wsMaxMessageSize,

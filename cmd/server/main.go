@@ -65,7 +65,6 @@ func main() {
 	}
 
 	util.LogInfo("WebSocket configuration initialized",
-		"reconnect_grace_period", cfg.ReconnectGracePeriod,
 		"write_wait", cfg.WebSocketWriteWait,
 		"pong_wait", cfg.WebSocketPongWait,
 		"max_message_size", cfg.WebSocketMaxMessageSize,
@@ -104,25 +103,24 @@ func main() {
 	)
 	accounts := auth.NewAccounts(database, cfg.RefreshTokenTTL)
 
-	// Reset all connections on server startup
-	if err := database.ResetAllConnections(context.Background()); err != nil {
-		util.LogWarn("Failed to reset connections", "error", err)
+	// The lobby lists connected players, and nobody is connected yet
+	if err := database.ClearLobby(context.Background()); err != nil {
+		util.LogWarn("Failed to clear the lobby", "error", err)
 	}
 
 	appCtx, appStop := context.WithCancel(context.Background())
 	defer appStop()
 
 	wsServer := ws.NewServer(appCtx, ws.Config{
-		AllowedOrigins:       cfg.AllowedOrigins,
-		ReconnectGracePeriod: cfg.ReconnectGracePeriod,
-		WriteWait:            cfg.WebSocketWriteWait,
-		PongWait:             cfg.WebSocketPongWait,
-		MaxMessageSize:       cfg.WebSocketMaxMessageSize,
-		TurnTimeout:          cfg.TurnTimeoutDuration,
-		MessagesPerSec:       cfg.WSMaxMessagesPerSec,
-		MessageBurst:         cfg.WSMessageBurst,
-		MaxConnPerIP:         cfg.WSMaxConnPerIP,
-		Compression:          cfg.WSCompression,
+		AllowedOrigins: cfg.AllowedOrigins,
+		WriteWait:      cfg.WebSocketWriteWait,
+		PongWait:       cfg.WebSocketPongWait,
+		MaxMessageSize: cfg.WebSocketMaxMessageSize,
+		TurnTimeout:    cfg.TurnTimeoutDuration,
+		MessagesPerSec: cfg.WSMaxMessagesPerSec,
+		MessageBurst:   cfg.WSMessageBurst,
+		MaxConnPerIP:   cfg.WSMaxConnPerIP,
+		Compression:    cfg.WSCompression,
 	}, jwt, store.NewPostgres(database, accounts))
 	wsServer.StartWorkers()
 

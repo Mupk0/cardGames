@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/auth"
@@ -37,16 +36,15 @@ type Repository interface {
 
 // Config holds the server settings.
 type Config struct {
-	AllowedOrigins       []string      // for browsers; the server's own host is always allowed
-	ReconnectGracePeriod time.Duration // before a player who has lost the connection is marked as disconnected
-	WriteWait            time.Duration
-	PongWait             time.Duration // a connection without pongs is closed after this time
-	MaxMessageSize       int64         // of an incoming message, in bytes
-	TurnTimeout          time.Duration
-	MessagesPerSec       float64 // average rate of incoming messages per connection, 0 = no limit
-	MessageBurst         int     // 0 = derived from MessagesPerSec
-	MaxConnPerIP         int     // 0 = no limit
-	Compression          bool    // compress large messages if the client supports it
+	AllowedOrigins []string // for browsers; the server's own host is always allowed
+	WriteWait      time.Duration
+	PongWait       time.Duration // a connection without pongs is closed after this time
+	MaxMessageSize int64         // of an incoming message, in bytes
+	TurnTimeout    time.Duration
+	MessagesPerSec float64 // average rate of incoming messages per connection, 0 = no limit
+	MessageBurst   int     // 0 = derived from MessagesPerSec
+	MaxConnPerIP   int     // 0 = no limit
+	Compression    bool    // compress large messages if the client supports it
 }
 
 // pingPeriod must be less than PongWait.
@@ -70,12 +68,6 @@ type Server struct {
 	tasks    *tasks.Group
 	tickets  *ticketStore
 	upgrader websocket.Upgrader
-
-	// pendingDisconnects gives players time to reconnect before they are marked as disconnected
-	pendingDisconnects struct {
-		sync.Mutex
-		timers map[string]*time.Timer
-	}
 }
 
 // NewServer connects the game, the lobby and the connections. ctx stops background workers: cancel it
@@ -90,7 +82,6 @@ func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repos
 		tickets:  newTicketStore(),
 		upgrader: newUpgrader(cfg.AllowedOrigins, cfg.Compression),
 	}
-	s.pendingDisconnects.timers = make(map[string]*time.Timer)
 	s.hub.OnBroken = s.cleanupConnection
 	s.games = play.New(play.Config{
 		Repo: repo, Players: repo, Connections: s.hub, Tasks: s.tasks, TurnTimeout: cfg.TurnTimeout,

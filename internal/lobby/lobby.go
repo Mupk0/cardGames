@@ -114,9 +114,8 @@ func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB strin
 	deckIndex := 0
 	for _, pid := range readyOrder {
 		p := &db.PlayerModel{
-			ID:        pid,
-			Hand:      make([]string, 0, InitialCardsPerPlayer),
-			Connected: true,
+			ID:   pid,
+			Hand: make([]string, 0, InitialCardsPerPlayer),
 		}
 		for j := 0; j < InitialCardsPerPlayer && deckIndex < len(deck); j++ {
 			p.Hand = append(p.Hand, deck[deckIndex])

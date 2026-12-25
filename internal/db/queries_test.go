@@ -95,10 +95,9 @@ func TestLobbyListIsReadOnceUntilChanged(t *testing.T) {
 		{"remove", func() {
 			mock.ExpectExec(reDelLobby).WithArgs(uidB).WillReturnResult(done)
 		}, func() error { return d.LobbyRemove(t.Context(), uidB) }},
-		{"reset", func() {
-			mock.ExpectExec(`UPDATE players SET connected = false`).WillReturnResult(done)
+		{"clear", func() {
 			mock.ExpectExec(reDelLobby).WillReturnResult(done)
-		}, func() error { return d.ResetAllConnections(t.Context()) }},
+		}, func() error { return d.ClearLobby(t.Context()) }},
 	}
 	for _, c := range changes {
 		c.expect()
@@ -164,10 +163,9 @@ func TestInvalidIDsDoNotReachTheDatabase(t *testing.T) {
 	_, activeErr := d.GetActiveGameForPlayer(ctx, "bad")
 	for name, err := range map[string]error{
 		"load": loadErr, "active": activeErr,
-		"upsert":  d.LobbyUpsert(ctx, "bad", true),
-		"remove":  d.LobbyRemove(ctx, "bad"),
-		"connect": d.UpdatePlayerConnected(ctx, "bad", true),
-		"save":    d.SaveGame(ctx, &GameModel{ID: "bad id"}),
+		"upsert": d.LobbyUpsert(ctx, "bad", true),
+		"remove": d.LobbyRemove(ctx, "bad"),
+		"save":   d.SaveGame(ctx, &GameModel{ID: "bad id"}),
 	} {
 		if err == nil {
 			t.Errorf("%s: want an error", name)
@@ -250,7 +248,7 @@ func gameRow(change map[string]any) *sqlmock.Rows {
 		"round": 1, "current": uidA, "attacker": uidA, "defender": uidB, "phase": "attack", "trump": "AS",
 		"deck": []byte(`["KD","AS"]`), "pending": []byte(`[]`), "discarded": []byte(`[]`), "table": []byte(`{}`),
 		"winner": "", "finished": false, "reason": "", "created": time.Now(), "turn": time.Now(),
-		"players": []byte(`[{"id":"` + uidA + `","hand":["2H"],"connected":true},{"id":"` + uidB + `","hand":[],"connected":false}]`),
+		"players": []byte(`[{"id":"` + uidA + `","hand":["2H"]},{"id":"` + uidB + `","hand":[]}]`),
 	}
 	row := make([]driver.Value, len(columns))
 	for i, c := range columns {
@@ -303,19 +301,14 @@ func TestLoadGameErrors(t *testing.T) {
 func TestGameLookupErrors(t *testing.T) {
 	ctx := t.Context()
 	lookups := map[string]func(*DB) error{
-		`SELECT gp.game_id`:              func(d *DB) error { _, err := d.GetActiveGameForPlayer(ctx, uidA); return err },
-		`turn_start_time <=`:             func(d *DB) error { _, err := d.GetExpiredGames(ctx, time.Now()); return err },
-		`WHERE finished AND id`:          func(d *DB) error { _, err := d.FilterFinishedGames(ctx, []string{"g"}); return err },
-		`SELECT count`:                   func(d *DB) error { _, err := d.CountActiveGames(ctx); return err },
-		`UPDATE players SET connected =`: func(d *DB) error { return d.UpdatePlayerConnected(ctx, uidA, true) },
+		`SELECT gp.game_id`:     func(d *DB) error { _, err := d.GetActiveGameForPlayer(ctx, uidA); return err },
+		`turn_start_time <=`:    func(d *DB) error { _, err := d.GetExpiredGames(ctx, time.Now()); return err },
+		`WHERE finished AND id`: func(d *DB) error { _, err := d.FilterFinishedGames(ctx, []string{"g"}); return err },
+		`SELECT count`:          func(d *DB) error { _, err := d.CountActiveGames(ctx); return err },
 	}
 	for query, lookup := range lookups {
 		d, mock := mockDB(t)
-		if query == `UPDATE players SET connected =` {
-			mock.ExpectExec(query).WillReturnError(errDB)
-		} else {
-			mock.ExpectQuery(query).WillReturnError(errDB)
-		}
+		mock.ExpectQuery(query).WillReturnError(errDB)
 		if err := lookup(d); !errors.Is(err, errDB) {
 			t.Errorf("%s: error = %v", query, err)
 		}
@@ -371,7 +364,7 @@ func TestPreparedStatements(t *testing.T) {
 		d, mock := mockDB(t)
 		mock.MatchExpectationsInOrder(false)
 		load := mock.ExpectPrepare(reLoadGame).WillBeClosed()
-		for _, query := range []string{`SELECT gp.game_id`, `turn_start_time <=`, reLobby, reUserExists, `UPDATE players`, reDelLobby, reInsPlayers, reInsLobby} {
+		for _, query := range []string{`SELECT gp.game_id`, `turn_start_time <=`, reLobby, reUserExists, reDelLobby, reInsPlayers, reInsLobby} {
 			mock.ExpectPrepare(query).WillBeClosed()
 		}
 		if err := d.prepareStatements(t.Context()); err != nil {

@@ -123,16 +123,3 @@ func TestGameLookups(t *testing.T) {
 		t.Errorf("active games = %d, %v", n, err)
 	}
 }
-
-func TestMoveDoesNotChangeConnectedFlag(t *testing.T) {
-	g := storedGame(t)
-	if err := testDB.UpdatePlayerConnected(t.Context(), g.Players[0].ID, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := testDB.SaveGame(t.Context(), g); err != nil { // the model still says "not connected"
-		t.Fatal(err)
-	}
-	if got := load(t, g.ID); !got.Players[0].Connected || got.Players[1].Connected {
-		t.Errorf("connected = %v, %v, want true, false", got.Players[0].Connected, got.Players[1].Connected)
-	}
-}

@@ -91,12 +91,11 @@ func (d *DB) WithTimeout(ctx context.Context) (context.Context, context.CancelFu
 	return context.WithTimeout(ctx, d.queryTimeout)
 }
 
-// PlayerModel represents a player in a game with their hand and connection status.
+// PlayerModel represents a player in a game with their hand.
 // This model is used for game state persistence and is separate from the users table.
 type PlayerModel struct {
-	ID        string   // Player ID (same as user ID for authenticated users)
-	Hand      []string // Cards currently in player's hand (e.g., ["AS", "10H", "KD"])
-	Connected bool     // Whether player is currently connected via WebSocket
+	ID   string   // Player ID (same as user ID for authenticated users)
+	Hand []string // Cards currently in player's hand (e.g., ["AS", "10H", "KD"])
 }
 
 // GameModel represents the complete state of a Durak game.
@@ -310,14 +309,13 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 			return fmt.Errorf("save game: marshal hand (gameID=%s, playerID=%s): %w", game.ID, p.ID, err)
 		}
 		n := i * 3
-		players = append(players, fmt.Sprintf("($%d, $%d, $%d)", n+1, n+2, n+3))
-		playerArgs = append(playerArgs, p.ID, p.Connected, p.ID)
+		players = append(players, fmt.Sprintf("($%d, $%d)", i*2+1, i*2+2))
+		playerArgs = append(playerArgs, p.ID, p.ID)
 		hands = append(hands, fmt.Sprintf("($%d, $%d, $%d)", n+1, n+2, n+3))
 		handArgs = append(handArgs, game.ID, p.ID, handJSON)
 	}
 	if create && len(players) > 0 {
-		// The connected flag of a known player is maintained by UpdatePlayerConnected.
-		_, err = tx.ExecContext(ctx, `INSERT INTO players (id, connected, user_id) VALUES `+strings.Join(players, ", ")+
+		_, err = tx.ExecContext(ctx, `INSERT INTO players (id, user_id) VALUES `+strings.Join(players, ", ")+
 			` ON CONFLICT (id) DO NOTHING`, playerArgs...)
 		if err != nil {
 			return fmt.Errorf("save game: insert players (gameID=%s): %w", game.ID, err)
@@ -443,15 +441,14 @@ func (d *DB) LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	// TrumpSuit is no longer stored - derive from TrumpCard when needed
 
 	var players []struct {
-		ID        string   `json:"id"`
-		Hand      []string `json:"hand"`
-		Connected bool     `json:"connected"`
+		ID   string   `json:"id"`
+		Hand []string `json:"hand"`
 	}
 	if err := json.Unmarshal(playersJSON, &players); err != nil {
 		return nil, fmt.Errorf("load game: unmarshal players (gameID=%s): %w", gameID, err)
 	}
 	for _, p := range players {
-		gm.Players = append(gm.Players, &PlayerModel{ID: p.ID, Hand: p.Hand, Connected: p.Connected})
+		gm.Players = append(gm.Players, &PlayerModel{ID: p.ID, Hand: p.Hand})
 	}
 
 	if err := validateGameModelForPersistence(gm); err != nil {
@@ -471,7 +468,6 @@ type LobbyEntry struct {
 
 // LobbyUpsert adds or updates a player's lobby entry.
 // It first ensures the player exists in the players table, then updates their lobby status.
-// This function sets the player's connected status to true.
 // The playerID should be a valid user_id that exists in the users table.
 func (d *DB) LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 	ctx, cancel := d.WithTimeout(ctx)
@@ -572,40 +568,16 @@ func (d *DB) CountActiveGames(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// ResetAllConnections sets all players' connected flag to false and clears the lobby
-// This should be called on server startup to ensure a clean state
-func (d *DB) ResetAllConnections(ctx context.Context) error {
+// ClearLobby removes all players from the lobby. Call it on server startup: nobody is connected yet.
+func (d *DB) ClearLobby(ctx context.Context) error {
 	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
 
-	// Set all players' connected flag to false
-	_, err := d.conn.ExecContext(ctx, `UPDATE players SET connected = false, updated_at = now()`)
-	if err != nil {
-		return fmt.Errorf("reset all connections: reset connected flags: %w", err)
+	if _, err := d.conn.ExecContext(ctx, `DELETE FROM lobby`); err != nil {
+		return fmt.Errorf("clear lobby: %w", err)
 	}
-
-	// Clear the lobby
-	_, err = d.conn.ExecContext(ctx, `DELETE FROM lobby`)
-	if err != nil {
-		return fmt.Errorf("reset all connections: clear lobby: %w", err)
-	}
-
 	d.lobby.invalidate()
-	util.LogInfo("Reset all player connections and cleared lobby")
-	return nil
-}
-
-// UpdatePlayerConnected updates the connected status of a player in the database.
-func (d *DB) UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error {
-	ctx, cancel := d.WithTimeout(ctx)
-	defer cancel()
-	if err := util.ValidatePlayerID(playerID); err != nil {
-		return fmt.Errorf("update player connected: %w", err)
-	}
-	_, err := d.exec(ctx, sqlUpdatePlayerConn, connected, playerID)
-	if err != nil {
-		return fmt.Errorf("update player connected (playerID=%s, connected=%v): %w", playerID, connected, err)
-	}
+	util.LogInfo("Cleared the lobby")
 	return nil
 }
 

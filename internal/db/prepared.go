@@ -9,9 +9,8 @@ import (
 const (
 	sqlLoadGame = `
 		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, COALESCE(finish_reason, ''), created_at, turn_start_time,
-			(SELECT COALESCE(json_agg(json_build_object('id', gp.player_id, 'hand', gp.hand, 'connected', COALESCE(p.connected, false))), '[]')
+			(SELECT COALESCE(json_agg(json_build_object('id', gp.player_id, 'hand', gp.hand)), '[]')
 			FROM game_players gp
-			LEFT JOIN players p ON p.id = gp.player_id
 			WHERE gp.game_id = games.id)
 		FROM games WHERE id = $1`
 	sqlInsertGame = `
@@ -38,15 +37,12 @@ const (
 		INNER JOIN users u ON u.id = l.player_id
 		ORDER BY l.search_started_at ASC`
 	sqlUserExists        = `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`
-	sqlUpdatePlayerConn  = `UPDATE players SET connected = $1, updated_at = now() WHERE id = $2`
 	sqlLobbyRemove       = `DELETE FROM lobby WHERE player_id=$1`
 	sqlLobbyEnsurePlayer = `
-		INSERT INTO players (id, connected, user_id, updated_at)
-		VALUES ($1, true, $2, now())
-		ON CONFLICT (id) DO UPDATE SET 
-			connected = true, 
-			user_id = COALESCE(players.user_id, EXCLUDED.user_id),
-			updated_at = now()`
+		INSERT INTO players (id, user_id)
+		VALUES ($1, $2)
+		ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, updated_at = now()
+		WHERE players.user_id IS NULL`
 	sqlLobbyUpsertRow = `
 		INSERT INTO lobby (player_id, ready, updated_at, search_started_at)
 		VALUES ($1, $2, now(), CASE WHEN $2 THEN now() ELSE now() END)
@@ -65,7 +61,7 @@ func (d *DB) prepareStatements(ctx context.Context) error {
 	d.stmts = make(map[string]*sql.Stmt)
 	for _, query := range []string{
 		sqlLoadGame, sqlGetActiveGameForPlayer, sqlGetExpiredGames, sqlLobbyList, sqlUserExists,
-		sqlUpdatePlayerConn, sqlLobbyRemove, sqlLobbyEnsurePlayer, sqlLobbyUpsertRow,
+		sqlLobbyRemove, sqlLobbyEnsurePlayer, sqlLobbyUpsertRow,
 	} {
 		st, err := d.conn.PrepareContext(ctx, query)
 		if err != nil {

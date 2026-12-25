@@ -58,19 +58,3 @@ func TestSlowGameDoesNotDelayOtherTimeouts(t *testing.T) {
 	release()
 	waitForNextTurn(t, slow)
 }
-
-func TestMoveKeepsConnectedFlag(t *testing.T) {
-	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
-	g := tb.load()
-	want := !findPlayerInGame(g, tb.defender).Connected
-	if err := repo.UpdatePlayerConnected(context.Background(), tb.defender, want); err != nil {
-		t.Fatal(err)
-	}
-	// The game was loaded before the flag changed.
-	if err := repo.SaveGame(context.Background(), g); err != nil {
-		t.Fatal(err)
-	}
-	if got := findPlayerInGame(tb.load(), tb.defender).Connected; got != want {
-		t.Error("saving the game overwrote the connected flag")
-	}
-}

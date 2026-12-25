@@ -23,7 +23,6 @@ type Memory struct {
 	sessions map[string]int64
 	games    map[string]*db.GameModel
 	lobby    map[string]db.LobbyEntry
-	online   map[string]bool
 	blocked  map[string]chan struct{}
 	queries  chan struct{} // not nil while FilterFinishedGames is blocked
 }
@@ -35,7 +34,6 @@ func NewMemory() *Memory {
 		sessions: make(map[string]int64),
 		games:    make(map[string]*db.GameModel),
 		lobby:    make(map[string]db.LobbyEntry),
-		online:   make(map[string]bool),
 		blocked:  make(map[string]chan struct{}),
 	}
 }
@@ -55,13 +53,6 @@ func (m *Memory) ReplaceSession(userID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sessions[userID]++
-}
-
-// IsOnline returns the flag set by UpdatePlayerConnected.
-func (m *Memory) IsOnline(playerID string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.online[playerID]
 }
 
 // SetSearchStart changes the time when the player began to search for a game.
@@ -139,11 +130,7 @@ func (m *Memory) LoadGame(ctx context.Context, gameID string) (*db.GameModel, er
 	if g == nil {
 		return nil, fmt.Errorf("game %s not found", gameID)
 	}
-	g = clone(g)
-	for _, p := range g.Players {
-		p.Connected = m.online[p.ID]
-	}
-	return g, nil
+	return clone(g), nil
 }
 
 // CreateGame implements lobby.LobbyRepository.
@@ -152,11 +139,6 @@ func (m *Memory) CreateGame(_ context.Context, game *db.GameModel) error {
 	defer m.mu.Unlock()
 	if m.games[game.ID] != nil {
 		return fmt.Errorf("game %s already exists", game.ID)
-	}
-	for _, p := range game.Players {
-		if _, known := m.online[p.ID]; !known {
-			m.online[p.ID] = p.Connected
-		}
 	}
 	m.games[game.ID] = clone(game)
 	return nil
@@ -279,14 +261,6 @@ func (m *Memory) LobbyRemove(_ context.Context, playerID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.lobby, playerID)
-	return nil
-}
-
-// UpdatePlayerConnected implements lobby.LobbyRepository.
-func (m *Memory) UpdatePlayerConnected(_ context.Context, playerID string, connected bool) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.online[playerID] = connected
 	return nil
 }
 

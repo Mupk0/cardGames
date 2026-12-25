@@ -19,11 +19,10 @@ import (
 var (
 	testJWT    = newTestJWT(0)
 	testConfig = Config{
-		ReconnectGracePeriod: 5 * time.Second,
-		WriteWait:            10 * time.Second,
-		PongWait:             60 * time.Second,
-		MaxMessageSize:       512,
-		TurnTimeout:          30 * time.Second,
+		WriteWait:      10 * time.Second,
+		PongWait:       60 * time.Second,
+		MaxMessageSize: 512,
+		TurnTimeout:    30 * time.Second,
 	}
 )
 
@@ -332,45 +331,18 @@ func TestConnectionsPerIPLimit(t *testing.T) {
 	dial(t, url, id) // the same player replaces their connection
 }
 
-func TestDisconnectIsFinalizedAfterGracePeriod(t *testing.T) {
+func TestLostConnectionLeavesTheLobby(t *testing.T) {
 	repo := storetest.NewMemory()
-	cfg := testConfig
-	cfg.ReconnectGracePeriod = 300 * time.Millisecond
-	srv, url := startServer(t, cfg, repo)
-	id := repo.AddUser(1500)
-	waiting := func() bool {
-		srv.pendingDisconnects.Lock()
-		defer srv.pendingDisconnects.Unlock()
-		return srv.pendingDisconnects.timers[id] != nil
-	}
-	waitFor := func(what string, want bool) {
-		t.Helper()
-		for deadline := time.Now().Add(3 * time.Second); waiting() != want; time.Sleep(5 * time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatalf("timed out: %s", what)
-			}
-		}
-	}
-
+	_, url := startServer(t, testConfig, repo)
+	watcherID, id := repo.AddUser(1500), repo.AddUser(1500)
+	watcher := dial(t, url, watcherID)
 	c := dial(t, url, id)
-	waitLobby(t, c, id, "waiting")
+	send(t, c, `{"type":"set_ready","ready":true}`)
+	waitLobby(t, watcher, id, "ready")
 	_ = c.Close()
-	waitFor("the grace period starts", true)
-	c = dial(t, url, id)
-	waitLobby(t, c, id, "waiting")
-	if waiting() {
-		t.Error("returning must cancel the timer")
-	}
-	time.Sleep(2 * cfg.ReconnectGracePeriod)
-	if !repo.IsOnline(id) {
-		t.Error("the player who has returned was marked as disconnected")
-	}
-	_ = c.Close()
-	waitFor("the grace period starts again", true)
-	waitFor("the grace period ends", false)
-	if repo.IsOnline(id) {
-		t.Error("the player is still marked as connected")
-	}
+	waitLobby(t, watcher, id, "absent")
+	dial(t, url, id)
+	waitLobby(t, watcher, id, "waiting") // the client has to start the search again
 }
 
 func TestOriginCheck(t *testing.T) {

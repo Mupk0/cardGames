@@ -20,7 +20,6 @@ type LobbyRepository interface {
 	LobbyUpsert(ctx context.Context, playerID string, ready bool) error
 	LobbyList(ctx context.Context) ([]db.LobbyEntry, error)
 	LobbyRemove(ctx context.Context, playerID string) error
-	UpdatePlayerConnected(ctx context.Context, playerID string, connected bool) error
 	// GetActiveGameForPlayer returns "" if the player has no unfinished game.
 	GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error)
 	// CreateGame saves a new game.
@@ -89,7 +88,7 @@ func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
 		activeID, err := s.repo.GetActiveGameForPlayer(ctx, playerID)
 		if err != nil {
 			util.LogErrorContext(ctx, "Error checking active game before set_ready", err, "player_id", playerID)
-			s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Could not verify game state; try again"))
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.SearchFailed, "Could not verify game state; try again"))
 			return
 		}
 		if activeID != "" {
@@ -99,6 +98,12 @@ func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
 	}
 	if err := s.repo.LobbyUpsert(ctx, playerID, ready); err != nil {
 		util.LogErrorContext(ctx, "Error updating lobby status", err, "player_id", playerID, "ready", ready)
+		if ready {
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.SearchFailed, "Could not start the search; try again"))
+		} else {
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Could not stop the search; try again"))
+		}
+		return
 	}
 	s.Broadcast()
 	// Try to start game if enough players are ready
@@ -112,7 +117,6 @@ func (s *Service) Leave(ctx context.Context, playerID string) {
 	} else {
 		util.LogInfoContext(ctx, "Player left lobby", "player_id", playerID)
 	}
-	s.SetConnected(ctx, playerID, false)
 	s.Broadcast()
 }
 
@@ -124,13 +128,6 @@ func (s *Service) Drop(ctx context.Context, playerID string) {
 	}
 	util.LogInfoContext(ctx, "Player removed from lobby immediately on disconnect", "player_id", playerID)
 	s.Broadcast()
-}
-
-// SetConnected stores whether the player is connected.
-func (s *Service) SetConnected(ctx context.Context, playerID string, connected bool) {
-	if err := s.repo.UpdatePlayerConnected(ctx, playerID, connected); err != nil {
-		util.LogErrorContext(ctx, "Error updating connected flag", err, "player_id", playerID, "connected", connected)
-	}
 }
 
 // updateDelay joins changes of the lobby that follow each other into one lobby_update.
