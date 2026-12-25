@@ -35,6 +35,12 @@ function readStoredLocale(): LocaleCode | null {
   return null;
 }
 
+/** The first of the languages preferred in the browser that the game speaks. */
+export function browserLocale(languages: readonly string[]): LocaleCode {
+  const known = languages.map((tag) => tag.toLowerCase().split("-")[0]).find((code) => code in catalogs);
+  return (known as LocaleCode | undefined) ?? "en";
+}
+
 export function getLocale(): LocaleCode {
   return currentLocale;
 }
@@ -153,8 +159,7 @@ export function initI18n(): void {
   if (fromUrl) {
     localStorage.setItem(STORAGE_KEY, fromUrl);
   }
-  const code = fromUrl ?? readStoredLocale() ?? "en";
-  currentLocale = code in catalogs ? code : "en";
+  currentLocale = fromUrl ?? readStoredLocale() ?? browserLocale(navigator.languages);
   messages = catalogs[currentLocale];
   document.documentElement.lang = currentLocale;
   applyDomI18n();

@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -270,7 +271,17 @@ func startMetricsServer(addr string) *http.Server {
 // do not work in a browser and must not be published together with node_modules.
 func staticHandler(dir string) http.Handler {
 	if st, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !st.IsDir() {
-		return http.FileServer(http.Dir(dir))
+		files := http.FileServer(http.Dir(dir))
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// The names of the assets change together with their contents. The page must always be fresh:
+			// an old one refers to assets that are gone after an update. (404 removes the header.)
+			if strings.HasPrefix(r.URL.Path, "/assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-store")
+			}
+			files.ServeHTTP(w, r)
+		})
 	}
 	util.LogWarn("The web client is not built: run `make web-build` and restart the server", "dir", dir)
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

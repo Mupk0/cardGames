@@ -8,7 +8,7 @@ import { showWarning, showInfo } from "./notifications";
 
 // Retry configuration
 const RETRY_CONFIG = {
-    maxAttempts: 10,
+    maxAttempts: 10, // before the player is told; after that every maxDelay
     initialDelay: 1000, // 1 second
     maxDelay: 30000, // 30 seconds
     backoffMultiplier: 2,
@@ -42,10 +42,10 @@ export function resetRetryState() {
 }
 
 /**
- * Attempts to reconnect WebSocket with exponential backoff
+ * Attempts to reconnect WebSocket with exponential backoff, until it succeeds or resetRetryState is called
  * @param {Function} connectFn - Function to establish WebSocket connection
  * @param {Function} onSuccess - Callback when connection succeeds
- * @param {Function} onFailure - Callback when all retries are exhausted
+ * @param {Function} onFailure - Called once, after maxAttempts
  */
 export function retryConnection(
     connectFn: () => void,
@@ -56,11 +56,8 @@ export function retryConnection(
         return; // Already retrying
     }
     
-    if (retryAttempts >= RETRY_CONFIG.maxAttempts) {
-        // All retries exhausted
-        isRetrying = false;
-        retryAttempts = 0;
-        
+    if (retryAttempts === RETRY_CONFIG.maxAttempts) {
+        // The player has waited long enough to be told. The attempts go on quietly.
         const error = new Error(`Failed to reconnect after ${RETRY_CONFIG.maxAttempts} attempts`);
         handleError(
             error,
@@ -69,11 +66,7 @@ export function retryConnection(
             { retryAttempts: RETRY_CONFIG.maxAttempts },
             true
         );
-        
-        if (onFailure) {
-            onFailure(error);
-        }
-        return;
+        onFailure?.(error);
     }
     
     isRetrying = true;
@@ -83,7 +76,7 @@ export function retryConnection(
     
     console.debug(`🔄 Retry attempt ${retryAttempts + 1}/${RETRY_CONFIG.maxAttempts} in ${delay}ms...`);
     
-    if (retryAttempts > 0) {
+    if (retryAttempts > 0 && retryAttempts < RETRY_CONFIG.maxAttempts) {
         showWarning(
             t("ws.reconnecting", {
                 current: retryAttempts + 1,

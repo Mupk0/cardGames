@@ -42,6 +42,7 @@
   "connection.searchGame": "Search Game",
   "connection.cancelSearch": "Cancel search",
   "connection.statusDisconnected": "Disconnected",
+  "connection.reconnect": "Reconnect",
   "connection.statusConnected": "Connected",
   "connection.statusSearching": "Searching game",
 
@@ -241,7 +242,6 @@
   "journal.connecting": "🔌 Connecting to the server...",
   "journal.connected": "✅ Connected to the server",
   "journal.disconnected": "❌ Disconnected from the server",
-  "journal.reconnecting": "🔄 Connection lost, reconnecting...",
   "journal.reconnectFailed": "❌ Could not reconnect to the server",
   "journal.serverUnavailable": "❌ The server is unavailable",
   "journal.restoringSession": "🔄 Restoring the session...",

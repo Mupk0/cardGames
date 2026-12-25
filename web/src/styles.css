@@ -1059,9 +1059,12 @@ button:disabled {
     margin-bottom: var(--spacing-sm);
 }
 .app-header h1::before {
-    content: "♠\FE0E" / "";
+    content: "" / "";
+    display: inline-block;
+    width: 0.8em;
+    height: 0.8em;
     margin-right: 6px;
-    color: var(--color-info);
+    background: url("./assets/spade.svg") center / contain no-repeat;
 }
 .app-header h1 {
     margin: 0;
@@ -1080,6 +1083,22 @@ button:disabled {
 }
 #turnSoundBtn {
     margin-left: auto;
+}
+.reconnect-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    font-size: var(--font-sm);
+    /* Not during the usual second of connecting */
+    animation: reveal 0s 1.5s backwards;
+}
+@keyframes reveal {
+    from {
+        visibility: hidden;
+    }
+}
+:is(.status-badge.ready, .status-badge.hidden) + .reconnect-btn {
+    display: none;
 }
 .icon {
     display: block;
@@ -1464,6 +1483,14 @@ button:disabled {
     .app-header:has(.status-badge.waiting:not(.hidden)) h1 {
         position: absolute;
         clip-path: inset(50%);
+    }
+    /* Room for the button to reconnect */
+    .reconnect-btn span,
+    .status-badge.waiting:not(.hidden) ~ #turnSoundBtn {
+        display: none;
+    }
+    .status-badge.waiting:not(.hidden) ~ .locale-switcher {
+        margin-left: auto;
     }
     .player-menu summary {
         padding: 3px;

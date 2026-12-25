@@ -2,7 +2,7 @@
 // Handles card parsing, validation, and rendering
 
 import { t } from "../i18n/i18n";
-import { cardArt } from "./cardArt";
+import { cardArt, suitIcon } from "./cardArt";
 import { cardLabel } from "./gameUi/cardKeyboard";
 
 /** Asks for a plain character: phones would otherwise draw suits as emoji. */
@@ -59,9 +59,17 @@ function part(className: string, text: string): HTMLDivElement {
     return el;
 }
 
+/** The drawn sign of a suit, as large as the font size of the element. */
+export function createSuitElement(tag: "div" | "span", className: string, suit: string): HTMLElement {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.setAttribute("data-suit", suit);
+    el.innerHTML = suitIcon(suit);
+    return el;
+}
+
 export function createCardElement(cardString: string, trumpSuit: string | null = null): HTMLDivElement {
     const { value, suit } = parseCard(cardString);
-    const symbol = getSuitSymbol(suit) + TEXT_STYLE;
 
     const card = document.createElement("div");
     card.className = `card ${getSuitColor(suit)}`;
@@ -71,11 +79,15 @@ export function createCardElement(cardString: string, trumpSuit: string | null =
     card.setAttribute("aria-label", cardLabel(cardString, trumpSuit));
 
     const index = part("card-index", "");
-    index.append(part("card-value", formatCardValue(value)), part("card-suit", symbol));
+    index.append(part("card-value", formatCardValue(value)), createSuitElement("div", "card-suit", suit));
     const art = cardArt(value, suit);
-    const picture = part(art ? "card-art" : "card-suit-large", art ? "" : symbol);
-    if (art) picture.innerHTML = art; // our own drawing, nothing from the server gets into it
-    card.append(index, picture);
+    if (art) {
+        const picture = part("card-art", "");
+        picture.innerHTML = art; // our own drawing, nothing from the server gets into it
+        card.append(index, picture);
+    } else {
+        card.append(index, createSuitElement("div", "card-suit-large", suit));
+    }
     return card;
 }
 

@@ -57,6 +57,11 @@ function ace(suit: string): string {
   return `<circle r="26" class="card-art__ray"/>${rays.join("")}${pip(36, INK)}${pip(11, GOLD)}`;
 }
 
+/** SVG markup of the suit. The characters ♠♥♦♣ look different on every device, and are tiny in Safari. */
+export function suitIcon(suit: string): string {
+  return suit in SUITS ? `<svg class="suit-icon" viewBox="0 0 24 24"><path d="${SUITS[suit]}" ${INK}/></svg>` : "";
+}
+
 /** SVG markup of the picture, or "" for the cards from 2 to 10. */
 export function cardArt(value: string, suit: string): string {
   if (!(suit in SUITS)) return "";

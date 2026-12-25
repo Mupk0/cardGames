@@ -37,3 +37,25 @@ func TestStaticHandlerServesBuild(t *testing.T) {
 		t.Errorf("%d %q", rec.Code, rec.Body)
 	}
 }
+
+func TestStaticHandlerCaching(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"index.html", "assets/index-a1.js"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := staticHandler(dir)
+	for path, want := range map[string]string{
+		"/":                   "no-store",
+		"/assets/index-a1.js": "public, max-age=31536000, immutable",
+		"/assets/gone.js":     "", // must not be remembered as missing
+	} {
+		if got := get(h, path).Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
+}

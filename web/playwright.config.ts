@@ -13,6 +13,11 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL, locale: "en-US", trace: "retain-on-failure" },
+  // WebKit is the engine of Safari, and of every browser on an iPhone
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    { name: "webkit", use: { browserName: "webkit" } },
+  ],
   webServer: {
     command: "go run ./cmd/server",
     cwd: "..",

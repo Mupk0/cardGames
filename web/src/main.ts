@@ -6,7 +6,7 @@
 import "./styles.css";
 import "./game.css";
 
-import { initI18n, setLocale, setLocaleChangeHandler, t, type LocaleCode } from "./i18n/i18n";
+import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
 import { initDragAndDrop } from "./js/dragDrop";
 import { chooseAuthForm, initFormValidation, login, register, restoreSession, signOut } from "./js/auth";
@@ -27,7 +27,7 @@ import { state } from "./js/state";
 import { initTurnSignal, toggleTurnSound, updateTurnSignal } from "./js/turnSignal";
 import { refreshChromeI18n, revealPassword, toggleGameInfo, updateAuthUI } from "./js/ui";
 import { initUIStateObservers } from "./js/uiStateObservers";
-import { connectWebSocket, sendMessage } from "./js/websocket";
+import { reconnectAfterOffline, reconnectNow, sendMessage } from "./js/websocket";
 
 initI18n();
 
@@ -102,6 +102,9 @@ bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
   closeMenu("gameMenu");
 });
+bindClick("reconnectBtn", () => {
+  reconnectNow();
+});
 bindClick("turnSoundBtn", () => {
   toggleTurnSound();
 });
@@ -161,17 +164,15 @@ window.addEventListener("load", () => {
   restoreSession();
 });
 
-document.addEventListener("visibilitychange", async () => {
-  if (!document.hidden && state.playerId && state.socket) {
-    if (state.socket.readyState === WebSocket.CLOSED || state.socket.readyState === WebSocket.CLOSING) {
-      const { log } = await import("./js/utils");
-      log(t("journal.reconnecting"));
-      if (state.gameState.gameId) {
-        void connectWebSocket();
-      }
-    } else if (state.socket.readyState === WebSocket.OPEN && state.gameState.gameId) {
-      const gid = state.gameState.gameId;
-      sendMessage({ type: CLIENT_MESSAGE_TYPES.GET_GAME_STATE, game_id: gid });
-    }
+window.addEventListener("online", reconnectAfterOffline);
+
+// Phones close the connection of a page in the background
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (state.socket?.readyState === WebSocket.OPEN) {
+    const gameId = state.gameState.gameId;
+    if (gameId) sendMessage({ type: CLIENT_MESSAGE_TYPES.GET_GAME_STATE, game_id: gameId });
+  } else {
+    reconnectNow();
   }
 });

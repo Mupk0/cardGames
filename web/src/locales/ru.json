@@ -42,6 +42,7 @@
   "connection.searchGame": "Искать игру",
   "connection.cancelSearch": "Отменить поиск",
   "connection.statusDisconnected": "Не подключено",
+  "connection.reconnect": "Подключиться",
   "connection.statusConnected": "Подключено",
   "connection.statusSearching": "Идёт поиск игры",
 
@@ -241,7 +242,6 @@
   "journal.connecting": "🔌 Подключаемся к серверу...",
   "journal.connected": "✅ Подключено к серверу",
   "journal.disconnected": "❌ Соединение с сервером закрыто",
-  "journal.reconnecting": "🔄 Соединение потеряно, переподключаемся...",
   "journal.reconnectFailed": "❌ Не удалось переподключиться к серверу",
   "journal.serverUnavailable": "❌ Сервер недоступен",
   "journal.restoringSession": "🔄 Восстанавливаем сессию...",

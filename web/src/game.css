@@ -60,6 +60,11 @@
     align-items: center;
     gap: calc(var(--card-height) * 0.02);
 }
+.suit-icon {
+    display: block;
+    width: 1em;
+    height: 1em;
+}
 .card-value {
     font-size: calc(var(--card-height) * 0.27);
     letter-spacing: -0.06em;

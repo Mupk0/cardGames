@@ -50,6 +50,27 @@ function takeReconnectAfterAccessTokenRefresh(): boolean {
   return true;
 }
 
+/** Connects without waiting for the next attempt, e.g. when the player asks or returns to the page. */
+export function reconnectNow(): void {
+  if (!state.playerId || state.sessionExpired) return;
+  const status = state.socket?.readyState;
+  if (status === WebSocket.OPEN || status === WebSocket.CONNECTING) return;
+  resetRetryState();
+  void connectWebSocket();
+}
+
+/** After the network was lost, the old connection may look open for minutes although it is dead. */
+export function reconnectAfterOffline(): void {
+  const old = state.socket;
+  if (old) {
+    old.onopen = old.onmessage = old.onerror = old.onclose = null;
+    old.close();
+    state.socket = null;
+    syncConnectionBadge();
+  }
+  reconnectNow();
+}
+
 interface ServerMessage {
   type: string;
   game_id?: string;

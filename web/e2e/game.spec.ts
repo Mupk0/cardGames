@@ -1,6 +1,11 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
 import { askToGiveUp, byRole, choose, giveUp, openClient, PASSWORD, register, startGame } from "./players";
 
+// Otherwise the games of all the tests stay open until the end and slow the browser down
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((context) => context.close()));
+});
+
 test("register, log out and log in", async ({ browser }) => {
   const page = await openClient(browser);
   const username = await register(page);
@@ -67,8 +72,59 @@ test("the header fits on a phone, also without a connection", async ({ browser }
   online = false;
   await current?.close({ code: 4500, reason: "connection lost" });
   await expect(page.locator("#connectionStatus")).toHaveText("Не подключено");
+  await expect(page.locator("#reconnectBtn")).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#userInfo summary")).toBeInViewport({ ratio: 1 });
   expect(await fits()).toBe(true);
+});
+
+test("the player can reconnect without waiting for the next attempt", async ({ browser }) => {
+  const page = await openClient(browser);
+  let online = true;
+  let current: WebSocketRoute | undefined;
+  let connections = 0;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    connections++;
+    if (!online) return void ws.close({ code: 4500 });
+    current = ws;
+    ws.connectToServer();
+  });
+  await page.reload(); // the route works only for a page loaded after it
+  await register(page);
+  const badge = page.locator("#connectionStatus");
+  const button = page.locator("#reconnectBtn");
+  await expect(button).toBeHidden();
+
+  online = false;
+  const before = connections;
+  await current?.close({ code: 4500, reason: "connection lost" });
+  // By now the pauses are 8 seconds and longer
+  await expect.poll(() => connections, { timeout: 20_000 }).toBe(before + 4);
+  online = true;
+  await button.click();
+  await expect(badge).toHaveClass(/ready/, { timeout: 3_000 });
+  await expect(button).toBeHidden();
+
+  // The connection of a lost network looks open, but is not used any more
+  const used = connections;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => connections).toBe(used + 1);
+  await expect(badge).toHaveClass(/ready/);
+});
+
+test("a new visitor sees the language of their browser and gets the page afresh", async ({ browser }) => {
+  const context = await browser.newContext({ locale: "ru-RU" });
+  const page = await context.newPage();
+  const response = await page.goto("/");
+  expect(response?.headers()["cache-control"]).toBe("no-store");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  await expect(page.locator("#loginBtn")).toHaveText("Войти");
+  await page.locator('[data-locale="en"]').click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en"); // the choice is remembered
+  for (const icon of await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').all()) {
+    const href = (await icon.getAttribute("href")) ?? "";
+    if (!href.startsWith("data:")) expect((await page.request.get(href)).status()).toBe(200);
+  }
 });
 
 test("a name with a hyphen is accepted, and the journal is in Russian", async ({ browser }) => {
@@ -307,7 +363,8 @@ test("the whole game fits on the screen and can be played from the keyboard", as
   await expect(cards).toHaveCount(4);
   await expect(cards.nth(3)).toBeFocused(); // the focus stays in the hand
   await expect(attacker.locator("#endTurnBtn")).toBeVisible(); // appears when the server has answered
-  await attacker.keyboard.press("Tab");
+  // Safari on a Mac goes to buttons only with Option, unless this is changed in its settings
+  await attacker.keyboard.press(test.info().project.name === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
   await expect(attacker.locator("#endTurnBtn")).toBeFocused();
   await attacker.keyboard.press("Enter");
   await expect(defender.locator("#tableCards .table-card-pair")).toHaveCount(1);
@@ -576,16 +633,28 @@ test("the last move is shown before the result", async ({ browser }) => {
   await page.reload();
   await expect(page.locator("#tableCards .table-card-pair")).toHaveCount(1);
 
-  // The opponent beats the attack with their last card
+  // The opponent beats the attack with their last card. The page itself notes when things appear:
+  // the pause is too short to be noticed from outside.
+  await page.evaluate(() => {
+    const seen: Record<string, number> = {};
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    const note = (name: string, visible: boolean) => {
+      if (visible) seen[name] ??= performance.now();
+    };
+    new MutationObserver(() => {
+      note("card", !!document.querySelector('#tableCards .defend-card-overlay[data-card="8H"]'));
+      for (const id of ["gameResult", "lobbySection"]) note(id, !!document.getElementById(id)?.getClientRects().length);
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  });
   send({
     finished: true, finish_reason: "cards", winner: me, phase: "finished", current_player: "", attacker_id: "", defender_id: "",
     table_cards: {}, last_defended_pair: { attack_card: "7H", defend_card: "8H" },
     players: [{ id: me, username: "me", hand_size: 1 }, { id: "other", username: "other", hand_size: 0 }],
   });
-  await expect(page.locator('#tableCards .defend-card-overlay[data-card="8H"]')).toBeVisible();
-  await expect(page.locator("#gameResult")).toBeHidden();
-  await expect(page.locator("#lobbySection")).toBeHidden();
   await expect(page.locator("#gameResultTitle")).toBeVisible();
+  const seen = await page.evaluate(() => (window as unknown as { seen: Record<string, number> }).seen);
+  expect(seen.gameResult - seen.card).toBeGreaterThan(500);
+  expect(seen.lobbySection).toBeUndefined();
   await expect(page.locator("#gameResultTitle")).toBeFocused();
   await page.waitForTimeout(1500); // the beaten cards must not fly over the result
   await expect(page.locator(".card-ghost, .card-cover")).toHaveCount(0);
@@ -623,7 +692,7 @@ test("the effects mark the trump, the turn and the victory", async ({ browser })
 
   newGame("g5");
   send("g5");
-  await expect(trump).toContainText("♠");
+  await expect(trump.locator('[data-suit="S"] path')).toBeVisible();
   await expect(table).not.toHaveClass(/my-turn/);
   await expect(trump).toHaveCount(0); // gone by itself
   await expect(page.locator(".card-cover")).toHaveCount(0);

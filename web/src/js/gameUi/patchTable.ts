@@ -1,11 +1,10 @@
 import type { CardCode, TableCards } from "../../gameTypes";
 import { t } from "../../i18n/i18n";
+import { suitIcon } from "../cardArt";
 import {
   createCardElement,
   createFaceDownCardElement,
   getSuitColor,
-  getSuitSymbol,
-  TEXT_STYLE,
 } from "../cards";
 import { unselectCardFromUi } from "../handPlayAction";
 import { cardLabel, makeCardButton } from "./cardKeyboard";
@@ -20,7 +19,7 @@ function createDeck(trumpCard: string | null, trumpSuit: string | null, deckSize
     if (trumpSuit) {
       const suit = document.createElement("div");
       suit.className = `deck-suit deck-suit--${getSuitColor(trumpSuit)}`;
-      suit.textContent = getSuitSymbol(trumpSuit) + TEXT_STYLE;
+      suit.innerHTML = suitIcon(trumpSuit);
       suit.title = t("game.trumpDealtTitle");
       suit.setAttribute("role", "img");
       suit.setAttribute("aria-label", `${t("game.labelTrumpSuit")}: ${t(`card.suit.${trumpSuit}`)}`);

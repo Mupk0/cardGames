@@ -1,18 +1,15 @@
 // Short effects that mark the moments of a game. None of them runs if the system asks for less motion.
 
 import { t } from "../../i18n/i18n";
-import { getSuitColor, getSuitSymbol, TEXT_STYLE } from "../cards";
+import { createSuitElement, getSuitColor } from "../cards";
 import { motionAllowed, setText } from "../dom";
 
 const TRUMP_MS = 1500;
 const SALUTE_PIECES = 40;
 const COUNT_MS = 900;
 
-function suitElement(suit: string, className: string): HTMLSpanElement {
-  const el = document.createElement("span");
-  el.className = `${className} ${className}--${getSuitColor(suit)}`;
-  el.textContent = getSuitSymbol(suit) + TEXT_STYLE;
-  return el;
+function suitElement(suit: string, className: string): HTMLElement {
+  return createSuitElement("span", `${className} ${className}--${getSuitColor(suit)}`, suit);
 }
 
 /** Shows the trump suit in the middle of the table for a moment. Screen readers find it next to the deck. */
