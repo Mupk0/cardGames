@@ -1464,7 +1464,8 @@ button:disabled {
     justify-content: space-between;
 }
 
-@media (max-width: 600px) {
+/* The title, the state, the flags and a long name need 760px */
+@media (max-width: 760px) {
     .app-header {
         gap: var(--spacing-sm);
     }
@@ -1527,10 +1528,17 @@ button:disabled {
     }
 }
 
-/* A phone on its side: the form beside the cards, and the lobby without scrolling */
+/* A phone on its side: sign-in and lobby without scrolling. With the address bar about 270px are left */
 @media (orientation: landscape) and (max-height: 560px) {
     body {
         padding-block: 4px;
+    }
+    .app-header {
+        min-height: 36px;
+        margin-bottom: 4px;
+    }
+    .player-menu summary {
+        padding-block: 0;
     }
     .auth-card,
     .lobby {
@@ -1540,13 +1548,113 @@ button:disabled {
     }
     .auth-card {
         gap: var(--spacing-lg);
-        padding: var(--spacing-md) var(--spacing-lg);
+        align-items: center;
+        padding: clamp(4px, calc((100dvh - 255px) / 6), 20px) var(--spacing-lg);
+    }
+    /* Next to the label: there is no room below the field */
+    #loginForm .form-field {
+        position: relative;
+    }
+    #loginForm .field-error {
+        position: absolute;
+        top: 0;
+        right: 0;
+        margin: 0;
+    }
+    .auth-tabs {
+        margin-bottom: 6px;
+        padding: 3px;
+    }
+    .auth-tabs button {
+        padding-block: 6px;
+    }
+    .auth-card .form-field {
+        margin-bottom: 6px;
+    }
+    .auth-card label {
+        margin-bottom: 2px;
+        font-size: var(--font-sm);
+    }
+    .auth-card :is(input, .btn--primary) {
+        padding-block: 7px;
+    }
+    .auth-card .password-field input {
+        padding-right: 48px;
+    }
+    .field-hint,
+    .auth-card :is(.field-error, .password-strength) {
+        margin-top: 2px;
     }
     .lobby {
-        --card-height: 52px;
-        --card-width: 36px;
+        --card-height: clamp(40px, calc(100dvh - 268px), 100px);
+        --card-width: calc(var(--card-height) * 0.7);
+        gap: clamp(6px, calc((100dvh - 250px) / 10), 14px);
+        padding: 6px var(--spacing-sm);
+    }
+    .lobby-fan,
+    .lobby-backs {
+        min-height: calc(var(--card-height) + 16px);
+        align-items: center;
+    }
+    .lobby #searchBtn {
+        padding-block: 10px;
+    }
+    .lobby__title {
+        font-size: var(--font-lg);
+    }
+    .lobby__time {
+        margin: 0;
+        font-size: var(--font-md);
+    }
+    .lobby__stats {
+        margin: 0;
+    }
+    .lobby__stats dd {
+        font-size: var(--font-lg);
+    }
+    .auth-card .password-strength:not(.hidden) {
+        display: flex;
         gap: var(--spacing-sm);
+        align-items: center;
+        margin-bottom: 0;
+    }
+    .auth-card .strength-bar {
+        flex: 1;
+        margin: 0;
+    }
+    .active-game-notice__row {
+        flex-wrap: nowrap;
+        text-align: left;
+    }
+    .lobby .active-game-notice {
+        margin: 0;
         padding: var(--spacing-sm);
+    }
+    .lobby__stats,
+    .active-game-notice__desc {
+        line-height: 1.2;
+    }
+    .lobby:has(#activeGameNotice:not(.hidden)) :is(.lobby__stats, .lobby-fan) {
+        display: none;
+    }
+}
+/* The longer form of a new player takes the place of the cards, in two columns */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 560px) {
+    .auth-card:has(#registerForm:not(.hidden)) {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 640px;
+    }
+    .auth-card:has(#registerForm:not(.hidden)) .auth-intro {
+        display: none;
+    }
+    #registerForm:not(.hidden) {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0 var(--spacing-md);
+        align-items: start;
+    }
+    #registerBtn {
+        margin-top: 22px; /* next to the field, below its label */
     }
 }
 

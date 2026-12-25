@@ -559,6 +559,46 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   await expect.poll(() => sent.at(-1)).toBe("end_turn");
 });
 
+test("sign-in, lobby and search fit on a phone on its side", async ({ browser }) => {
+  const page = await openClient(browser, { locale: "ru-RU" }); // the longer texts
+  const fits = async (screen: string) => {
+    // 270px: a small phone with the address bar in sight
+    for (const [width, height] of [[568, 270], [640, 270], [667, 331], [760, 340], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      const overflow = () =>
+        page.evaluate(() => {
+          const { scrollWidth, scrollHeight } = document.documentElement;
+          return [scrollWidth - innerWidth, scrollHeight - innerHeight];
+        });
+      await expect.poll(overflow, `${screen} ${width}x${height}`).toEqual([0, 0]);
+    }
+  };
+  await fits("sign-in");
+  await page.locator("#loginBtn").click();
+  await expect(page.locator("#loginPasswordError")).toBeVisible();
+  await fits("sign-in with errors");
+
+  await page.locator("#openRegisterBtn").click();
+  await fits("registration");
+  await page.locator("#regPassword").fill("abc");
+  await page.locator("#regEmail").fill("x");
+  await page.locator("#registerBtn").click();
+  await expect(page.locator("#regEmailError")).toBeVisible();
+  await fits("registration with errors");
+  await page.locator("#regPassword").fill(PASSWORD);
+  await expect(page.locator("#regPasswordStrength")).toBeVisible();
+  await fits("registration with the strength of the password");
+
+  await page.reload();
+  await register(page, "a_long_");
+  await fits("lobby");
+  const search = page.locator("#searchBtn");
+  await search.click();
+  await expect(search).toHaveClass(/search-btn--cancel/);
+  await fits("search");
+  await search.click();
+});
+
 /** Moves a finger: real touches in Chromium; WebKit can only be sent the events that a finger causes. */
 async function finger(page: Page): Promise<(type: "down" | "move" | "up", x: number, y: number) => Promise<void>> {
   if (test.info().project.name === "chromium") {
@@ -582,7 +622,6 @@ async function finger(page: Page): Promise<(type: "down" | "move" | "up", x: num
 test("cards can be dragged with a finger on a phone on its side", async ({ browser }) => {
   const page = await openClient(browser, { viewport: { width: 667, height: 331 }, hasTouch: true });
   await register(page);
-  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(331); // the lobby
   const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
   const sent: string[] = [];
   let socket: WebSocketRoute | undefined;
