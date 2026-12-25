@@ -7,6 +7,7 @@ import { state } from "../state";
 import { initials } from "../timers";
 import { log } from "../utils";
 import { lastMoveMs } from "./cardMotion";
+import { countUp, endSalute, salute } from "./effects";
 import { gameResult } from "./patchHud";
 
 interface GameResult {
@@ -85,9 +86,20 @@ function openResult(): void {
   const section = document.getElementById("gameSection");
   section?.classList.remove("game-ending");
   section?.classList.add("game-over");
+  if (shown?.outcome === "won") {
+    salute();
+    countRating();
+  }
   const title = document.getElementById("gameResultTitle");
   title?.focus({ preventScroll: true }); // read out by screen readers; the next Tab goes to the buttons
   title?.scrollIntoView({ block: "nearest" });
+}
+
+/** Once both the window is open and the new rating is known. */
+function countRating(): void {
+  const result = shown;
+  if (!result || result.ratingBefore === null || result.ratingAfter === null) return;
+  countUp("resultRating", result.ratingBefore, result.ratingAfter, () => shown === result);
 }
 
 /** Also called when the language changes. */
@@ -108,8 +120,11 @@ export function renderGameResult(): void {
 export function noteRating(rating: number): void {
   lastRating = rating;
   if (shown) {
+    const isNew = shown.ratingAfter !== rating;
     shown.ratingAfter = rating;
     renderGameResult();
+    const isOpen = document.getElementById("gameSection")?.classList.contains("game-over");
+    if (isNew && isOpen && shown.outcome === "won") countRating();
   }
 }
 
@@ -118,6 +133,7 @@ export function dismissGameResult(): void {
   if (!shown) return;
   shown = null;
   clearTimeout(timer);
+  endSalute();
   state.gameState.finished = false;
   document.getElementById("gameResult")?.classList.add("hidden");
   const section = document.getElementById("gameSection");

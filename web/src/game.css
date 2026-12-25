@@ -137,6 +137,7 @@
     flex-direction: column;
 }
 #tableCardsContainer:not(.hidden) {
+    position: relative;
     display: flex;
     flex: 1;
 }
@@ -148,6 +149,68 @@
     background: var(--felt);
     border: 8px solid var(--felt-dark);
     border-radius: 28px;
+}
+
+/* My turn: the edge of the table glows, and flares up when the turn begins */
+.game-section::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border-radius: 28px;
+    box-shadow: 0 0 0 2px var(--accent), 0 0 14px rgba(242, 193, 78, 0.35), inset 0 0 36px rgba(242, 193, 78, 0.22);
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+}
+.game-section.my-turn::after {
+    opacity: 1;
+    animation: turn-begins 1.1s ease-out;
+}
+@keyframes turn-begins {
+    30% {
+        box-shadow: 0 0 0 4px var(--accent), 0 0 26px rgba(242, 193, 78, 0.6), inset 0 0 80px rgba(242, 193, 78, 0.45);
+    }
+}
+
+/* The trump suit after the deal */
+.trump-call {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-xl);
+    font-weight: bold;
+    pointer-events: none;
+}
+.trump-call__suit {
+    font-size: calc(var(--card-height) * 1.1);
+    line-height: 1;
+}
+.trump-call__suit--red {
+    color: #ff8f88;
+}
+
+/* Behind the window with the result */
+.salute {
+    position: absolute;
+    inset: 0;
+    z-index: 24;
+    overflow: hidden;
+    border-radius: 20px;
+    pointer-events: none;
+}
+.salute__piece {
+    position: absolute;
+    top: calc(50% - 20px);
+    left: calc(50% - 16px);
+    color: var(--accent);
+    font-size: 36px;
+    line-height: 1;
+}
+.salute__piece--red {
+    color: #ff8f88;
 }
 
 /* ---- Players ---- */
@@ -481,7 +544,7 @@
     visibility: hidden;
 }
 /* ---- Result: over the table, which stays in sight ---- */
-.game-over > :not(.game-result) {
+.game-over > :not(.game-result, .salute) {
     opacity: 0.35;
     pointer-events: none;
 }
@@ -593,6 +656,10 @@
         border-width: 5px;
         border-radius: 20px;
     }
+    .game-section::after {
+        inset: -5px;
+        border-radius: 20px;
+    }
     .opponent-hand {
         --card-height: 44px;
     }
@@ -614,6 +681,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .hand .card,
+    .game-section::after,
+    .game-section.my-turn::after,
     .player-avatar--critical {
         transition: none;
         animation: none;

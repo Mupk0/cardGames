@@ -11,6 +11,11 @@ export function setText(id: string, text: string): void {
     if (el) el.textContent = text;
 }
 
+/** False if nobody sees the page, or the system asks for less motion. */
+export function motionAllowed(): boolean {
+    return !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /** Opens or closes a modal dialog, if it is not so yet. */
 export function setDialogOpen(id: string, open: boolean): void {
     const dialog = document.getElementById(id) as HTMLDialogElement | null;

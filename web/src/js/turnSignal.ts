@@ -41,6 +41,7 @@ export function updateTurnSignal(): void {
   const { gameId, finished, currentPlayer } = state.gameState;
   const now = !!gameId && !finished && !!state.playerId && currentPlayer === state.playerId;
   document.title = t(now ? "app.yourTurnTitle" : "app.pageTitle");
+  document.getElementById("gameSection")?.classList.toggle("my-turn", now); // the edge of the table glows
   if (now && !myTurn) playSound();
   myTurn = now;
 }

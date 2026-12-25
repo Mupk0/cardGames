@@ -595,3 +595,66 @@ test("the last move is shown before the result", async ({ browser }) => {
   send({ finished: true, finish_reason: "give_up", winner: "other", phase: "finished", current_player: "" });
   await expect(page.locator("#gameResult")).toBeVisible({ timeout: 400 });
 });
+
+test("the effects mark the trump, the turn and the victory", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+  });
+  await page.reload();
+  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  const newGame = (id: string) => socket?.send(JSON.stringify({ type: "new_game", game_id: id }));
+  const send = (id: string, extra = {}) =>
+    socket?.send(
+      JSON.stringify({
+        type: "game_state", game_id: id, finished: false, hand: [`${id.slice(1)}H`, "KC"], round: 0, deck_size: 40,
+        current_player: "other", attacker_id: "other", defender_id: me, phase: "attack", trump_card: "3S",
+        table_cards: {}, pending_attacks: [], pending_attacks_count: 0, winner: "",
+        players: [{ id: me, username: "me", hand_size: 2 }, { id: "other", username: "other", hand_size: 2 }],
+        elapsed_time: 1, turn_elapsed_time: 0, ...extra,
+      })
+    );
+  const trump = page.locator(".trump-call");
+  const table = page.locator("#gameSection");
+
+  newGame("g5");
+  send("g5");
+  await expect(trump).toContainText("♠");
+  await expect(table).not.toHaveClass(/my-turn/);
+  await expect(trump).toHaveCount(0); // gone by itself
+  await expect(page.locator(".card-cover")).toHaveCount(0);
+
+  // The trump does not cover the cards of a quick opponent
+  const attack = { phase: "defend", current_player: me, table_cards: { "7H": "" } };
+  newGame("g6");
+  send("g6");
+  await expect(trump).toHaveCount(1);
+  send("g6", attack);
+  await expect(page.locator("#tableCards .table-card-pair")).toHaveCount(1);
+  expect(await trump.count()).toBe(0);
+  await expect(table).toHaveClass(/my-turn/);
+
+  const end = { ...attack, finished: true, finish_reason: "give_up", phase: "finished", current_player: "" };
+  send("g6", { ...end, winner: "other" });
+  await expect(page.locator(".salute__piece")).toHaveCount(40);
+  await expect(table).not.toHaveClass(/my-turn/);
+  await expect(page.locator(".salute")).toHaveCount(0);
+
+  // A defeat is not celebrated, and nothing moves if the system asks for that
+  newGame("g8");
+  send("g8", attack);
+  send("g8", { ...end, winner: me });
+  await expect(page.locator("#gameResultTitle")).toContainText("You Lost");
+  expect(await page.locator(".salute").count()).toBe(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  newGame("g9");
+  send("g9");
+  await expect(page.locator("#hand .card")).toHaveCount(2);
+  expect(await trump.count()).toBe(0);
+  send("g9", { ...end, winner: "other" });
+  await expect(page.locator("#gameResultTitle")).toContainText("You Won");
+  expect(await page.locator(".salute").count()).toBe(0);
+});

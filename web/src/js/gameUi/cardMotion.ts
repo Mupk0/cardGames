@@ -3,6 +3,8 @@
 // cards are remembered before it, and the new elements start from there.
 
 import { createFaceDownCardElement } from "../cards";
+import { motionAllowed } from "../dom";
+import { announceTrump, hideTrumpCall } from "./effects";
 
 const FLIGHT_MS = 450;
 const STEP_MS = 80;
@@ -66,6 +68,8 @@ let opponentDealExpected = false;
 /** When the cards picked up by the opponent reach them; null if there are none. */
 let takenArriveAt: number | null = null;
 let shownDeckSize = 0;
+/** Until then the trump card lies face down */
+let trumpTurnsAt = 0;
 /** When the last of the cards arrives */
 let motionEndsAt = 0;
 /** Where the player has dropped a card: it goes on from there and not from the hand */
@@ -98,8 +102,7 @@ function canMove(): boolean {
   return (
     !!document.getElementById("tableCards")?.offsetParent && // the table is in sight
     !document.querySelector(".game-over") && // nor covered by the result
-    !document.hidden &&
-    !matchMedia("(prefers-reduced-motion: reduce)").matches
+    motionAllowed()
   );
 }
 
@@ -231,7 +234,7 @@ function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: num
 }
 
 /** Call around the rebuilding of the table and the hand. */
-export function withCardMotion(game: { gameId: string | null }, rebuild: () => void): void {
+export function withCardMotion(game: { gameId: string | null; trumpSuit: string | null }, rebuild: () => void): void {
   const sameGame = game.gameId !== null && game.gameId === shownGameId;
   const before = canMove() && sameGame ? captureCards() : null;
   // The style is gone together with the element
@@ -245,14 +248,22 @@ export function withCardMotion(game: { gameId: string | null }, rebuild: () => v
 
   const after = captureCards();
   if (after.hand.length > 0) shownGameId = game.gameId;
+  if (after.table.length + after.selected.length + after.hidden.length > 0) hideTrumpCall();
   if (!canMove() || (after.hand.length === 0 && !before)) return;
 
   if (!before) {
-    if (dealExpected) draw(after, after.hand);
+    if (dealExpected) {
+      draw(after, after.hand);
+      const dealMs = (after.hand.length - 1) * STEP_MS + FLIGHT_MS;
+      trumpTurnsAt = performance.now() + dealMs;
+      coverTrump();
+      if (game.trumpSuit) announceTrump(game.trumpSuit, dealMs + FLIGHT_MS / 2);
+    }
     dealExpected = false;
     return;
   }
 
+  coverTrump();
   const plan = planMotion(before, after);
   const stayed = [
     ...after.hand.filter((card) => before.hand.includes(card)),
@@ -320,6 +331,13 @@ function moveOpponentCards(before: Snapshot, after: Snapshot, played: string[], 
   const takenBack = played.length > 0 ? [] : before.hidden.slice(after.hidden.length);
   takenBack.forEach(({ el, place }, i) => leave(el, "", place, opponent, i * STEP_MS, false));
   if (takenBack.length > 0) takenArriveAt = FLIGHT_MS * 0.8;
+}
+
+/** The trump card is turned up after the deal, also if the table is rebuilt meanwhile. */
+function coverTrump(): void {
+  const delay = trumpTurnsAt - performance.now();
+  const trump = document.querySelector<HTMLElement>("#tableCards .deck-trump");
+  if (trump && delay > -FLIGHT_MS) turn(trump, true, delay);
 }
 
 function draw(after: Snapshot, drawn: string[]): void {
