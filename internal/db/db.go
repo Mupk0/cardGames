@@ -581,6 +581,19 @@ func (d *DB) ClearLobby(ctx context.Context) error {
 	return nil
 }
 
+// RestartTurns gives the current player of every unfinished game a full turn from now. Call it on server
+// startup: nobody could move while the server was down. It returns the number of games.
+func (d *DB) RestartTurns(ctx context.Context) (int64, error) {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
+
+	res, err := d.conn.ExecContext(ctx, sqlRestartTurns, time.Now().UTC())
+	if err != nil {
+		return 0, fmt.Errorf("restart turns: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 // GetActiveGameForPlayer finds an active (non-finished) game for a given player.
 // Returns the game ID if found, empty string if no active game exists.
 func (d *DB) GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error) {

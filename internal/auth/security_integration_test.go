@@ -71,8 +71,8 @@ func TestRefreshCookie(t *testing.T) {
 	if rec.Code != http.StatusOK || second.Value == first.Value || !second.Secure {
 		t.Errorf("refresh: %d, cookie %+v", rec.Code, second)
 	}
-	if rec := send(testHandlers.Refresh, jsonType, `{}`, first.Value); rec.Code != http.StatusUnauthorized {
-		t.Errorf("used cookie: %d", rec.Code)
+	if rec := send(testHandlers.Refresh, jsonType, `{}`, first.Value); rec.Code != http.StatusOK {
+		t.Errorf("repeated with the replaced cookie: %d", rec.Code)
 	}
 
 	// Requests that another site can send without CORS permission

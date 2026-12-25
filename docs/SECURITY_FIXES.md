@@ -17,10 +17,10 @@
 - Access JWT **короткоживущий** (по умолчанию 15 минут, **`ACCESS_TOKEN_TTL`** в секундах).
 - В claims есть **`auth_sid`**; значение должно совпадать с **`users.auth_session_id`**. При новом логине и при выходе сессия инкрементируется (`internal/auth/session.go`), старые access для прежнего `auth_sid` сразу перестают приниматься. Текущее значение кэшируется в памяти на 30 секунд; логин и выход обновляют кэш немедленно, в других процессах — через `NOTIFY` (`internal/auth/session_listener.go`). Ручное изменение в БД подействует в течение 30 секунд. Через PgBouncer в режиме `transaction` уведомления не работают, остаётся тот же срок.
 - Веб-клиент хранит access JWT **только в памяти**; после перезагрузки страницы он получает новый по refresh-cookie — `web/src/js/auth.ts`, `web/src/js/state.ts`.
-- **`POST /api/refresh`**: обмен opaque **refresh_token** на новую пару access + refresh (ротация в БД). Rate limit **60/мин/IP** — `cmd/server/main.go`, `internal/auth/handlers.go`, `internal/auth/refresh.go`.
+- **`POST /api/refresh`**: обмен opaque **refresh_token** на новую пару access + refresh (ротация в БД). Заменённый токен действует ещё минуту, чтобы потерянный ответ не выкидывал игрока из аккаунта; новый вход и выход отзывают его сразу. Rate limit **60/мин/IP** — `cmd/server/main.go`, `internal/auth/handlers.go`, `internal/auth/refresh.go`.
 
 - **Refresh-токен в cookie**: с `use_cookie: true` токен приходит только в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api`, при `HTTPS_ONLY` ещё и `Secure`; **`COOKIE_SAMESITE`** меняет `SameSite`, если клиент на другом сайте). Запросы с cookie принимаются только с `Content-Type: application/json`, поэтому чужой сайт не может отправить их без разрешения CORS — `internal/auth/session_response.go`.
-- **`POST /api/logout`** завершает сессию: отзывает refresh-токен и access JWT, удаляет cookie.
+- **`POST /api/logout`** завершает сессию: отзывает все refresh-токены и access JWT пользователя, удаляет cookie.
 - **Формы входа и регистрации** очищаются после входа и выхода: пароль не достаётся следующему человеку за компьютером — `web/src/js/auth.ts`.
 - **Лишнее не публикуется**: в production нет Swagger UI, сервер не показывает список файлов, сборка клиента не содержит карт кода и отладочных сообщений консоли, `user_info` не содержит email.
 - **Журнал в клиенте** выводит сообщения как текст (`web/src/js/utils.ts`).

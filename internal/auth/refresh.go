@@ -16,6 +16,10 @@ import (
 	"github.com/google/uuid"
 )
 
+// replacedTokenTTL is how long a refresh token still works after it was exchanged for a new one: if the
+// response is lost on a bad connection, the client has only the old token and must be able to repeat.
+const replacedTokenTTL = time.Minute
+
 // ErrInvalidRefreshToken means that the client has to sign in again.
 var ErrInvalidRefreshToken = errors.New("invalid refresh token")
 
@@ -52,7 +56,8 @@ func (a *Accounts) insertRefreshToken(ctx context.Context, e execer, userID stri
 	return raw, nil
 }
 
-// RotateRefreshToken validates raw, deletes that row, and issues a new refresh token (rotation).
+// RotateRefreshToken validates raw and issues a new refresh token (rotation). The old one expires
+// replacedTokenTTL after its first use; using it again does not prolong that.
 func (a *Accounts) RotateRefreshToken(ctx context.Context, raw string) (userID string, newRaw string, err error) {
 	if raw == "" {
 		return "", "", fmt.Errorf("%w: empty", ErrInvalidRefreshToken)
@@ -69,11 +74,11 @@ func (a *Accounts) RotateRefreshToken(ctx context.Context, raw string) (userID s
 	var uid string
 	var exp time.Time
 	err = tx.QueryRowContext(ctx,
-		`DELETE FROM refresh_tokens WHERE token_hash = $1 RETURNING user_id, expires_at`,
-		hashRefreshToken(raw),
+		`UPDATE refresh_tokens SET expires_at = LEAST(expires_at, $2) WHERE token_hash = $1 RETURNING user_id, expires_at`,
+		hashRefreshToken(raw), time.Now().UTC().Add(replacedTokenTTL),
 	).Scan(&uid, &exp)
 	if err == sql.ErrNoRows {
-		return "", "", fmt.Errorf("%w: unknown or already used", ErrInvalidRefreshToken)
+		return "", "", fmt.Errorf("%w: unknown or revoked", ErrInvalidRefreshToken)
 	}
 	if err != nil {
 		return "", "", fmt.Errorf("refresh token lookup: %w", err)
@@ -100,17 +105,20 @@ func (a *Accounts) RevokeAllRefreshTokensForUser(ctx context.Context, userID str
 	return err
 }
 
-// EndSession revokes a refresh token together with the access tokens of the same session. It returns ""
-// if the token is unknown: it has already been used, revoked or replaced by a newer login.
+// EndSession ends the session of a refresh token: all refresh and access tokens of the user are revoked,
+// because the replaced refresh tokens may still be valid. It returns "" if the token is unknown or expired:
+// it has been replaced, revoked or ended by a newer login.
 func (a *Accounts) EndSession(ctx context.Context, raw string) (userID string, err error) {
 	ctx, cancel := a.db.WithTimeout(ctx)
 	defer cancel()
 	userID, _, err = a.changeSession(ctx, `WITH t AS (
-			DELETE FROM refresh_tokens WHERE token_hash = $1 RETURNING user_id
+			SELECT user_id FROM refresh_tokens WHERE token_hash = $1 AND expires_at > $2
+		), d AS (
+			DELETE FROM refresh_tokens USING t WHERE refresh_tokens.user_id = t.user_id
 		), u AS (
 			UPDATE users SET auth_session_id = auth_session_id + 1, updated_at = now() FROM t WHERE users.id = t.user_id
 			RETURNING users.id, users.auth_session_id
-		)`+notifySession, hashRefreshToken(raw))
+		)`+notifySession, hashRefreshToken(raw), time.Now().UTC())
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

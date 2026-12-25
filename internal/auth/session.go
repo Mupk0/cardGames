@@ -33,9 +33,9 @@ func (a *Accounts) BumpAuthSessionID(ctx context.Context, userID string) (int64,
 }
 
 // changeSession executes a query that ends with notifySession and updates the cache.
-func (a *Accounts) changeSession(ctx context.Context, query, arg string) (userID string, sid int64, err error) {
+func (a *Accounts) changeSession(ctx context.Context, query string, args ...any) (userID string, sid int64, err error) {
 	var notified sql.NullString
-	if err := a.conn.QueryRowContext(ctx, query, arg).Scan(&userID, &sid, &notified); err != nil {
+	if err := a.conn.QueryRowContext(ctx, query, args...).Scan(&userID, &sid, &notified); err != nil {
 		return "", 0, err
 	}
 	a.cache.setSession(userID, sid)

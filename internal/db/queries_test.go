@@ -408,3 +408,15 @@ func TestQueryTimeout(t *testing.T) {
 		t.Error("a slow query was not stopped")
 	}
 }
+
+func TestRestartTurns(t *testing.T) {
+	d, mock := mockDB(t)
+	mock.ExpectExec(`UPDATE games SET turn_start_time`).WillReturnResult(sqlmock.NewResult(0, 3))
+	if n, err := d.RestartTurns(t.Context()); err != nil || n != 3 {
+		t.Errorf("%d, %v", n, err)
+	}
+	mock.ExpectExec(`UPDATE games SET turn_start_time`).WillReturnError(errors.New("no connection"))
+	if _, err := d.RestartTurns(t.Context()); err == nil {
+		t.Error("the error is lost")
+	}
+}

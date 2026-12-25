@@ -368,7 +368,7 @@ export function restoreSession(): void {
 /** "rejected" means that the user has to sign in again, "unavailable" that it makes sense to retry. */
 export type RefreshResult = "renewed" | "rejected" | "unavailable";
 
-/** Exchange the refresh token for a new pair, one tab at a time: the token works only once. */
+/** Exchange the refresh token for a new pair, one tab at a time: the replaced token soon stops working. */
 export async function refreshSession(): Promise<RefreshResult> {
     // Web Locks exist only on HTTPS and localhost.
     if (typeof navigator !== "undefined" && navigator.locks) {

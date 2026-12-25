@@ -28,9 +28,9 @@ const (
 	insertRefresh = `INSERT INTO refresh_tokens`
 	selectUser    = `SELECT id, username, .* FROM users WHERE`
 	deleteAll     = `DELETE FROM refresh_tokens WHERE user_id`
-	deleteToken   = `DELETE FROM refresh_tokens WHERE token_hash`
+	replaceToken  = `UPDATE refresh_tokens SET expires_at = .* WHERE token_hash`
 	bumpSession   = `UPDATE users SET auth_session_id = auth_session_id \+ 1, updated_at = now\(\) WHERE`
-	endSession    = `(?s)DELETE FROM refresh_tokens WHERE token_hash.*UPDATE users SET auth_session_id.*pg_notify`
+	endSession    = `(?s)FROM refresh_tokens WHERE token_hash.*DELETE FROM refresh_tokens.*UPDATE users SET auth_session_id.*pg_notify`
 )
 
 // mockAccounts returns accounts with a mock connection; at the end all expected queries must have been made.
@@ -130,41 +130,41 @@ func TestHandlersReportServerErrors(t *testing.T) {
 		}, 500},
 		{"refresh: lookup", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
-			m.ExpectQuery(deleteToken).WillReturnError(errDB)
+			m.ExpectQuery(replaceToken).WillReturnError(errDB)
 			m.ExpectRollback()
 		}, 500},
 		{"refresh: unknown token", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
-			m.ExpectQuery(deleteToken).WillReturnError(sql.ErrNoRows)
+			m.ExpectQuery(replaceToken).WillReturnError(sql.ErrNoRows)
 			m.ExpectRollback()
 		}, 401},
 		{"refresh: expired token", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
-			m.ExpectQuery(deleteToken).WillReturnRows(stored(time.Now().Add(-time.Hour)))
+			m.ExpectQuery(replaceToken).WillReturnRows(stored(time.Now().Add(-time.Hour)))
 			m.ExpectRollback()
 		}, 401},
 		{"refresh: new token", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
-			m.ExpectQuery(deleteToken).WillReturnRows(stored(valid))
+			m.ExpectQuery(replaceToken).WillReturnRows(stored(valid))
 			m.ExpectExec(insertRefresh).WillReturnError(errDB)
 			m.ExpectRollback() // the old token stays valid
 		}, 500},
 		{"refresh: commit", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
-			m.ExpectQuery(deleteToken).WillReturnRows(stored(valid))
+			m.ExpectQuery(replaceToken).WillReturnRows(stored(valid))
 			m.ExpectExec(insertRefresh).WillReturnResult(ok)
 			m.ExpectCommit().WillReturnError(errDB)
 		}, 500},
 		{"refresh: user", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
-			m.ExpectQuery(deleteToken).WillReturnRows(stored(valid))
+			m.ExpectQuery(replaceToken).WillReturnRows(stored(valid))
 			m.ExpectExec(insertRefresh).WillReturnResult(ok)
 			m.ExpectCommit()
 			m.ExpectQuery(selectUser).WillReturnError(errDB)
 		}, 500},
 		{"refresh: session", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
-			m.ExpectQuery(deleteToken).WillReturnRows(stored(valid))
+			m.ExpectQuery(replaceToken).WillReturnRows(stored(valid))
 			m.ExpectExec(insertRefresh).WillReturnResult(ok)
 			m.ExpectCommit()
 			m.ExpectQuery(selectUser).WillReturnRows(userRow(uid, "player", password))

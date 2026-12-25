@@ -109,6 +109,13 @@ func main() {
 		util.LogWarn("Failed to clear the lobby", "error", err)
 	}
 
+	// Before the workers: they would end the turns that have expired while the server was down
+	if n, err := database.RestartTurns(context.Background()); err != nil {
+		util.LogWarn("Failed to restart the turns of active games", "error", err)
+	} else if n > 0 {
+		util.LogInfo("Restarted the turns of active games", "count", n)
+	}
+
 	appCtx, appStop := context.WithCancel(context.Background())
 	defer appStop()
 

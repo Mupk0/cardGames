@@ -247,14 +247,73 @@ func TestRefreshRotatesToken(t *testing.T) {
 			t.Errorf("access token rejected: %v", err)
 		}
 	}
-	if code, _, _ := refresh(t, s.RefreshToken); code != http.StatusUnauthorized {
-		t.Errorf("reused token: %d, want 401", code)
-	}
 	if code, msg, _ := refresh(t, next.RefreshToken); code != http.StatusOK {
 		t.Errorf("next token: %d %s", code, msg)
 	}
-	if n := countRefreshTokens(t, s.UserID); n != 1 {
-		t.Errorf("stored tokens = %d, want 1", n)
+}
+
+// expiry returns when a stored refresh token expires.
+func expiry(t *testing.T, raw string) (at time.Time) {
+	t.Helper()
+	if err := testAccounts.conn.QueryRow(`SELECT expires_at FROM refresh_tokens WHERE token_hash = $1`, hashRefreshToken(raw)).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+func TestLostRefreshCanBeRepeated(t *testing.T) {
+	s := register(t)
+	refresh(t, s.RefreshToken) // the response does not reach the client
+	replacedUntil := expiry(t, s.RefreshToken)
+	if left := time.Until(replacedUntil); left <= 0 || left > replacedTokenTTL {
+		t.Errorf("the replaced token is valid for %v, want at most %v", left, replacedTokenTTL)
+	}
+	code, msg, next := refresh(t, s.RefreshToken)
+	if code != http.StatusOK || accessError(next.Token) != nil {
+		t.Fatalf("repeated refresh: %d %s", code, msg)
+	}
+	if got := expiry(t, s.RefreshToken); !got.Equal(replacedUntil) {
+		t.Errorf("the second use moved the expiry from %v to %v", replacedUntil, got)
+	}
+	if left := time.Until(expiry(t, next.RefreshToken)); left <= replacedTokenTTL {
+		t.Errorf("the new token is valid for %v only", left)
+	}
+
+	if _, err := testAccounts.conn.Exec(`UPDATE refresh_tokens SET expires_at = $2 WHERE token_hash = $1`,
+		hashRefreshToken(s.RefreshToken), time.Now().UTC().Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := refresh(t, s.RefreshToken); code != http.StatusUnauthorized {
+		t.Errorf("replaced token after its time: %d, want 401", code)
+	}
+	// It must not end the session either.
+	post(t, testHandlers.Logout, toJSON(map[string]string{"refresh_token": s.RefreshToken}))
+	if err := accessError(next.Token); err != nil {
+		t.Errorf("an expired token ended the session: %v", err)
+	}
+}
+
+func TestReplacedTokenEndsWithSession(t *testing.T) {
+	for name, end := range map[string]func(s, next session){
+		"logout": func(_, next session) {
+			post(t, testHandlers.Logout, toJSON(map[string]string{"refresh_token": next.RefreshToken}))
+		},
+		"logout with the replaced token": func(s, _ session) {
+			post(t, testHandlers.Logout, toJSON(map[string]string{"refresh_token": s.RefreshToken}))
+		},
+		"login": func(s, _ session) { login(t, s.Username, testPassword) },
+	} {
+		s := register(t)
+		_, _, next := refresh(t, s.RefreshToken)
+		end(s, next)
+		for _, raw := range []string{s.RefreshToken, next.RefreshToken} {
+			if code, _, _ := refresh(t, raw); code != http.StatusUnauthorized {
+				t.Errorf("refresh after %s: %d, want 401", name, code)
+			}
+		}
+		if accessError(next.Token) == nil {
+			t.Errorf("the access token works after %s", name)
+		}
 	}
 }
 
@@ -288,7 +347,7 @@ func TestRefreshRejectsInvalidToken(t *testing.T) {
 	}
 }
 
-func TestConcurrentRefreshSucceedsOnce(t *testing.T) {
+func TestConcurrentRefresh(t *testing.T) {
 	s := register(t)
 	const clients = 8
 	codes := make([]int, clients)
@@ -304,16 +363,10 @@ func TestConcurrentRefreshSucceedsOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	succeeded := 0
 	for _, code := range codes {
-		if code == http.StatusOK {
-			succeeded++
-		} else if code != http.StatusUnauthorized {
-			t.Errorf("unexpected code %d", code)
+		if code != http.StatusOK {
+			t.Errorf("code %d, want 200", code)
 		}
-	}
-	if n := countRefreshTokens(t, s.UserID); succeeded != 1 || n != 1 {
-		t.Errorf("succeeded = %d, stored tokens = %d, want 1 and 1", succeeded, n)
 	}
 }
 

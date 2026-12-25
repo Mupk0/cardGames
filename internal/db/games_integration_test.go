@@ -123,3 +123,30 @@ func TestGameLookups(t *testing.T) {
 		t.Errorf("active games = %d, %v", n, err)
 	}
 }
+
+// The query changes all games, also those of other tests, so it is rolled back.
+func TestRestartTurnsQuery(t *testing.T) {
+	expired, future, finished := storedGame(t), storedGame(t), storedGame(t)
+	old, now := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond), time.Now().UTC().Truncate(time.Microsecond)
+	finished.Finished = true
+	if err := testDB.SaveGame(t.Context(), finished); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := testDB.conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`UPDATE games SET turn_start_time = $1 WHERE id IN ($2, $3)`, old, expired.ID, finished.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(sqlRestartTurns, now); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]time.Time{expired.ID: now, future.ID: future.TurnStartTime, finished.ID: old} {
+		var got time.Time
+		if err := tx.QueryRow(`SELECT turn_start_time FROM games WHERE id = $1`, id).Scan(&got); err != nil || !got.Equal(want) {
+			t.Errorf("turn started at %v, want %v (%v)", got, want, err)
+		}
+	}
+}

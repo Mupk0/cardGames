@@ -31,6 +31,7 @@ const (
 		WHERE gp.player_id = $1
 		LIMIT 1`
 	sqlGetExpiredGames = `SELECT id FROM games WHERE finished = false AND turn_start_time <= $1`
+	sqlRestartTurns    = `UPDATE games SET turn_start_time = $1 WHERE finished = false AND turn_start_time < $1`
 	sqlLobbyList       = `
 		SELECT l.player_id, l.ready, l.search_started_at, u.rating
 		FROM lobby l
