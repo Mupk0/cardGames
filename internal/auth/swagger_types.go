@@ -34,9 +34,3 @@ type AuthSuccessResponse struct {
 	Status string          `json:"status" example:"ok"`
 	Data   AuthSuccessData `json:"data"`
 }
-
-// ErrorResponse documents error JSON responses (4xx/5xx).
-type ErrorResponse struct {
-	Status  string `json:"status" example:"error"`
-	Message string `json:"message" example:"validation or server message"`
-}

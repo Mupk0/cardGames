@@ -23,10 +23,10 @@ type recorder struct {
 	broadcasts int
 }
 
-func (r *recorder) SendError(_ context.Context, _, message string) {
+func (r *recorder) SendError(_ context.Context, _ string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.errors = append(r.errors, message)
+	r.errors = append(r.errors, err.Error())
 }
 
 func (r *recorder) Broadcast(context.Context, any) {

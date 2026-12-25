@@ -50,6 +50,11 @@ function interpolate(template: string, vars?: Record<string, string | number>): 
   return out;
 }
 
+/** Whether there is a text for the key. */
+export function hasMessage(key: string): boolean {
+  return Object.hasOwn(messages, key) || Object.hasOwn(catalogs.en, key);
+}
+
 /** Resolve string for key in current locale, falling back to English catalog, then the key. */
 export function t(key: string, vars?: Record<string, string | number>): string {
   const raw = messages[key] ?? catalogs.en[key] ?? key;

@@ -1,5 +1,19 @@
 basePath: /
 definitions:
+  github_com_Mupk0_cardsGo_internal_apperr.Response:
+    properties:
+      code:
+        example: password_too_short
+        type: string
+      message:
+        example: password must be at least 8 characters long
+        type: string
+      params:
+        type: object
+      status:
+        example: error
+        type: string
+    type: object
   internal_auth.AuthSuccessData:
     properties:
       refresh_token:
@@ -20,15 +34,6 @@ definitions:
         $ref: '#/definitions/internal_auth.AuthSuccessData'
       status:
         example: ok
-        type: string
-    type: object
-  internal_auth.ErrorResponse:
-    properties:
-      message:
-        example: validation or server message
-        type: string
-      status:
-        example: error
         type: string
     type: object
   internal_auth.JSONResponse:
@@ -74,6 +79,20 @@ definitions:
         example: player_one
         type: string
     type: object
+  internal_clienterrors.Report:
+    properties:
+      browser:
+        example: Firefox 140
+        type: string
+      category:
+        example: rendering
+        type: string
+      message:
+        example: Cannot read properties of undefined (reading 'length')
+        type: string
+      stack:
+        type: string
+    type: object
 host: localhost:8080
 info:
   contact:
@@ -86,6 +105,38 @@ info:
   title: Card game API
   version: "1.0"
 paths:
+  /api/client-errors:
+    post:
+      consumes:
+      - application/json
+      description: 'Writes an error of the web client to the server log, without the
+        IP address and the account. Disabled by CLIENT_ERROR_REPORTS=false. Rate limit:
+        10 requests/minute per IP.'
+      parameters:
+      - description: Error without personal data
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_clienterrors.Report'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Report a client error
+      tags:
+      - client
   /api/login:
     post:
       consumes:
@@ -109,19 +160,19 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "405":
           description: Method Not Allowed
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: Login
       tags:
       - auth
@@ -148,19 +199,19 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "405":
           description: Method Not Allowed
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "415":
           description: Unsupported Media Type
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: Log out
       tags:
       - auth
@@ -187,19 +238,19 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "405":
           description: Method Not Allowed
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: Refresh tokens
       tags:
       - auth
@@ -226,15 +277,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "405":
           description: Method Not Allowed
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/internal_auth.ErrorResponse'
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: Register a new user
       tags:
       - auth
@@ -260,15 +311,11 @@ paths:
         "401":
           description: Unauthorized
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "405":
           description: Method Not Allowed
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: WebSocket ticket
       tags:
       - auth

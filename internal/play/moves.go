@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -13,7 +14,7 @@ import (
 // PlayCard selects a card for the attack or beats attackCard with it, depending on the phase.
 func (s *Service) PlayCard(ctx context.Context, playerID, card, attackCard string) {
 	if card == "" {
-		s.conns.SendError(ctx, playerID, "Invalid card: card field is required")
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.InvalidRequest, "Invalid card: card field is required"))
 		return
 	}
 	s.move(ctx, playerID, "play_card", func(st *gameLogic.State) (played bool, err error) {
@@ -43,12 +44,12 @@ func (s *Service) Pickup(ctx context.Context, playerID string) {
 func (s *Service) move(ctx context.Context, playerID, action string, apply func(*gameLogic.State) (played bool, err error)) {
 	gameState, gameID, unlock := s.lockPlayerGame(ctx, playerID)
 	if gameState == nil {
-		s.conns.SendError(ctx, playerID, "You are not in any active game")
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.NoActiveGame, "You are not in any active game"))
 		return
 	}
 	defer unlock()
 	if gameState.Finished {
-		s.conns.SendError(ctx, playerID, "Game is finished")
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.GameFinished, "Game is finished"))
 		return
 	}
 
@@ -56,14 +57,14 @@ func (s *Service) move(ctx context.Context, playerID, action string, apply func(
 	played, err := apply(st)
 	if err != nil {
 		util.LogDebugContext(ctx, "Move rejected", "player_id", playerID, "game_id", gameID, "action", action, "reason", err.Error())
-		s.conns.SendError(ctx, playerID, err.Error())
+		s.conns.SendError(ctx, playerID, err)
 		return
 	}
 	if err := s.saveMove(ctx, gameState, st); err != nil {
 		if !errors.Is(err, db.ErrGameFinished) {
 			util.LogErrorContext(ctx, "Error saving move", err, "player_id", playerID, "game_id", gameID, "action", action)
 		}
-		s.conns.SendError(ctx, playerID, "Error saving game state")
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Error saving game state"))
 		return
 	}
 	util.LogInfoContext(ctx, "Move played", "player_id", playerID, "game_id", gameID, "action", action, "phase", gameState.Phase, "round", gameState.CurrentRound)

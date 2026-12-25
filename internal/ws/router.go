@@ -48,7 +48,8 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 func (s *Server) sendUserInfo(ctx context.Context, playerID string) {
 	user, err := s.accounts.User(ctx, playerID)
 	if err != nil {
-		s.hub.SendError(ctx, playerID, "User not found")
+		util.LogErrorContext(ctx, "Error loading the profile", err, "player_id", playerID)
+		s.hub.SendError(ctx, playerID, err)
 		return
 	}
 

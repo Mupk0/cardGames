@@ -2,6 +2,7 @@
 // Centralized error handling, logging, and reporting
 
 import { t } from "../i18n/i18n";
+import { reportClientError } from "./errorReport";
 import { log } from "./utils";
 import { showError, showWarning } from "./notifications";
 
@@ -14,6 +15,9 @@ export const ErrorCategory = {
     RENDERING: 'rendering',
     UNKNOWN: 'unknown'
 };
+
+// Categories that mean a defect in the client. A lost connection or an expired session is not one.
+const REPORTED_CATEGORIES: string[] = [ErrorCategory.GAME_LOGIC, ErrorCategory.RENDERING, ErrorCategory.UNKNOWN];
 
 // Error severity levels
 export const ErrorSeverity = {
@@ -103,6 +107,13 @@ function logError(errorObj: ErrorRecord) {
     log(`❌ Error [${errorObj.id}]: ${errorObj.message}`);
 }
 
+// How Chrome, Firefox and Safari describe a failed fetch
+const NETWORK_FAILURE = /Failed to fetch|NetworkError|Load failed/;
+
+function isNetworkFailure(error: unknown): boolean {
+    return error instanceof TypeError && NETWORK_FAILURE.test(error.message);
+}
+
 /**
  * Gets user-friendly error message
  * @param {object} errorObj - Structured error object
@@ -113,7 +124,7 @@ function getUserFriendlyMessage(errorObj: ErrorRecord) {
     
     // Network errors
     if (category === ErrorCategory.NETWORK) {
-        if (message.includes('Failed to fetch') || message.includes('NetworkError')) {
+        if (NETWORK_FAILURE.test(message)) {
             return t("error.networkFailed");
         }
         if (message.includes('timeout')) {
@@ -143,7 +154,7 @@ function getUserFriendlyMessage(errorObj: ErrorRecord) {
     
     // Game logic errors
     if (category === ErrorCategory.GAME_LOGIC) {
-        return message || t("error.gameGeneric");
+        return t("error.gameGeneric");
     }
     
     // Rendering errors
@@ -151,8 +162,8 @@ function getUserFriendlyMessage(errorObj: ErrorRecord) {
         return t("error.renderGeneric");
     }
     
-    // Default: return original message or generic error
-    return message || t("error.unexpected");
+    // The text of an unexpected error is in English and only useful to developers
+    return t("error.unexpected");
 }
 
 /**
@@ -183,29 +194,11 @@ export function handleError(error: unknown, category: string = ErrorCategory.UNK
         }
     }
     
-    // Report critical errors (could send to error tracking service)
-    if (severity === ErrorSeverity.CRITICAL) {
-        reportError(errorObj);
+    if (REPORTED_CATEGORIES.includes(category)) {
+        reportClientError(category, errorObj);
     }
     
     return errorObj;
-}
-
-/**
- * Reports error to external service (placeholder for future implementation)
- * @param {object} errorObj - Structured error object
- */
-function reportError(errorObj: ErrorRecord) {
-    // TODO: Integrate with error tracking service (Sentry, LogRocket, etc.)
-    // For now, just log to console
-    console.error('Critical error reported:', errorObj);
-    
-    // Could send to backend:
-    // fetch('/api/errors', {
-    //     method: 'POST',
-    //     headers: { 'Content-Type': 'application/json' },
-    //     body: JSON.stringify(errorObj)
-    // }).catch(err => console.error('Failed to report error:', err));
 }
 
 /**
@@ -238,7 +231,7 @@ export function setupGlobalErrorHandlers() {
     window.addEventListener('unhandledrejection', (event) => {
         handleError(
             event.reason,
-            ErrorCategory.UNKNOWN,
+            isNetworkFailure(event.reason) ? ErrorCategory.NETWORK : ErrorCategory.UNKNOWN,
             ErrorSeverity.HIGH,
             { type: 'unhandledrejection' },
             true

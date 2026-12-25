@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
@@ -110,9 +111,9 @@ func (a *Accounts) CreateUser(ctx context.Context, username, email, password str
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
 			if pqErr.Constraint == "users_email_key" {
-				return nil, fmt.Errorf("that email is already in use — sign in or use another")
+				return nil, apperr.New(apperr.EmailTaken, "that email is already in use — sign in or use another")
 			}
-			return nil, fmt.Errorf("that username is already taken — choose another")
+			return nil, apperr.New(apperr.UsernameTaken, "that username is already taken — choose another")
 		}
 		return nil, fmt.Errorf("%w: insert user: %w", errCreateUser, err)
 	}
@@ -184,7 +185,7 @@ func (a *Accounts) GetUserByID(ctx context.Context, userID string) (*User, error
 	return user, nil
 }
 
-var errUserNotFound = errors.New("user not found")
+var errUserNotFound = apperr.New(apperr.AccountNotFound, "user not found")
 
 // errCreateUser marks a server error in CreateUser; its other errors are meant for the user.
 var errCreateUser = errors.New("could not create account")

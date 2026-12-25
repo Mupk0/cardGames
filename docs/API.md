@@ -80,8 +80,8 @@
 
 **Ошибки:**
 
-- `405` — не POST; тело JSON с `status: "error"`, `message`.
-- `400` — невалидный JSON или ошибка создания пользователя (`message` с текстом ошибки).
+- `405` — не POST.
+- `400` — невалидный JSON или неверные данные, `code` называет причину: `username_taken`, `password_too_short` и т. д.
 - `500` — ошибка сервера: не удалось создать пользователя или сессию.
 
 ---
@@ -106,7 +106,7 @@
 **Ошибки:**
 
 - `405`, `400` — как у регистрации.
-- `401` — `message`: `Invalid credentials`.
+- `401` — `code`: `invalid_credentials`.
 - `500` — ошибка сервера.
 
 ---
@@ -158,15 +158,38 @@
 
 ---
 
-### Формат JSON-ответов auth
+### `POST /api/client-errors`
+
+| | |
+|---|---|
+| **Назначение** | Веб-клиент сообщает о своей непредвиденной ошибке. Она попадает в лог сервера и в метрику `cardsgo_client_errors_total`. |
+| **Rate limit** | 10 запросов в минуту с одного IP. |
+| **Content-Type** | `application/json`, до 16 КБ |
+
+**Тело запроса:** `message` (обязательно), `category` (`game_logic`, `rendering` или `unknown`), `stack`, `browser`. **Успех:** `204` без тела.
+
+Какие данные отправляются и чего в них нет — в [SECURITY_FIXES.md](SECURITY_FIXES.md). При `CLIENT_ERROR_REPORTS=false` адрес отвечает `404`, и клиент перестаёт отправлять отчёты.
+
+---
+
+### Формат JSON-ответов
+
+Успех: `{"status": "ok", "data": { }}`. Ошибка:
 
 ```json
 {
-  "status": "ok" | "error",
-  "message": "опционально при ошибке",
-  "data": { }
+  "status": "error",
+  "code": "password_too_short",
+  "message": "password must be at least 8 characters long",
+  "params": { "min": 8 }
 }
 ```
+
+- **`code`** — постоянный код ошибки, по нему клиент выбирает текст на языке пользователя. Все коды: `internal/apperr/codes.go`.
+- **`message`** — пояснение на английском для разработчиков. Текст может измениться, не проверяйте его в коде.
+- **`params`** — значения для подстановки в текст; есть не у всех ошибок.
+
+Так же отвечает и лимит запросов: `429`, `code`: `rate_limited`.
 
 **Access JWT:**
 
@@ -259,7 +282,7 @@
 - `{ "type": "pickup" }` — защитник забирает карты (допустимые фазы: defend/pickup).
 - `{ "type": "give_up" }` — сдача; финальное состояние и статистика, затем **`game_state`**, **`lobby_update`**.
 
-При нарушении правил или состояния игры клиент получает **`{ "type": "error", "message": "..." }`** (точный текст зависит от ситуации).
+При нарушении правил или состояния игры клиент получает **`error`** с кодом причины, например `{ "type": "error", "code": "card_cannot_beat", "message": "Card 7S cannot beat 8S", "params": { "card": "7S", "attack_card": "8S" } }`.
 
 #### Сценарий F: профиль
 
@@ -283,7 +306,7 @@
 
 **Формат карты:** ранг `2`–`9`, `10`, `A`, `J`, `Q`, `K` + масть `S`, `H`, `D`, `C`. Примеры: `AS`, `10H`, `KD`.
 
-**Ошибки разбора/валидации:** ответ **`{ "type": "error", "message": "..." }`**.
+**Ошибки разбора/валидации:** ответ **`error`** с кодом `invalid_request`, подробности — в `message`.
 
 ### Исходящие сообщения (сервер → клиент)
 
@@ -292,7 +315,7 @@
 | `new_game` | `game_id` | Назначена / нужно отобразить партию с этим id. |
 | `lobby_update` | `lobby_players` — массив объектов | Элементы: `id`, `username`, `ready`, `wins`, `losses`, `rating`. |
 | `game_state` | см. таблицу ниже | Персонализировано: массив `hand` только для получателя. |
-| `error` | `message` | Ошибка или отказ в операции. |
+| `error` | `code`, `message`, опционально `params` | Ошибка или отказ в операции. Поля — как в HTTP-ответах. |
 | `user_info` | `data`: `user_id`, `username`, `email`, `wins`, `losses`, `rating` | Ответ на `get_user_info`. |
 | `active_game` | `data.game_id` | Ответ на `get_active_game`; может быть пустой строкой, если активной игры нет. |
 
@@ -395,6 +418,7 @@ sequenceDiagram
 | `WS_MAX_MESSAGES_PER_SEC` | 20 | Лимит входящих WS-сообщений/с на соединение (**0** — выкл.) |
 | `WS_MESSAGE_BURST` | 40 | Burst для token bucket WS |
 | `WS_COMPRESSION` | вкл. | `false` отключает сжатие исходящих сообщений |
+| `CLIENT_ERROR_REPORTS` | вкл. | `false` — не принимать отчёты об ошибках веб-клиента |
 | `WS_MAX_CONN_PER_IP` | 50 | Макс. одновременных WS с одного IP (**0** — без лимита) |
 | `TURN_TIMEOUT_DURATION` | 30 с | Таймаут хода в игре |
 
@@ -407,6 +431,8 @@ sequenceDiagram
 | Область | Пакет / файл |
 |---------|----------------|
 | Маршруты HTTP | `cmd/server/main.go` |
+| Коды ошибок | `internal/apperr/codes.go`, тексты — `web/src/locales` |
+| Ошибки веб-клиента | `internal/clienterrors`, `web/src/js/errorReport.ts` |
 | Проверки состояния | `cmd/server/health.go` |
 | Метрики и трассировка | `internal/telemetry` |
 | Регистрация / логин / refresh / выход | `internal/auth/handlers.go` |

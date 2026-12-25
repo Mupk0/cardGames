@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/hub"
 	"github.com/Mupk0/cardsGo/internal/message"
@@ -29,15 +30,15 @@ const (
 
 // closeReason explains to the client why the server ends the connection.
 type closeReason struct {
-	code    int
-	text    string // sent with the close code
-	message string // sent before closing, for the user
+	code int
+	text string        // sent with the close code
+	err  *apperr.Error // sent before closing, for the user
 }
 
 var (
-	tokenExpired    = &closeReason{CloseCodeTokenExpired, "Token expired", "Your session has expired. Please log in again."}
-	rateLimited     = &closeReason{CloseCodeRateLimited, "Rate limited", "Message rate limit exceeded. Slow down or reconnect."}
-	sessionReplaced = &closeReason{CloseCodeSessionReplaced, "Session replaced", "This session has ended: you logged out or signed in elsewhere."}
+	tokenExpired    = &closeReason{CloseCodeTokenExpired, "Token expired", apperr.New(apperr.SessionExpired, "Your session has expired. Please log in again.")}
+	rateLimited     = &closeReason{CloseCodeRateLimited, "Rate limited", apperr.New(apperr.RateLimited, "Message rate limit exceeded. Slow down or reconnect.")}
+	sessionReplaced = &closeReason{CloseCodeSessionReplaced, "Session replaced", apperr.New(apperr.SessionReplaced, "This session has ended: you logged out or signed in elsewhere.")}
 )
 
 // maxRateStrikes is how many messages in a row may exceed the rate limit before the connection is closed.
@@ -110,7 +111,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // login, the client is told so and must not reconnect.
 func (s *Server) closeReplaced(ctx context.Context, old *hub.Conn, olderLogin bool) {
 	if olderLogin {
-		old.SendError(ctx, sessionReplaced.message)
+		old.SendError(ctx, sessionReplaced.err)
 		old.CloseWithCode(sessionReplaced.code, sessionReplaced.text)
 		return
 	}
@@ -145,7 +146,7 @@ func (s *Server) disconnect(ctx context.Context, playerID string, reason *closeR
 	if conn == nil {
 		return
 	}
-	conn.SendError(ctx, reason.message)
+	conn.SendError(ctx, reason.err)
 	conn.CloseWithCode(reason.code, reason.text)
 	s.cleanupConnection(playerID, conn.ID)
 }
@@ -228,7 +229,7 @@ func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playe
 
 		if limiter != nil && !limiter.Allow() {
 			rateStrikes++
-			s.hub.SendError(ctx, playerID, "Too many messages. Slow down.")
+			s.hub.SendError(ctx, playerID, apperr.New(apperr.RateLimited, "Too many messages. Slow down."))
 			if rateStrikes >= maxRateStrikes {
 				s.disconnect(ctx, playerID, rateLimited)
 				return
@@ -240,12 +241,12 @@ func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playe
 		var m message.Message
 		if err := json.Unmarshal(raw, &m); err != nil {
 			util.LogErrorContext(ctx, "Error unmarshalling message", err, "player_id", playerID)
-			s.hub.SendError(ctx, playerID, "Message must be valid JSON (a single object such as {\"type\":\"play_card\", ...})")
+			s.hub.SendError(ctx, playerID, apperr.New(apperr.InvalidRequest, "Message must be valid JSON (a single object such as {\"type\":\"play_card\", ...})"))
 			continue
 		}
 		if err := message.Validate(m); err != nil {
 			util.LogWarnContext(ctx, "Invalid message received", "player_id", playerID, "error", err, "message", m)
-			s.hub.SendError(ctx, playerID, err.Error())
+			s.hub.SendError(ctx, playerID, apperr.New(apperr.InvalidRequest, err.Error()))
 			continue
 		}
 		util.LogDebugContext(ctx, "Received message", "player_id", playerID, "message_type", m.Type())

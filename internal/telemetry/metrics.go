@@ -37,6 +37,10 @@ var (
 	GamesFinished = factory.NewCounter(prometheus.CounterOpts{
 		Name: "cardsgo_games_finished_total", Help: "Games finished.",
 	})
+	// ClientErrors counts errors reported by the web client, by category.
+	ClientErrors = factory.NewCounterVec(prometheus.CounterOpts{
+		Name: "cardsgo_client_errors_total", Help: "Errors reported by the web client, by category.",
+	}, []string{"category"})
 	// WebSocketRefused counts connections refused before the upgrade, by reason.
 	WebSocketRefused = factory.NewCounterVec(prometheus.CounterOpts{
 		Name: "cardsgo_websocket_refused_total", Help: "WebSocket connections refused, by reason.",

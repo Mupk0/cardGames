@@ -3,6 +3,7 @@
 
 import { t } from "../i18n/i18n";
 import { applySearchButtonState } from "../widgets";
+import { serverErrorText, type ServerError } from "./serverError";
 import { state, session } from "./state";
 import { log } from './utils';
 import { sendMessage } from './websocket';
@@ -135,31 +136,19 @@ export function handleUserInfo(data: UserInfoMessage) {
     }
 }
 
-export function handleError(data: { message?: string }) {
-    log(`❌ Error: ${data.message}`);
-    const errorMsg = data.message ? data.message.toLowerCase() : "";
-    
-    // Check if error is due to session expiration
-    if (errorMsg.includes("session has expired") || 
-        errorMsg.includes("expired") || 
-        errorMsg.includes("please log in again")) {
-        log("🔒 Session expired - logging out...");
-        state.sessionExpired = true;
-        logout(true);
-    } 
-    // Check if error is due to user not found
-    else if (errorMsg.includes("user not found") || 
-             errorMsg.includes("user_not_found") ||
-             errorMsg.includes("player not found") ||
-             errorMsg.includes("player_not_found")) {
-        log("🔒 User not found - logging out...");
-        state.sessionExpired = true;
-        logout(true);
-        showError(t("lobby.accountNotFound"));
-    } 
-    else {
-        showError(data.message ?? "");
+export function handleError(data: ServerError) {
+    const text = serverErrorText(data);
+    log(`❌ Error: ${text}`);
+
+    if (data.code === "session_expired") {
+        // The server now closes the connection with code 4001, and the client renews the session.
+        return;
     }
+    if (data.code === "account_not_found") {
+        log("🔒 User not found - logging out...");
+        logout(true);
+    }
+    showError(text);
 }
 
 export function updateSearchButton(opts: {

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -70,24 +71,20 @@ func bearerToken(r *http.Request) string {
 //	@Produce		json
 //	@Param			Authorization	header		string	true	"Bearer <access JWT>"
 //	@Success		200				{object}	map[string]interface{}
-//	@Failure		401				{object}	map[string]string
-//	@Failure		405				{object}	map[string]string
+//	@Failure		401				{object}	apperr.Response
+//	@Failure		405				{object}	apperr.Response
 //	@Router			/api/ws-ticket [post]
 func (s *Server) IssueTicket(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	fail := func(code int, message string) {
-		w.WriteHeader(code)
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": "error", "message": message})
-	}
 	if r.Method != http.MethodPost {
-		fail(http.StatusMethodNotAllowed, "Method not allowed")
+		apperr.Write(w, http.StatusMethodNotAllowed, apperr.New(apperr.MethodNotAllowed, "Method not allowed"))
 		return
 	}
 	token := bearerToken(r)
 	if _, err := s.authenticateToken(r.Context(), token); err != nil {
 		util.LogWarnContext(r.Context(), "WebSocket ticket refused", "error", err)
-		fail(http.StatusUnauthorized, "Invalid or expired access token")
+		apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.SessionExpired, "Invalid or expired access token"))
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{

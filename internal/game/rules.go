@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+
+	"github.com/Mupk0/cardsGo/internal/apperr"
 )
 
 // MinHandSize is the number of cards up to which hands are refilled from the deck after a turn.
@@ -16,7 +18,7 @@ type Player struct {
 }
 
 // State is everything the rules of Durak depend on. Its methods are the moves: they need neither a
-// database nor a connection. A rejected move returns an IllegalMove and changes nothing.
+// database nor a connection. A rejected move returns an *apperr.Error and changes nothing.
 type State struct {
 	Players    []Player
 	AttackerID string
@@ -32,11 +34,6 @@ type State struct {
 	// The last pair of cards that completed a defence, shown to the players
 	LastAttack, LastDefence string
 }
-
-// IllegalMove explains to the player why their move was rejected.
-type IllegalMove string
-
-func (e IllegalMove) Error() string { return string(e) }
 
 // hand returns the player's cards, or nil if there is no such player.
 func (s *State) hand(playerID string) *[]string {
@@ -73,10 +70,10 @@ func (s *State) CurrentPlayerID() string {
 func (s *State) PlayCard(playerID, card, attackCard string) (turnOver bool, err error) {
 	hand := s.hand(playerID)
 	if hand == nil {
-		return false, IllegalMove("Player not found in game")
+		return false, apperr.New(apperr.NoActiveGame, "Player not found in game")
 	}
 	if !slices.Contains(*hand, card) {
-		return false, IllegalMove(fmt.Sprintf("You don't have card %s", card))
+		return false, apperr.With(apperr.CardNotInHand, apperr.Params{"card": card}, fmt.Sprintf("You don't have card %s", card))
 	}
 	switch s.Phase {
 	case PhaseAttack:
@@ -84,9 +81,9 @@ func (s *State) PlayCard(playerID, card, attackCard string) (turnOver bool, err 
 	case PhaseDefend:
 		return s.beat(playerID, card, attackCard)
 	case PhasePickup:
-		return false, IllegalMove("Defender must pick up cards first")
+		return false, apperr.New(apperr.MustPickUp, "Defender must pick up cards first")
 	default:
-		return false, IllegalMove("Invalid game phase")
+		return false, apperr.New(apperr.WrongPhase, "Invalid game phase")
 	}
 }
 
@@ -94,18 +91,19 @@ func (s *State) PlayCard(playerID, card, attackCard string) (turnOver bool, err 
 // more of them than the defender has in hand.
 func (s *State) selectCard(playerID, card string) error {
 	if playerID != s.AttackerID {
-		return IllegalMove("Not your turn to attack")
+		return apperr.New(apperr.NotYourAttack, "Not your turn to attack")
 	}
 	if slices.Contains(s.Pending, card) {
-		return IllegalMove("Card already selected")
+		return apperr.New(apperr.CardAlreadySelected, "Card already selected")
 	}
 	attack := slices.AppendSeq(slices.Clone(s.Pending), maps.Keys(s.Table))
 	sameRank := func(c string) bool { return GetCardValue(c) == GetCardValue(card) }
 	if len(attack) > 0 && !slices.ContainsFunc(attack, sameRank) {
-		return IllegalMove("You can only select cards with the same value (rank) as existing attack cards")
+		return apperr.New(apperr.CardRankMismatch, "You can only select cards with the same value (rank) as existing attack cards")
 	}
 	if defence := s.hand(s.DefenderID); defence != nil && len(attack)+1 > len(*defence) {
-		return IllegalMove(fmt.Sprintf("You cannot attack with more cards than the defender has (%d cards)", len(*defence)))
+		return apperr.With(apperr.TooManyCards, apperr.Params{"count": len(*defence)},
+			fmt.Sprintf("You cannot attack with more cards than the defender has (%d cards)", len(*defence)))
 	}
 	s.Pending = append(slices.Clone(s.Pending), card)
 	return nil
@@ -113,20 +111,21 @@ func (s *State) selectCard(playerID, card string) error {
 
 func (s *State) beat(playerID, card, attackCard string) (turnOver bool, err error) {
 	if playerID != s.DefenderID {
-		return false, IllegalMove("Not your turn to defend")
+		return false, apperr.New(apperr.NotYourDefence, "Not your turn to defend")
 	}
 	if attackCard == "" {
-		return false, IllegalMove("You must specify which attack card to beat")
+		return false, apperr.New(apperr.AttackCardRequired, "You must specify which attack card to beat")
 	}
 	defence, onTable := s.Table[attackCard]
 	if !onTable {
-		return false, IllegalMove("Invalid attack card")
+		return false, apperr.New(apperr.AttackCardInvalid, "Invalid attack card")
 	}
 	if defence != "" {
-		return false, IllegalMove("This attack card is already defended")
+		return false, apperr.New(apperr.CardAlreadyBeaten, "This attack card is already defended")
 	}
 	if !CanBeat(attackCard, card, GetCardSuit(s.TrumpCard)) {
-		return false, IllegalMove(fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
+		return false, apperr.With(apperr.CardCannotBeat, apperr.Params{"card": card, "attack_card": attackCard},
+			fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
 	}
 
 	hand := s.hand(playerID)
@@ -148,17 +147,17 @@ func (s *State) beat(playerID, card, attackCard string) (turnOver bool, err erro
 // if none can be beaten.
 func (s *State) EndTurn(playerID string) error {
 	if playerID != s.AttackerID {
-		return IllegalMove("Not your turn to end")
+		return apperr.New(apperr.NotYourAttack, "Not your turn to end")
 	}
 	if s.Phase != PhaseAttack {
-		return IllegalMove("You can only end turn during attack phase")
+		return apperr.New(apperr.WrongPhase, "You can only end turn during attack phase")
 	}
 	if len(s.Pending) == 0 {
-		return IllegalMove("No cards selected to attack with")
+		return apperr.New(apperr.NoCardsSelected, "No cards selected to attack with")
 	}
 	hand := s.hand(playerID)
 	if hand == nil {
-		return IllegalMove("Player not found in game")
+		return apperr.New(apperr.NoActiveGame, "Player not found in game")
 	}
 
 	if s.Table == nil {
@@ -196,17 +195,17 @@ func (s *State) defenderCanBeat() bool {
 // Pickup gives all cards on the table to the defender. The same player attacks again.
 func (s *State) Pickup(playerID string) error {
 	if playerID != s.DefenderID {
-		return IllegalMove("Only defender can pick up cards")
+		return apperr.New(apperr.NotDefender, "Only defender can pick up cards")
 	}
 	if s.Phase != PhaseDefend && s.Phase != PhasePickup {
-		return IllegalMove("Cannot pick up - not in defend or pickup phase")
+		return apperr.New(apperr.WrongPhase, "Cannot pick up - not in defend or pickup phase")
 	}
 	if len(s.Table) == 0 {
-		return IllegalMove("No cards to pick up")
+		return apperr.New(apperr.NoCardsOnTable, "No cards to pick up")
 	}
 	hand := s.hand(playerID)
 	if hand == nil {
-		return IllegalMove("Player not found in game")
+		return apperr.New(apperr.NoActiveGame, "Player not found in game")
 	}
 	*hand = append(slices.Clone(*hand), s.takeTable()...)
 	s.LastAttack, s.LastDefence = "", ""
@@ -218,7 +217,7 @@ func (s *State) Pickup(playerID string) error {
 // keeps the selected cards.
 func (s *State) SkipAttack() error {
 	if s.Phase != PhaseAttack {
-		return IllegalMove("Only an attack can be skipped")
+		return apperr.New(apperr.WrongPhase, "Only an attack can be skipped")
 	}
 	s.LastAttack, s.LastDefence = "", ""
 	s.passAttack()

@@ -140,7 +140,7 @@ func TestDatabaseErrors(t *testing.T) {
 				t.Error("give up reported success")
 			}
 		}, "Error processing give up"},
-		{"active game request", failingRepo{active: true}, attack, func(s *Service, tb *table) { s.SendActiveGame(ctx, tb.defender) }, errDatabase.Error()},
+		{"active game request", failingRepo{active: true}, attack, func(s *Service, tb *table) { s.SendActiveGame(ctx, tb.defender) }, "Something went wrong; please try again"},
 		{"state request", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.RequestState(ctx, tb.defender, tb.id) }, "Game not found"},
 		{"send the state", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.SendState(ctx, tb.defender, tb.id) }, ""},
 		{"resume", failingRepo{load: true}, attack, func(s *Service, tb *table) {

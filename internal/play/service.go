@@ -37,7 +37,7 @@ type Players interface {
 // Connections delivers messages to players. Messages to players who are not connected are dropped.
 type Connections interface {
 	Send(ctx context.Context, playerID string, msg any)
-	SendError(ctx context.Context, playerID, message string)
+	SendError(ctx context.Context, playerID string, err error)
 	IsConnected(playerID string) bool
 }
 

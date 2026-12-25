@@ -170,6 +170,15 @@ func TestLoadConfigFromEnv_cookieSameSite(t *testing.T) {
 	}
 }
 
+func TestLoadConfigFromEnv_clientErrorReports(t *testing.T) {
+	for value, want := range map[string]bool{"": true, "true": true, "false": false} {
+		cfg, err := loadConfigFromEnv(func(k string) string { return map[string]string{"CLIENT_ERROR_REPORTS": value}[k] })
+		if err != nil || cfg.ClientErrorReports != want {
+			t.Errorf("CLIENT_ERROR_REPORTS=%q: %v, %v", value, cfg.ClientErrorReports, err)
+		}
+	}
+}
+
 func TestLoadConfigFromEnv_compression(t *testing.T) {
 	for value, want := range map[string]bool{"": true, "true": true, "false": false, "0": false} {
 		cfg, err := loadConfigFromEnv(func(k string) string { return map[string]string{"WS_COMPRESSION": value}[k] })

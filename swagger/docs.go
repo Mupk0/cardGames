@@ -20,6 +20,52 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/client-errors": {
+            "post": {
+                "description": "Writes an error of the web client to the server log, without the IP address and the account. Disabled by CLIENT_ERROR_REPORTS=false. Rate limit: 10 requests/minute per IP.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "client"
+                ],
+                "summary": "Report a client error",
+                "parameters": [
+                    {
+                        "description": "Error without personal data",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_clienterrors.Report"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/api/login": {
             "post": {
                 "description": "Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP.",
@@ -54,25 +100,25 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     }
                 }
@@ -111,25 +157,25 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "415": {
                         "description": "Unsupported Media Type",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     }
                 }
@@ -169,25 +215,25 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     }
                 }
@@ -227,19 +273,19 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/internal_auth.ErrorResponse"
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     }
                 }
@@ -275,19 +321,13 @@ const docTemplate = `{
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     }
                 }
@@ -367,6 +407,26 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "github_com_Mupk0_cardsGo_internal_apperr.Response": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "password_too_short"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "password must be at least 8 characters long"
+                },
+                "params": {
+                    "type": "object"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "error"
+                }
+            }
+        },
         "internal_auth.AuthSuccessData": {
             "type": "object",
             "properties": {
@@ -396,19 +456,6 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "ok"
-                }
-            }
-        },
-        "internal_auth.ErrorResponse": {
-            "type": "object",
-            "properties": {
-                "message": {
-                    "type": "string",
-                    "example": "validation or server message"
-                },
-                "status": {
-                    "type": "string",
-                    "example": "error"
                 }
             }
         },
@@ -472,6 +519,26 @@ const docTemplate = `{
                 "username": {
                     "type": "string",
                     "example": "player_one"
+                }
+            }
+        },
+        "internal_clienterrors.Report": {
+            "type": "object",
+            "properties": {
+                "browser": {
+                    "type": "string",
+                    "example": "Firefox 140"
+                },
+                "category": {
+                    "type": "string",
+                    "example": "rendering"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "Cannot read properties of undefined (reading 'length')"
+                },
+                "stack": {
+                    "type": "string"
                 }
             }
         }

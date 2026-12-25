@@ -6,6 +6,7 @@ import { encodeClientMessage } from "@wsproto";
 import { apiUrl } from "../env";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "../wsConstants";
+import { serverErrorText } from "./serverError";
 import { state, session } from "./state";
 import { log } from './utils';
 import { updateAuthUI, syncConnectionBadge } from './ui';
@@ -147,7 +148,7 @@ export async function register() {
                 showSuccess(t("auth.registerSuccess"));
                 scheduleSocketConnect();
             } else {
-                showError(t("auth.registerFailed", { message: String(data.message ?? "") }));
+                showError(t("auth.registerFailed", { message: serverErrorText(data) }));
             }
         }, t("auth.loadingRegister"));
     });
@@ -189,7 +190,7 @@ export async function login() {
                 showSuccess(t("auth.loginSuccess"));
                 scheduleSocketConnect();
             } else {
-                showError(t("auth.loginFailed", { message: String(data.message ?? "") }));
+                showError(t("auth.loginFailed", { message: serverErrorText(data) }));
             }
         }, t("auth.loadingLogin"));
     });

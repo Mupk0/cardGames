@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -22,7 +23,7 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) (finished bool) {
 	gameState, gameID, unlock := s.lockPlayerGame(ctx, playerID)
 	if gameState == nil {
 		util.LogWarnContext(ctx, "Player not in any active game", "player_id", playerID)
-		s.conns.SendError(ctx, playerID, "No active game found")
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.NoActiveGame, "No active game found"))
 		return false
 	}
 	defer unlock()
@@ -39,7 +40,7 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) (finished bool) {
 	givingUpPlayer := findPlayerInGame(gameState, playerID)
 	if givingUpPlayer == nil {
 		util.LogWarnContext(ctx, "Player not found in game", "player_id", playerID, "game_id", gameID)
-		s.conns.SendError(ctx, playerID, "Player not found in game")
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.NoActiveGame, "Player not found in game"))
 		return false
 	}
 
@@ -47,7 +48,7 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) (finished bool) {
 	loserID := playerID
 	if err := s.finishGame(ctx, gameState, loserID); err != nil {
 		util.LogErrorContext(ctx, "Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
-		s.conns.SendError(ctx, playerID, "Error processing give up")
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Error processing give up"))
 		return false
 	}
 

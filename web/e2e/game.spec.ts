@@ -30,6 +30,32 @@ test("register, log out and log in", async ({ browser }) => {
   await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
 });
 
+test("server errors are shown in the chosen language", async ({ browser }) => {
+  const page = await openClient(browser);
+  await page.locator("#localeSelect").selectOption("ru");
+  await page.locator("#loginUsername").fill("nobody_here");
+  await page.locator("#loginPassword").fill("wrong-password");
+  await page.locator("#loginBtn").click();
+  await expect(page.locator(".toast-error")).toContainText("Неверное имя пользователя или пароль");
+});
+
+test("an unexpected client error is reported without personal data", async ({ browser }) => {
+  const page = await openClient(browser);
+  const username = await register(page);
+  const reported = page.waitForResponse("**/api/client-errors");
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error("e2e test error of alice@example.com");
+    });
+  });
+  const response = await reported;
+  expect(response.status()).toBe(204);
+  const request = response.request();
+  expect(request.postData()).toContain("e2e test error of <email>");
+  expect(request.postData()).not.toContain(username);
+  expect((await request.allHeaders()).cookie).toBeUndefined();
+});
+
 test("the search can be cancelled", async ({ browser }) => {
   const page = await openClient(browser);
   await register(page);

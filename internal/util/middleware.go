@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/google/uuid"
 )
 
@@ -80,7 +81,7 @@ func RateLimitMiddleware(limiter *RateLimiter) func(http.Handler) http.Handler {
 			ip := RequestIP(r)
 
 			if !limiter.Allow(ip) {
-				http.Error(w, "Rate limit exceeded. Please try again later.", http.StatusTooManyRequests)
+				apperr.Write(w, http.StatusTooManyRequests, apperr.New(apperr.RateLimited, "Rate limit exceeded. Please try again later."))
 				return
 			}
 

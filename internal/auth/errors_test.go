@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
@@ -191,6 +192,11 @@ func TestHandlersReportServerErrors(t *testing.T) {
 			}
 			if rec.Code != tt.want || resp.Status != "error" || resp.Message == "" || resp.Data != nil {
 				t.Errorf("%d %s, want %d without data", rec.Code, rec.Body, tt.want)
+			}
+			var coded struct{ Code string }
+			_ = json.Unmarshal(rec.Body.Bytes(), &coded)
+			if coded.Code == "" || (coded.Code == apperr.ServerError) != (rec.Code >= 500) {
+				t.Errorf("code %q with status %d", coded.Code, rec.Code)
 			}
 			if strings.Contains(rec.Body.String(), errDB.Error()) {
 				t.Errorf("the reply shows the database error: %s", rec.Body)

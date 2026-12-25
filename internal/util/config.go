@@ -40,6 +40,8 @@ type Config struct {
 	// Max concurrent WebSocket connections per client IP (0 = unlimited). Shared NAT may hit one IP — tune carefully.
 	WSMaxConnPerIP int
 	WSCompression  bool // Compress large outgoing messages (default: true)
+	// Accept error reports of the web client and write them to the log (default: true)
+	ClientErrorReports bool
 	// Access and refresh token lifetimes
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
@@ -252,6 +254,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 	}
 
 	wsCompression := strings.TrimSpace(getenv("WS_COMPRESSION"))
+	clientErrorReports := strings.TrimSpace(getenv("CLIENT_ERROR_REPORTS"))
 
 	accessTTL := 15 * time.Minute
 	if v := strings.TrimSpace(getenv("ACCESS_TOKEN_TTL")); v != "" {
@@ -280,6 +283,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		DBMaxIdleConns:          dbMaxIdle,
 		DBConnMaxLifetime:       time.Duration(dbLifetime) * time.Second,
 		WSCompression:           wsCompression == "" || envBool(wsCompression),
+		ClientErrorReports:      clientErrorReports == "" || envBool(clientErrorReports),
 		AllowedOrigins:          allowedOrigins,
 		QueryTimeout:            queryTimeout,
 		MaxRequestBodySize:      maxRequestBodySize,

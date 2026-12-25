@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/Mupk0/cardsGo/internal/apperr"
 )
 
 // open returns both ends of a WebSocket.
@@ -88,7 +90,7 @@ func TestSendAndBroadcast(t *testing.T) {
 	h := New(time.Second, 0)
 	_, a := add(t, h, "a", "ip")
 	_, b := add(t, h, "b", "ip")
-	h.SendError(ctx, "a", "only for a")
+	h.SendError(ctx, "a", apperr.New(apperr.GameFinished, "only for a"))
 	h.Send(ctx, "nobody", "dropped")
 	h.Broadcast(ctx, map[string]string{"message": "for all"})
 

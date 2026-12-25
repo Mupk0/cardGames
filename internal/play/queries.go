@@ -3,6 +3,7 @@ package play
 import (
 	"context"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -13,12 +14,12 @@ func (s *Service) RequestState(ctx context.Context, playerID string, gameID stri
 	if gameID != "" {
 		gameState, err := s.repo.LoadGame(ctx, gameID)
 		if err != nil {
-			s.conns.SendError(ctx, playerID, "Game not found")
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.GameNotFound, "Game not found"))
 			return
 		}
 		// Check if game is finished - don't allow reconnection to finished games
 		if gameState != nil && gameState.Finished {
-			s.conns.SendError(ctx, playerID, "Cannot reconnect to finished game")
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.GameFinished, "Cannot reconnect to finished game"))
 			util.LogWarnContext(ctx, "Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
 			return
 		}
@@ -30,7 +31,8 @@ func (s *Service) RequestState(ctx context.Context, playerID string, gameID stri
 func (s *Service) SendActiveGame(ctx context.Context, playerID string) {
 	gameID, err := s.ActiveGame(ctx, playerID)
 	if err != nil {
-		s.conns.SendError(ctx, playerID, err.Error())
+		util.LogErrorContext(ctx, "Error finding the active game", err, "player_id", playerID)
+		s.conns.SendError(ctx, playerID, err)
 		return
 	}
 

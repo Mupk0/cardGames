@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -41,15 +42,15 @@ func NewHandlers(accounts *Accounts, jwt *JWTService, cookies CookieOptions) *Ha
 //	@Produce		json
 //	@Param			body	body		RegisterRequest	true	"Registration payload"
 //	@Success		201		{object}	AuthSuccessResponse
-//	@Failure		400		{object}	ErrorResponse
-//	@Failure		405		{object}	ErrorResponse
-//	@Failure		500		{object}	ErrorResponse
+//	@Failure		400		{object}	apperr.Response
+//	@Failure		405		{object}	apperr.Response
+//	@Failure		500		{object}	apperr.Response
 //	@Router			/api/register [post]
 func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		apperr.Write(w, http.StatusMethodNotAllowed, apperr.New(apperr.MethodNotAllowed, "Method not allowed"))
 		return
 	}
 
@@ -61,12 +62,12 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "Request body must be JSON with username, password, and optional email")
+		apperr.Write(w, http.StatusBadRequest, apperr.New(apperr.InvalidRequest, "Request body must be JSON with username, password, and optional email"))
 		return
 	}
 
 	if req.UseCookie && !isJSONRequest(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		apperr.Write(w, http.StatusUnsupportedMediaType, apperr.New(apperr.InvalidRequest, "Content-Type must be application/json"))
 		return
 	}
 
@@ -74,11 +75,11 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	user, err := h.accounts.CreateUser(r.Context(), req.Username, req.Email, req.Password)
 	if errors.Is(err, errCreateUser) {
 		util.LogErrorContext(r.Context(), "Registration failed because of a server error", err)
-		writeError(w, http.StatusInternalServerError, "could not create account; please try again")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "could not create account; please try again"))
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		apperr.Write(w, http.StatusBadRequest, err)
 		return
 	}
 
@@ -86,21 +87,21 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	sid, err := h.accounts.GetAuthSessionID(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error reading auth session after registration", err, "user_id", user.ID)
-		writeError(w, http.StatusInternalServerError, "Failed to issue session")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to issue session"))
 		return
 	}
 
 	token, err := h.jwt.GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error generating token during registration", err, "user_id", user.ID, "username", user.Username)
-		writeError(w, http.StatusInternalServerError, "Failed to generate token")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to generate token"))
 		return
 	}
 
 	refreshRaw, err := h.accounts.CreateRefreshToken(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error creating refresh token during registration", err, "user_id", user.ID)
-		writeError(w, http.StatusInternalServerError, "Failed to issue session")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to issue session"))
 		return
 	}
 
@@ -116,16 +117,16 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 //	@Produce		json
 //	@Param			body	body		LoginRequest	true	"Credentials"
 //	@Success		200		{object}	AuthSuccessResponse
-//	@Failure		400		{object}	ErrorResponse
-//	@Failure		401		{object}	ErrorResponse
-//	@Failure		405		{object}	ErrorResponse
-//	@Failure		500		{object}	ErrorResponse
+//	@Failure		400		{object}	apperr.Response
+//	@Failure		401		{object}	apperr.Response
+//	@Failure		405		{object}	apperr.Response
+//	@Failure		500		{object}	apperr.Response
 //	@Router			/api/login [post]
 func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		apperr.Write(w, http.StatusMethodNotAllowed, apperr.New(apperr.MethodNotAllowed, "Method not allowed"))
 		return
 	}
 
@@ -136,12 +137,12 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "Request body must be JSON with username and password")
+		apperr.Write(w, http.StatusBadRequest, apperr.New(apperr.InvalidRequest, "Request body must be JSON with username and password"))
 		return
 	}
 
 	if req.UseCookie && !isJSONRequest(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		apperr.Write(w, http.StatusUnsupportedMediaType, apperr.New(apperr.InvalidRequest, "Content-Type must be application/json"))
 		return
 	}
 
@@ -150,40 +151,40 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, ErrInvalidCredentials) {
 		// The entered username is not logged: people sometimes type the password there.
 		util.LogWarnContext(r.Context(), "Login failed", "ip", util.RequestIP(r))
-		writeError(w, http.StatusUnauthorized, "Invalid credentials")
+		apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.InvalidCredentials, "Invalid credentials"))
 		return
 	}
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Login failed because of a server error", err)
-		writeError(w, http.StatusInternalServerError, "Could not sign in; please try again")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Could not sign in; please try again"))
 		return
 	}
 
 	ctx := r.Context()
 	if err := h.accounts.RevokeAllRefreshTokensForUser(ctx, user.ID); err != nil {
 		util.LogErrorContext(r.Context(), "Error revoking refresh tokens on login", err, "user_id", user.ID)
-		writeError(w, http.StatusInternalServerError, "Failed to issue session")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to issue session"))
 		return
 	}
 
 	sid, err := h.accounts.BumpAuthSessionID(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error bumping auth session on login", err, "user_id", user.ID)
-		writeError(w, http.StatusInternalServerError, "Failed to issue session")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to issue session"))
 		return
 	}
 
 	token, err := h.jwt.GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error generating token during login", err, "user_id", user.ID, "username", user.Username)
-		writeError(w, http.StatusInternalServerError, "Failed to generate token")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to generate token"))
 		return
 	}
 
 	refreshRaw, err := h.accounts.CreateRefreshToken(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error creating refresh token during login", err, "user_id", user.ID)
-		writeError(w, http.StatusInternalServerError, "Failed to issue session")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to issue session"))
 		return
 	}
 
@@ -199,16 +200,16 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 //	@Produce		json
 //	@Param			body	body		RefreshRequest	true	"Refresh token"
 //	@Success		200		{object}	AuthSuccessResponse
-//	@Failure		400		{object}	ErrorResponse
-//	@Failure		401		{object}	ErrorResponse
-//	@Failure		405		{object}	ErrorResponse
-//	@Failure		500		{object}	ErrorResponse
+//	@Failure		400		{object}	apperr.Response
+//	@Failure		401		{object}	apperr.Response
+//	@Failure		405		{object}	apperr.Response
+//	@Failure		500		{object}	apperr.Response
 //	@Router			/api/refresh [post]
 func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		apperr.Write(w, http.StatusMethodNotAllowed, apperr.New(apperr.MethodNotAllowed, "Method not allowed"))
 		return
 	}
 
@@ -217,7 +218,7 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw == "" {
-		writeError(w, http.StatusBadRequest, "refresh_token is required in the JSON body or in the cookie")
+		apperr.Write(w, http.StatusBadRequest, apperr.New(apperr.InvalidRequest, "refresh_token is required in the JSON body or in the cookie"))
 		return
 	}
 
@@ -227,33 +228,33 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, ErrInvalidRefreshToken) {
 		// The cookie is not cleared: another tab may have just replaced it with a valid one.
 		util.LogWarnContext(ctx, "Refresh refused", "ip", util.RequestIP(r), "reason", err)
-		writeError(w, http.StatusUnauthorized, "Invalid or expired refresh token")
+		apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.SessionExpired, "Invalid or expired refresh token"))
 		return
 	}
 	if err != nil {
 		util.LogErrorContext(ctx, "Refresh failed because of a server error", err)
-		writeError(w, http.StatusInternalServerError, "Could not renew the session; please try again")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Could not renew the session; please try again"))
 		return
 	}
 
 	user, err := h.accounts.GetUserByID(ctx, userID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Refresh: user lookup failed", err, "user_id", userID)
-		writeError(w, http.StatusInternalServerError, "Failed to load user")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to load user"))
 		return
 	}
 
 	sid, err := h.accounts.GetAuthSessionID(ctx, user.ID)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Refresh: auth session lookup failed", err, "user_id", user.ID)
-		writeError(w, http.StatusInternalServerError, "Failed to generate token")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to generate token"))
 		return
 	}
 
 	access, err := h.jwt.GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Refresh: access token generation failed", err, "user_id", user.ID)
-		writeError(w, http.StatusInternalServerError, "Failed to generate token")
+		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to generate token"))
 		return
 	}
 
@@ -269,7 +270,7 @@ func readRefreshToken(w http.ResponseWriter, r *http.Request) (raw string, useCo
 		UseCookie    bool   `json:"use_cookie"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-		writeError(w, http.StatusBadRequest, "Request body must be JSON")
+		apperr.Write(w, http.StatusBadRequest, apperr.New(apperr.InvalidRequest, "Request body must be JSON"))
 		return "", false, false
 	}
 	raw, useCookie = req.RefreshToken, req.UseCookie
@@ -279,7 +280,7 @@ func readRefreshToken(w http.ResponseWriter, r *http.Request) (raw string, useCo
 		}
 	}
 	if useCookie && !isJSONRequest(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		apperr.Write(w, http.StatusUnsupportedMediaType, apperr.New(apperr.InvalidRequest, "Content-Type must be application/json"))
 		return "", false, false
 	}
 	return raw, useCookie, true
@@ -294,16 +295,16 @@ func readRefreshToken(w http.ResponseWriter, r *http.Request) (raw string, useCo
 //	@Produce		json
 //	@Param			body	body		RefreshRequest	false	"Refresh token, if it is not in the cookie"
 //	@Success		200		{object}	JSONResponse
-//	@Failure		400		{object}	ErrorResponse
-//	@Failure		405		{object}	ErrorResponse
-//	@Failure		415		{object}	ErrorResponse
-//	@Failure		500		{object}	ErrorResponse
+//	@Failure		400		{object}	apperr.Response
+//	@Failure		405		{object}	apperr.Response
+//	@Failure		415		{object}	apperr.Response
+//	@Failure		500		{object}	apperr.Response
 //	@Router			/api/logout [post]
 func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		apperr.Write(w, http.StatusMethodNotAllowed, apperr.New(apperr.MethodNotAllowed, "Method not allowed"))
 		return
 	}
 
@@ -315,7 +316,7 @@ func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
 		userID, err := h.accounts.EndSession(r.Context(), raw)
 		if err != nil {
 			util.LogErrorContext(r.Context(), "Error ending the session on logout", err)
-			writeError(w, http.StatusInternalServerError, "Could not log out; please try again")
+			apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Could not log out; please try again"))
 			return
 		}
 		if userID != "" {

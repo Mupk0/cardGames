@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/google/uuid"
 )
 
@@ -92,16 +93,18 @@ func ValidateGameID(gameID string) error {
 func ValidateUsername(username string) error {
 	username = strings.TrimSpace(username)
 	if username == "" {
-		return fmt.Errorf("enter a username")
+		return apperr.New(apperr.UsernameRequired, "enter a username")
 	}
 	if len(username) < MinUsernameLength {
-		return fmt.Errorf("username must be at least %d characters long", MinUsernameLength)
+		return apperr.With(apperr.UsernameTooShort, apperr.Params{"min": MinUsernameLength},
+			fmt.Sprintf("username must be at least %d characters long", MinUsernameLength))
 	}
 	if len(username) > MaxUsernameLength {
-		return fmt.Errorf("username must be at most %d characters long", MaxUsernameLength)
+		return apperr.With(apperr.UsernameTooLong, apperr.Params{"max": MaxUsernameLength},
+			fmt.Sprintf("username must be at most %d characters long", MaxUsernameLength))
 	}
 	if !usernameRegex.MatchString(username) {
-		return fmt.Errorf("username may only contain letters, numbers, and underscores (3–20 characters)")
+		return apperr.New(apperr.UsernameInvalid, "username may only contain letters, numbers, and underscores (3–20 characters)")
 	}
 	return nil
 }
@@ -109,13 +112,15 @@ func ValidateUsername(username string) error {
 // ValidatePassword validates that a password meets the requirements.
 func ValidatePassword(password string) error {
 	if password == "" {
-		return fmt.Errorf("enter a password")
+		return apperr.New(apperr.PasswordRequired, "enter a password")
 	}
 	if len(password) < MinPasswordLength {
-		return fmt.Errorf("password must be at least %d characters long", MinPasswordLength)
+		return apperr.With(apperr.PasswordTooShort, apperr.Params{"min": MinPasswordLength},
+			fmt.Sprintf("password must be at least %d characters long", MinPasswordLength))
 	}
 	if len(password) > MaxPasswordLength {
-		return fmt.Errorf("password must be at most %d characters long", MaxPasswordLength)
+		return apperr.With(apperr.PasswordTooLong, apperr.Params{"max": MaxPasswordLength},
+			fmt.Sprintf("password must be at most %d characters long", MaxPasswordLength))
 	}
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/tasks"
@@ -51,8 +52,8 @@ func (f *fakeConns) Send(_ context.Context, playerID string, msg any) {
 	}
 }
 
-func (f *fakeConns) SendError(ctx context.Context, playerID, message string) {
-	f.Send(ctx, playerID, map[string]string{"type": "error", "message": message})
+func (f *fakeConns) SendError(ctx context.Context, playerID string, err error) {
+	f.Send(ctx, playerID, map[string]string{"type": "error", "message": apperr.From(err).Message})
 }
 
 // attachConn makes the player connected until the end of the test.

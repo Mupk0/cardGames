@@ -43,11 +43,6 @@ func isJSONRequest(r *http.Request) bool {
 	return err == nil && mediaType == "application/json"
 }
 
-func writeError(w http.ResponseWriter, code int, message string) {
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(JSONResponse{Status: "error", Message: message})
-}
-
 // writeSession sends a new pair of tokens. With useCookie the refresh token goes only to an HttpOnly
 // cookie, so that scripts on the page cannot read it.
 func (h *Handlers) writeSession(w http.ResponseWriter, r *http.Request, code int, event string, user *User, access, refresh string, useCookie bool) {

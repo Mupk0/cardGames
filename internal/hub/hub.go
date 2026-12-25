@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/gorilla/websocket"
 )
@@ -40,18 +41,26 @@ func (c *Conn) locked(size int, send func() error) error {
 }
 
 // SendError sends an error message through this very connection, even if it has already been replaced.
-func (c *Conn) SendError(ctx context.Context, message string) {
-	b, err := util.MarshalJSON(errorMessage(message))
-	if err == nil {
-		err = c.write(b)
+func (c *Conn) SendError(ctx context.Context, err error) {
+	b, sendErr := util.MarshalJSON(newErrorMessage(err))
+	if sendErr == nil {
+		sendErr = c.write(b)
 	}
-	if err != nil {
-		util.LogWarnContext(ctx, "Could not send the error message", "error", err)
+	if sendErr != nil {
+		util.LogWarnContext(ctx, "Could not send the error message", "error", sendErr)
 	}
 }
 
-func errorMessage(text string) map[string]any {
-	return map[string]any{"type": "error", "message": text}
+type errorMessage struct {
+	Type    string        `json:"type"`
+	Code    string        `json:"code"`
+	Message string        `json:"message"`
+	Params  apperr.Params `json:"params,omitempty"`
+}
+
+func newErrorMessage(err error) errorMessage {
+	e := apperr.From(err)
+	return errorMessage{Type: "error", Code: e.Code, Message: e.Message, Params: e.Params}
 }
 
 // Ping sends a ping frame.
@@ -197,8 +206,8 @@ func (h *Hub) Send(ctx context.Context, playerID string, msg any) {
 }
 
 // SendError sends an error message to the player.
-func (h *Hub) SendError(ctx context.Context, playerID, message string) {
-	h.Send(ctx, playerID, errorMessage(message))
+func (h *Hub) SendError(ctx context.Context, playerID string, err error) {
+	h.Send(ctx, playerID, newErrorMessage(err))
 }
 
 // Broadcast sends msg as JSON to all connected players.

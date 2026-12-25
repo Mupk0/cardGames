@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/tasks"
@@ -33,7 +34,7 @@ type Users interface {
 
 // Connections delivers messages to players.
 type Connections interface {
-	SendError(ctx context.Context, playerID, message string)
+	SendError(ctx context.Context, playerID string, err error)
 	Broadcast(ctx context.Context, msg any)
 }
 
@@ -88,11 +89,11 @@ func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
 		activeID, err := s.repo.GetActiveGameForPlayer(ctx, playerID)
 		if err != nil {
 			util.LogErrorContext(ctx, "Error checking active game before set_ready", err, "player_id", playerID)
-			s.conns.SendError(ctx, playerID, "Could not verify game state; try again")
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Could not verify game state; try again"))
 			return
 		}
 		if activeID != "" {
-			s.conns.SendError(ctx, playerID, "You already have an active game. Finish it or rejoin before searching for a new match.")
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.AlreadyInGame, "You already have an active game. Finish it or rejoin before searching for a new match."))
 			return
 		}
 	}

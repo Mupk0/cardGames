@@ -66,6 +66,10 @@ docker compose exec -T postgres pg_dump -U postgres -Fc cardgame > cardgame.dump
 
 `LOG_LEVEL`: `debug`, `info` (по умолчанию), `warn` или `error`. При `ENV=production` логи пишутся в stdout в JSON. Подробнее — [STRUCTURED_LOGGING.md](STRUCTURED_LOGGING.md).
 
+### Ошибки веб-клиента
+
+Непредвиденные ошибки в браузере игроков попадают в лог сервера с текстом `Client error`: `category`, `client_message`, `stack`, `browser`. Сторонние сервисы не используются. Место ошибки в `stack` указано по собранному файлу, например `/assets/index-a1b2.js:1:2345`; исходную строку даёт карта `web/dist/assets/index-a1b2.js.map` той же сборки. Отключается через `CLIENT_ERROR_REPORTS=false`.
+
 ## Метрики
 
 Выключены, пока не задан `METRICS_ADDR`, например `127.0.0.1:9090`. Метрики в формате Prometheus отдаются по `/metrics` на этом **отдельном** адресе: не открывайте его наружу. В `compose.yaml` он доступен только контейнерам той же сети (`server:9090`).
@@ -76,6 +80,7 @@ docker compose exec -T postgres pg_dump -U postgres -Fc cardgame > cardgame.dump
 | `cardsgo_websocket_refused_total{reason}` | Отказы в соединении: `auth` — вход не подтверждён, `ip_limit` — лимит на адрес |
 | `cardsgo_games_active` | Незавершённые партии в БД. Пропадает, если БД не отвечает |
 | `cardsgo_games_started_total`, `cardsgo_games_finished_total` | Начатые и завершённые партии |
+| `cardsgo_client_errors_total{category}` | Ошибки, о которых сообщил веб-клиент. Адрес открыт всем, поэтому число можно накрутить |
 | `cardsgo_action_duration_seconds{action}` | Время обработки сообщения игрока вместе с сохранением. `give_up` включает намеренную паузу около 0,1 с |
 | `http_server_request_duration_seconds{http_route,http_request_method,http_response_status_code}` | Запросы к `/api/`: число и время |
 | `db_client_operation_duration_seconds{db_operation_name}` | Время операций с БД |

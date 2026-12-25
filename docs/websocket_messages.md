@@ -34,7 +34,7 @@
 | `game_state` | Полное состояние партии; массив `hand` только у получателя |
 | `lobby_update` | Список `lobby_players` |
 | `new_game` | Назначен `game_id` |
-| `error` | Строка `message` |
+| `error` | Код `code`, пояснение `message` на английском, опционально `params` |
 | `user_info` | Профиль в поле `data` |
 | `active_game` | В `data.game_id` — незавершённая партия или пустая строка |
 

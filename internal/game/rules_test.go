@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Mupk0/cardsGo/internal/apperr"
 )
 
 // position returns a game of a (attacker) and b (defender); hearts are trumps.
@@ -91,13 +93,22 @@ func TestIllegalMoves(t *testing.T) {
 	} {
 		s := tt.state.copy()
 		err := tt.move(s)
-		var illegal IllegalMove
+		var illegal *apperr.Error
 		if !errors.As(err, &illegal) || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("error = %v, want %q", err, tt.want)
 		}
 		if !equal(s, tt.state) {
 			t.Errorf("%q: the rejected move changed the game: %+v", tt.want, s)
 		}
+	}
+}
+
+func TestIllegalMoveParams(t *testing.T) {
+	s := position(PhaseDefend, "9D", "7S 6D", map[string]string{"8S": ""})
+	_, err := s.PlayCard("b", "7S", "8S")
+	e := apperr.From(err)
+	if e.Code != apperr.CardCannotBeat || e.Params["card"] != "7S" || e.Params["attack_card"] != "8S" {
+		t.Errorf("error = %+v", e)
 	}
 }
 
