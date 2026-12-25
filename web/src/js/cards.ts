@@ -2,6 +2,7 @@
 // Handles card parsing, validation, and rendering
 
 import { t } from "../i18n/i18n";
+import { cardArt } from "./cardArt";
 import { cardLabel } from "./gameUi/cardKeyboard";
 
 /** Asks for a plain character: phones would otherwise draw suits as emoji. */
@@ -71,7 +72,10 @@ export function createCardElement(cardString: string, trumpSuit: string | null =
 
     const index = part("card-index", "");
     index.append(part("card-value", formatCardValue(value)), part("card-suit", symbol));
-    card.append(index, part("card-suit-large", symbol));
+    const art = cardArt(value, suit);
+    const picture = part(art ? "card-art" : "card-suit-large", art ? "" : symbol);
+    if (art) picture.innerHTML = art; // our own drawing, nothing from the server gets into it
+    card.append(index, picture);
     return card;
 }
 

@@ -73,6 +73,36 @@
     bottom: 4%;
     font-size: calc(var(--card-height) * 0.44);
 }
+/* The jack, the queen, the king and the ace, see cardArt.ts */
+.card-art {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 6px;
+}
+.card-art svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.card-art__gold {
+    fill: #d9a520;
+}
+.card-art__paper {
+    fill: var(--card-paper);
+}
+.card-art :is(.card-art__band, .card-art__ray, .card-art__mouth) {
+    fill: none;
+    stroke: #d9a520;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.card-art .card-art__band {
+    stroke-width: 4;
+}
+.card-art .card-art__mouth {
+    stroke: var(--card-paper);
+}
 .card-back {
     position: absolute;
     inset: 5%;
