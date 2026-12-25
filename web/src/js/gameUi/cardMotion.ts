@@ -1,5 +1,5 @@
 // Moves the cards when the table changes: dealing and drawing from the deck, the beaten cards leaving the
-// game, and cards being picked up. The table and the hand are rebuilt on every change, so the places of the
+// game, cards being picked up, and the moves of the opponent. The table and the hand are rebuilt on every change, so the places of the
 // cards are remembered before it, and the new elements start from there.
 
 import { createFaceDownCardElement } from "../cards";
@@ -26,6 +26,8 @@ export interface MotionPlan {
   /** Cards that left the table: out of the game or to the opponent */
   discarded: string[];
   taken: string[];
+  /** Cards that the opponent put on the table */
+  played: string[];
 }
 
 /** What has happened to the cards between two states of the screen. */
@@ -39,12 +41,15 @@ export function planMotion(before: CardsOnScreen, after: CardsOnScreen): MotionP
     returned: arrived.filter((card) => fromTable.has(card)),
     discarded: before.allBeaten ? gone : [],
     taken: before.allBeaten ? [] : gone,
+    played: after.table.filter((card) => !fromTable.has(card) && !before.hand.includes(card)),
   };
 }
 
 interface Snapshot extends CardsOnScreen {
   elements: Map<string, HTMLElement>;
   places: Map<string, Place>;
+  /** Cards selected by the opponent for the attack, face down */
+  hidden: { el: HTMLElement; place: Place }[];
 }
 
 let shownGameId: string | null = null;
@@ -83,6 +88,14 @@ function deckPlace(): Place | null {
   return { x: rect.left + card.offsetWidth / 2, y: rect.top + card.offsetHeight / 2, width: card.offsetWidth };
 }
 
+/** The end of the opponent's hand, where their cards come from and go to. */
+function opponentPlace(): Place | null {
+  const hand = document.querySelector<HTMLElement>(".opponent-hand");
+  const last = hand?.querySelector<HTMLElement>(".card:last-child");
+  if (last) return placeOf(last);
+  return hand && { ...placeOf(hand), width: 40 }; // no cards left: about the size of one
+}
+
 function cards(selector: string): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(selector)];
 }
@@ -101,12 +114,13 @@ export function captureCards(): Snapshot {
     allBeaten: table.length === 2 * cards("#tableCards .defend-card-overlay").length,
     elements: new Map(all.map((el) => [code(el), el])),
     places: new Map(all.map((el) => [code(el), placeOf(el)])),
+    hidden: cards("#tableCards .board-card-area--pending .face-down").map((el) => ({ el, place: placeOf(el) })),
   };
 }
 
 interface Flight { from: Place; startAt: number; faceDown: boolean }
 
-/** Cards on their way, by the code or by the number in the opponent's hand. */
+/** Cards on their way: by the code, or by the number for the face-down cards of the opponent. */
 const flights = new Map<string, Flight>();
 
 /** The elements may be rebuilt while the cards are flying: the new ones go on from the same point. */
@@ -195,25 +209,52 @@ export function withCardMotion(game: { gameId: string | null; finished: boolean 
   }
 
   const plan = planMotion(before, after);
-  resumeFlights(new Map(after.hand.filter((card) => before.hand.includes(card)).map((card) => [card, after.elements.get(card)!])));
+  const stayed = [
+    ...after.hand.filter((card) => before.hand.includes(card)),
+    ...after.table.filter((card) => before.table.includes(card)),
+  ];
+  resumeFlights(new Map(stayed.map((card) => [card, after.elements.get(card)!])));
   const now = performance.now();
   plan.returned.forEach((card, i) =>
     fly(card, after.elements.get(card)!, { from: before.places.get(card)!, startAt: now + i * STEP_MS, faceDown: false })
   );
   draw(after, plan.drawn);
+  const opponent = opponentPlace();
+  if (opponent) moveOpponentCards(before, after, plan.played, opponent);
 
   const area = document.getElementById("tableCards")!.getBoundingClientRect();
-  const opponent = document.querySelector<HTMLElement>(".opponent-hand");
   const gone = [...plan.discarded, ...plan.taken];
   gone.forEach((card, i) => {
     const from = before.places.get(card)!;
     const toOpponent = plan.taken.length > 0 && opponent;
     const to = toOpponent
-      ? { ...placeOf(opponent), width: opponent.querySelector<HTMLElement>(".card")?.offsetWidth ?? from.width / 2 }
+      ? opponent
       : { x: area.right - from.width / 2, y: area.top + area.height / 2, width: from.width * 0.7 };
     leave(before.elements.get(card)!, tilts.get(card)!, from, to, i * STEP_MS, !toOpponent);
   });
   if (plan.taken.length > 0) takenArriveAt = FLIGHT_MS * 0.8;
+}
+
+/** The opponent selects cards for the attack face down, then shows them; or beats a card with an open one. */
+function moveOpponentCards(before: Snapshot, after: Snapshot, played: string[], opponent: Place): void {
+  const now = performance.now();
+  const key = (i: number) => `hidden-${i}`;
+  const known = before.hidden.length;
+  resumeFlights(new Map(after.hidden.slice(0, known).map(({ el }, i) => [key(i), el])));
+  after.hidden.slice(known).forEach(({ el }, i) =>
+    fly(key(known + i), el, { from: opponent, startAt: now + i * STEP_MS, faceDown: false })
+  );
+  played.forEach((card, i) =>
+    fly(card, after.elements.get(card)!, {
+      from: before.hidden[i]?.place ?? opponent,
+      startAt: now + i * STEP_MS,
+      faceDown: true,
+    })
+  );
+  // Selected cards taken back. It is not known which ones: the last ones go
+  const takenBack = played.length > 0 ? [] : before.hidden.slice(after.hidden.length);
+  takenBack.forEach(({ el, place }, i) => leave(el, "", place, opponent, i * STEP_MS, false));
+  if (takenBack.length > 0) takenArriveAt = FLIGHT_MS * 0.8;
 }
 
 function draw(after: Snapshot, drawn: string[]): void {
