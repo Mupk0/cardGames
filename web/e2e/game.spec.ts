@@ -679,8 +679,7 @@ test("cards can be dragged with a finger on a phone on its side", async ({ brows
   await expect(page.locator("#hand .card-drag-source-hidden")).toHaveCount(0);
   expect(sent).toEqual([]);
 
-  // A tap still plays, and only once. A click right after the dragging would be ignored as a part of it
-  await page.waitForTimeout(100);
+  // A tap still plays, and only once, even right after the dragging
   await page.touchscreen.tap(eight.x, eight.y);
   await expect.poll(() => sent).toEqual(["8C"]);
 

@@ -1368,6 +1368,7 @@ button:disabled {
 /* The usual red is hard to read on the felt */
 .auth-card .field-error {
     color: #ffb8b0;
+    line-height: 17px; /* as high as the strength of the password, which it replaces */
 }
 #turnSoundBtn.hidden + .locale-switcher {
     margin-left: auto;

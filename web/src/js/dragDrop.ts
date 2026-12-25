@@ -497,6 +497,12 @@ function handleTouchEnd(e: PointerEvent) {
         click.preventDefault();
         click.stopPropagation();
     };
+    const stopIgnoring = () => {
+        document.removeEventListener('click', ignoreClick, { capture: true });
+        document.removeEventListener('pointerdown', stopIgnoring, { capture: true });
+    };
     document.addEventListener('click', ignoreClick, { capture: true, once: true });
-    setTimeout(() => document.removeEventListener('click', ignoreClick, { capture: true }), 50);
+    // The next touch is a new tap, even if the timer is late on a slow phone
+    document.addEventListener('pointerdown', stopIgnoring, { capture: true });
+    setTimeout(stopIgnoring, 50);
 }
