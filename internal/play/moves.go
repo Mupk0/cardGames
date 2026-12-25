@@ -88,20 +88,20 @@ func (s *Service) saveMove(ctx context.Context, gameState *db.GameModel, st *gam
 // finishOrBroadcast ends the game if the last move has decided it, otherwise sends the new position.
 func (s *Service) finishOrBroadcast(ctx context.Context, gameState *db.GameModel, st *gameLogic.State) {
 	if loserID, over := st.Result(); over {
-		s.finishAndBroadcast(ctx, gameState, loserID)
+		s.finishAndBroadcast(ctx, gameState, loserID, reasonCards)
 		return
 	}
 	s.broadcastState(ctx, gameState)
 }
 
 // finishAndBroadcast finishes the game and sends the result; an empty loserID means a draw.
-func (s *Service) finishAndBroadcast(ctx context.Context, gameState *db.GameModel, loserID string) {
-	if err := s.finishGame(ctx, gameState, loserID); err != nil {
+func (s *Service) finishAndBroadcast(ctx context.Context, gameState *db.GameModel, loserID, reason string) {
+	if err := s.finishGame(ctx, gameState, loserID, reason); err != nil {
 		util.LogErrorContext(ctx, "Error saving finished game", err, "game_id", gameState.ID, "loser_id", loserID)
 		return
 	}
 	s.broadcastState(ctx, gameState)
-	util.LogInfoContext(ctx, "Game finished", "game_id", gameState.ID, "loser_id", loserID)
+	util.LogInfoContext(ctx, "Game finished", "game_id", gameState.ID, "loser_id", loserID, "reason", reason)
 }
 
 // broadcastState is sendState for all players of the game.

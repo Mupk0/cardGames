@@ -9,8 +9,8 @@ import { gameResult } from "./patchHud";
 
 interface GameResult {
   outcome: "draw" | "lost" | "won";
-  /** The game ended by giving up or by missed turns, not because somebody ran out of cards. */
-  early: boolean;
+  /** The server's `finish_reason`; empty if it is unknown. */
+  reason: string;
   loserName: string;
   ratingBefore: number | null;
   ratingAfter: number | null;
@@ -18,25 +18,37 @@ interface GameResult {
 
 const TITLES = { draw: "game.statusDraw", lost: "game.statusYouLost", won: "game.statusYouWon" } as const;
 
+const REASONS: Record<string, string> = {
+  "won.cards": "game.result.wonCards",
+  "won.give_up": "game.result.wonGiveUp",
+  "won.missed_turns": "game.result.wonMissedTurns",
+  "lost.cards": "game.result.lostCards",
+  "lost.give_up": "game.result.lostGiveUp",
+  "lost.missed_turns": "game.result.lostMissedTurns",
+  "draw.cards": "game.result.drawCards",
+  "draw.missed_turns": "game.result.drawMissedTurns",
+};
+
 let shown: GameResult | null = null;
 let lastRating: number | null = null;
 
 /** Describes the end of a game. `winner` in the message is the loser, empty for a draw. */
 export function describeResult(
-  data: Pick<ServerGameStatePayload, "winner" | "players">,
+  data: Pick<ServerGameStatePayload, "winner" | "players" | "finish_reason">,
   playerId: string
-): Pick<GameResult, "outcome" | "early" | "loserName"> {
+): Pick<GameResult, "outcome" | "reason" | "loserName"> {
   const loserId = data.winner || null;
   const players = data.players ?? [];
   return {
     outcome: gameResult(loserId, playerId),
-    early: players.some((p) => p.id !== loserId && (p.hand_size ?? 0) > 0),
+    reason: data.finish_reason ?? "",
     loserName: players.find((p) => p.id === loserId)?.username || t("unknownPlayer"),
   };
 }
 
-export function resultReason({ outcome, early, loserName }: Pick<GameResult, "outcome" | "early" | "loserName">): string {
-  return t(`game.result.${outcome}${early ? "Early" : ""}`, { name: loserName });
+export function resultReason({ outcome, reason, loserName }: Pick<GameResult, "outcome" | "reason" | "loserName">): string {
+  const key = REASONS[`${outcome}.${reason}`];
+  return key ? t(key, { name: loserName }) : "";
 }
 
 /** E.g. "Rating: 1524 (+24)"; empty until the new rating is known. */

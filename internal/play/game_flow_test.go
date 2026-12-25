@@ -355,6 +355,8 @@ func TestAbandonedGame(t *testing.T) {
 			tb.expireTurn(timeout) // has to pick up
 		}
 		tb.wantFinished(tb.attacker)
+		wantFinishReason(t, tb.attackerConn, reasonMissedTurns)
+		wantFinishReason(t, tb.defenderConn, reasonMissedTurns)
 		if l, w := loadStats(t, tb.attacker), loadStats(t, tb.defender); l.losses != 1 || w.wins != 1 {
 			t.Errorf("loser %+v, winner %+v", l, w)
 		}
@@ -368,6 +370,7 @@ func TestAbandonedGame(t *testing.T) {
 			tb.expireTurn(timeout)
 		}
 		tb.wantFinished("")
+		wantFinishReason(t, tb.attackerConn, reasonMissedTurns)
 		for _, id := range []string{tb.attacker, tb.defender} {
 			if got := loadStats(t, id); got != (stats{0, 0, 1500}) {
 				t.Errorf("stats = %+v", got)
@@ -441,11 +444,25 @@ func TestGiveUp(t *testing.T) {
 			t.Errorf("loser %+v, winner %+v", l, w)
 		}
 		for _, c := range []*inbox{tb.attackerConn, tb.defenderConn} {
-			if msg := readState(t, c); !msg.Finished || msg.Winner != loser {
-				t.Errorf("final state: finished=%v winner=%s", msg.Finished, msg.Winner)
+			if msg := readState(t, c); !msg.Finished || msg.Winner != loser || msg.FinishReason != reasonGiveUp {
+				t.Errorf("final state: finished=%v winner=%s reason=%s", msg.Finished, msg.Winner, msg.FinishReason)
 			}
 		}
 	}
+}
+
+func TestFinishReasonOfPlayedGame(t *testing.T) {
+	tb := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S", "8D"}})
+	ctx := context.Background()
+	tb.play(tb.attacker, "6S", "")
+	if raw := string(tb.attackerConn.next(t)); strings.Contains(raw, "finish_reason") {
+		t.Errorf("a reason in an unfinished game: %s", raw)
+	}
+	svc.EndTurn(ctx, tb.attacker)
+	tb.play(tb.defender, "7S", "6S")
+	tb.wantFinished(tb.defender)
+	wantFinishReason(t, tb.attackerConn, reasonCards)
+	wantFinishReason(t, tb.defenderConn, reasonCards)
 }
 
 func TestStateIsPrivate(t *testing.T) {
@@ -648,7 +665,7 @@ func TestFinishedGameCannotBeOverwritten(t *testing.T) {
 	ctx := context.Background()
 	gameID, attacker, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
 	stale := loadGame(t, gameID)
-	if err := svc.finishGame(ctx, loadGame(t, gameID), attacker); err != nil {
+	if err := svc.finishGame(ctx, loadGame(t, gameID), attacker, reasonGiveUp); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.saveMove(ctx, stale, rulesState(stale)); !errors.Is(err, db.ErrGameFinished) {

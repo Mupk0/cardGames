@@ -44,6 +44,8 @@ export interface ServerGameStatePayload {
   pending_attacks_count?: number;
   players?: GamePlayer[];
   winner?: string | null;
+  /** Only in the last message of a game: "cards", "give_up" or "missed_turns". */
+  finish_reason?: string;
   elapsed_time?: number;
   turn_elapsed_time?: number;
   last_defended_pair?: ServerLastDefendedPair | null;

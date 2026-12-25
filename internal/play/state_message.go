@@ -26,6 +26,7 @@ type GameStateMessage struct {
 	Players          []PlayerInfo      `json:"players"`
 	Finished         bool              `json:"finished"`
 	Winner           string            `json:"winner"`
+	FinishReason     string            `json:"finish_reason,omitempty"`      // Why the game has ended, see reasonCards
 	ElapsedTime      int               `json:"elapsed_time"`                 // Elapsed time in seconds since game started
 	TurnElapsedTime  int               `json:"turn_elapsed_time"`            // Elapsed time in seconds for current player's turn
 	LastDefendedPair *LastDefendedPair `json:"last_defended_pair,omitempty"` // Last attack/defend card pair
@@ -116,6 +117,7 @@ func buildGameStateMessage(
 		Players:          players,
 		Finished:         gameState.Finished,
 		Winner:           gameState.WinnerID,
+		FinishReason:     gameState.FinishReason,
 		ElapsedTime:      elapsedTime,
 		TurnElapsedTime:  turnElapsedTime,
 		LastDefendedPair: lastDefendedPair,

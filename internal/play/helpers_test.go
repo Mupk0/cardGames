@@ -95,6 +95,19 @@ func readState(t *testing.T, in *inbox) GameStateMessage {
 }
 
 // readError returns the text of the next message, which must be an error.
+// wantFinishReason skips the states before the final one.
+func wantFinishReason(t *testing.T, in *inbox, want string) {
+	t.Helper()
+	for {
+		if msg := readState(t, in); msg.Finished {
+			if msg.FinishReason != want {
+				t.Errorf("finish reason = %q, want %q", msg.FinishReason, want)
+			}
+			return
+		}
+	}
+}
+
 func readError(t *testing.T, in *inbox) string {
 	t.Helper()
 	raw := in.next(t)

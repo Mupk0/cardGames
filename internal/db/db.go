@@ -118,6 +118,7 @@ type GameModel struct {
 	LastDefendCard   string              // Last card used to defend (empty after pile cleared)
 	WinnerID         string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
 	Finished         bool                // Whether the game has ended
+	FinishReason     string              // Why the game has ended; not stored, so it is empty in a loaded game
 	StartTime        time.Time           // When the game started (from created_at)
 	TurnStartTime    time.Time           // When the current player's turn started (UTC)
 }

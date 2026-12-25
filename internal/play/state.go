@@ -141,13 +141,21 @@ func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*db
 	return gameState, unlock
 }
 
+// Reasons for the end of a game, sent to clients as finish_reason.
+const (
+	reasonCards       = "cards"        // somebody ran out of cards
+	reasonGiveUp      = "give_up"      // the loser gave up
+	reasonMissedTurns = "missed_turns" // the loser, or both players in a draw, missed too many turns in a row
+)
+
 // finishGame marks the game as finished and saves it together with player statistics in a single
 // transaction, then drops the in-memory state. An empty loserID means a draw: statistics are unchanged.
 //
 // When several handlers finish the same game at once, only the first one succeeds; the others get
 // db.ErrGameFinished and must not broadcast a result.
-func (s *Service) finishGame(ctx context.Context, gm *db.GameModel, loserID string) error {
+func (s *Service) finishGame(ctx context.Context, gm *db.GameModel, loserID, reason string) error {
 	gm.Finished = true
+	gm.FinishReason = reason
 	gm.WinnerID = loserID // In Durak, "winner" is actually the loser (durak)
 	gm.CurrentPlayerID = ""
 	gm.AttackerID = ""

@@ -339,6 +339,7 @@
 | `players` | array | `{ "id", "username", "hand_size" }` |
 | `finished` | boolean | Партия окончена |
 | `winner` | string | id **проигравшего** (название поля историческое). Пустая строка, пока партия идёт, и при ничьей (`finished: true`) |
+| `finish_reason` | string? | Почему партия окончена: `"cards"` — у кого-то закончились карты, `"give_up"` — проигравший сдался, `"missed_turns"` — проигравший (при ничьей оба) пропустил три хода подряд. Приходит в последнем сообщении партии; в базе не хранится |
 | `elapsed_time` | number | Секунды с начала партии |
 | `turn_elapsed_time` | number | Секунды текущего хода |
 | `last_defended_pair` | object? | `{ "attack_card", "defend_card" }` — последняя успешная защита |

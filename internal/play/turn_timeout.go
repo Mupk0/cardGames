@@ -136,5 +136,5 @@ func (s *Service) finishAbandonedGame(ctx context.Context, gameState *db.GameMod
 	if bothAbsent {
 		loserID = ""
 	}
-	s.finishAndBroadcast(ctx, gameState, loserID)
+	s.finishAndBroadcast(ctx, gameState, loserID, reasonMissedTurns)
 }
