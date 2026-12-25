@@ -329,6 +329,15 @@ func TestGameLookupErrors(t *testing.T) {
 			t.Errorf("history = %v, %v", entries, err)
 		}
 	}
+	d, mock = mockDB(t)
+	mock.ExpectQuery(`FROM users`).WillReturnError(errDB)
+	mock.ExpectQuery(`FROM users`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f"}).
+		AddRow(uidA, 1, "a", 1500, 1, 0).AddRow(uidB, 1, "b", 1500, 1, 0).RowError(1, errDB))
+	for range 2 {
+		if leaders, err := d.Leaderboard(ctx, uidA, 10); !errors.Is(err, errDB) || leaders != nil {
+			t.Errorf("leaderboard = %v, %v", leaders, err)
+		}
+	}
 	for _, query := range []string{`turn_start_time <=`, `WHERE finished AND id`} {
 		d, mock := mockDB(t)
 		mock.ExpectQuery(query).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("a").AddRow("b").RowError(1, errDB))

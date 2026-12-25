@@ -129,6 +129,59 @@
                 }
             }
         },
+        "/api/leaderboard": {
+            "get": {
+                "description": "Returns 20 players with the highest rating who have won or lost at least one game. If the player who asks is ranked lower, their row is added at the end. Requires `Authorization: Bearer \u003caccess JWT\u003e`. Rate limit: 60 requests/minute per IP.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "games"
+                ],
+                "summary": "Leaderboard",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer \u003caccess JWT\u003e",
+                        "name": "Authorization",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_leaderboard.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/api/login": {
             "post": {
                 "description": "Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP.",
@@ -664,6 +717,56 @@
                 "status": {
                     "type": "string",
                     "example": "ok"
+                }
+            }
+        },
+        "internal_leaderboard.Player": {
+            "type": "object",
+            "properties": {
+                "losses": {
+                    "type": "integer"
+                },
+                "me": {
+                    "description": "the player who asks",
+                    "type": "boolean"
+                },
+                "place": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "rating": {
+                    "type": "integer",
+                    "example": 1524
+                },
+                "username": {
+                    "type": "string",
+                    "example": "player_one"
+                },
+                "wins": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_leaderboard.Response": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_leaderboard.Table"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "ok"
+                }
+            }
+        },
+        "internal_leaderboard.Table": {
+            "type": "object",
+            "properties": {
+                "players": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_leaderboard.Player"
+                    }
                 }
             }
         }

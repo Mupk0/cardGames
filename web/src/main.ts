@@ -15,6 +15,7 @@ import { focusHand } from "./js/gameUi/cardKeyboard";
 import { dismissGameResult, renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
+import { refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
 import { renderGame, renderOpponentsHands } from "./js/render";
 import { state } from "./js/state";
@@ -28,6 +29,7 @@ setLocaleChangeHandler(() => {
   refreshChromeI18n();
   syncSearchButtonI18n();
   renderHistory();
+  renderLeaderboard();
   if (state.gameState.gameId || state.gameState.finished) {
     resetSliceCache(); // the state is the same, but the texts are not
     renderGame();
@@ -66,6 +68,12 @@ bindClick("logoutBtn", () => {
 });
 bindClick("historyBtn", () => {
   toggleHistory();
+});
+bindClick("leaderboardBtn", () => {
+  toggleLeaderboard();
+});
+bindClick("leaderboardRetryBtn", () => {
+  refreshLeaderboard();
 });
 bindClick("historyMoreBtn", () => {
   loadMoreHistory();

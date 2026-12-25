@@ -192,6 +192,32 @@
 
 ---
 
+### `GET /api/leaderboard`
+
+20 игроков с самым высоким рейтингом. Нужен заголовок `Authorization: Bearer <access JWT>`. Лимит: 60 запросов в минуту с IP.
+
+**Успех (`200`):**
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "players": [
+      { "place": 1, "username": "bob", "rating": 1600, "wins": 5, "losses": 1 },
+      { "place": 42, "username": "alice", "rating": 1476, "wins": 0, "losses": 1, "me": true }
+    ]
+  }
+}
+```
+
+- В таблицу попадают игроки, у которых есть хотя бы одна победа или поражение.
+- При равном рейтинге место одинаковое, а первым идёт тот, у кого больше побед.
+- `me: true` отмечает самого игрока. Если он не вошёл в первые 20, его строка добавляется последней.
+
+**Ошибки:** `401` — access JWT недействителен, `405` — не GET, `429` — превышен лимит.
+
+---
+
 ### `POST /api/client-errors`
 
 | | |
@@ -473,6 +499,7 @@ sequenceDiagram
 | Регистрация / логин / refresh / выход | `internal/auth/handlers.go` |
 | JWT, refresh, сессия | `internal/auth/jwt.go`, `internal/auth/refresh.go`, `internal/auth/session.go`, `internal/auth/session_listener.go` |
 | История партий | `internal/history`, `internal/db/history.go`, `web/src/js/history.ts` |
+| Таблица лидеров | `internal/leaderboard`, `internal/db/leaderboard.go`, `web/src/js/leaderboard.ts` |
 | Тикеты для WebSocket | `internal/ws/ticket.go` |
 | WebSocket, маршрутизация сообщений | `internal/ws/connection.go`, `internal/ws/router.go` |
 | Валидация WS-сообщений | `internal/message/message.go` |

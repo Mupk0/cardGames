@@ -1,10 +1,9 @@
 // The list of finished games: loaded from the server when the player opens it.
 
-import { apiUrl } from "../env";
 import { getLocale, hasMessage, t } from "../i18n/i18n";
+import { getWithToken } from "./api";
 import { setText } from "./dom";
 import { ratingText } from "./gameUi/gameResult";
-import { state } from "./state";
 
 export interface HistoryGame {
   game_id: string;
@@ -43,18 +42,8 @@ export function describeGame(game: HistoryGame): { outcome: string; details: str
   };
 }
 
-async function fetchPage(before: string): Promise<HistoryPage> {
-  const get = () =>
-    fetch(apiUrl(`/api/games${before ? `?before=${encodeURIComponent(before)}` : ""}`), {
-      headers: { Authorization: `Bearer ${state.authToken}` },
-    });
-  let response = await get();
-  if (response.status === 401) {
-    const { tryRefreshSession } = await import("./auth"); // auth.ts imports this module
-    if (await tryRefreshSession()) response = await get();
-  }
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return (await response.json()).data;
+function fetchPage(before: string): Promise<HistoryPage> {
+  return getWithToken(`/api/games${before ? `?before=${encodeURIComponent(before)}` : ""}`);
 }
 
 async function load(more: boolean): Promise<void> {

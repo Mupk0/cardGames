@@ -146,11 +146,18 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   // An open history is updated after the next game, and closed on logout
   await winner.locator("#giveUpBtn").click();
   await expect(loser.locator("#historyList li")).toHaveText([/Won/, /Lost/]);
+
+  // Each player finds themselves in the leaderboard, wherever they are ranked
+  for (const page of pages) {
+    await page.locator("#leaderboardBtn").click();
+    await expect(page.locator(".leaderboard-me")).toHaveText(/\(you\)\d+11$/); // one win, one loss
+  }
   await loser.locator("#localeSelect").selectOption("ru");
   await expect(loser.locator("#historyList li").first()).toContainText("Победа");
   await loser.locator("#logoutBtn").click();
   await expect(loser.locator("#historySection")).toBeHidden();
   await expect(loser.locator("#historyList li")).toHaveCount(0);
+  await expect(loser.locator("#leaderboardSection")).toBeHidden();
 });
 
 test("the whole game fits on the screen and can be played from the keyboard", async ({ browser }) => {

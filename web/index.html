@@ -165,6 +165,7 @@
                         <span class="user-stats__gap"><span data-i18n="auth.statRating"></span> <strong id="userRating" class="user-stats__rating">1500</strong></span>
                     </div>
                     <button type="button" id="historyBtn" class="btn btn--history" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">📜 Game history</button>
+                    <button type="button" id="leaderboardBtn" class="btn btn--history" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">🏆 Leaderboard</button>
                     <button type="button" id="logoutBtn" class="btn btn--logout" data-i18n="auth.logoutBtn">🚪 Logout</button>
                 </div>
             </section>
@@ -190,6 +191,25 @@
                 <div id="searchStatus" class="mt-md text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
             </section>
         </div>
+
+        <!-- Leaderboard Section -->
+        <section class="section hidden" id="leaderboardSection" aria-labelledby="leaderboard-heading">
+            <h3 id="leaderboard-heading" data-i18n="leaderboard.heading">Best players</h3>
+            <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">
+                <thead>
+                    <tr>
+                        <th scope="col" data-i18n="leaderboard.place">#</th>
+                        <th scope="col" data-i18n="leaderboard.player">Player</th>
+                        <th scope="col" data-i18n="leaderboard.rating">Rating</th>
+                        <th scope="col" data-i18n="leaderboard.wins">Wins</th>
+                        <th scope="col" data-i18n="leaderboard.losses">Losses</th>
+                    </tr>
+                </thead>
+                <tbody id="leaderboardRows"></tbody>
+            </table>
+            <p id="leaderboardStatus" class="history-status" role="status"></p>
+            <button type="button" id="leaderboardRetryBtn" class="btn btn--history hidden" data-i18n="leaderboard.retry">Try again</button>
+        </section>
 
         <!-- History Section -->
         <section class="section hidden" id="historySection" aria-labelledby="history-heading">
