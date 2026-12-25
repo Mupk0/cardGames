@@ -1,0 +1,95 @@
+// The result of a finished game: stays on the screen until the player closes it or searches again.
+
+import type { ServerGameStatePayload } from "../../gameTypes";
+import { t } from "../../i18n/i18n";
+import { setText } from "../dom";
+import { state } from "../state";
+import { log } from "../utils";
+import { gameResult } from "./patchHud";
+
+interface GameResult {
+  outcome: "draw" | "lost" | "won";
+  /** The game ended by giving up or by missed turns, not because somebody ran out of cards. */
+  early: boolean;
+  loserName: string;
+  ratingBefore: number | null;
+  ratingAfter: number | null;
+}
+
+const TITLES = { draw: "game.statusDraw", lost: "game.statusYouLost", won: "game.statusYouWon" } as const;
+
+let shown: GameResult | null = null;
+let lastRating: number | null = null;
+
+/** Describes the end of a game. `winner` in the message is the loser, empty for a draw. */
+export function describeResult(
+  data: Pick<ServerGameStatePayload, "winner" | "players">,
+  playerId: string
+): Pick<GameResult, "outcome" | "early" | "loserName"> {
+  const loserId = data.winner || null;
+  const players = data.players ?? [];
+  return {
+    outcome: gameResult(loserId, playerId),
+    early: players.some((p) => p.id !== loserId && (p.hand_size ?? 0) > 0),
+    loserName: players.find((p) => p.id === loserId)?.username || t("unknownPlayer"),
+  };
+}
+
+export function resultReason({ outcome, early, loserName }: Pick<GameResult, "outcome" | "early" | "loserName">): string {
+  return t(`game.result.${outcome}${early ? "Early" : ""}`, { name: loserName });
+}
+
+/** E.g. "Rating: 1524 (+24)"; empty until the new rating is known. */
+export function ratingText(before: number | null, after: number | null): string {
+  if (after === null) return "";
+  if (before === null) return t("game.result.rating", { rating: after });
+  const diff = after - before;
+  const change = diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : t("game.result.ratingSame");
+  return t("game.result.ratingChange", { rating: after, change });
+}
+
+export function showGameResult(data: ServerGameStatePayload): void {
+  shown = { ...describeResult(data, state.playerId), ratingBefore: lastRating, ratingAfter: null };
+  log(t("journal.gameFinished", { result: t(TITLES[shown.outcome]), reason: resultReason(shown) }));
+  renderGameResult();
+  document.getElementById("gameResult")?.classList.remove("hidden");
+  document.getElementById("gameSection")?.classList.add("game-over");
+  const title = document.getElementById("gameResultTitle");
+  title?.focus({ preventScroll: true }); // read out by screen readers; the next Tab goes to the buttons
+  title?.scrollIntoView({ block: "nearest" });
+}
+
+/** Also called when the language changes. */
+export function renderGameResult(): void {
+  if (!shown) return;
+  setText("gameResultTitle", t(TITLES[shown.outcome]));
+  setText("gameResultReason", resultReason(shown));
+  setText("gameResultRating", ratingText(shown.ratingBefore, shown.ratingAfter));
+  const panel = document.getElementById("gameResult");
+  if (panel) panel.dataset.outcome = shown.outcome;
+}
+
+/** Remembers the player's rating, to show how the game has changed it. */
+export function noteRating(rating: number): void {
+  lastRating = rating;
+  if (shown) {
+    shown.ratingAfter = rating;
+    renderGameResult();
+  }
+}
+
+/** Removes the result together with the finished game. Does nothing if no result is shown. */
+export function dismissGameResult(): void {
+  if (!shown) return;
+  shown = null;
+  state.gameState.finished = false;
+  document.getElementById("gameResult")?.classList.add("hidden");
+  const section = document.getElementById("gameSection");
+  section?.classList.remove("game-over");
+  section?.classList.add("hidden");
+}
+
+export function forgetPlayer(): void {
+  dismissGameResult();
+  lastRating = null;
+}

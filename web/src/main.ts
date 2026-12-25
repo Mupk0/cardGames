@@ -11,8 +11,11 @@ import { initDragAndDrop } from "./js/dragDrop";
 import { initFormValidation, login, register, restoreSession, showLogin, showRegister, signOut } from "./js/auth";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
-import { rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
-import { renderGame } from "./js/render";
+import { focusHand } from "./js/gameUi/cardKeyboard";
+import { dismissGameResult, renderGameResult } from "./js/gameUi/gameResult";
+import { resetSliceCache } from "./js/gameUi/sliceCache";
+import { playAgain, rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
+import { renderGame, renderOpponentsHands } from "./js/render";
 import { state } from "./js/state";
 import { refreshChromeI18n, toggleGameInfo, updateAuthUI } from "./js/ui";
 import { initUIStateObservers } from "./js/uiStateObservers";
@@ -23,8 +26,11 @@ initI18n();
 setLocaleChangeHandler(() => {
   refreshChromeI18n();
   syncSearchButtonI18n();
-  if (state.gameState.gameId) {
+  if (state.gameState.gameId || state.gameState.finished) {
+    resetSliceCache(); // the state is the same, but the texts are not
     renderGame();
+    renderOpponentsHands();
+    renderGameResult();
   }
 });
 
@@ -70,9 +76,18 @@ bindClick("giveUpBtn", () => {
 });
 bindClick("endTurnBtn", () => {
   void endTurn();
+  focusHand(); // the button is about to disappear
 });
 bindClick("pickUpBtn", () => {
   void pickUp();
+  focusHand();
+});
+bindClick("playAgainBtn", () => {
+  playAgain();
+});
+bindClick("closeResultBtn", () => {
+  dismissGameResult();
+  document.getElementById("searchBtn")?.focus();
 });
 
 document.getElementById("loginUsername")?.addEventListener("keypress", (e) => {

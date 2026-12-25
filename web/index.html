@@ -19,6 +19,100 @@
             </div>
         </header>
 
+        <!-- Game Section: comes first, so that the whole game is visible without scrolling -->
+        <section class="section game-section hidden" id="gameSection" aria-labelledby="game-heading">
+            <h2 id="game-heading" class="visually-hidden" data-i18n="game.heading">Game</h2>
+
+            <div id="gameResult" class="game-result hidden">
+                <h3 id="gameResultTitle" class="game-result__title" tabindex="-1"></h3>
+                <p id="gameResultReason" class="game-result__text"></p>
+                <p id="gameResultRating" class="game-result__text" role="status"></p>
+                <div class="game-result__actions">
+                    <button type="button" id="playAgainBtn" class="btn btn--success" data-i18n="game.result.playAgain">🔁 Play again</button>
+                    <button type="button" id="closeResultBtn" class="btn btn--muted" data-i18n="game.result.close">Close</button>
+                </div>
+            </div>
+
+            <div class="game-bar">
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelCurrentPlayer">Current Player</div>
+                    <div class="info-value" id="currentPlayer" aria-live="polite">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelTurnCountdown">Turn Countdown</div>
+                    <div class="info-value turn-time-display" id="turnTime">30s</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelPhase">Phase</div>
+                    <div class="info-value phase-capitalize" id="gamePhase">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelTrumpSuit">Trump Suit</div>
+                    <div class="info-value" id="trumpSuit">-</div>
+                </div>
+                <button type="button" id="toggleGameInfoBtn" class="btn btn--muted btn--sm game-bar__toggle" aria-controls="gameInfoContainer" aria-expanded="false" data-i18n="game.showInfo">
+                    Show Info
+                </button>
+            </div>
+            <div class="game-info hidden" id="gameInfoContainer">
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelStatus">Status</div>
+                    <div class="info-value text-sm" id="gameStatus">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelRound">Round</div>
+                    <div class="info-value" id="round">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelGameTime">Game Time</div>
+                    <div class="info-value game-time-display" id="gameTime">00:00</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelDeck">Deck</div>
+                    <div class="info-value" id="deckSize">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelAttacker">Attacker</div>
+                    <div class="info-value text-sm" id="attacker">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelDefender">Defender</div>
+                    <div class="info-value text-sm" id="defender">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label" data-i18n="game.labelGameId">Game ID</div>
+                    <div class="info-value info-value--mono" id="gameId">-</div>
+                </div>
+            </div>
+
+            <div id="opponentsHands" class="opponents-hands">
+                <h3 class="visually-hidden" data-i18n="game.opponentsHeading">Opponents:</h3>
+                <div id="opponentsContainer" class="opponents-row"></div>
+            </div>
+
+            <div id="tableCardsContainer" class="table-cards-wrap hidden">
+                <div id="tableCards" class="table-cards"></div>
+            </div>
+
+            <h3 id="hand-heading" class="visually-hidden" data-i18n="game.yourHandHeading">Your Hand:</h3>
+            <div id="hand" class="hand-container" role="group" aria-labelledby="hand-heading"></div>
+
+            <div class="game-actions">
+                <button type="button" id="endTurnBtn" class="hidden btn btn--success btn--game-action" data-i18n="game.endTurnBtn">
+                    ✅ End Turn
+                </button>
+                <button type="button" id="pickUpBtn" class="hidden btn btn--warning btn--game-action" data-i18n="game.pickUpBtn">
+                    📥 Pick Up Cards
+                </button>
+                <div id="pickUpHint" class="hidden text-xs text-warning" data-i18n="game.pickUpHintDefault">
+                    You can't defend. Click "Pick Up Cards" to take all attack cards.
+                </div>
+                <button type="button" id="giveUpBtn" class="btn btn--danger btn--game-action btn--give-up" data-i18n="game.giveUpBtn" data-i18n-title="game.giveUpHint">
+                    🏳️ Give Up
+                </button>
+            </div>
+        </section>
+
         <!-- Top Section: Auth and Connection side by side -->
         <div class="flex gap-2xl mb-xl flex-wrap">
             <!-- Auth Section -->
@@ -95,94 +189,6 @@
                 <div id="searchStatus" class="mt-md text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
             </section>
         </div>
-
-        <!-- Game Section -->
-        <section class="section hidden" id="gameSection" aria-labelledby="game-heading">
-            <div class="game-section-header">
-                <h3 id="game-heading" class="game-section-header__title" data-i18n="game.heading">Game</h3>
-                <button type="button" id="toggleGameInfoBtn" class="btn btn--muted btn--sm" aria-controls="gameInfoContainer" aria-expanded="true" data-i18n="game.hideInfo">
-                    Hide Info
-                </button>
-            </div>
-            <div class="game-info" id="gameInfoContainer">
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelGameId">Game ID</div>
-                    <div class="info-value info-value--mono" id="gameId">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelRound">Round</div>
-                    <div class="info-value" id="round">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelGameTime">Game Time</div>
-                    <div class="info-value game-time-display" id="gameTime">00:00</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelTurnCountdown">Turn Countdown</div>
-                    <div class="info-value turn-time-display" id="turnTime">30s</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelDeck">Deck</div>
-                    <div class="info-value" id="deckSize">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelCurrentPlayer">Current Player</div>
-                    <div class="info-value text-sm" id="currentPlayer">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelStatus">Status</div>
-                    <div class="info-value text-sm" id="gameStatus">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelTrumpSuit">Trump Suit</div>
-                    <div class="info-value text-xl text-bold" id="trumpSuit">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelPhase">Phase</div>
-                    <div class="info-value text-sm phase-capitalize" id="gamePhase">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelAttacker">Attacker</div>
-                    <div class="info-value text-sm" id="attacker">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelDefender">Defender</div>
-                    <div class="info-value text-sm" id="defender">-</div>
-                </div>
-            </div>
-
-            <div id="opponentsHands" class="opponents-hands">
-                <h4 data-i18n="game.opponentsHeading">Opponents:</h4>
-                <div id="opponentsContainer" class="opponents-row"></div>
-            </div>
-
-            <div id="tableCardsContainer" class="table-cards-wrap hidden">
-                <div id="tableCards" class="table-cards"></div>
-            </div>
-
-            <div class="mt-xl game-subsection">
-                <h4 data-i18n="game.yourHandHeading">Your Hand:</h4>
-                <div id="hand" class="hand-container"></div>
-            </div>
-
-            <div class="mt-xl game-subsection">
-                <button type="button" id="giveUpBtn" class="btn btn--danger btn--game-action" data-i18n="game.giveUpBtn">
-                    🏳️ Give Up
-                </button>
-                <button type="button" id="endTurnBtn" class="hidden btn btn--success btn--game-action" data-i18n="game.endTurnBtn">
-                    ✅ End Turn
-                </button>
-                <button type="button" id="pickUpBtn" class="hidden btn btn--warning btn--game-action" data-i18n="game.pickUpBtn">
-                    📥 Pick Up Cards
-                </button>
-                <div class="mt-md text-xs text-secondary">
-                    <div data-i18n="game.giveUpHint">If you give up, you will lose and the other player(s) will win.</div>
-                    <div id="pickUpHint" class="hidden mt-sm text-warning" data-i18n="game.pickUpHintDefault">
-                        You can't defend. Click "Pick Up Cards" to take all attack cards.
-                    </div>
-                </div>
-            </div>
-        </section>
 
         <!-- Log Section -->
         <section class="section" aria-labelledby="log-heading">

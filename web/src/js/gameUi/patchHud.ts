@@ -49,7 +49,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   const currentPlayerEl = document.getElementById("currentPlayer");
   if (currentPlayerEl) {
     const isYouCurrent = slice.currentPlayer === slice.playerId;
-    currentPlayerEl.className = `info-value text-sm current-player-label ${isYouCurrent ? "current-player-label--self" : "current-player-label--other"}`;
+    currentPlayerEl.className = `info-value current-player-label ${isYouCurrent ? "current-player-label--self" : "current-player-label--other"}`;
     if (isYouCurrent) {
       currentPlayerEl.textContent = t("game.currentPlayerYou");
     } else {
@@ -67,7 +67,9 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
       const suitSymbol = getSuitSymbol(slice.trumpSuit);
       const suitColor = getSuitColor(slice.trumpSuit);
       trumpSuitEl.textContent = suitSymbol;
-      trumpSuitEl.className = `card-suit ${suitColor}`;
+      trumpSuitEl.className = `info-value trump-suit trump-suit--${suitColor}`;
+      trumpSuitEl.setAttribute("role", "img");
+      trumpSuitEl.setAttribute("aria-label", t(`card.suit.${slice.trumpSuit}`));
     } else {
       trumpSuitEl.textContent = "-";
     }

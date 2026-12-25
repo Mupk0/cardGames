@@ -112,11 +112,134 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
 
   const [loser, winner] = pages;
   await loser.locator("#giveUpBtn").click();
-  await expect(loser.locator(".toast-error")).toBeVisible();
-  await expect(winner.locator(".toast-success").last()).toBeVisible();
+  await expect(loser.locator("#gameResultTitle")).toContainText("You Lost");
+  await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1476 (−24)");
+  await expect(winner.locator("#gameResultTitle")).toContainText("You Won");
+  await expect(winner.locator("#gameResultReason")).toContainText("gave up");
+  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 (+24)");
   await expect(loser.locator("#userLosses")).toHaveText("1");
   await expect(winner.locator("#userWins")).toHaveText("1");
-  await expect(winner.locator("#searchBtn")).toBeVisible();
+
+  // The result stays until it is closed, and the next game starts from it
+  const firstGame = await winner.locator("#gameId").textContent();
+  await winner.waitForTimeout(3500);
+  await expect(winner.locator("#gameResult")).toBeVisible();
+  for (const page of pages) {
+    await page.locator("#playAgainBtn").click();
+    await expect(page.locator("#gameResult")).toBeHidden();
+  }
+  for (const page of pages) {
+    await expect(page.locator("#hand .card")).toHaveCount(5, { timeout: 20_000 });
+    await expect(page.locator("#gameResult")).toBeHidden();
+    await expect(page.locator("#giveUpBtn")).toBeEnabled();
+    await expect(page.locator("#gameId")).not.toHaveText(firstGame ?? "");
+  }
+});
+
+test("the whole game fits on the screen and can be played from the keyboard", async ({ browser }) => {
+  const pages = await startGame(browser);
+  for (const page of pages) {
+    await expect(page.locator("#giveUpBtn")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#hand")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#currentPlayer")).toBeInViewport({ ratio: 1 });
+  }
+
+  const [attacker, defender] = await byRole(pages);
+  const cards = attacker.locator("#hand .card");
+  await cards.first().focus();
+  await attacker.keyboard.press("ArrowRight");
+  await expect(cards.nth(1)).toBeFocused();
+  await attacker.keyboard.press("End");
+  await expect(cards.nth(4)).toBeFocused();
+  await expect(cards.nth(4)).toHaveAccessibleName(/ of (spades|hearts|diamonds|clubs)/);
+  await attacker.keyboard.press("Enter");
+  await expect(cards).toHaveCount(4);
+  await expect(cards.nth(3)).toBeFocused(); // the focus stays in the hand
+  await attacker.keyboard.press("Tab");
+  await expect(attacker.locator("#endTurnBtn")).toBeFocused();
+  await attacker.keyboard.press("Enter");
+  await expect(defender.locator("#tableCards .table-card-pair")).toHaveCount(1);
+  await expect(cards.nth(3)).toBeFocused();
+});
+
+test("a trump card that beats several cards asks which one", async ({ browser }) => {
+  const page = await openClient(browser);
+  const sent: { type: string; card?: string; attack_card?: string }[] = [];
+  let me = "";
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    ws.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      sent.push(message);
+      if (message.type !== "get_active_game") return;
+      ws.send(
+        JSON.stringify({
+          type: "game_state", game_id: "g1", finished: false, hand: ["2S", "9H"], round: 0, deck_size: 0,
+          current_player: me, attacker_id: "other", defender_id: me, phase: "defend", trump_card: "3S",
+          table_cards: { "7H": "", "7C": "" }, pending_attacks: [], pending_attacks_count: 0,
+          players: [{ id: me, username: "me", hand_size: 2 }, { id: "other", username: "other", hand_size: 3 }],
+          winner: "", elapsed_time: 1, turn_elapsed_time: 0,
+        })
+      );
+    });
+  });
+  page.on("response", async (response) => {
+    if (response.url().endsWith("/api/register")) me = (await response.json()).data.user_id;
+  });
+  await page.reload(); // the route works only for a page loaded after it
+  await register(page);
+
+  const played = () => sent.filter((m) => m.type === "play_card").map((m) => `${m.card}>${m.attack_card}`);
+  const trump = page.locator('#hand [data-card="2S"]');
+  const targets = page.locator("#tableCards .target-choice");
+  await trump.focus();
+  await page.keyboard.press("Enter");
+  await expect(targets).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(targets).toHaveCount(0);
+  await expect(trump).toBeFocused();
+  expect(played()).toEqual([]);
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect.poll(played).toEqual(["2S>7C"]);
+
+  await trump.click();
+  await targets.first().click();
+  await expect.poll(played).toEqual(["2S>7C", "2S>7H"]);
+
+  // Only one card can be beaten: no question
+  await page.locator('#hand [data-card="9H"]').click();
+  await expect.poll(played).toEqual(["2S>7C", "2S>7H", "9H>7H"]);
+});
+
+test("a game that ended without a connection does not stay on the screen", async ({ browser }) => {
+  const [first, second] = [await openClient(browser), await openClient(browser)];
+  let online = true;
+  let current: WebSocketRoute | undefined;
+  let server: WebSocketRoute | undefined;
+  await first.routeWebSocket(/\/ws/, (ws) => {
+    if (!online) {
+      void ws.close({ code: 4500 });
+      return;
+    }
+    current = ws;
+    server = ws.connectToServer();
+  });
+  await first.reload(); // the route works only for a page loaded after it
+  for (const page of [first, second]) {
+    await register(page);
+    await page.locator("#searchBtn").click();
+  }
+  await expect(first.locator("#hand .card")).toHaveCount(5, { timeout: 20_000 });
+  online = false;
+  await server?.close();
+  await current?.close({ code: 4500, reason: "connection lost" });
+  await second.locator("#giveUpBtn").click();
+  await expect(second.locator("#gameResult")).toBeVisible();
+  online = true;
+  await expect(first.locator("#gameSection")).toBeHidden({ timeout: 20_000 });
+  await expect(first.locator("#searchBtn")).toBeVisible();
 });
 
 test("the game goes on after a reload and a lost connection", async ({ browser }) => {

@@ -1,6 +1,8 @@
 // Card utilities module
 // Handles card parsing, validation, and rendering
 
+import { cardLabel } from "./gameUi/cardKeyboard";
+
 // CardValueOrder maps card values to their numeric order for comparison (matches backend)
 export const CardValueOrder: Record<string, number> = {
     "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9,
@@ -54,6 +56,8 @@ export function createCardElement(cardString: string, trumpSuit: string | null =
         cardDiv.classList.add("trump");
     }
     cardDiv.setAttribute("data-card", cardString);
+    cardDiv.setAttribute("role", "img");
+    cardDiv.setAttribute("aria-label", cardLabel(cardString, trumpSuit));
 
     // Top-left value
     const valueEl = document.createElement("div");
@@ -131,6 +135,7 @@ export function createCardElement(cardString: string, trumpSuit: string | null =
 export function createFaceDownCardElement(): HTMLDivElement {
     const cardDiv = document.createElement("div");
     cardDiv.className = "card face-down";
+    cardDiv.setAttribute("aria-hidden", "true");
     
     // Create card back pattern
     const pattern = document.createElement("div");

@@ -6,16 +6,18 @@ import { t } from "../i18n/i18n";
 import { session, state } from "./state";
 import {log} from './utils';
 import {sendMessage} from './websocket';
-import {parseCard} from './cards';
+import {canBeat, parseCard} from './cards';
 import {startGameTimer, stopGameTimer, updateGameTimeDisplay, updateTurnTimeDisplay} from './timers';
 import {renderGame, renderOpponentsHands} from './render';
 import {loadUserStats, updateSearchButton} from './lobby';
 import { setText } from './dom';
 import { syncConnectionBadge } from './ui';
-import {showError, showInfo, showSuccess, showWarning} from './notifications';
+import {showError, showInfo, showWarning} from './notifications';
 import {ErrorCategory, withErrorHandling} from './errorHandler';
 import {buttonStateManager, preventDoubleSubmission} from './loading';
 import { registerHandPlayHandler } from './handPlayAction';
+import { chooseAttackCard } from './gameUi/cardKeyboard';
+import { dismissGameResult, showGameResult } from './gameUi/gameResult';
 
 export type PlayTurnContext = {
     phase: string;
@@ -202,6 +204,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             
             // Delay the actual clearing
             setTimeout(() => {
+                if (!state.gameState.showBeatenCards) return; // another game has started
                 state.gameState.tableCards = {};
                 state.gameState.showBeatenCards = false;
                 state.gameState.beatenCardsSnapshot = null;
@@ -258,131 +261,33 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
 
     // Handle finished game
     if (data.finished) {
-        // Stop the game timer
         stopGameTimer();
-        
-        // Update final elapsed time
+        session.clearGame();
         if (data.elapsed_time !== undefined) {
             state.gameState.elapsedTime = data.elapsed_time;
             updateGameTimeDisplay();
         }
-        
-        // Clear session and don't save game ID for finished games
-        session.clearGame();
-        const activeGameNotice = document.getElementById("activeGameNotice");
-        if (activeGameNotice) {
-            activeGameNotice.classList.add("hidden");
-        }
-        
-        // Show game section to display final state
-        const gameSection = document.getElementById("gameSection");
-        if (gameSection) {
-            gameSection.classList.remove("hidden");
-        }
-        if (state.gameState.gameId) {
-            setText("gameId", state.gameState.gameId);
-        }
-        
-        // Render final game state
+        state.gameState.pendingAttacks = [];
+        state.gameState.pendingAttacksCount = 0;
+        document.getElementById("activeGameNotice")?.classList.add("hidden");
+        document.getElementById("gameSection")?.classList.remove("hidden");
         renderGame();
-        
-        console.debug("🏁 Game finished! Updating statistics...");
-        
-        // Check if it's a draw (empty winner ID)
-        if (!data.winner || data.winner === "") {
-            const finishMessage = t("game.finish.draw");
-            log(finishMessage);
-            showInfo(finishMessage, 6000); // Show longer for important messages
-            // Update user statistics (no change for draws)
-            setTimeout(() => {
-                loadUserStats();
-            }, 500);
-            
-            // Hide game section after showing draw message
-            setTimeout(() => {
-                const gameSection = document.getElementById("gameSection");
-                if (gameSection) {
-                    gameSection.classList.add("hidden");
-                }
-                
-                // Show search button since game is finished
-                state.isSearchingForGame = false;
-                updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
-                syncConnectionBadge();
-                
-                // Reset game state
-                state.gameState.finished = false;
-                state.gameState.gameId = null;
-                
-                log(t("game.finishedSearchAgain"));
-            }, 3000); // Hide after 3 seconds
-            
-            return;
-        }
-        
-        // In Durak, the "winner" field stores the loser (durak) ID
-        const loserId = data.winner;
-        const loser = data.players ? data.players.find(p => p.id === loserId) : null;
-        const loserName = loser ? loser.username || loserId : loserId || t("unknownPlayer");
-        
-        // Determine finish message - check if it was a give up or normal finish
-        let finishMessage;
-        if (loserId === state.playerId) {
-            // Current player lost
-            if (data.phase === "finished" && state.gameState.phase === "finished") {
-                // Check if player gave up (phase would be "finished" immediately)
-                finishMessage = t("game.finish.youLostSimple");
-            } else {
-                finishMessage = t("game.finish.youDurak");
-            }
-        } else {
-            // Current player won
-            if (data.phase === "finished" && state.gameState.phase === "finished") {
-                finishMessage = t("game.finish.wonGaveUp", { name: loserName });
-            } else {
-                finishMessage = t("game.finish.wonDurak", { name: loserName });
-            }
-        }
-        
-        log(finishMessage);
-        
-        // Show toast notification with finish message
-        if (loserId === state.playerId) {
-            showError(finishMessage, 6000); // Show longer for important messages
-        } else {
-            showSuccess(finishMessage, 6000); // Show longer for important messages
-        }
-        
-        // Update user statistics
-        setTimeout(() => {
-            loadUserStats();
-        }, 500);
-        
-        // Hide game section after showing final state for a few seconds
-        setTimeout(() => {
-            const gameSection = document.getElementById("gameSection");
-            if (gameSection) {
-                gameSection.classList.add("hidden");
-            }
-            log(t("game.finishedSearchAgain"));
-            // Clear game state
-            state.gameState.gameId = null;
-            state.gameState.finished = false;
-            // Reset search button and show it (game is finished)
-            state.isSearchingForGame = false;
-            updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
-            syncConnectionBadge();
-            const searchStatus = document.getElementById("searchStatus");
-            if (searchStatus) {
-                searchStatus.textContent = t("game.finishedSearchAgain");
-            }
-        }, 3000); // Hide after 3 seconds
-        
-        return; // Don't process further UI updates for finished games
+        renderOpponentsHands();
+
+        showGameResult(data);
+        setTimeout(loadUserStats, 500); // the new rating is shown in the result
+
+        // The next game can be searched for at once
+        state.isSearchingForGame = false;
+        updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
+        setText("searchStatus", "");
+        syncConnectionBadge();
+        return;
     }
     
     // Game is not finished - normal update flow
     if (data.game_id) {
+        dismissGameResult(); // of the previous game
         // Ensure game section is visible when receiving game state (reconnection scenario)
         const gameSection = document.getElementById("gameSection");
         if (gameSection) {
@@ -494,17 +399,24 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             // Defender: need to specify which attack card to beat
             let targetAttackCard = attackCard;
             
-            // If no attack card specified, find an undefended attack card
             if (!targetAttackCard) {
                 const undefendedCards = listUndefendedAttackCards(state.gameState.tableCards);
-                
                 if (undefendedCards.length === 0) {
                     showWarning(t("game.play.noAttackToDefend"));
                     return;
                 }
-                
-                // If only one undefended card, use it; otherwise let user select
-                targetAttackCard = undefendedCards[0]; // For now, use first undefended card
+                const beatable = undefendedCards.filter(c => canBeat(c, card, state.gameState.trumpSuit));
+                if (beatable.length === 0) {
+                    showWarning(t("hand.cannotBeatAny"));
+                    return;
+                }
+                if (beatable.length > 1) {
+                    // Only a trump card can beat several: it matters which one
+                    showInfo(t("hand.chooseTarget"), 3000);
+                    chooseAttackCard(card, beatable, (chosen) => playCard(card, chosen));
+                    return;
+                }
+                targetAttackCard = beatable[0];
             }
             
             sendMessage({

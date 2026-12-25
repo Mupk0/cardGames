@@ -8,8 +8,8 @@ export async function openClient(browser: Browser): Promise<Page> {
   const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
   const context = await browser.newContext({
     extraHTTPHeaders: { "X-Forwarded-For": ip },
-    // The table and the hand must be visible together: a drag cannot start if the page has to scroll.
-    viewport: { width: 1280, height: 2000 },
+    // The table and the hand must be visible together here: a drag cannot start if the page has to scroll.
+    viewport: { width: 1280, height: 720 },
   });
   const page = await context.newPage();
   await page.goto("/");

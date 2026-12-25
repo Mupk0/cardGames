@@ -8,11 +8,12 @@ import { state, session } from "./state";
 import { log } from './utils';
 import { sendMessage } from './websocket';
 import { logout } from './auth';
-import { startGameTimer } from './timers';
-import { showError, showWarning } from './notifications';
+import { startGameTimer, stopGameTimer } from './timers';
+import { showError, showInfo, showWarning } from './notifications';
 import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading';
 import { setText } from "./dom";
 import { syncConnectionBadge } from "./ui";
+import { dismissGameResult, noteRating } from "./gameUi/gameResult";
 
 interface ActiveGameMessage {
     data?: { game_id?: string };
@@ -51,6 +52,12 @@ export { patchLobbySearchStatusFromPlayers as updateLobby } from './gameUi/patch
 
 export function handleNewGame(gameId: string) {
     log(t("journal.gameFound"));
+    dismissGameResult();
+    // Nothing of the previous game may stay on the table
+    state.gameState.finished = false;
+    state.gameState.tableCards = {};
+    state.gameState.showBeatenCards = false;
+    state.gameState.beatenCardsSnapshot = null;
     state.gameState.gameId = gameId;
     session.save();
     
@@ -99,7 +106,13 @@ export function handleActiveGame(data: ActiveGameMessage) {
         updateSearchButton({ text: "", hidden: true });
         syncConnectionBadge();
     } else {
-        // No active game
+        // No active game. If one is still on the screen, it ended while there was no connection.
+        const gameSection = document.getElementById("gameSection");
+        if (gameSection && !gameSection.classList.contains("hidden") && !state.gameState.finished) {
+            gameSection.classList.add("hidden");
+            stopGameTimer();
+            showInfo(t("lobby.noActiveGame"), 6000);
+        }
         state.gameState.gameId = null;
         session.clearGame();
         state.isSearchingForGame = false;
@@ -131,6 +144,7 @@ export function handleUserInfo(data: UserInfoMessage) {
             if (ratingEl) {
                 ratingEl.textContent = `${ratingVal}`;
             }
+            noteRating(ratingVal);
             log(t("journal.stats", { wins, losses, rating: ratingVal }));
         }
     }
@@ -204,6 +218,7 @@ async function startConnectWebSocket() {
 
 function doStartSearch() {
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
+        dismissGameResult();
         state.isSearchingForGame = true;
         updateSearchButton({ text: t("connection.cancelSearch"), variant: "cancel", hidden: false });
         const searchBtn = document.querySelector<HTMLButtonElement>("#searchBtn");
@@ -220,6 +235,14 @@ function doStartSearch() {
         buttonStateManager.reset("searchBtn");
         syncConnectionBadge();
     }
+}
+
+/** Closes the result of the last game and looks for the next opponent. */
+export function playAgain(): void {
+    if (!state.isSearchingForGame) {
+        toggleSearch();
+    }
+    document.getElementById("searchBtn")?.focus(); // the pressed button has disappeared
 }
 
 export function stopSearch() {

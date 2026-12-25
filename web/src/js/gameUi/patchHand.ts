@@ -8,6 +8,7 @@ import {
 import { makeCardDraggable } from "../dragDrop";
 import { showWarning } from "../notifications";
 import { playCardFromHandUi } from "../handPlayAction";
+import { keepHandFocus } from "./cardKeyboard";
 
 export interface GameHandPatchSlice {
   hand: CardCode[];
@@ -21,6 +22,10 @@ export interface GameHandPatchSlice {
 
 /** Rebuild the local player's hand from a state slice. */
 export function patchPlayerHandFromSlice(slice: GameHandPatchSlice): void {
+  keepHandFocus(() => rebuildHand(slice));
+}
+
+function rebuildHand(slice: GameHandPatchSlice): void {
   const handEl = document.getElementById("hand");
   if (!handEl) return;
 
@@ -110,6 +115,7 @@ export function patchPlayerHandFromSlice(slice: GameHandPatchSlice): void {
         showWarning(t("hand.cannotBeatAny"));
       }
     };
+    cardDiv.setAttribute("aria-disabled", String(!canSelect || slice.finished));
     handEl.appendChild(cardDiv);
   });
 }
