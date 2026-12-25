@@ -17,7 +17,6 @@ import {
     clearValidationErrors,
     debounce,
     validateUsername,
-    validateEmail,
     validateLoginPassword,
     validatePassword,
     showFieldError,
@@ -124,7 +123,6 @@ export async function register() {
         }
         
         const regUsername = inputValue("regUsername").trim();
-        const regEmail = inputValue("regEmail").trim();
         const regPassword = inputValue("regPassword");
         
         // Use loading utility to manage button state
@@ -133,7 +131,7 @@ export async function register() {
             const response = await fetch(apiUrl("/api/register"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword, use_cookie: true }),
+                body: JSON.stringify({ username: regUsername, password: regPassword, use_cookie: true }),
                 credentials: "include"
             });
 
@@ -268,9 +266,9 @@ export function logout(isExpired = false) {
     }
 }
 
-/** Forgets what was typed: the next person at this computer must not find the password or the email. */
+/** Forgets what was typed: the next person at this computer must not find the password. */
 function clearAuthForms(): void {
-    for (const id of ["loginUsername", "loginPassword", "regUsername", "regPassword", "regEmail"]) {
+    for (const id of ["loginUsername", "loginPassword", "regUsername", "regPassword"]) {
         const field = document.getElementById(id) as HTMLInputElement | null;
         if (field) field.value = "";
     }
@@ -323,7 +321,6 @@ export function initFormValidation() {
     
     // Register form validation
     const regUsername = document.querySelector<HTMLInputElement>("#regUsername");
-    const regEmail = document.querySelector<HTMLInputElement>("#regEmail");
     const regPassword = document.querySelector<HTMLInputElement>("#regPassword");
     
     if (regUsername) {
@@ -338,21 +335,6 @@ export function initFormValidation() {
             const value = regUsername.value.trim();
             const validation = validateUsername(value);
             showFieldError('regUsername', validation.message);
-        });
-    }
-    
-    if (regEmail) {
-        const debouncedValidate = debounce(() => {
-            const value = regEmail.value.trim();
-            const validation = validateEmail(value);
-            showFieldError('regEmail', validation.message);
-        }, 300);
-        
-        regEmail.addEventListener('input', debouncedValidate);
-        regEmail.addEventListener('blur', () => {
-            const value = regEmail.value.trim();
-            const validation = validateEmail(value);
-            showFieldError('regEmail', validation.message);
         });
     }
     

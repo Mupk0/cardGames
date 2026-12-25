@@ -1349,6 +1349,22 @@ button:disabled {
 .password-field__eye[aria-pressed="true"] .icon__off {
     display: inline;
 }
+/* One line under the password is kept for its strength or an error, so that the button does not move */
+.auth-card .password-strength {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
+    height: 17px;
+    margin-bottom: 0;
+}
+.auth-card .password-strength.hidden:has(+ .field-error.hidden) {
+    display: flex !important;
+    visibility: hidden;
+}
+.auth-card .strength-bar {
+    flex: 1;
+    margin: 0;
+}
 /* The usual red is hard to read on the felt */
 .auth-card .field-error {
     color: #ffb8b0;
@@ -1612,16 +1628,6 @@ button:disabled {
     .lobby__stats dd {
         font-size: var(--font-lg);
     }
-    .auth-card .password-strength:not(.hidden) {
-        display: flex;
-        gap: var(--spacing-sm);
-        align-items: center;
-        margin-bottom: 0;
-    }
-    .auth-card .strength-bar {
-        flex: 1;
-        margin: 0;
-    }
     .active-game-notice__row {
         flex-wrap: nowrap;
         text-align: left;
@@ -1654,7 +1660,7 @@ button:disabled {
         align-items: start;
     }
     #registerBtn {
-        margin-top: 22px; /* next to the field, below its label */
+        grid-column: 1 / -1;
     }
 }
 

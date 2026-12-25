@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateEmail, validateLoginPassword, validatePassword, validateUsername } from "./validation";
+import { validateLoginPassword, validatePassword, validateUsername } from "./validation";
 
 describe("validateUsername", () => {
   it("rejects empty", () => {
@@ -7,15 +7,6 @@ describe("validateUsername", () => {
   });
   it("accepts alphanumeric", () => {
     expect(validateUsername("user_1").isValid).toBe(true);
-  });
-});
-
-describe("validateEmail", () => {
-  it("allows empty optional email", () => {
-    expect(validateEmail("").isValid).toBe(true);
-  });
-  it("rejects invalid format", () => {
-    expect(validateEmail("not-an-email").isValid).toBe(false);
   });
 });
 

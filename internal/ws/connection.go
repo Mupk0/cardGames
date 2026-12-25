@@ -99,7 +99,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Send the state before serving messages. new_game is not sent, because the game is not new and
 	// game_state is enough for the client to restore it.
-	if !s.games.Resume(ctx, playerID) {
+	if s.games.Resume(ctx, playerID) {
+		s.lobby.PlayerOnline()
+	} else {
 		s.lobby.Join(ctx, playerID)
 	}
 	s.serve(ctx, socket, playerID)

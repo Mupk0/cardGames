@@ -19,8 +19,6 @@
   "auth.loginPasswordPlaceholder": "Введите пароль",
   "auth.loginBtn": "Войти",
   "auth.regUsernamePlaceholder": "Придумайте имя",
-  "auth.regEmailLabel": "Email, необязательно",
-  "auth.regEmailPlaceholder": "your@email.com",
   "auth.regPasswordPlaceholder": "Не менее 8 символов",
   "auth.registerBtn": "Создать игрока",
   "auth.statWins": "Победы:",
@@ -147,7 +145,6 @@
   "opponent.cardCountOne": "Карт: {{n}}",
   "opponent.cardCountOther": "Карт: {{n}}",
 
-  "validation.emailInvalid": "Введите корректный email",
   "validation.usernameRequired": "Укажите имя пользователя",
   "validation.usernameMin": "Имя не короче 3 символов",
   "validation.usernameMax": "Имя не длиннее 20 символов",

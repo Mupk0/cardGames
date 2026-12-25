@@ -24,8 +24,21 @@ type recorder struct {
 	errors    []string
 	codes     []string
 	announced []string
-	updates   []string      // e.g. "id 2/1": 2 players in the lobby, 1 searching
+	updates   []string      // e.g. "id 2/1": 2 players online, 1 searching
 	delay     time.Duration // of an announcement
+	online    int
+}
+
+func (r *recorder) Count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.online
+}
+
+func (r *recorder) setOnline(n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.online = n
 }
 
 func (r *recorder) SendError(_ context.Context, _ string, err error) {
@@ -321,6 +334,7 @@ func TestLobbyUpdates(t *testing.T) {
 			}
 		}
 
+		r.setOnline(2)
 		s.Join(ctx, a)
 		s.Join(ctx, b)
 		if got := r.newUpdates(); len(got) != 0 {
@@ -333,16 +347,22 @@ func TestLobbyUpdates(t *testing.T) {
 		want("a repeats the request, only a gets a reply", a+" 2/1")
 		s.Join(ctx, b)
 		want("b has reconnected, a knows everything", b+" 2/1")
+		r.setOnline(3)
+		s.PlayerOnline()
+		want("c has returned to a game", a+" 3/1", b+" 3/1")
+		r.setOnline(2)
 		s.Drop(ctx, c)
-		want("a player in a game loses the connection")
+		want("c loses the connection", a+" 2/1", b+" 2/1")
 		s.SetReady(ctx, a, false)
 		s.SetReady(ctx, b, true)
 		want("the numbers are the same, but both expect a reply", a+" 2/1", b+" 2/1")
 		s.Leave(ctx, b)
-		want("b leaves", a+" 1/0")
+		want("b leaves the lobby, but stays connected", a+" 2/0")
+		r.setOnline(1)
 		s.Drop(ctx, b)
-		want("b has already left")
+		want("b disconnects", a+" 1/0")
 
+		r.setOnline(3)
 		s.Join(ctx, b)
 		s.Join(ctx, c)
 		want("three players", a+" 3/0", b+" 3/0", c+" 3/0")
@@ -351,6 +371,6 @@ func TestLobbyUpdates(t *testing.T) {
 		time.Sleep(updateDelay)
 		synctest.Wait()
 		r.newUpdates()
-		want("a and c play and need no updates", b+" 1/0")
+		want("a and c play and need no updates", b+" 3/0")
 	})
 }

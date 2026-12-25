@@ -92,8 +92,7 @@ func TestLobbyUpdatesReachOtherPlayers(t *testing.T) {
 	waitLobby(t, watcher, 2, 1)
 	send(t, player, `{"type":"set_ready","ready":false}`)
 	waitLobby(t, watcher, 2, 0)
-	send(t, player, `{"type":"leave_lobby"}`)
-	waitLobby(t, watcher, 1, 0)
+	send(t, player, `{"type":"leave_lobby"}`) // stays online
 
 	// Losing the connection stops the search as well.
 	send(t, player, `{"type":"set_ready","ready":true}`)

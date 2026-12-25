@@ -22,8 +22,6 @@ export async function register(page: Page, prefix = "e2e_"): Promise<string> {
   await page.locator("#openRegisterBtn").click();
   await page.locator("#regUsername").fill(username);
   await page.locator("#regPassword").fill(PASSWORD);
-  // The strength indicator moves the button down: a click before that would miss it.
-  await expect(page.locator("#regPasswordStrength")).toBeVisible();
   await page.locator("#registerBtn").click();
   await expect(page.locator("#currentUsername")).toHaveText(username);
   await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);

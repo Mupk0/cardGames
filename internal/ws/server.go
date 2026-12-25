@@ -83,6 +83,8 @@ func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repos
 	}
 	s.games = play.New(play.Config{
 		Repo: repo, Players: repo, Connections: s.hub, Tasks: s.tasks, TurnTimeout: cfg.TurnTimeout,
+		// The players are back in the lobby and see its numbers again
+		OnFinished: func(ctx context.Context, playerID string) { s.lobby.Join(ctx, playerID) },
 	})
 	s.lobby = lobby.New(lobby.Config{
 		Repo: repo, Connections: s.hub, Games: s.games, Tasks: s.tasks,

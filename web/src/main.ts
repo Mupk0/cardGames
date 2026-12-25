@@ -140,7 +140,7 @@ bindClick("closeResultBtn", () => {
 
 for (const [submit, ids] of [
   [login, ["loginUsername", "loginPassword"]],
-  [register, ["regUsername", "regPassword", "regEmail"]],
+  [register, ["regUsername", "regPassword"]],
 ] as const) {
   for (const id of ids) {
     document.getElementById(id)?.addEventListener("keypress", (e) => {

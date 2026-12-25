@@ -203,6 +203,16 @@ func TestPlayersMeetAndPlay(t *testing.T) {
 	if got := readState(t, conns[attacker]); got.GameID != states[attacker].GameID {
 		t.Errorf("game after reconnecting = %q", got.GameID)
 	}
+	// Players in a game are online too, but do not get the numbers.
+	watcher := dial(t, url, repo.AddUser(1500))
+	waitLobby(t, watcher, 3, 0)
+	send(t, conns[defender], `{"type":"get_user_info"}`)
+	readUntil(t, conns[defender], "user_info", func(m lobbyMessage) bool {
+		if m.Type == "lobby_update" {
+			t.Errorf("a player in a game received %+v", m)
+		}
+		return m.Type == "user_info"
+	})
 	send(t, conns[attacker], `{"type":"give_up"}`)
 	for _, id := range ids {
 		for {
@@ -215,16 +225,13 @@ func TestPlayersMeetAndPlay(t *testing.T) {
 		}
 	}
 
-	// Players who are not in the lobby do not hear about it.
-	waitLobby(t, dial(t, url, repo.AddUser(1500)), 1, 0)
+	// After the game they are in the lobby again.
 	for _, id := range ids {
-		send(t, conns[id], `{"type":"get_user_info"}`)
-		readUntil(t, conns[id], "user_info", func(m lobbyMessage) bool {
-			if m.Type == "lobby_update" {
-				t.Errorf("a player outside the lobby received %+v", m)
-			}
-			return m.Type == "user_info"
-		})
+		waitLobby(t, conns[id], 3, 0)
+	}
+	_ = watcher.Close()
+	for _, id := range ids {
+		waitLobby(t, conns[id], 2, 0)
 	}
 }
 

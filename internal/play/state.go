@@ -173,6 +173,11 @@ func (s *Service) finishGame(ctx context.Context, gm *db.GameModel, loserID, rea
 	if err == nil {
 		telemetry.GamesFinished.Inc()
 		util.LogInfoContext(ctx, "Game finished", "game_id", gm.ID, "loser_id", loserID, "reason", reason)
+		for _, p := range gm.Players {
+			if s.onFinished != nil && s.conns.IsConnected(p.ID) {
+				s.onFinished(ctx, p.ID)
+			}
+		}
 	}
 	if err == nil || errors.Is(err, db.ErrGameFinished) {
 		s.clearGameState(gm.ID)

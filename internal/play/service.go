@@ -48,6 +48,9 @@ type Config struct {
 	Connections Connections
 	Tasks       *tasks.Group
 	TurnTimeout time.Duration
+	// OnFinished is called for every connected player of a finished game before they learn about its end, so
+	// that it cannot undo what they do next. Optional.
+	OnFinished func(ctx context.Context, playerID string)
 }
 
 // Service executes players' actions. All actions of one game run strictly one after another.
@@ -57,6 +60,7 @@ type Service struct {
 	conns       Connections
 	tasks       *tasks.Group
 	turnTimeout time.Duration
+	onFinished  func(ctx context.Context, playerID string)
 
 	// states is the in-memory state of games by game ID
 	states struct {
@@ -86,6 +90,7 @@ func New(cfg Config) *Service {
 		conns:        cfg.Connections,
 		tasks:        cfg.Tasks,
 		turnTimeout:  cfg.TurnTimeout,
+		onFinished:   cfg.OnFinished,
 		timeoutSlots: make(chan struct{}, 8),
 	}
 	s.states.byID = make(map[string]*GameState)

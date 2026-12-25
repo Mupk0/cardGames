@@ -3,7 +3,7 @@ import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, r
 
 async function expectEmptyForms(page: Page): Promise<void> {
   const values = await page.locator("#authSection input").evaluateAll((all) => all.map((i) => (i as HTMLInputElement).value));
-  expect(values).toEqual(["", "", "", "", ""]);
+  expect(values).toEqual(["", "", "", ""]);
 }
 
 // Otherwise the games of all the tests stay open until the end and slow the browser down
@@ -580,10 +580,19 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
 
   await page.locator("#openRegisterBtn").click();
   await fits("registration");
+  // What appears under the password does not move the button
+  const top = () => page.locator("#registerBtn").evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
   await page.locator("#regPassword").fill("abc");
-  await page.locator("#regEmail").fill("x");
+  await expect(page.locator("#regPasswordError")).toBeVisible();
+  expect(await top()).toBe(before);
+  await page.locator("#regPassword").fill(PASSWORD);
+  await expect(page.locator("#regPasswordStrength")).toBeVisible();
+  expect(await top()).toBe(before);
+
+  await page.locator("#regPassword").fill("abc");
   await page.locator("#registerBtn").click();
-  await expect(page.locator("#regEmailError")).toBeVisible();
+  await expect(page.locator("#regUsernameError")).toBeVisible();
   await fits("registration with errors");
   await page.locator("#regPassword").fill(PASSWORD);
   await expect(page.locator("#regPasswordStrength")).toBeVisible();

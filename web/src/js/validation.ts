@@ -11,24 +11,6 @@ export interface PasswordStrength {
 }
 
 /**
- * Validates email format
- * @param {string} email - Email to validate
- * @returns {object} Validation result with isValid and message
- */
-export function validateEmail(email: string) {
-    if (!email || email.trim() === '') {
-        return { isValid: true, message: '' }; // Email is optional
-    }
-    
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-        return { isValid: false, message: t("validation.emailInvalid") };
-    }
-    
-    return { isValid: true, message: '' };
-}
-
-/**
  * Validates username
  * @param {string} username - Username to validate
  * @returns {object} Validation result with isValid and message
@@ -262,15 +244,12 @@ export function validateLoginForm() {
  */
 export function validateRegisterForm() {
     const username = inputValue("regUsername").trim();
-    const email = inputValue("regEmail").trim();
     const password = inputValue("regPassword");
     
     const usernameValidation = validateUsername(username);
-    const emailValidation = validateEmail(email);
     const passwordValidation = validatePassword(password);
     
     showFieldError('regUsername', usernameValidation.message);
-    showFieldError('regEmail', emailValidation.message);
     showFieldError('regPassword', passwordValidation.message);
     
     // Update password strength indicator
@@ -281,10 +260,9 @@ export function validateRegisterForm() {
     }
     
     return {
-        isValid: usernameValidation.isValid && emailValidation.isValid && passwordValidation.isValid,
+        isValid: usernameValidation.isValid && passwordValidation.isValid,
         errors: {
             username: usernameValidation.message,
-            email: emailValidation.message,
             password: passwordValidation.message
         }
     };

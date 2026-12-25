@@ -19,8 +19,6 @@
   "auth.loginPasswordPlaceholder": "Enter password",
   "auth.loginBtn": "Login",
   "auth.regUsernamePlaceholder": "Choose a name",
-  "auth.regEmailLabel": "Email, optional",
-  "auth.regEmailPlaceholder": "your@email.com",
   "auth.regPasswordPlaceholder": "Min 8 characters",
   "auth.registerBtn": "Create player",
   "auth.statWins": "Wins:",
@@ -147,7 +145,6 @@
   "opponent.cardCountOne": "{{n}} card",
   "opponent.cardCountOther": "{{n}} cards",
 
-  "validation.emailInvalid": "Please enter a valid email address",
   "validation.usernameRequired": "Username is required",
   "validation.usernameMin": "Username must be at least 3 characters",
   "validation.usernameMax": "Username must be less than 20 characters",

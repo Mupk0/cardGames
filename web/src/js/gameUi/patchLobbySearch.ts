@@ -1,6 +1,6 @@
 import { t } from "../../i18n/i18n";
 
-/** Shows how many players are in the lobby, or how many of them look for an opponent. */
+/** Shows how many players are in online, or how many of them look for an opponent. */
 export function patchLobbySearchStatus(online: number, searching: number): void {
   const searchStatusEl = document.getElementById("searchStatus");
   if (!searchStatusEl) return;

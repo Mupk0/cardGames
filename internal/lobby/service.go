@@ -28,6 +28,8 @@ type LobbyRepository interface {
 type Connections interface {
 	SendError(ctx context.Context, playerID string, err error)
 	Send(ctx context.Context, playerID string, msg any)
+	// Count returns how many players are connected, whether in the lobby or in a game.
+	Count() int
 }
 
 // Games notifies players about the games started for them.
@@ -64,7 +66,7 @@ func New(cfg Config) *Service {
 	return &Service{repo: cfg.Repo, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks}
 }
 
-// update tells the players in the lobby how many of them there are and how many look for an opponent.
+// update tells the players in the lobby how many players are connected and how many look for an opponent.
 type update struct {
 	Type      string `json:"type"`
 	Online    int    `json:"online"`
@@ -82,6 +84,9 @@ func (s *Service) Join(ctx context.Context, playerID string) {
 	s.scheduleUpdate()
 	s.startMatchesSoon()
 }
+
+// PlayerOnline tells the lobby about a connected player who goes straight to their game.
+func (s *Service) PlayerOnline() { s.scheduleUpdate() }
 
 // SetReady processes a player's ready status update: true starts the search for an opponent.
 func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
@@ -154,7 +159,7 @@ func (s *Service) scheduleUpdate() {
 	})
 }
 
-// sendUpdate tells the players in the lobby how many they are, unless they know it already. Players in a game
+// sendUpdate sends the numbers to the players in the lobby, unless they know them already. Players in a game
 // are not in the lobby and do not see it.
 func (s *Service) sendUpdate(ctx context.Context) {
 	s.updateMutex.Lock()
@@ -164,7 +169,7 @@ func (s *Service) sendUpdate(ctx context.Context) {
 		util.LogWarnContext(ctx, "Error loading the lobby for lobby_update", "error", err)
 		return
 	}
-	current := update{Type: "lobby_update", Online: len(entries)}
+	current := update{Type: "lobby_update", Online: s.conns.Count()}
 	for _, e := range entries {
 		if e.Ready {
 			current.Searching++
