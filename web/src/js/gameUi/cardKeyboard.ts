@@ -111,7 +111,7 @@ export function chooseAttackCard(card: string, attackCards: string[], onChoice: 
       el.onclick = null;
       el.onkeydown = null;
     }
-    focusHand();
+    focusHand(card);
   };
   cancelChoice = finish;
 

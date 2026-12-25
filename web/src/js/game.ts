@@ -72,6 +72,19 @@ export function attackWouldExceedDefenderHandSize(opts: {
     return totalAttackCards > opts.defenderHandSize;
 }
 
+const ALL_CARDS = 52;
+
+/** Pure: the server does not send the number, but every other card is in the deck, on the table or in a hand. */
+export function countDiscarded(
+    players: readonly { hand_size?: number }[],
+    tableCards: Record<string, string | null | undefined>,
+    deckSize: number
+): number {
+    const inHands = players.reduce((sum, p) => sum + (p.hand_size ?? 0), 0);
+    const onTable = Object.entries(tableCards).flat().filter(Boolean).length;
+    return Math.max(0, ALL_CARDS - deckSize - inHands - onTable);
+}
+
 const updateGameStateInternal = (data: ServerGameStatePayload) => {
     // Update finished status
     if (data.finished !== undefined) {
@@ -162,6 +175,9 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         hideBeatenCards(); // the next attack has begun
     }
     if (data.players) state.gameState.players = data.players;
+    if (data.players && data.table_cards && data.deck_size !== undefined) {
+        state.gameState.discardSize = countDiscarded(data.players, data.table_cards, data.deck_size);
+    }
     if (data.winner !== undefined) state.gameState.winner = data.winner;
     
     // Update elapsed time and set game start time for client-side timer

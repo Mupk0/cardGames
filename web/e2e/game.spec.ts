@@ -137,6 +137,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await expect(attacker.locator("#tableCards .defend-card-overlay")).toBeVisible();
     for (const page of pages) {
       await expect(page.locator("#tableCards .table-card-pair")).toHaveCount(0);
+      await expect(page.locator("#tableCards .discard")).toHaveAccessibleName("Discarded: 2");
     }
     expect((await byRole(pages))[0]).toBe(defender);
   }
@@ -275,6 +276,23 @@ test("the whole game fits on the screen and can be played from the keyboard", as
     await expect(page.locator("#hand")).toBeInViewport({ ratio: 1 });
     await expect(page.locator("#currentPlayer")).toBeInViewport({ ratio: 1 });
   }
+  // The table takes the whole height, with nothing to scroll
+  for (const [width, height] of [[1920, 1080], [1280, 650], [768, 1024], [375, 667], [1280, 720]]) {
+    await pages[0].setViewportSize({ width, height });
+    const size = await pages[0].evaluate(() => ({
+      page: document.documentElement.scrollHeight,
+      table: document.getElementById("gameSection")!.getBoundingClientRect().bottom,
+    }));
+    expect(size.page, `${width}x${height}`).toBeLessThanOrEqual(height);
+    expect(size.table, `${width}x${height}`).toBeGreaterThan(height - 60);
+  }
+  // A short hand takes one row, however wide the phone is
+  for (let width = 320; width <= 430; width += 5) {
+    await pages[0].setViewportSize({ width, height: 700 });
+    const tops = await pages[0].locator("#hand .card").evaluateAll((all) => all.map((el) => (el as HTMLElement).offsetTop));
+    expect(new Set(tops).size, `${width}px`).toBe(1);
+  }
+  await pages[0].setViewportSize({ width: 1280, height: 720 });
 
   const [attacker, defender] = await byRole(pages);
   const cards = attacker.locator("#hand .card");
@@ -489,7 +507,7 @@ test("cards fly between the deck, the table and the hands", async ({ browser }) 
       Object.assign(window, { flights });
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (keyframes, options) {
-        if (keyframes && "translate" in keyframes) {
+        if (keyframes && "scale" in keyframes) {
           const places = { "#hand": "to the hand", ".opponent-hand": "to the opponent", "#tableCards": "to the table" };
           const place = Object.entries(places).find(([selector]) => this.closest(selector));
           flights.push(place ? place[1] : "from the table");

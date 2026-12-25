@@ -8,6 +8,7 @@ function slice(over: Partial<GameStateShape>): GameStateShape {
     hand: [],
     round: 0,
     deckSize: 0,
+    discardSize: 0,
     currentPlayer: null,
     attackerId: null,
     defenderId: null,

@@ -14,13 +14,24 @@ export const NotificationType = {
     INFO: 'info'
 };
 
-// Icons for each notification type
+// Icons for each notification type: paths in a square of 24
 const ICONS = {
-    [NotificationType.SUCCESS]: '✅',
-    [NotificationType.ERROR]: '❌',
-    [NotificationType.WARNING]: '⚠️',
-    [NotificationType.INFO]: 'ℹ️'
+    [NotificationType.SUCCESS]: 'M4 13l5 5L20 7',
+    [NotificationType.ERROR]: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M9 9l6 6M15 9l-6 6',
+    [NotificationType.WARNING]: 'M12 3L2 20h20zM12 10v4M12 17v.1',
+    [NotificationType.INFO]: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5M12 8v.1'
 };
+
+function createIcon(type: string): SVGSVGElement {
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('class', 'icon');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(icon.namespaceURI, 'path');
+    path.setAttribute('d', ICONS[type] || ICONS[NotificationType.INFO]);
+    icon.append(path);
+    return icon;
+}
 
 /**
  * Creates the toast container if it doesn't exist
@@ -49,11 +60,6 @@ function createToast(message: string, type = NotificationType.INFO) {
     toast.setAttribute('aria-live', type === NotificationType.ERROR ? 'assertive' : 'polite');
     
     // Toast content
-    const icon = document.createElement('span');
-    icon.className = 'toast-icon';
-    icon.textContent = ICONS[type] || ICONS[NotificationType.INFO];
-    icon.setAttribute('aria-hidden', 'true');
-    
     const messageEl = document.createElement('span');
     messageEl.className = 'toast-message';
     messageEl.textContent = message;
@@ -64,7 +70,7 @@ function createToast(message: string, type = NotificationType.INFO) {
     closeBtn.setAttribute("aria-label", t("notify.closeAria"));
     closeBtn.onclick = () => dismissToast(toast);
     
-    toast.appendChild(icon);
+    toast.appendChild(createIcon(type));
     toast.appendChild(messageEl);
     toast.appendChild(closeBtn);
 

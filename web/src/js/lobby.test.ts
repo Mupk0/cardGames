@@ -98,6 +98,7 @@ describe("search for an opponent", () => {
     vi.stubGlobal("document", {
       getElementById: () => ({ appendChild: () => {} }),
       querySelector: () => null,
+      createElementNS: () => ({ setAttribute: () => {}, append: () => {} }),
       createElement: () => ({ setAttribute: () => {}, appendChild: () => {}, classList: { add() {}, remove() {} } }),
     });
     toggleSearch();

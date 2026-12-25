@@ -71,6 +71,7 @@
   "game.handEmpty": "No cards",
   "game.round": "Round {{n}}",
   "game.deckCards": "{{n}} cards",
+  "game.discarded": "Discarded: {{n}}",
   "game.currentPlayerYou": "Your turn",
   "game.waiting": "Waiting...",
   "game.turnOf": "Turn: {{name}}",

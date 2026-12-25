@@ -83,6 +83,9 @@ const renderGameInternal = () => {
     trumpCard: gs.trumpCard,
     trumpSuit: gs.trumpSuit,
     deckSize: gs.deckSize,
+    // The beaten cards are still in sight
+    discardSize:
+      gs.discardSize - (gs.showBeatenCards ? Object.entries(gs.beatenCardsSnapshot ?? {}).flat().length : 0),
     showBeatenCards: gs.showBeatenCards,
     playerId: state.playerId,
     defenderId: gs.defenderId,

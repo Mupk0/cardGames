@@ -13,10 +13,13 @@
     --back: #8f2433;
     --back-line: #f0d9b8;
 }
-@media (min-width: 900px) and (min-height: 700px) {
+/* As large as the height of the window allows: 316px is everything around the cards, and all the rows of
+   cards together are 2.85 cards high */
+@media (min-width: 900px) and (min-height: 641px) {
     :root {
-        --card-width: 84px;
-        --card-height: 120px;
+        --card-height: clamp(100px, calc((100dvh - 316px) / 2.85), 190px);
+        --card-width: calc(var(--card-height) * 0.7);
+        --opponent-card-height: calc(var(--card-height) * 0.48);
     }
 }
 @media (max-width: 600px), (max-height: 640px) {
@@ -121,10 +124,25 @@
     pointer-events: none;
 }
 
-/* ---- Layout ---- */
+/* ---- Layout: the table takes the whole screen, and the middle of it what is left by the players ---- */
+.container:has(> .game-section:not(.hidden)) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 2 * var(--spacing-sm));
+    margin-bottom: calc(var(--spacing-sm) - var(--spacing-xl)); /* the padding of the page */
+}
+.game-section:not(.hidden) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+}
+#tableCardsContainer:not(.hidden) {
+    display: flex;
+    flex: 1;
+}
 .game-section {
     position: relative;
-    margin-bottom: var(--spacing-lg);
+    margin-bottom: var(--spacing-sm);
     padding: var(--spacing-md) var(--spacing-lg);
     color: var(--on-felt);
     background: var(--felt);
@@ -193,8 +211,8 @@
     }
 }
 .opponent-hand {
-    --card-width: 40px;
-    --card-height: 58px;
+    --card-height: var(--opponent-card-height, 58px);
+    --card-width: calc(var(--card-height) * 0.7);
     display: flex;
     flex: 1;
     justify-content: center;
@@ -256,11 +274,13 @@
 /* ---- Table ---- */
 .table-cards {
     display: flex;
+    flex: 1;
+    min-width: 0;
     align-items: center;
     /* Covers a beaten pair, so that the hand stays in place */
     min-height: calc(var(--card-height) * 1.35 + 24px);
     margin: var(--spacing-sm) 0;
-    background: radial-gradient(closest-side, var(--felt-light) 98%, transparent) no-repeat 60% 50% / 72% 100%;
+    background: radial-gradient(closest-side, var(--felt-light) 98%, transparent) no-repeat 50% 50% / 72% 100%;
 }
 .deck {
     position: relative;
@@ -308,6 +328,26 @@
 .deck-suit--red {
     color: #ff8f88;
 }
+/* Beaten cards. The place is kept from the beginning, so that the attack stays in the middle */
+.discard {
+    position: relative;
+    flex: none;
+    width: calc(var(--card-height) * 1.2);
+    height: calc(var(--card-height) * 1.1);
+    margin-left: auto;
+}
+.discard .card {
+    position: absolute;
+    top: 5%;
+    left: calc(50% - var(--card-width) / 2);
+    transform: translate(var(--x), var(--y)) rotate(var(--turn));
+}
+.discard .card:nth-child(1) { --x: 4%; --y: 3%; --turn: -14deg; }
+.discard .card:nth-child(2) { --x: -8%; --y: -2%; --turn: 9deg; }
+.discard .card:nth-child(3) { --x: 9%; --y: -4%; --turn: 24deg; }
+.discard .card:nth-child(4) { --x: -4%; --y: 4%; --turn: -28deg; }
+.discard .card:nth-child(5) { --x: 6%; --y: 1%; --turn: 4deg; }
+.discard .card:nth-child(6) { --x: -2%; --y: -3%; --turn: -8deg; }
 .board-cards-row {
     display: flex;
     flex: 1;
@@ -367,7 +407,8 @@
 
 /* ---- Hand: a fan in one row. The cards overlap as much as needed; --gaps, --d etc. come from fan.ts ---- */
 .hand {
-    --step: min(var(--card-width) + 6px, (100% - var(--card-width)) / var(--gaps, 1));
+    /* The last value: all the cards together are not wider than the row, or one would wrap */
+    --step: min(var(--card-width) + 6px, (100% - var(--card-width)) / var(--gaps, 1), 100% / (var(--gaps, 1) + 1));
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -553,8 +594,12 @@
         border-radius: 20px;
     }
     .opponent-hand {
-        --card-width: 30px;
         --card-height: 44px;
+    }
+    /* Leaves room for two pairs in a row */
+    .discard {
+        --card-height: 44px;
+        --card-width: 31px;
     }
     .opponent-text {
         max-width: 8em;

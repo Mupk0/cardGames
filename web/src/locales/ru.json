@@ -71,6 +71,7 @@
   "game.handEmpty": "Нет карт",
   "game.round": "Раунд {{n}}",
   "game.deckCards": "{{n}} карт",
+  "game.discarded": "В отбое: {{n}}",
   "game.currentPlayerYou": "Ваш ход",
   "game.waiting": "Ожидание...",
   "game.turnOf": "Ход: {{name}}",

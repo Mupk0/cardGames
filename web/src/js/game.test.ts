@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countDiscarded,
   attackWouldExceedDefenderHandSize,
   computePlayTurnFlags,
   listUndefendedAttackCards,
@@ -122,5 +123,13 @@ describe("attackWouldExceedDefenderHandSize", () => {
         defenderHandSize: 1,
       })
     ).toBe(true);
+  });
+});
+
+describe("countDiscarded", () => {
+  it("counts the cards that are nowhere else", () => {
+    const players = [{ hand_size: 5 }, { hand_size: 4 }];
+    expect(countDiscarded([{ hand_size: 5 }, { hand_size: 5 }], {}, 42)).toBe(0);
+    expect(countDiscarded(players, { "7H": "8H", "7C": "" }, 30)).toBe(10);
   });
 });

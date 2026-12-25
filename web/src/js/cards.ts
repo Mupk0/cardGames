@@ -20,6 +20,17 @@ export function parseCard(cardString: string): { value: string; suit: string } {
     return { value, suit };
 }
 
+const SUIT_ORDER = ["S", "H", "C", "D"]; // red and black in turn
+
+/** For the hand: by suit and rank, with the trumps at the right edge. Does not change the original. */
+export function sortCards(cards: string[], trumpSuit: string | null): string[] {
+    const key = (card: string) => {
+        const { value, suit } = parseCard(card);
+        return (suit === trumpSuit ? SUIT_ORDER.length : SUIT_ORDER.indexOf(suit)) * 100 + (CardValueOrder[value] ?? 0);
+    };
+    return [...cards].sort((a, b) => key(a) - key(b));
+}
+
 export function getSuitSymbol(suit: string): string {
     const suits: Record<string, string> = {
         'S': '♠', // Spades

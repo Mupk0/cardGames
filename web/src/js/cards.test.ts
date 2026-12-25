@@ -6,7 +6,7 @@ import {
   formatCardValue,
   getSuitColor,
   getSuitSymbol,
-  parseCard,
+  parseCard, sortCards,
 } from "./cards";
 
 describe("parseCard", () => {
@@ -99,5 +99,14 @@ describe("canBeatAnyAttackCard", () => {
   it("is true if the card beats any undefended attack", () => {
     expect(canBeatAnyAttackCard("KH", ["7S", "QD"], "H")).toBe(true);
     expect(canBeatAnyAttackCard("3S", ["AS"], null)).toBe(false);
+  });
+});
+
+describe("sortCards", () => {
+  it("sorts by suit and rank, the trumps last", () => {
+    const hand = ["10H", "2C", "AS", "9H", "JC", "KD", "3S"];
+    expect(sortCards(hand, "C")).toEqual(["3S", "AS", "9H", "10H", "KD", "2C", "JC"]);
+    expect(sortCards(hand, null)).toEqual(["3S", "AS", "9H", "10H", "2C", "JC", "KD"]);
+    expect(hand[0]).toBe("10H");
   });
 });

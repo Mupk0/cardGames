@@ -6,6 +6,7 @@ import { createFaceDownCardElement } from "../cards";
 
 const FLIGHT_MS = 450;
 const STEP_MS = 80;
+const SLIDE_MS = 250;
 const EASING = "cubic-bezier(0.3, 0.7, 0.3, 1)";
 
 interface Place { x: number; y: number; width: number }
@@ -184,6 +185,14 @@ function arrive(el: HTMLElement, from: Place, delay: number): void {
   );
 }
 
+/** Cards that stay in the hand make room for the others. */
+function slide(el: HTMLElement, from: Place): void {
+  const to = placeOf(el);
+  const [x, y] = [from.x - to.x, from.y - to.y];
+  if (Math.abs(x) < 1 && Math.abs(y) < 1) return;
+  el.animate({ translate: [`${x}px ${y}px`, "0 0"] }, { duration: SLIDE_MS, easing: EASING });
+}
+
 /** Shows the back of the card and turns it up, or the other way round. */
 function turn(el: HTMLElement, faceUp: boolean, delay: number): void {
   // Not a .card: it must not be counted as one
@@ -229,6 +238,8 @@ export function withCardMotion(game: { gameId: string | null }, rebuild: () => v
   const tilts = new Map<string, string>();
   before?.table.forEach((card) => tilts.set(card, getComputedStyle(before.elements.get(card)!).transform));
 
+  const pileBefore = cards("#tableCards .discard .card").length;
+
   rebuild();
   takenArriveAt = null;
 
@@ -249,6 +260,9 @@ export function withCardMotion(game: { gameId: string | null }, rebuild: () => v
     ...after.selected.filter((card) => before.selected.includes(card)),
   ];
   resumeFlights(new Map(stayed.map((card) => [card, after.elements.get(card)!])));
+  for (const card of after.hand) {
+    if (before.hand.includes(card) && !flights.has(card)) slide(after.elements.get(card)!, before.places.get(card)!);
+  }
   const now = performance.now();
   plan.returned.forEach((card, i) =>
     fly(card, after.elements.get(card)!, { from: before.places.get(card)!, startAt: now + i * STEP_MS, faceDown: false })
@@ -266,16 +280,23 @@ export function withCardMotion(game: { gameId: string | null }, rebuild: () => v
   const opponent = opponentPlace();
   if (opponent) moveOpponentCards(before, after, plan.played, opponent);
 
-  const area = document.getElementById("tableCards")!.getBoundingClientRect();
+  const pile = document.querySelector<HTMLElement>("#tableCards .discard")!;
+  const pileCard = pile.querySelector<HTMLElement>(".card:last-child");
   const gone = [...plan.discarded, ...plan.taken];
   gone.forEach((card, i) => {
     const from = before.places.get(card)!;
     const toOpponent = plan.taken.length > 0 && opponent;
     const to = toOpponent
       ? opponent
-      : { x: area.right - from.width / 2, y: area.top + area.height / 2, width: from.width * 0.7 };
+      : { ...placeOf(pile), width: pileCard?.offsetWidth ?? from.width };
     leave(before.elements.get(card)!, tilts.get(card)!, from, to, i * STEP_MS, !toOpponent);
   });
+  // The pile grows when the cards reach it
+  if (plan.discarded.length > 0) {
+    cards("#tableCards .discard .card")
+      .slice(pileBefore)
+      .forEach((el, i) => el.animate({ opacity: [0, 1] }, { duration: 100, delay: FLIGHT_MS * 0.8 + i * STEP_MS, fill: "backwards" }));
+  }
   if (plan.taken.length > 0) takenArriveAt = FLIGHT_MS * 0.8;
 }
 

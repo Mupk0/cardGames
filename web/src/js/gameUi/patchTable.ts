@@ -47,6 +47,21 @@ function createDeck(trumpCard: string | null, trumpSuit: string | null, deckSize
   return deck;
 }
 
+const PILE_MAX = 6;
+
+/** The beaten cards, thrown together face down. */
+function createDiscard(size: number): HTMLDivElement {
+  const pile = document.createElement("div");
+  pile.className = "discard";
+  for (let i = 0; i < Math.min(PILE_MAX, size); i++) pile.appendChild(createFaceDownCardElement());
+  if (size > 0) {
+    pile.title = t("game.discarded", { n: size });
+    pile.setAttribute("role", "img");
+    pile.setAttribute("aria-label", pile.title);
+  }
+  return pile;
+}
+
 /** Lets the defender drop a card anywhere on the pair. */
 function acceptDrop(pair: HTMLElement, attackCard: CardCode): void {
   pair.addEventListener("dragover", (e) => {
@@ -72,6 +87,7 @@ export interface GameTablePatchSlice {
   trumpCard: string | null;
   trumpSuit: string | null;
   deckSize: number;
+  discardSize: number;
   showBeatenCards: boolean;
   playerId: string;
   defenderId: string | null;
@@ -134,4 +150,6 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
     });
     tableCardsEl.appendChild(row);
   }
+
+  tableCardsEl.appendChild(createDiscard(slice.discardSize));
 }

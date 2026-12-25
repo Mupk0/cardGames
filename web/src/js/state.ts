@@ -7,6 +7,8 @@ export interface GameStateShape {
   hand: CardCode[];
   round: number;
   deckSize: number;
+  /** Cards out of the game */
+  discardSize: number;
   currentPlayer: string | null;
   attackerId: string | null;
   defenderId: string | null;
@@ -59,6 +61,7 @@ function emptyGameState(): GameStateShape {
     hand: [],
     round: 0,
     deckSize: 0,
+    discardSize: 0,
     currentPlayer: null,
     attackerId: null,
     defenderId: null,

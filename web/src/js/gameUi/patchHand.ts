@@ -4,6 +4,7 @@ import {
   canBeatAnyAttackCard,
   createCardElement,
   parseCard,
+  sortCards,
 } from "../cards";
 import { makeCardDraggable } from "../dragDrop";
 import { showWarning } from "../notifications";
@@ -41,7 +42,7 @@ function rebuildHand(slice: GameHandPatchSlice): void {
   }
 
   const cards: HTMLElement[] = [];
-  slice.hand.forEach((card) => {
+  sortCards(slice.hand, slice.trumpSuit).forEach((card) => {
     if (slice.pendingAttacks && slice.pendingAttacks.includes(card)) {
       return;
     }
