@@ -21,6 +21,8 @@
 
 - **Refresh-токен в cookie**: с `use_cookie: true` токен приходит только в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api`, при `HTTPS_ONLY` ещё и `Secure`; **`COOKIE_SAMESITE`** меняет `SameSite`, если клиент на другом сайте). Запросы с cookie принимаются только с `Content-Type: application/json`, поэтому чужой сайт не может отправить их без разрешения CORS — `internal/auth/session_response.go`.
 - **`POST /api/logout`** завершает сессию: отзывает refresh-токен и access JWT, удаляет cookie.
+- **Формы входа и регистрации** очищаются после входа и выхода: пароль не достаётся следующему человеку за компьютером — `web/src/js/auth.ts`.
+- **Лишнее не публикуется**: в production нет Swagger UI, сервер не показывает список файлов, сборка клиента не содержит карт кода и отладочных сообщений консоли, `user_info` не содержит email.
 - **Журнал в клиенте** выводит сообщения как текст (`web/src/js/utils.ts`).
 
 ### Пароли и вход
@@ -75,7 +77,7 @@
 
 ## Документация и спека
 
-- OpenAPI / Swagger UI: **`GET /swagger/`**, генерация: **`make swagger`** (`swagger/swagger.json` и др.).
+- OpenAPI / Swagger UI: **`GET /swagger/`** (в production выключен), генерация: **`make swagger`** (`swagger/swagger.json` и др.).
 
 ## Проверки вручную (примеры)
 

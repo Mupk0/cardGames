@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 const backend = "http://127.0.0.1:8080";
 const backendWs = "ws://127.0.0.1:8080";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       "@wsproto": fileURLToPath(new URL("./src/wsproto/index.ts", import.meta.url)),
@@ -14,8 +14,12 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    sourcemap: true,
+    // The server publishes everything in dist: a map would show the sources. To read the stack of a client
+    // error, build the same commit with `npx vite build --sourcemap --outDir <a folder outside dist>`.
+    sourcemap: false,
   },
+  // Messages for developers do not get into the build. Warnings and errors do.
+  esbuild: command === "build" ? { pure: ["console.log", "console.debug"] } : {},
   server: {
     port: 5173,
     proxy: {
@@ -25,4 +29,4 @@ export default defineConfig({
       "/swagger": { target: backend, changeOrigin: true },
     },
   },
-});
+}));

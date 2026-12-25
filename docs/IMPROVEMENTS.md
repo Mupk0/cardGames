@@ -172,6 +172,6 @@
 - Ошибки сервера передаются с кодом и параметрами (`internal/apperr`), клиент показывает их на языке пользователя. Тест проверяет, что у каждого кода есть оба перевода.
 - Непредвиденные ошибки клиента попадают в лог сервера и метрику без сторонних сервисов и личных данных (`CLIENT_ERROR_REPORTS`).
 - **`X-Request-ID`**, graceful shutdown, structured logging (`slog` через `internal/util/logger.go`).
-- OpenAPI: **`/swagger/`**, генерация `make swagger`.
+- OpenAPI: **`/swagger/`** (в production выключен), генерация `make swagger`.
 - Подготовленные запросы БД, read-кэши, батчи где применимо.
 - **Миграции БД:** [golang-migrate](https://github.com/golang-migrate/migrate), версия в `schema_migrations`, файлы в `migrations/*.up.sql` (см. `README.md`).

@@ -136,7 +136,9 @@ func main() {
 	mux := http.NewServeMux()
 
 	// OpenAPI/Swagger UI (generated spec: swagger/swagger.json)
-	mux.Handle("/swagger/", httpSwagger.WrapHandler)
+	if cfg.SwaggerUI {
+		mux.Handle("/swagger/", httpSwagger.WrapHandler)
+	}
 
 	// Health checks
 	ready := readyHandler(database.Conn().PingContext)
@@ -273,6 +275,11 @@ func staticHandler(dir string) http.Handler {
 	if st, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !st.IsDir() {
 		files := http.FileServer(http.Dir(dir))
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// FileServer would list the files of a directory
+			if r.URL.Path != "/" && strings.HasSuffix(r.URL.Path, "/") {
+				http.NotFound(w, r)
+				return
+			}
 			// The names of the assets change together with their contents. The page must always be fresh:
 			// an old one refers to assets that are gone after an update. (404 removes the header.)
 			if strings.HasPrefix(r.URL.Path, "/assets/") {

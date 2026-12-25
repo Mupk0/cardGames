@@ -249,6 +249,9 @@ func TestQueries(t *testing.T) {
 			if strings.Contains(string(raw), "lobby_update") {
 				continue
 			}
+			if strings.Contains(string(raw), `"email"`) {
+				t.Errorf("%s: the client does not need the email: %s", request, raw)
+			}
 			if !strings.Contains(string(raw), want) {
 				t.Errorf("%s: reply %s, want %q", request, raw, want)
 			}

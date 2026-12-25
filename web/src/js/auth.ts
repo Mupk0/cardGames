@@ -147,6 +147,7 @@ export async function register() {
                 session.save();
                 scheduleAccessTokenRefresh();
                 updateAuthUI(true);
+                clearAuthForms();
                 log(t("journal.registered"));
                 showSuccess(t("auth.registerSuccess"));
                 scheduleSocketConnect();
@@ -189,6 +190,7 @@ export async function login() {
                 session.save();
                 scheduleAccessTokenRefresh();
                 updateAuthUI(true);
+                clearAuthForms();
                 log(t("journal.loggedIn"));
                 showSuccess(t("auth.loginSuccess"));
                 scheduleSocketConnect();
@@ -257,12 +259,22 @@ export function logout(isExpired = false) {
     session.clear();
     syncConnectionBadge();
     updateAuthUI(false);
+    clearAuthForms();
     log(t("journal.loggedOut"));
     
     // Show appropriate message based on logout reason
     if (isExpired) {
         showWarning(t("auth.sessionExpired"));
     }
+}
+
+/** Forgets what was typed: the next person at this computer must not find the password or the email. */
+function clearAuthForms(): void {
+    for (const id of ["loginUsername", "loginPassword", "regUsername", "regPassword", "regEmail"]) {
+        const field = document.getElementById(id) as HTMLInputElement | null;
+        if (field) field.value = "";
+    }
+    clearValidationErrors();
 }
 
 /** Switches between the forms for signing in and for a new player. */

@@ -1,5 +1,10 @@
-import { expect, test, type WebSocketRoute } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { askToGiveUp, byRole, choose, giveUp, openClient, PASSWORD, register, startGame } from "./players";
+
+async function expectEmptyForms(page: Page): Promise<void> {
+  const values = await page.locator("#authSection input").evaluateAll((all) => all.map((i) => (i as HTMLInputElement).value));
+  expect(values).toEqual(["", "", "", "", ""]);
+}
 
 // Otherwise the games of all the tests stay open until the end and slow the browser down
 test.afterEach(async ({ browser }) => {
@@ -26,6 +31,7 @@ test("register, log out and log in", async ({ browser }) => {
   for (const id of ["connectionStatus", "userInfo", "lobbySection"]) {
     await expect(page.locator(`#${id}`)).toBeHidden(); // they are for players only
   }
+  await expectEmptyForms(page); // the next person at this computer must not find the password
   await page.locator("#loginUsername").fill(username);
   await page.locator("#loginPassword").fill("wrong-password");
   await page.locator("#loginBtn").click();
@@ -36,6 +42,27 @@ test("register, log out and log in", async ({ browser }) => {
   await page.locator("#loginBtn").click();
   await expect(page.locator("#currentUsername")).toHaveText(username);
   await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectEmptyForms(page);
+  await choose(page, "logout");
+  await expect(page.locator("#loginForm")).toBeVisible();
+  await expectEmptyForms(page);
+  await expect(page.locator(".field-error:visible")).toHaveCount(0);
+});
+
+test("the build does not publish its sources, a list of files or messages for developers", async ({ browser }) => {
+  const [page] = await startGame(browser);
+  const consoleMessages: string[] = [];
+  page.on("console", (m) => consoleMessages.push(`${m.type()}: ${m.text()}`));
+  await page.reload(); // returns to the game
+  await expect(page.locator("#hand .card")).toHaveCount(5);
+  expect(consoleMessages.filter((m) => /^(log|debug)/.test(m))).toEqual([]);
+
+  const script = (await page.locator("script[src]").getAttribute("src")) ?? "";
+  const code = await (await page.request.get(script)).text();
+  expect(code).not.toContain("sourceMappingURL");
+  for (const path of [`${script}.map`, "/assets/"]) {
+    expect((await page.request.get(path)).status(), path).toBe(404);
+  }
 });
 
 test("server errors are shown in the chosen language", async ({ browser }) => {

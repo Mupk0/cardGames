@@ -9,7 +9,7 @@
 Публичный контракт состоит из:
 
 1. **HTTP REST** — регистрация, вход, обновление пары токенов (`/api/refresh`), выход, тикет для WebSocket, проверка здоровья.
-2. **OpenAPI / Swagger UI** — `GET /swagger/` (сгенерированная спецификация в каталоге `swagger/`; перегенерация: `make swagger`).
+2. **OpenAPI / Swagger UI** — `GET /swagger/`, кроме `ENV=production` (сгенерированная спецификация в каталоге `swagger/`; перегенерация: `make swagger`).
 3. **WebSocket** — лобби, матчмейкинг, игровая логика и рассылка состояния.
 4. **Статика** — каталог `./web/dist` отдаётся с корня `/` (встроенный веб-клиент; для стороннего API не обязателен). Без сборки (`make web-build`) корень отвечает `503`.
 
@@ -350,7 +350,7 @@
 
 #### Сценарий F: профиль
 
-- `{ "type": "get_user_info" }` → `{ "type": "user_info", "data": { "user_id", "username", "email", "wins", "losses", "rating" } }`.
+- `{ "type": "get_user_info" }` → `{ "type": "user_info", "data": { "user_id", "username", "wins", "losses", "rating" } }`.
 
 ### Входящие сообщения (клиент → сервер)
 
@@ -381,7 +381,7 @@
 | `lobby_update` | `online`, `searching` — целые числа | Сколько игроков в лобби и сколько из них ищут соперника. Приходит только тем, кто в лобби: во время партии и после неё, до нового поиска, не отправляется. |
 | `game_state` | см. таблицу ниже | Персонализировано: массив `hand` только для получателя. |
 | `error` | `code`, `message`, опционально `params` | Ошибка или отказ в операции. Поля — как в HTTP-ответах. |
-| `user_info` | `data`: `user_id`, `username`, `email`, `wins`, `losses`, `rating` | Ответ на `get_user_info`. |
+| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating` | Ответ на `get_user_info`. |
 | `active_game` | `data.game_id` | Ответ на `get_active_game`; может быть пустой строкой, если активной игры нет. |
 
 **Структура `game_state`:**

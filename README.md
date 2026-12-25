@@ -135,7 +135,7 @@ make build
 ./server
 ```
 
-Сервер слушает адрес из `HTTP_ADDR` (по умолчанию `http://localhost:8080`). Интерактивная спецификация REST: **`http://localhost:8080/swagger/`**. Регенерация OpenAPI: `make swagger`.
+Сервер слушает адрес из `HTTP_ADDR` (по умолчанию `http://localhost:8080`). Интерактивная спецификация REST: **`http://localhost:8080/swagger/`** (при `ENV=production` выключена). Регенерация OpenAPI: `make swagger`.
 
 **В контейнерах, метрики, трассировка, production** — [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 

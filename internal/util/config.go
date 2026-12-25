@@ -41,6 +41,8 @@ type Config struct {
 	WSCompression  bool // Compress large outgoing messages (default: true)
 	// Accept error reports of the web client and write them to the log (default: true)
 	ClientErrorReports bool
+	// Serve Swagger UI. Never in production: players do not need the description of the API
+	SwaggerUI bool
 	// Access and refresh token lifetimes
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
@@ -276,6 +278,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		DBConnMaxLifetime:       time.Duration(dbLifetime) * time.Second,
 		WSCompression:           wsCompression == "" || envBool(wsCompression),
 		ClientErrorReports:      clientErrorReports == "" || envBool(clientErrorReports),
+		SwaggerUI:               !isProduction,
 		AllowedOrigins:          allowedOrigins,
 		QueryTimeout:            queryTimeout,
 		MaxRequestBodySize:      maxRequestBodySize,

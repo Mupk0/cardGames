@@ -57,7 +57,6 @@ func (s *Server) sendUserInfo(ctx context.Context, playerID string) {
 		"data": map[string]any{
 			"user_id":  user.ID,
 			"username": user.Username,
-			"email":    user.Email,
 			"wins":     user.Wins,
 			"losses":   user.Losses,
 			"rating":   user.Rating,

@@ -90,7 +90,7 @@ docker compose up -d --wait server
 
 ### Ошибки веб-клиента
 
-Непредвиденные ошибки в браузере игроков попадают в лог сервера с текстом `Client error`: `category`, `client_message`, `stack`, `browser`. Сторонние сервисы не используются. Место ошибки в `stack` указано по собранному файлу, например `/assets/index-a1b2.js:1:2345`; исходную строку даёт карта `web/dist/assets/index-a1b2.js.map` той же сборки. Отключается через `CLIENT_ERROR_REPORTS=false`.
+Непредвиденные ошибки в браузере игроков попадают в лог сервера с текстом `Client error`: `category`, `client_message`, `stack`, `browser`. Сторонние сервисы не используются. Место ошибки в `stack` указано по собранному файлу, например `/assets/index-a1b2.js:1:2345`; карта кода не публикуется, чтобы не раскрывать исходники. Чтобы найти исходную строку, соберите тот же коммит с картой в отдельную папку: `cd web && npx vite build --sourcemap --outDir /tmp/cardsgo-map`. Отключается через `CLIENT_ERROR_REPORTS=false`.
 
 ## Метрики
 

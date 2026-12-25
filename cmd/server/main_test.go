@@ -58,4 +58,9 @@ func TestStaticHandlerCaching(t *testing.T) {
 			t.Errorf("%s: %q, want %q", path, got, want)
 		}
 	}
+	for _, path := range []string{"/assets/", "/assets//"} {
+		if rec := get(h, path); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "index-a1") {
+			t.Errorf("%s lists the files: %d %q", path, rec.Code, rec.Body)
+		}
+	}
 }

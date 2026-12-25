@@ -187,3 +187,19 @@ func TestLoadConfigFromEnv_compression(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigFromEnv_swaggerOnlyInDevelopment(t *testing.T) {
+	for _, key := range []string{"", "ENV", "ENVIRONMENT"} {
+		env := map[string]string{"JWT_SECRET": strings.Repeat("a", 32)}
+		if key != "" {
+			env[key] = "production"
+		}
+		cfg, err := loadConfigFromEnv(func(k string) string { return env[k] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := key == ""; cfg.SwaggerUI != want {
+			t.Errorf("%q: SwaggerUI = %v, want %v", key, cfg.SwaggerUI, want)
+		}
+	}
+}
