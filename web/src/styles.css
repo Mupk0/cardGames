@@ -798,8 +798,8 @@ button:disabled {
     text-align: center;
 }
 
-/* The header is full: messages go to the bottom */
-@media (max-width: 1199px) {
+/* The header is full: messages go to the bottom. On a phone on its side they would cover the hand there */
+@media (max-width: 1199px) and (min-height: 561px), (max-width: 1199px) and (orientation: portrait) {
     .toast-container {
         top: auto;
         bottom: calc(6px + env(safe-area-inset-bottom));
@@ -1507,7 +1507,7 @@ button:disabled {
 }
 
 /* The cards above the form */
-@media (max-width: 720px) {
+@media (max-width: 559px), (max-width: 720px) and (min-height: 561px) {
     .auth-card {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--spacing-md);
@@ -1524,6 +1524,29 @@ button:disabled {
     /* The form for a new player is longer: leave it the room */
     .auth-card:has(#registerForm:not(.hidden)) :is(.lobby-fan, .auth-intro__text) {
         display: none;
+    }
+}
+
+/* A phone on its side: the form beside the cards, and the lobby without scrolling */
+@media (orientation: landscape) and (max-height: 560px) {
+    body {
+        padding-block: 4px;
+    }
+    .auth-card,
+    .lobby {
+        margin-block: 0;
+        border-width: 4px;
+        border-radius: 18px;
+    }
+    .auth-card {
+        gap: var(--spacing-lg);
+        padding: var(--spacing-md) var(--spacing-lg);
+    }
+    .lobby {
+        --card-height: 52px;
+        --card-width: 36px;
+        gap: var(--spacing-sm);
+        padding: var(--spacing-sm);
     }
 }
 

@@ -138,6 +138,20 @@
 .card.card-drag-source-hidden {
     opacity: 0;
 }
+/* The finger moves the card and not the page; a long press opens no menu */
+.hand .draggable-card {
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+/* The card under the finger, see dragDrop.ts */
+.touch-drag-image {
+    position: fixed;
+    z-index: 100;
+    top: 0;
+    left: 0;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
 /* Clone for DataTransfer.setDragImage: must be in the document, but out of sight */
 .drag-custom-image {
     position: absolute;
@@ -184,6 +198,7 @@
     background: var(--felt);
     border: 8px solid var(--felt-dark);
     border-radius: 28px;
+    touch-action: manipulation; /* no zoom after two quick taps */
 }
 
 /* My turn: the edge of the table glows, and flares up when the turn begins */
@@ -560,7 +575,7 @@
     align-self: center;
     color: var(--on-felt-muted);
 }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 561px) {
     /* A long hand takes two rows, otherwise the indexes would be covered */
     .hand--long {
         --gaps: var(--gaps-half) !important;
@@ -741,5 +756,152 @@
     .player-avatar--critical {
         transition: none;
         animation: none;
+    }
+}
+
+/* ---- A phone on its side: the players are on the left, the buttons on the right, and the cards get the
+   whole height ---- */
+@media (orientation: landscape) and (max-height: 560px) {
+    :root {
+        /* 100px is everything around the cards; the table and the hand together are 2.36 cards high */
+        --card-height: clamp(64px, calc((100dvh - 100px) / 2.36), 120px);
+        --card-width: calc(var(--card-height) * 0.7);
+        --side: 116px;
+    }
+    body:has(.game-section:not(.hidden)) {
+        padding: 4px var(--spacing-sm);
+    }
+    .container:has(> .game-section:not(.hidden)) {
+        min-height: calc(100dvh - 8px);
+        margin-bottom: 0;
+    }
+    .container:has(> .game-section:not(.hidden)) .app-header {
+        min-height: 32px;
+        margin-bottom: 4px;
+    }
+    .container:has(> .game-section:not(.hidden)) .player-menu summary {
+        padding-block: 0;
+    }
+    .game-section:not(.hidden) {
+        display: grid;
+        grid-template: minmax(0, 1fr) auto / var(--side) minmax(0, 1fr);
+        gap: 0 var(--spacing-sm);
+        margin-bottom: 0;
+        padding: 4px;
+        border-width: 4px;
+        border-radius: 18px;
+    }
+    .game-section::after {
+        inset: -4px;
+        border-radius: 18px;
+    }
+    .game-top {
+        grid-area: 1 / 1;
+        align-items: flex-start;
+        min-width: 0;
+    }
+    #tableCardsContainer {
+        grid-area: 1 / 2;
+        min-width: 0;
+    }
+    .table-cards {
+        min-height: calc(var(--card-height) * 1.36 + 8px);
+        margin: 0;
+    }
+    .discard {
+        --card-height: 44px;
+        --card-width: 31px;
+    }
+    .hand {
+        grid-area: 2 / 2;
+        min-width: 0;
+        min-height: calc(var(--card-height) + 28px);
+        margin-right: var(--side);
+        padding: 12px 0 16px;
+    }
+    .hand .hand-card--playable {
+        --lift: 8px;
+    }
+    .hand .hand-card--playable:hover,
+    .hand .hand-card--chosen {
+        --lift: 12px;
+    }
+    .player-avatar {
+        width: 36px;
+        height: 36px;
+        font-size: var(--font-xs);
+    }
+    .opponent-panel {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .opponent-text {
+        flex: 1;
+    }
+    .opponent-hand {
+        --card-height: 40px;
+        flex: 0 0 100%;
+        justify-content: flex-start;
+    }
+    .player-bar {
+        display: block;
+        grid-area: 2 / 1;
+        align-self: end;
+        min-width: 0;
+        min-height: 0;
+    }
+    .player-bar .player-avatar {
+        float: left;
+        margin-right: 6px;
+    }
+    .player-status {
+        display: flow-root; /* beside the avatar */
+        overflow-wrap: anywhere;
+    }
+    .player-note {
+        font-size: var(--font-xs);
+        line-height: 1.2;
+    }
+    .game-actions {
+        position: absolute;
+        right: 6px;
+        bottom: 6px;
+        max-width: calc(var(--side) - 4px);
+    }
+    .btn--action {
+        margin: 0;
+        padding: 10px 12px;
+        font-size: var(--font-sm);
+    }
+    .game-menu {
+        position: absolute;
+        right: 6px;
+        bottom: 68px;
+    }
+    .game-menu .menu__items {
+        top: auto;
+        bottom: 0;
+        right: calc(100% + 4px);
+    }
+    .game-info {
+        position: absolute;
+        inset: 4px 4px auto;
+        z-index: 5;
+        margin: 0;
+    }
+    .game-result {
+        width: min(520px, 100% - 16px);
+        padding: var(--spacing-sm) var(--spacing-md);
+    }
+    .game-result__players {
+        display: none;
+    }
+    .game-section .game-result__title {
+        margin: 0;
+        font-size: var(--font-xl);
+    }
+    .game-result__rating {
+        margin: var(--spacing-sm) 0;
+        font-size: var(--font-xl);
     }
 }

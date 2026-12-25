@@ -24,9 +24,12 @@ export function initDragAndDrop() {
     setupDropZone();
     // The opponent's move may rebuild the hand while a card is dragged: then there is no "dragend". The
     // pointer sends no events during the dragging, so it is over if there are any.
-    document.addEventListener('pointermove', () => {
-        if (draggedCard) handleDragEnd();
+    document.addEventListener('pointermove', (e) => {
+        if (touch) handleTouchMove(e);
+        else if (draggedCard) handleDragEnd();
     });
+    document.addEventListener('pointerup', handleTouchEnd);
+    document.addEventListener('pointercancel', handleTouchEnd);
 }
 
 
@@ -100,6 +103,12 @@ export function makeCardDraggable(
         // Add listeners
         cardElement.addEventListener('dragstart', dragStartHandler);
         cardElement.addEventListener('dragend', handleDragEnd);
+        cardElement.addEventListener('pointerdown', (e) => handleTouchStart(e, card));
+        // The hand has been rebuilt while a finger is holding the card
+        if (touch?.image && touch.card === card) {
+            draggedCardElement = cardElement;
+            hideDragSourceCard(cardElement);
+        }
         
         // Store handlers for cleanup
         cardsWithListeners.set(cardElement, dragStartHandler);
@@ -127,6 +136,10 @@ function restoreDragSourceCard(el: HTMLElement) {
  */
 function handleDragStart(e: DragEvent, card: CardCode) {
     const cardElement = e.currentTarget as HTMLElement;
+    if (touch) {
+        e.preventDefault(); // a long press: the finger drags the card without the browser
+        return;
+    }
     if (!e.dataTransfer) return;
     draggedCard = card;
     draggedCardElement = cardElement;
@@ -274,6 +287,11 @@ function handleDrop(e: DragEvent) {
     
     // No visual feedback - removed per user request
     
+    dropOnTable(e.clientX, e.clientY);
+}
+
+/** Attack with the dragged card, or explain why it cannot be played on the table. */
+function dropOnTable(x: number, y: number) {
     if (!draggedCard) {
         return;
     }
@@ -311,7 +329,7 @@ function handleDrop(e: DragEvent) {
     }
     
     // Play the card (for attack, no attackCard parameter needed)
-    noteDrop(draggedCard, e.clientX, e.clientY);
+    noteDrop(draggedCard, x, y);
     playCard(draggedCard);
 }
 
@@ -322,7 +340,10 @@ function handleDrop(e: DragEvent) {
 export function handleDropOnAttackCard(attackCard: CardCode, e: DragEvent) {
     e.preventDefault();
     e.stopPropagation();
-    
+    dropOnAttackCard(attackCard, e.clientX, e.clientY);
+}
+
+function dropOnAttackCard(attackCard: CardCode, x: number, y: number) {
     if (!draggedCard) {
         return;
     }
@@ -361,7 +382,7 @@ export function handleDropOnAttackCard(attackCard: CardCode, e: DragEvent) {
         return;
     }
     
-    noteDrop(draggedCard, e.clientX, e.clientY);
+    noteDrop(draggedCard, x, y);
     const card = draggedCard;
     void playCard(card, attackCard);
     // Without a connection the card stays in the hand
@@ -378,4 +399,104 @@ export function showDefence(attackCard: CardCode, card: CardCode) {
     state.gameState.tableCards = { ...tableCards, [attackCard]: card };
     state.gameState.hand = hand.filter((c) => c !== card);
     renderGame();
+}
+
+// ---- Dragging with a finger: browsers have no usual drag-and-drop for it, only one after a long press ----
+
+/** Shorter movements are taps */
+const TOUCH_DRAG_PX = 10;
+/** The card is held above the finger, to be seen. It is played where its middle is. */
+const TOUCH_LIFT_PX = 36;
+
+let touch: { id: number; card: CardCode; x: number; y: number; image: HTMLElement | null } | null = null;
+
+function handleTouchStart(e: PointerEvent, card: CardCode) {
+    if (e.pointerType === 'mouse' || touch) return;
+    touch = { id: e.pointerId, card, x: e.clientX, y: e.clientY, image: null };
+}
+
+function startTouchDrag(card: CardCode): HTMLElement | null {
+    const hand = document.getElementById('hand');
+    const cardElement = hand?.querySelector<HTMLElement>(`[data-card="${card}"]`);
+    if (!hand || !cardElement) return null;
+    try {
+        // The card may be removed when the hand is rebuilt; the hand itself stays, and gets all the events
+        hand.setPointerCapture(touch!.id);
+    } catch {
+        // The finger is already up
+    }
+    const image = cardElement.cloneNode(true) as HTMLElement;
+    image.classList.remove('draggable-card', 'hand-card--playable');
+    image.classList.add('touch-drag-image');
+    image.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(image);
+    draggedCard = card;
+    draggedCardElement = cardElement;
+    dragImage = image;
+    hideDragSourceCard(cardElement);
+    return image;
+}
+
+/** The pair to beat for a card held at this point: the one under it, otherwise the nearest. */
+function pairAt(x: number, y: number): HTMLElement | null {
+    let nearest: HTMLElement | null = null;
+    let least = Infinity;
+    for (const pair of document.querySelectorAll<HTMLElement>('#tableCards .droppable-attack-zone')) {
+        const { left, right, top, bottom } = pair.getBoundingClientRect();
+        const distance = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+        if (distance < least) {
+            least = distance;
+            nearest = pair;
+        }
+    }
+    return nearest;
+}
+
+function isOverTable(x: number, y: number): boolean {
+    const table = document.getElementById('tableCards')?.getBoundingClientRect();
+    return !!table && x >= table.left && x <= table.right && y >= table.top && y <= table.bottom;
+}
+
+function markPair(pair: HTMLElement | null) {
+    document.querySelectorAll('.drag-over-zone').forEach((el) => {
+        if (el !== pair) el.classList.remove('drag-over-zone');
+    });
+    pair?.classList.add('drag-over-zone');
+}
+
+function handleTouchMove(e: PointerEvent) {
+    if (!touch || e.pointerId !== touch.id) return;
+    if (!touch.image) {
+        if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < TOUCH_DRAG_PX) return;
+        touch.image = startTouchDrag(touch.card);
+        if (!touch.image) {
+            touch = null;
+            return;
+        }
+    }
+    const [x, y] = [e.clientX, e.clientY - TOUCH_LIFT_PX];
+    touch.image.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    markPair(isOverTable(x, y) ? pairAt(x, y) : null);
+}
+
+function handleTouchEnd(e: PointerEvent) {
+    if (!touch || e.pointerId !== touch.id) return;
+    const { image } = touch;
+    touch = null;
+    if (!image) return; // a tap: "click" follows
+    const [x, y] = [e.clientX, e.clientY - TOUCH_LIFT_PX];
+    if (e.type === 'pointerup' && isOverTable(x, y)) {
+        const attackCard = pairAt(x, y)?.querySelector('.droppable-attack-card')?.getAttribute('data-attack-card');
+        if (attackCard) dropOnAttackCard(attackCard, x, y);
+        else dropOnTable(x, y);
+    }
+    markPair(null);
+    handleDragEnd();
+    // After a short movement the browser may still send "click", which would play the card again
+    const ignoreClick = (click: Event) => {
+        click.preventDefault();
+        click.stopPropagation();
+    };
+    document.addEventListener('click', ignoreClick, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', ignoreClick, { capture: true }), 50);
 }

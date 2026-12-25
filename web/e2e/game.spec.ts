@@ -354,8 +354,11 @@ test("the whole game fits on the screen and can be played from the keyboard", as
     await expect(page.locator("#currentPlayer")).toBeInViewport({ ratio: 1 });
   }
   // The table takes the whole height, with nothing to scroll
-  for (const [width, height] of [[1920, 1080], [1280, 650], [768, 1024], [375, 667], [1280, 720]]) {
+  for (const [width, height] of [[1920, 1080], [1280, 650], [768, 1024], [375, 667], [568, 320], [667, 331], [844, 390], [1000, 550], [1280, 720]]) {
     await pages[0].setViewportSize({ width, height });
+    await expect(pages[0].locator("#gameMenu summary")).toBeInViewport({ ratio: 1 });
+    await expect(pages[0].locator("#hand")).toBeInViewport({ ratio: 1 });
+    await expect(pages[0].locator("#currentPlayer")).toBeInViewport({ ratio: 1 });
     const size = await pages[0].evaluate(() => ({
       page: document.documentElement.scrollHeight,
       table: document.getElementById("gameSection")!.getBoundingClientRect().bottom,
@@ -554,6 +557,113 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   await expect(page.locator("#endTurnBtn")).toHaveText("Done");
   await page.locator("#endTurnBtn").click();
   await expect.poll(() => sent.at(-1)).toBe("end_turn");
+});
+
+/** Moves a finger: real touches in Chromium; WebKit can only be sent the events that a finger causes. */
+async function finger(page: Page): Promise<(type: "down" | "move" | "up", x: number, y: number) => Promise<void>> {
+  if (test.info().project.name === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    const types = { down: "touchStart", move: "touchMove", up: "touchEnd" } as const;
+    return async (type, x, y) => {
+      await cdp.send("Input.dispatchTouchEvent", { type: types[type], touchPoints: type === "up" ? [] : [{ x, y }] });
+    };
+  }
+  return (type, x, y) =>
+    page.evaluate(
+      ([name, clientX, clientY]) => {
+        const event = { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", clientX, clientY };
+        const target = name === "down" ? document.elementFromPoint(clientX, clientY) : document.body;
+        target?.dispatchEvent(new PointerEvent(`pointer${name}`, event));
+      },
+      [type, x, y] as [string, number, number]
+    );
+}
+
+test("cards can be dragged with a finger on a phone on its side", async ({ browser }) => {
+  const page = await openClient(browser, { viewport: { width: 667, height: 331 }, hasTouch: true });
+  await register(page);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(331); // the lobby
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  const sent: string[] = [];
+  let socket: WebSocketRoute | undefined;
+  const send = (attack: boolean, hand: string[], table: Record<string, string>, extra = {}) =>
+    socket?.send(
+      JSON.stringify({
+        type: "game_state", game_id: "g1", finished: false, hand, round: 0, deck_size: 10, current_player: me,
+        attacker_id: attack ? me : "other", defender_id: attack ? "other" : me, phase: attack ? "attack" : "defend",
+        trump_card: "6S", table_cards: table, pending_attacks: [], pending_attacks_count: 0, winner: "", elapsed_time: 1,
+        turn_elapsed_time: 0,
+        players: [{ id: me, username: "me", hand_size: hand.length }, { id: "other", username: "other", hand_size: 6 }],
+        ...extra,
+      })
+    );
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+    ws.onMessage((raw) => {
+      const { type, card, attack_card: target } = JSON.parse(String(raw));
+      if (type === "get_active_game") send(true, ["7D", "8C", "QH"], {});
+      if (type === "play_card") sent.push([card, target].filter(Boolean).join(" on "));
+    });
+  });
+  await page.reload();
+  const touch = await finger(page);
+  const image = page.locator(".touch-drag-image");
+  const middle = async (selector: string) => {
+    await page.locator(selector).hover(); // waits until it lies still
+    const box = (await page.locator(selector).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const card = (code: string) => middle(`#hand [data-card="${code}"]`);
+  /** The card is held above the finger */
+  const moveTo = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    for (let i = 1; i <= 5; i++) {
+      await touch("move", from.x + ((to.x - from.x) * i) / 5, from.y + ((to.y + 36 - from.y) * i) / 5);
+    }
+  };
+
+  // Back into the hand: nothing is played
+  const eight = await card("8C");
+  await touch("down", eight.x, eight.y);
+  await touch("move", eight.x + 30, eight.y);
+  await expect(image).toHaveCount(1);
+  await touch("up", eight.x + 30, eight.y);
+  await expect(image).toHaveCount(0);
+  await expect(page.locator("#hand .card-drag-source-hidden")).toHaveCount(0);
+  expect(sent).toEqual([]);
+
+  // A tap still plays, and only once. A click right after the dragging would be ignored as a part of it
+  await page.waitForTimeout(100);
+  await page.touchscreen.tap(eight.x, eight.y);
+  await expect.poll(() => sent).toEqual(["8C"]);
+
+  // Attack
+  send(true, ["7D", "8C", "QH"], {});
+  const queen = await card("QH");
+  const board = await middle("#tableCards .board");
+  await touch("down", queen.x, queen.y);
+  await moveTo(queen, board);
+  await touch("up", board.x, board.y + 36);
+  await expect(image).toHaveCount(0);
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]).toBe("QH");
+
+  // Defend: the trump can beat both cards. The hand is rebuilt under the finger
+  send(false, ["9S", "8C", "QH"], { "7H": "", "7D": "" });
+  await expect(page.locator("#tableCards .droppable-attack-zone")).toHaveCount(2);
+  const trump = await card("9S");
+  const target = await middle("#tableCards .droppable-attack-zone:nth-child(2)");
+  await touch("down", trump.x, trump.y);
+  await moveTo(trump, target);
+  send(false, ["9S", "8C", "QH", "KC"], { "7H": "", "7D": "" });
+  await expect(page.locator("#hand .card")).toHaveCount(4);
+  await expect(image).toHaveCount(1);
+  await expect(page.locator('#hand [data-card="9S"]')).toHaveClass(/card-drag-source-hidden/);
+  await touch("move", target.x + 2, target.y + 36);
+  await expect(page.locator("#tableCards .droppable-attack-zone:nth-child(2)")).toHaveClass(/drag-over-zone/);
+  await touch("up", target.x + 2, target.y + 36);
+  await expect.poll(() => sent.length).toBe(3);
+  expect(sent[2]).toBe("9S on 7D");
+  await expect(image).toHaveCount(0);
 });
 
 test("the search goes on after a lost connection", async ({ browser }) => {
