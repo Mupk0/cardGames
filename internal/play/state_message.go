@@ -93,9 +93,9 @@ func buildGameStateMessage(
 		}
 	}
 
-	// Build last defended pair if available
+	// Build last defended pair if available. A finished game has it too: the last move is shown to both players
 	var lastDefendedPair *LastDefendedPair
-	if !gameState.Finished && gameState.LastDefendAttack != "" && gameState.LastDefendCard != "" {
+	if gameState.LastDefendAttack != "" && gameState.LastDefendCard != "" {
 		lastDefendedPair = &LastDefendedPair{
 			AttackCard: gameState.LastDefendAttack,
 			DefendCard: gameState.LastDefendCard,

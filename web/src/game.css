@@ -106,16 +106,6 @@
     top: -1000px;
     pointer-events: none;
 }
-/* Clone that flies from the hand to the table, see dragDrop.ts */
-.card-flight-clone {
-    position: fixed;
-    z-index: 10000;
-    left: var(--flight-left, 0);
-    top: var(--flight-top, 0);
-    pointer-events: none;
-    transform: var(--flight-transform, none);
-    transition: left 0.3s ease, top 0.3s ease, transform 0.3s ease;
-}
 
 /* Pictures of cards in motion, see cardMotion.ts */
 .card-ghost {
@@ -445,6 +435,10 @@
     background: #ffd166;
 }
 
+/* The last move is shown before the result: nothing can be done any more */
+.game-ending :is(.game-menu, .player-bar) {
+    visibility: hidden;
+}
 /* ---- Result: over the table, which stays in sight ---- */
 .game-over > :not(.game-result) {
     opacity: 0.35;
@@ -575,7 +569,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .hand .card,
-    .card-flight-clone,
     .player-avatar--critical {
         transition: none;
         animation: none;

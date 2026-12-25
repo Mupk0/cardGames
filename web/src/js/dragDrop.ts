@@ -8,6 +8,7 @@ import { playCard } from "./game";
 import { canBeat, parseCard } from "./cards";
 import { showWarning } from "./notifications";
 import { renderGame } from './render';
+import { noteDrop } from './gameUi/cardMotion';
 
 let draggedCard: string | null = null;
 let dragImage: HTMLElement | null = null;
@@ -256,6 +257,7 @@ function handleDrop(e: DragEvent) {
             // The attack card's own drop handler should have processed this,
             // but if it didn't (e.g., handler not attached), we should not show the warning
             // Just return silently - the attack card handler should have handled it
+            noteDrop(draggedCard, e.clientX, e.clientY);
             playCard(draggedCard, droppableAttackCard);
             return;
         }
@@ -338,6 +340,7 @@ function handleDrop(e: DragEvent) {
     }
     
     // Play the card (for attack, no attackCard parameter needed)
+    noteDrop(draggedCard, e.clientX, e.clientY);
     playCard(draggedCard);
 }
 
@@ -387,42 +390,11 @@ export function handleDropOnAttackCard(attackCard: CardCode, e: DragEvent) {
         return;
     }
     
-    // draggedCard is reset by dragend, long before the animation ends
+    noteDrop(draggedCard, e.clientX, e.clientY);
     const card = draggedCard;
-    const source = draggedCardElement;
-    const target = e.currentTarget as HTMLElement;
     void playCard(card, attackCard);
-
-    if (!source) {
-        showDefence(attackCard, card);
-        return;
-    }
-
-    // Create animated card that flies from hand to board. The original is hidden only visually, so it
-    // still has a position.
-    const { offsetWidth: width, offsetHeight: height } = source;
-    const from = source.getBoundingClientRect(); // of the tilted card: its middle is the same
-    const to = target.getBoundingClientRect();
-    const animatedCard = source.cloneNode(true) as HTMLElement;
-    animatedCard.classList.add('card-flight-clone');
-    animatedCard.classList.remove(CLASS_DRAG_SOURCE_HIDDEN);
-    animatedCard.style.setProperty('--flight-left', `${from.left + (from.width - width) / 2}px`);
-    animatedCard.style.setProperty('--flight-top', `${from.top + (from.height - height) / 2}px`);
-    document.body.appendChild(animatedCard);
-
-    // Force reflow
-    void animatedCard.offsetWidth;
-
-    requestAnimationFrame(() => {
-        animatedCard.style.setProperty('--flight-left', `${to.left + to.width * 0.31}px`);
-        animatedCard.style.setProperty('--flight-top', `${to.top + to.height * 0.21}px`); // as .defend-card-overlay
-        animatedCard.style.setProperty('--flight-transform', 'rotate(6deg)');
-
-        setTimeout(() => {
-            animatedCard.remove();
-            showDefence(attackCard, card);
-        }, 300); // Match animation duration
-    });
+    // Without a connection the card stays in the hand
+    if (state.socket?.readyState === WebSocket.OPEN) showDefence(attackCard, card);
 }
 
 /** Show the defending card on the table before the server confirms the move. */

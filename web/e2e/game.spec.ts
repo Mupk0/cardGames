@@ -518,6 +518,9 @@ test("cards fly between the deck, the table and the hands", async ({ browser }) 
   await expect(defender.locator(".card-ghost, .card-cover")).toHaveCount(0);
 
   await defender.emulateMedia({ reducedMotion: "reduce" });
+  // The attacker's own card did the same. A flight is started anew when the server's answer rebuilds the table
+  const own = (await flights(attacker)).filter((flight, i, all) => flight !== all[i - 1]);
+  expect(own).toEqual(["to the table", "to the hand", "to the table"]);
   await attacker.evaluate(() => ((window as unknown as { flights: string[] }).flights.length = 0));
   await defender.locator("#pickUpBtn").click();
   await expect(defender.locator("#hand .card")).toHaveCount(6);
@@ -528,4 +531,49 @@ test("cards fly between the deck, the table and the hands", async ({ browser }) 
   await expect(attacker.locator(".card-ghost, .card-cover")).toHaveCount(0); // nothing is left behind
   // The defender has asked the system for less motion
   expect(await flights(defender)).toEqual(seen);
+});
+
+test("the last move is shown before the result", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  let socket: WebSocketRoute | undefined;
+  const send = (extra: object) =>
+    socket?.send(
+      JSON.stringify({
+        type: "game_state", game_id: "g1", finished: false, hand: ["9H"], round: 3, deck_size: 0,
+        current_player: "other", attacker_id: me, defender_id: "other", phase: "defend", trump_card: "3S",
+        table_cards: { "7H": "" }, pending_attacks: [], pending_attacks_count: 0, winner: "",
+        players: [{ id: me, username: "me", hand_size: 1 }, { id: "other", username: "other", hand_size: 1 }],
+        elapsed_time: 1, turn_elapsed_time: 0, ...extra,
+      })
+    );
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+    ws.onMessage((raw) => {
+      if (JSON.parse(String(raw)).type === "get_active_game") send({});
+    });
+  });
+  await page.reload();
+  await expect(page.locator("#tableCards .table-card-pair")).toHaveCount(1);
+
+  // The opponent beats the attack with their last card
+  send({
+    finished: true, finish_reason: "cards", winner: me, phase: "finished", current_player: "", attacker_id: "", defender_id: "",
+    table_cards: {}, last_defended_pair: { attack_card: "7H", defend_card: "8H" },
+    players: [{ id: me, username: "me", hand_size: 1 }, { id: "other", username: "other", hand_size: 0 }],
+  });
+  await expect(page.locator('#tableCards .defend-card-overlay[data-card="8H"]')).toBeVisible();
+  await expect(page.locator("#gameResult")).toBeHidden();
+  await expect(page.locator("#lobbySection")).toBeHidden();
+  await expect(page.locator("#gameResultTitle")).toBeVisible();
+  await expect(page.locator("#gameResultTitle")).toBeFocused();
+  await page.waitForTimeout(1500); // the beaten cards must not fly over the result
+  await expect(page.locator(".card-ghost, .card-cover")).toHaveCount(0);
+
+  // Giving up is not a move: the result is there at once
+  await page.reload();
+  await expect(page.locator("#tableCards .table-card-pair")).toHaveCount(1);
+  send({ finished: true, finish_reason: "give_up", winner: "other", phase: "finished", current_player: "" });
+  await expect(page.locator("#gameResult")).toBeVisible({ timeout: 400 });
 });

@@ -405,7 +405,7 @@
 | `elapsed_time` | number | Секунды с начала партии |
 | `turn_elapsed_time` | number | Секунды текущего хода |
 | `turn_timeout` | number | Сколько секунд даётся на ход (`TURN_TIMEOUT_DURATION`) |
-| `last_defended_pair` | object? | `{ "attack_card", "defend_card" }` — последняя успешная защита |
+| `last_defended_pair` | object? | `{ "attack_card", "defend_card" }` — последняя успешная защита, в том числе завершившая партию |
 
 ### Диаграмма: обзор потоков (Mermaid)
 

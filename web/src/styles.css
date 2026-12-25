@@ -1352,7 +1352,7 @@ button:disabled {
 }
 /* Nothing to offer during a game; its result has a button of its own */
 .lobby:has(#searchBtn.hidden):has(#activeGameNotice.hidden),
-.container:has(.game-over:not(.hidden)) .lobby {
+.container:has(:is(.game-over, .game-ending):not(.hidden)) .lobby {
     display: none;
 }
 .section-head {

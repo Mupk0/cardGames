@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type CardsOnScreen, planMotion } from "./cardMotion";
 
 const screen = (over: Partial<CardsOnScreen>): CardsOnScreen => ({ hand: [], table: [], selected: [], allBeaten: false, ...over });
-const nothing = { drawn: [], returned: [], discarded: [], taken: [], played: [] };
+const nothing = { drawn: [], returned: [], discarded: [], taken: [], played: [], mine: [] };
 
 describe("planMotion", () => {
   it("beaten cards leave the game", () => {
@@ -26,13 +26,15 @@ describe("planMotion", () => {
     expect(planMotion(attack, screen({ hand: ["6S"], table: ["7H", "8H"], allBeaten: true }))).toEqual({ ...nothing, played: ["8H"] });
   });
 
-  it("my own card is already where I put it", () => {
-    expect(planMotion(screen({ hand: ["6S", "8H"], table: ["7H"] }), screen({ hand: ["6S"], table: ["7H", "8H"] }))).toEqual(nothing);
+  it("I select a card, and beat one", () => {
+    expect(planMotion(screen({ hand: ["6S", "8H"] }), screen({ hand: ["6S"], selected: ["8H"] }))).toEqual({ ...nothing, mine: ["8H"] });
+    const attacked = screen({ hand: ["6S", "8H"], table: ["7H"] });
+    expect(planMotion(attacked, screen({ hand: ["6S"], table: ["7H", "8H"] }))).toEqual({ ...nothing, mine: ["8H"] });
   });
 
-  it("a selected card goes back to the hand, or stays on the table as an attack", () => {
+  it("a selected card goes back to the hand, or moves to its place in the attack", () => {
     const before = screen({ hand: ["6S"], selected: ["7H"], allBeaten: true });
     expect(planMotion(before, screen({ hand: ["6S", "7H"] }))).toEqual({ ...nothing, returned: ["7H"] });
-    expect(planMotion(before, screen({ hand: ["6S"], table: ["7H"] }))).toEqual(nothing);
+    expect(planMotion(before, screen({ hand: ["6S"], table: ["7H"] }))).toEqual({ ...nothing, mine: ["7H"] });
   });
 });

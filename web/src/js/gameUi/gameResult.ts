@@ -6,6 +6,7 @@ import { setText } from "../dom";
 import { state } from "../state";
 import { initials } from "../timers";
 import { log } from "../utils";
+import { lastMoveMs } from "./cardMotion";
 import { gameResult } from "./patchHud";
 
 interface GameResult {
@@ -33,6 +34,7 @@ const REASONS: Record<string, string> = {
 
 let shown: GameResult | null = null;
 let lastRating: number | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Describes the end of a game. `winner` in the message is the loser, empty for a draw. */
 export function describeResult(
@@ -71,8 +73,18 @@ export function showGameResult(data: ServerGameStatePayload): void {
   shown = { ...describeResult(data, state.playerId), ratingBefore: lastRating, ratingAfter: null };
   log(t("journal.gameFinished", { result: t(TITLES[shown.outcome]), reason: resultReason(shown) }));
   renderGameResult();
+  clearTimeout(timer);
+  const delay = lastMoveMs(shown.reason === "cards");
+  if (delay === 0) return openResult();
+  document.getElementById("gameSection")?.classList.add("game-ending");
+  timer = setTimeout(openResult, delay);
+}
+
+function openResult(): void {
   document.getElementById("gameResult")?.classList.remove("hidden");
-  document.getElementById("gameSection")?.classList.add("game-over");
+  const section = document.getElementById("gameSection");
+  section?.classList.remove("game-ending");
+  section?.classList.add("game-over");
   const title = document.getElementById("gameResultTitle");
   title?.focus({ preventScroll: true }); // read out by screen readers; the next Tab goes to the buttons
   title?.scrollIntoView({ block: "nearest" });
@@ -105,10 +117,11 @@ export function noteRating(rating: number): void {
 export function dismissGameResult(): void {
   if (!shown) return;
   shown = null;
+  clearTimeout(timer);
   state.gameState.finished = false;
   document.getElementById("gameResult")?.classList.add("hidden");
   const section = document.getElementById("gameSection");
-  section?.classList.remove("game-over");
+  section?.classList.remove("game-over", "game-ending");
   section?.classList.add("hidden");
 }
 

@@ -47,6 +47,11 @@ func TestBuildGameStateMessage(t *testing.T) {
 	if msg.LastDefendedPair == nil || *msg.LastDefendedPair != (LastDefendedPair{"6S", "7S"}) {
 		t.Errorf("last defended pair = %+v", msg.LastDefendedPair)
 	}
+	g.Finished = true // the players see the move that has ended the game
+	if msg = buildGameStateMessage("g", nil, g, nil, nil, nil); msg.LastDefendedPair == nil {
+		t.Error("no last defended pair in a finished game")
+	}
+	g.Finished = false
 
 	// Unset or future timestamps must not produce negative values.
 	for _, start := range []time.Time{{}, now.Add(time.Hour)} {
