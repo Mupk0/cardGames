@@ -25,6 +25,7 @@ import {
   patchOpponentsHandsFromSlice,
   type OpponentsPatchSlice,
 } from "./gameUi/patchOpponents";
+import { withCardMotion, withOpponentMotion } from "./gameUi/cardMotion";
 import { getPlayerTurnFlags } from "./gameUi/playerTurn";
 import { shouldApplySlice } from "./gameUi/sliceCache";
 import {
@@ -91,10 +92,6 @@ const renderGameInternal = () => {
     hasPendingAttacks,
     hasCommittedCards: Object.keys(tableCardsToRender || {}).length > 0,
   };
-  if (shouldApplySlice("table", tableSlice)) {
-    patchGameTableFromSlice(tableSlice);
-  }
-
   const handSlice: GameHandPatchSlice = {
     hand: gs.hand,
     pendingAttacks: gs.pendingAttacks || [],
@@ -104,8 +101,14 @@ const renderGameInternal = () => {
     isMyAttackTurn,
     isMyDefendTurn,
   };
-  if (shouldApplySlice("hand", handSlice)) {
-    patchPlayerHandFromSlice(handSlice);
+  // Both are checked: each check also remembers the slice
+  const tableChanged = shouldApplySlice("table", tableSlice);
+  const handChanged = shouldApplySlice("hand", handSlice);
+  if (tableChanged || handChanged) {
+    withCardMotion(gs, () => {
+      if (tableChanged) patchGameTableFromSlice(tableSlice);
+      if (handChanged) patchPlayerHandFromSlice(handSlice);
+    });
   }
 };
 
@@ -125,7 +128,7 @@ const renderOpponentsHandsInternal = () => {
     pendingAttacksCount: gs.pendingAttacksCount,
   };
   if (shouldApplySlice("opponents", slice)) {
-    patchOpponentsHandsFromSlice(slice);
+    withOpponentMotion(gs, () => patchOpponentsHandsFromSlice(slice));
     updateTurnTimeDisplay(); // the avatars are new
   }
 };

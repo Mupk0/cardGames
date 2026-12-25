@@ -1,0 +1,253 @@
+// Moves the cards when the table changes: dealing and drawing from the deck, the beaten cards leaving the
+// game, and cards being picked up. The table and the hand are rebuilt on every change, so the places of the
+// cards are remembered before it, and the new elements start from there.
+
+import { createFaceDownCardElement } from "../cards";
+
+const FLIGHT_MS = 450;
+const STEP_MS = 80;
+const EASING = "cubic-bezier(0.3, 0.7, 0.3, 1)";
+
+interface Place { x: number; y: number; width: number }
+
+export interface CardsOnScreen {
+  hand: string[];
+  /** Cards that attack or beat, without the ones selected for the attack */
+  table: string[];
+  selected: string[];
+  /** Whether every attack on the table is beaten */
+  allBeaten: boolean;
+}
+
+export interface MotionPlan {
+  /** Cards that came to the hand from the deck and from the table */
+  drawn: string[];
+  returned: string[];
+  /** Cards that left the table: out of the game or to the opponent */
+  discarded: string[];
+  taken: string[];
+}
+
+/** What has happened to the cards between two states of the screen. */
+export function planMotion(before: CardsOnScreen, after: CardsOnScreen): MotionPlan {
+  const fromTable = new Set([...before.table, ...before.selected]);
+  const arrived = after.hand.filter((card) => !before.hand.includes(card));
+  const still = new Set([...after.hand, ...after.table, ...after.selected]);
+  const gone = before.table.filter((card) => !still.has(card));
+  return {
+    drawn: arrived.filter((card) => !fromTable.has(card)),
+    returned: arrived.filter((card) => fromTable.has(card)),
+    discarded: before.allBeaten ? gone : [],
+    taken: before.allBeaten ? [] : gone,
+  };
+}
+
+interface Snapshot extends CardsOnScreen {
+  elements: Map<string, HTMLElement>;
+  places: Map<string, Place>;
+}
+
+let shownGameId: string | null = null;
+let shownOpponentGameId: string | null = null;
+let dealExpected = false;
+let opponentDealExpected = false;
+/** When the cards picked up by the opponent reach them; null if there are none. */
+let takenArriveAt: number | null = null;
+let shownDeckSize = 0;
+
+/** A new game begins: its first cards are dealt. After a reload they just appear. */
+export function expectDeal(): void {
+  dealExpected = true;
+  opponentDealExpected = true;
+}
+
+function canMove(): boolean {
+  return (
+    !!document.getElementById("tableCards")?.offsetParent && // the table is in sight
+    !document.hidden &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function placeOf(el: Element): Place {
+  const rect = el.getBoundingClientRect();
+  // The rectangle of a tilted card is larger than the card, but has the same middle
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: (el as HTMLElement).offsetWidth };
+}
+
+function deckPlace(): Place | null {
+  const deck = document.querySelector<HTMLElement>("#tableCards .deck");
+  const card = document.querySelector<HTMLElement>("#hand .card");
+  if (!deck || !card) return null;
+  const rect = deck.getBoundingClientRect();
+  return { x: rect.left + card.offsetWidth / 2, y: rect.top + card.offsetHeight / 2, width: card.offsetWidth };
+}
+
+function cards(selector: string): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>(selector)];
+}
+
+export function captureCards(): Snapshot {
+  const known = (selector: string) => cards(selector).filter((el) => el.dataset.card); // not the face-down ones
+  const hand = known("#hand .card");
+  const table = known("#tableCards .table-card-pair .card:not(.card--selected)");
+  const selected = known("#tableCards .card--selected");
+  const code = (el: HTMLElement) => el.dataset.card ?? "";
+  const all = [...hand, ...table, ...selected];
+  return {
+    hand: hand.map(code),
+    table: table.map(code),
+    selected: selected.map(code),
+    allBeaten: table.length === 2 * cards("#tableCards .defend-card-overlay").length,
+    elements: new Map(all.map((el) => [code(el), el])),
+    places: new Map(all.map((el) => [code(el), placeOf(el)])),
+  };
+}
+
+interface Flight { from: Place; startAt: number; faceDown: boolean }
+
+/** Cards on their way, by the code or by the number in the opponent's hand. */
+const flights = new Map<string, Flight>();
+
+/** The elements may be rebuilt while the cards are flying: the new ones go on from the same point. */
+function resumeFlights(elements: Map<string, HTMLElement>): void {
+  for (const [key, el] of elements) {
+    const flight = flights.get(key);
+    if (flight) fly(key, el, flight);
+  }
+}
+
+function fly(key: string, el: HTMLElement, flight: Flight): void {
+  const delay = flight.startAt - performance.now();
+  if (delay <= -FLIGHT_MS) {
+    flights.delete(key);
+    return;
+  }
+  flights.set(key, flight);
+  arrive(el, flight.from, delay);
+  if (flight.faceDown) turn(el, true, delay);
+}
+
+/** Starts the card at another place. `translate` and `scale` leave the tilt in the fan as it is. */
+function arrive(el: HTMLElement, from: Place, delay: number): void {
+  const to = placeOf(el);
+  el.animate(
+    { translate: [`${from.x - to.x}px ${from.y - to.y}px`, "0 0"], scale: [String(from.width / to.width), "1"] },
+    { duration: FLIGHT_MS, delay, easing: EASING, fill: "backwards" }
+  );
+}
+
+/** Shows the back of the card and turns it up, or the other way round. */
+function turn(el: HTMLElement, faceUp: boolean, delay: number): void {
+  // Not a .card: it must not be counted as one
+  const back = document.createElement("div");
+  back.className = "card-cover";
+  back.append(...createFaceDownCardElement().childNodes);
+  el.append(back);
+  const animation = back.animate(
+    { opacity: faceUp ? [1, 1, 0] : [0, 1, 1] },
+    { duration: FLIGHT_MS, delay, fill: "both" }
+  );
+  if (faceUp) animation.onfinish = () => back.remove();
+}
+
+/** Sends a picture of a card that is no longer on the table. */
+function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: number, faceDown: boolean): void {
+  const ghost = el.cloneNode(true) as HTMLElement;
+  for (const name of ["data-card", "data-attack-card", "role", "aria-label", "tabindex", "title"]) ghost.removeAttribute(name);
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.className = `${[...el.classList].filter((c) => ["card", "red", "black", "trump"].includes(c)).join(" ")} card-ghost`;
+  ghost.style.left = `${from.x}px`;
+  ghost.style.top = `${from.y}px`;
+  ghost.style.transform = `translate(-50%, -50%) ${tilt}`;
+  document.body.append(ghost);
+  if (faceDown) turn(ghost, false, delay);
+  ghost.animate(
+    {
+      translate: ["0 0", `${to.x - from.x}px ${to.y - from.y}px`],
+      scale: ["1", String(to.width / from.width)],
+      opacity: [1, 1, 0],
+      offset: [0, 0.8, 1],
+    },
+    { duration: FLIGHT_MS, delay, easing: "ease-in-out", fill: "both" }
+  ).onfinish = () => ghost.remove();
+}
+
+/** Call around the rebuilding of the table and the hand. */
+export function withCardMotion(game: { gameId: string | null; finished: boolean }, rebuild: () => void): void {
+  const sameGame = game.gameId !== null && game.gameId === shownGameId;
+  const before = canMove() && sameGame ? captureCards() : null;
+  // The style is gone together with the element
+  const tilts = new Map<string, string>();
+  before?.table.forEach((card) => tilts.set(card, getComputedStyle(before.elements.get(card)!).transform));
+
+  rebuild();
+  takenArriveAt = null;
+
+  const after = captureCards();
+  if (after.hand.length > 0) shownGameId = game.gameId;
+  if (!canMove() || game.finished || (after.hand.length === 0 && !before)) return;
+
+  if (!before) {
+    if (dealExpected) draw(after, after.hand);
+    dealExpected = false;
+    return;
+  }
+
+  const plan = planMotion(before, after);
+  resumeFlights(new Map(after.hand.filter((card) => before.hand.includes(card)).map((card) => [card, after.elements.get(card)!])));
+  const now = performance.now();
+  plan.returned.forEach((card, i) =>
+    fly(card, after.elements.get(card)!, { from: before.places.get(card)!, startAt: now + i * STEP_MS, faceDown: false })
+  );
+  draw(after, plan.drawn);
+
+  const area = document.getElementById("tableCards")!.getBoundingClientRect();
+  const opponent = document.querySelector<HTMLElement>(".opponent-hand");
+  const gone = [...plan.discarded, ...plan.taken];
+  gone.forEach((card, i) => {
+    const from = before.places.get(card)!;
+    const toOpponent = plan.taken.length > 0 && opponent;
+    const to = toOpponent
+      ? { ...placeOf(opponent), width: opponent.querySelector<HTMLElement>(".card")?.offsetWidth ?? from.width / 2 }
+      : { x: area.right - from.width / 2, y: area.top + area.height / 2, width: from.width * 0.7 };
+    leave(before.elements.get(card)!, tilts.get(card)!, from, to, i * STEP_MS, !toOpponent);
+  });
+  if (plan.taken.length > 0) takenArriveAt = FLIGHT_MS * 0.8;
+}
+
+function draw(after: Snapshot, drawn: string[]): void {
+  const deck = deckPlace();
+  if (!deck) return;
+  drawn.forEach((card, i) => {
+    fly(card, after.elements.get(card)!, { from: deck, startAt: performance.now() + i * STEP_MS, faceDown: true });
+  });
+}
+
+/** Call around the rebuilding of the opponent's cards, after the table. */
+export function withOpponentMotion(game: { gameId: string | null; finished: boolean; deckSize: number }, rebuild: () => void): void {
+  const count = () => document.querySelectorAll(".opponent-hand .card").length;
+  const before = shownOpponentGameId === game.gameId ? count() : 0;
+  const isDeal = shownOpponentGameId !== game.gameId;
+  const drew = game.deckSize < shownDeckSize;
+  rebuild();
+  const arrived = cards(".opponent-hand .card").slice(before);
+  const deal = isDeal && opponentDealExpected;
+  if (count() > 0) {
+    shownOpponentGameId = game.gameId;
+    opponentDealExpected = false;
+  }
+  shownDeckSize = game.deckSize;
+  if (!canMove() || game.finished) return;
+  const deck = deckPlace();
+  const key = (i: number) => `opponent-${i}`;
+  resumeFlights(new Map(cards(".opponent-hand .card").slice(0, before).map((el, i) => [key(i), el])));
+  arrived.forEach((el, i) => {
+    const delay = i * STEP_MS;
+    if (takenArriveAt !== null) {
+      el.animate({ opacity: [0, 1] }, { duration: 150, delay: takenArriveAt + delay, fill: "backwards" });
+    } else if (deck && (deal || (drew && !isDeal))) {
+      fly(key(before + i), el, { from: deck, startAt: performance.now() + delay, faceDown: false });
+    }
+  });
+}

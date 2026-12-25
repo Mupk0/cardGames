@@ -117,6 +117,20 @@
     transition: left 0.3s ease, top 0.3s ease, transform 0.3s ease;
 }
 
+/* Pictures of cards in motion, see cardMotion.ts */
+.card-ghost {
+    position: fixed;
+    z-index: 100;
+    pointer-events: none;
+}
+.card .card-cover {
+    position: absolute;
+    inset: -1px;
+    background: var(--card-paper);
+    border-radius: 8px;
+    pointer-events: none;
+}
+
 /* ---- Layout ---- */
 .game-section {
     position: relative;

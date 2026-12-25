@@ -13,6 +13,7 @@ import { showError, showInfo, showWarning } from './notifications';
 import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading';
 import { setText } from "./dom";
 import { syncConnectionBadge } from "./ui";
+import { expectDeal } from "./gameUi/cardMotion";
 import { hideBeatenCards } from "./gameUi/beatenCards";
 import { dismissGameResult, noteRating } from "./gameUi/gameResult";
 
@@ -54,6 +55,7 @@ export { patchLobbySearchStatusFromPlayers as updateLobby } from './gameUi/patch
 export function handleNewGame(gameId: string) {
     log(t("journal.gameFound"));
     dismissGameResult();
+    expectDeal();
     // Nothing of the previous game may stay on the table
     state.gameState.finished = false;
     state.gameState.currentPlayer = null;

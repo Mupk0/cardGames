@@ -479,3 +479,35 @@ test("the game goes on after a reload and a lost connection", async ({ browser }
   await attacker.locator("#endTurnBtn").click();
   await expect(defender.locator("#tableCards .table-card-pair")).toHaveCount(1);
 });
+
+test("cards fly between the deck, the table and the hands", async ({ browser }) => {
+  const [attacker, defender] = await byRole(await startGame(browser));
+  await defender.emulateMedia({ reducedMotion: "reduce" });
+  for (const page of [attacker, defender]) {
+    await page.waitForTimeout(1000); // the cards have been dealt
+    await page.evaluate(() => {
+      const flights: string[] = [];
+      Object.assign(window, { flights });
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        if (keyframes && "translate" in keyframes) {
+          flights.push(this.closest("#hand") ? "to the hand" : this.closest(".opponent-hand") ? "to the opponent" : "from the table");
+        }
+        return animate.call(this, keyframes, options);
+      };
+    });
+  }
+  const flights = (page: typeof attacker) => page.evaluate(() => (window as unknown as { flights: string[] }).flights);
+
+  await attacker.locator("#hand .draggable-card").first().click();
+  await attacker.locator("#endTurnBtn").click();
+  await defender.locator("#pickUpBtn").click();
+  await expect(defender.locator("#hand .card")).toHaveCount(6);
+  await expect(attacker.locator("#hand .card")).toHaveCount(5);
+
+  // The attacker sees the card leave for the opponent, and draws a new one
+  await expect.poll(async () => new Set(await flights(attacker))).toEqual(new Set(["from the table", "to the hand"]));
+  await expect(attacker.locator(".card-ghost, .card-cover")).toHaveCount(0); // nothing is left behind
+  // The defender has asked the system for less motion
+  expect(await flights(defender)).toEqual([]);
+});
