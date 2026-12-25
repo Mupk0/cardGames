@@ -11,7 +11,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
-// PlayCard selects a card for the attack or beats attackCard with it, depending on the phase.
+// PlayCard selects a card for the attack, throws it in or beats attackCard with it, see State.PlayCard.
 func (s *Service) PlayCard(ctx context.Context, playerID, card, attackCard string) {
 	if card == "" {
 		s.conns.SendError(ctx, playerID, apperr.New(apperr.InvalidRequest, "Invalid card: card field is required"))
@@ -19,7 +19,7 @@ func (s *Service) PlayCard(ctx context.Context, playerID, card, attackCard strin
 	}
 	s.move(ctx, playerID, "play_card", func(st *gameLogic.State) (played bool, err error) {
 		// Selecting an attack card is not a played turn, see recordPlayedTurn.
-		played = st.Phase == gameLogic.PhaseDefend
+		played = st.Phase != gameLogic.PhaseAttack
 		_, err = st.PlayCard(playerID, card, attackCard)
 		return played, err
 	})
@@ -32,7 +32,7 @@ func (s *Service) UnselectCard(ctx context.Context, playerID, card string) {
 	})
 }
 
-// EndTurn puts the attacker's selected cards on the table.
+// EndTurn puts the attacker's selected cards on the table, or ends the round after a defence.
 func (s *Service) EndTurn(ctx context.Context, playerID string) {
 	s.move(ctx, playerID, "end_turn", func(st *gameLogic.State) (bool, error) {
 		return true, st.EndTurn(playerID)
@@ -86,10 +86,11 @@ func (s *Service) move(ctx context.Context, playerID, action string, apply func(
 // saveMove writes the position after a move to the game and stores it. If the move has decided the game,
 // the result is saved in the same transaction: a decided game must not stay unfinished.
 func (s *Service) saveMove(ctx context.Context, gameState *db.GameModel, st *gameLogic.State) (finished bool, err error) {
-	previous, round := gameState.CurrentPlayerID, gameState.CurrentRound
+	previous, round, attack := gameState.CurrentPlayerID, gameState.CurrentRound, len(gameState.TableCards)
 	applyRulesState(gameState, st)
-	if gameState.CurrentPlayerID != previous || gameState.CurrentRound != round {
-		gameState.TurnStartTime = time.Now().UTC() // the next player gets a full turn
+	if gameState.CurrentPlayerID != previous || gameState.CurrentRound != round || len(gameState.TableCards) > attack {
+		// The next player gets a full turn, and so does the defender when a card is thrown in
+		gameState.TurnStartTime = time.Now().UTC()
 	}
 	if loserID, over := st.Result(); over {
 		return true, s.finishGame(ctx, gameState, loserID, reasonCards)

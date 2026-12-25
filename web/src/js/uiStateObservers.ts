@@ -1,6 +1,8 @@
 // UI State Observers
 // Sets up automatic UI updates based on state changes
 
+import { t } from '../i18n/i18n';
+import { buttonStateManager } from './loading';
 import { state, stateManager } from './state';
 import { ObserverManager } from './stateObservers';
 import { closeGiveUpDialog } from './gameUi/giveUpDialog';
@@ -72,14 +74,22 @@ export function initUIStateObservers() {
                 const isCurrentPlayer = currentPlayer === playerId;
                 const isAttackPhase = phase === "attack";
                 const hasPendingAttacks = pendingAttacks.length > 0;
+                // All cards are beaten: the attacker throws in more or ends the round
+                const afterDefence = Object.keys(gameState.tableCards || {}).length > 0;
                 
                 // Show End Turn button only if:
                 // - It's the attacker's turn
                 // - It's the current player's turn
                 // - Phase is "attack"
-                // - There are pending attacks
+                // - There are pending attacks, or beaten cards
                 // - Game is not finished
-                if (isAttacker && isCurrentPlayer && isAttackPhase && hasPendingAttacks && !finished) {
+                if (isAttacker && isCurrentPlayer && isAttackPhase && (hasPendingAttacks || afterDefence) && !finished) {
+                    const label = hasPendingAttacks ? "game.endTurnBtn" : "game.beatenBtn";
+                    if (endTurnBtn.dataset.i18n !== label) {
+                        buttonStateManager.reset("endTurnBtn"); // or it would bring the old label back
+                        endTurnBtn.dataset.i18n = label;
+                        endTurnBtn.textContent = t(label);
+                    }
                     endTurnBtn.classList.remove('hidden');
                 } else {
                     endTurnBtn.classList.add('hidden');
@@ -95,6 +105,7 @@ export function initUIStateObservers() {
         uiObservers.observe('gameState.attackerId', updateEndTurnVisibility, true);
         uiObservers.observe('gameState.phase', updateEndTurnVisibility, true);
         uiObservers.observe('gameState.pendingAttacks', updateEndTurnVisibility, true);
+        uiObservers.observe('gameState.tableCards', updateEndTurnVisibility, true);
         uiObservers.observe('gameState.finished', updateEndTurnVisibility, true);
     }
     
@@ -128,7 +139,7 @@ export function initUIStateObservers() {
                 const isDefender = defenderId === playerId;
                 const hasCommittedCards = Object.keys(tableCards).length > 0;
                 
-                if (isDefender && hasCommittedCards && !finished) {
+                if (isDefender && hasCommittedCards && gameState.phase !== "attack" && !finished) {
                     pickUpBtn.classList.remove('hidden');
                 } else {
                     pickUpBtn.classList.add('hidden');
@@ -142,6 +153,7 @@ export function initUIStateObservers() {
         // Observe all relevant paths
         uiObservers.observe('gameState.defenderId', updatePickUpVisibility, true);
         uiObservers.observe('gameState.tableCards', updatePickUpVisibility, true);
+        uiObservers.observe('gameState.phase', updatePickUpVisibility, true);
         uiObservers.observe('gameState.finished', updatePickUpVisibility, true);
     }
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/store/storetest"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 )
@@ -96,8 +97,12 @@ func TestReadyPlayersAreMatched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Players) != 2 || len(g.Players[0].Hand) != InitialCardsPerPlayer || len(g.Deck) != 42 {
+	if len(g.Players) != 2 || len(g.Players[0].Hand) != InitialCardsPerPlayer || len(g.Deck) != 24 {
 		t.Errorf("game = %+v", g)
+	}
+	hands := []game.Player{{ID: g.Players[0].ID, Hand: g.Players[0].Hand}, {ID: g.Players[1].ID, Hand: g.Players[1].Hand}}
+	if first := game.FirstAttacker(hands, g.TrumpCard); g.AttackerID != first || g.CurrentPlayerID != first || g.DefenderID == first {
+		t.Errorf("attacker=%s defender=%s, want %s to begin", g.AttackerID, g.DefenderID, first)
 	}
 	if left, _ := repo.LobbyList(ctx); len(left) != 0 {
 		t.Errorf("players left in the lobby: %v", left)

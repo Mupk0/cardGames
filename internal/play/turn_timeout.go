@@ -93,7 +93,8 @@ func (s *Service) turnExpired(gameState *db.GameModel) bool {
 }
 
 // handleTurnTimeout ends the turn of an absent player: the defender picks up the cards, for the attacker
-// the lowest card is played, or the selected ones. The caller must hold the game lock.
+// the lowest card is played, or the selected ones, and after a defence
+// the round ends. The caller must hold the game lock.
 func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
 	absentID := gameState.CurrentPlayerID
 	gs := s.inMemory(gameID)

@@ -39,6 +39,13 @@ describe("beaten cards", () => {
     expect(state.gameState.showBeatenCards).toBe(false);
   });
 
+  it("are not shown again after the attacker could throw in more", () => {
+    receive({ "7H": "8H" }, { phase: "attack" });
+    expect(state.gameState.showBeatenCards).toBe(false);
+    receive({});
+    expect(state.gameState.showBeatenCards).toBe(false);
+  });
+
   it("give way to a new attack, which stays on the table", () => {
     vi.advanceTimersByTime(500);
     receive({ "9S": "" });
@@ -55,8 +62,7 @@ describe("beaten cards", () => {
   it("of the next defence are shown for the full time", () => {
     vi.advanceTimersByTime(1500);
     receive({ "9S": "" });
-    receive({ "9S": "10S" });
-    receive({});
+    receive({}, { last_defended_pair: { attack_card: "9S", defend_card: "10S" } } as Partial<ServerGameStatePayload>);
     vi.advanceTimersByTime(BEATEN_CARDS_MS - 1);
     expect(state.gameState.beatenCardsSnapshot).toEqual({ "9S": "10S" });
   });

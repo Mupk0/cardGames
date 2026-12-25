@@ -120,7 +120,7 @@ func TestReadyPlayersGetGame(t *testing.T) {
 			t.Fatalf("players got different games: %s and %s", gameID, msg.GameID)
 		}
 		gameID = msg.GameID
-		if state := readState(t, c); state.GameID != gameID || len(state.Hand) != lobby.InitialCardsPerPlayer || state.DeckSize != 42 {
+		if state := readState(t, c); state.GameID != gameID || len(state.Hand) != lobby.InitialCardsPerPlayer || state.DeckSize != 24 {
 			t.Errorf("unexpected initial state: %+v", state)
 		}
 		if _, ok := lobbyEntry(t, ids[i]); ok {
@@ -134,8 +134,8 @@ func TestReadyPlayersGetGame(t *testing.T) {
 	}
 	cards := slices.Concat(g.Deck, g.Players[0].Hand, g.Players[1].Hand)
 	slices.Sort(cards)
-	if n := len(slices.Compact(cards)); n != 52 {
-		t.Errorf("%d different cards in the game, want 52", n)
+	if n := len(slices.Compact(cards)); n != 36 {
+		t.Errorf("%d different cards in the game, want 36", n)
 	}
 	if g.Deck[len(g.Deck)-1] != g.TrumpCard {
 		t.Errorf("trump %s is not the last card of the deck", g.TrumpCard)

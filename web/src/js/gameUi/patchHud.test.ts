@@ -17,6 +17,7 @@ const slice: GameHudPatchSlice = {
   winner: null,
   hasCommittedCards: false,
   selectedCount: 0,
+  hasCardToThrowIn: false,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -65,6 +66,12 @@ it("the hint says what to do", () => {
     expect(en).toHaveProperty([hint({ phase }) ?? ""]);
     expect(en).toHaveProperty([hint({ phase, currentPlayer: "other" }) ?? ""]);
   }
+  // Throwing in
+  expect(hint({ hasCommittedCards: true })).toBe("game.hint.throwIn");
+  expect(hint({ hasCommittedCards: true, currentPlayer: "other" })).toBe("game.hint.opponent.throwIn");
+  const defending = { phase: "defend", hasCommittedCards: true, currentPlayer: "other" };
+  expect(hint(defending)).toBe("game.hint.opponent.defend");
+  expect(hint({ ...defending, hasCardToThrowIn: true })).toBe("game.hint.opponent.defendThrowIn");
 });
 
 it("both languages have the same texts", () => {

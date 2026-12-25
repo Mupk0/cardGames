@@ -8,8 +8,11 @@ import (
 	"github.com/Mupk0/cardsGo/internal/apperr"
 )
 
-// MinHandSize is the number of cards up to which hands are refilled from the deck after a turn.
-const MinHandSize = 5
+// MinHandSize is the number of cards dealt at the start, and up to which hands are refilled after a turn.
+const MinHandSize = 6
+
+// MaxAttackCards is the number of cards that may attack in one round, however many the defender has.
+const MaxAttackCards = 6
 
 // Player is a participant with the cards in their hand.
 type Player struct {
@@ -31,7 +34,7 @@ type State struct {
 	Table      map[string]string // attack card -> card that beats it, "" if not beaten yet
 	Discarded  []string
 
-	// The last pair of cards that completed a defence, shown to the players
+	// The pair of cards that beat the last of the attack, shown to the players
 	LastAttack, LastDefence string
 }
 
@@ -65,8 +68,8 @@ func (s *State) CurrentPlayerID() string {
 	}
 }
 
-// PlayCard selects a card for the attack or beats attackCard with it, depending on the phase.
-// turnOver is true if the whole attack has been beaten and the defender attacks next.
+// PlayCard selects a card for the attack, beats attackCard with it or, while the opponent is defending,
+// throws it in at once. turnOver is true if the round is over and the defender attacks next.
 func (s *State) PlayCard(playerID, card, attackCard string) (turnOver bool, err error) {
 	hand := s.hand(playerID)
 	if hand == nil {
@@ -75,20 +78,21 @@ func (s *State) PlayCard(playerID, card, attackCard string) (turnOver bool, err 
 	if !slices.Contains(*hand, card) {
 		return false, apperr.With(apperr.CardNotInHand, apperr.Params{"card": card}, fmt.Sprintf("You don't have card %s", card))
 	}
-	switch s.Phase {
-	case PhaseAttack:
+	switch {
+	case s.Phase == PhaseAttack:
 		return false, s.selectCard(playerID, card)
-	case PhaseDefend:
+	case playerID == s.AttackerID && (s.Phase == PhaseDefend || s.Phase == PhasePickup):
+		return false, s.throwIn(card)
+	case s.Phase == PhaseDefend:
 		return s.beat(playerID, card, attackCard)
-	case PhasePickup:
+	case s.Phase == PhasePickup:
 		return false, apperr.New(apperr.MustPickUp, "Defender must pick up cards first")
 	default:
 		return false, apperr.New(apperr.WrongPhase, "Invalid game phase")
 	}
 }
 
-// selectCard adds a card to the attack. All cards of an attack have the same rank, and there may not be
-// more of them than the defender has in hand.
+// selectCard adds a card to the attack: the first one, or one thrown in after the defence.
 func (s *State) selectCard(playerID, card string) error {
 	if playerID != s.AttackerID {
 		return apperr.New(apperr.NotYourAttack, "Not your turn to attack")
@@ -96,16 +100,48 @@ func (s *State) selectCard(playerID, card string) error {
 	if slices.Contains(s.Pending, card) {
 		return apperr.New(apperr.CardAlreadySelected, "Card already selected")
 	}
-	attack := slices.AppendSeq(slices.Clone(s.Pending), maps.Keys(s.Table))
-	sameRank := func(c string) bool { return GetCardValue(c) == GetCardValue(card) }
-	if len(attack) > 0 && !slices.ContainsFunc(attack, sameRank) {
-		return apperr.New(apperr.CardRankMismatch, "You can only select cards with the same value (rank) as existing attack cards")
+	if err := s.checkAttackCard(card); err != nil {
+		return err
 	}
-	if defence := s.hand(s.DefenderID); defence != nil && len(attack)+1 > len(*defence) {
+	s.Pending = append(slices.Clone(s.Pending), card)
+	return nil
+}
+
+// throwIn adds a card to the attack while the defender is beating it.
+func (s *State) throwIn(card string) error {
+	if err := s.checkAttackCard(card); err != nil {
+		return err
+	}
+	hand := s.hand(s.AttackerID)
+	*hand = removeCard(*hand, card)
+	s.Table = maps.Clone(s.Table)
+	s.Table[card] = ""
+	s.startDefence()
+	return nil
+}
+
+// checkAttackCard reports why the card cannot join the attack. Its rank must be among the cards of the
+// round, both attacking and beating ones, and the defender must have a card for every one to be beaten.
+func (s *State) checkAttackCard(card string) error {
+	ranks, unbeaten := slices.Clone(s.Pending), len(s.Pending)
+	for attackCard, defence := range s.Table {
+		ranks = append(ranks, attackCard, defence)
+		if defence == "" {
+			unbeaten++
+		}
+	}
+	sameRank := func(c string) bool { return GetCardValue(c) == GetCardValue(card) }
+	if len(ranks) > 0 && !slices.ContainsFunc(ranks, sameRank) {
+		return apperr.New(apperr.CardRankMismatch, "You can only select cards with the same value (rank) as the cards on the table")
+	}
+	if len(s.Table)+len(s.Pending) >= MaxAttackCards {
+		return apperr.With(apperr.AttackFull, apperr.Params{"count": MaxAttackCards},
+			fmt.Sprintf("You cannot attack with more than %d cards in a round", MaxAttackCards))
+	}
+	if defence := s.hand(s.DefenderID); defence != nil && unbeaten+1 > len(*defence) {
 		return apperr.With(apperr.TooManyCards, apperr.Params{"count": len(*defence)},
 			fmt.Sprintf("You cannot attack with more cards than the defender has (%d cards)", len(*defence)))
 	}
-	s.Pending = append(slices.Clone(s.Pending), card)
 	return nil
 }
 
@@ -152,14 +188,29 @@ func (s *State) beat(playerID, card, attackCard string) (turnOver bool, err erro
 		}
 	}
 
-	s.Discarded = append(slices.Clone(s.Discarded), s.takeTable()...)
+	// The attacker may throw in more, unless everybody can see that nothing can be added
 	s.LastAttack, s.LastDefence = attackCard, card
-	s.passAttack()
-	return true, nil
+	s.Phase = PhaseAttack
+	if len(*hand) == 0 || len(*s.hand(s.AttackerID)) == 0 || len(s.Table) >= MaxAttackCards {
+		s.finishRound()
+		return true, nil
+	}
+	return false, nil
+}
+
+// finishRound discards the beaten cards and makes the defender the next attacker.
+func (s *State) finishRound() {
+	s.Discarded = append(slices.Clone(s.Discarded), s.takeTable()...)
+	attacker := s.AttackerID
+	if i := slices.IndexFunc(s.Players, func(p Player) bool { return p.ID == s.DefenderID }); i >= 0 {
+		s.AttackerID = s.DefenderID
+		s.DefenderID = s.Players[(i+1)%len(s.Players)].ID
+	}
+	s.startRound(attacker)
 }
 
 // EndTurn puts the selected cards on the table. The defender then has to beat them, or to pick them up
-// if none can be beaten.
+// if none can be beaten. If nothing is selected after a defence, the round is over.
 func (s *State) EndTurn(playerID string) error {
 	if playerID != s.AttackerID {
 		return apperr.New(apperr.NotYourAttack, "Not your turn to end")
@@ -168,7 +219,11 @@ func (s *State) EndTurn(playerID string) error {
 		return apperr.New(apperr.WrongPhase, "You can only end turn during attack phase")
 	}
 	if len(s.Pending) == 0 {
-		return apperr.New(apperr.NoCardsSelected, "No cards selected to attack with")
+		if len(s.Table) == 0 {
+			return apperr.New(apperr.NoCardsSelected, "No cards selected to attack with")
+		}
+		s.finishRound()
+		return nil
 	}
 	hand := s.hand(playerID)
 	if hand == nil {
@@ -185,22 +240,27 @@ func (s *State) EndTurn(playerID string) error {
 		}
 	}
 	s.Pending = nil
+	s.startDefence()
+	return nil
+}
+
+// startDefence lets the defender beat the cards on the table, or only pick them up if that is impossible.
+func (s *State) startDefence() {
 	s.Phase = PhasePickup
 	if s.defenderCanBeat() {
 		s.Phase = PhaseDefend
 	}
-	return nil
 }
 
-// defenderCanBeat reports whether the defender can beat at least one card on the table.
+// defenderCanBeat reports whether the defender can beat at least one of the unbeaten cards on the table.
 func (s *State) defenderCanBeat() bool {
 	hand := s.hand(s.DefenderID)
 	if hand == nil {
 		return false
 	}
 	trump := GetCardSuit(s.TrumpCard)
-	for attackCard := range s.Table {
-		if slices.ContainsFunc(*hand, func(card string) bool { return CanBeat(attackCard, card, trump) }) {
+	for attackCard, defence := range s.Table {
+		if defence == "" && slices.ContainsFunc(*hand, func(card string) bool { return CanBeat(attackCard, card, trump) }) {
 			return true
 		}
 	}
@@ -229,12 +289,12 @@ func (s *State) Pickup(playerID string) error {
 }
 
 // AttackOnTimeout attacks for a player who has run out of time: with the cards they have selected, or else
-// with the lowest one. An attack cannot be skipped.
+// with the lowest one. An attack cannot be skipped, but nobody has to throw in after a defence.
 func (s *State) AttackOnTimeout() error {
 	if s.Phase != PhaseAttack {
 		return apperr.New(apperr.WrongPhase, "Only an attack can be played on timeout")
 	}
-	if hand := s.hand(s.AttackerID); len(s.Pending) == 0 && hand != nil && len(*hand) > 0 {
+	if hand := s.hand(s.AttackerID); len(s.Pending) == 0 && len(s.Table) == 0 && hand != nil && len(*hand) > 0 {
 		s.Pending = []string{lowestCard(*hand, GetCardSuit(s.TrumpCard))}
 	}
 	return s.EndTurn(s.AttackerID)
@@ -254,9 +314,10 @@ func lowestCard(hand []string, trumpSuit string) string {
 }
 
 // Result reports whether the game is over: at most one player has cards left. That player has lost;
-// loserID is empty in a draw. While the defender can still beat the last attack, the game goes on.
+// loserID is empty in a draw. While the defender can still beat the last attack, or there are cards to
+// draw after it, the game goes on.
 func (s *State) Result() (loserID string, over bool) {
-	if s.Phase == PhaseDefend {
+	if s.Phase == PhaseDefend || len(s.Deck) > 0 {
 		return "", false
 	}
 	for _, p := range s.Players {
@@ -284,16 +345,6 @@ func (s *State) takeTable() []string {
 	return cards
 }
 
-// passAttack makes the defender the attacker of the next round.
-func (s *State) passAttack() {
-	attacker := s.AttackerID
-	if i := slices.IndexFunc(s.Players, func(p Player) bool { return p.ID == s.DefenderID }); i >= 0 {
-		s.AttackerID = s.DefenderID
-		s.DefenderID = s.Players[(i+1)%len(s.Players)].ID
-	}
-	s.startRound(attacker)
-}
-
 // startRound begins the next round. lastAttacker is who attacked in the previous one.
 func (s *State) startRound(lastAttacker string) {
 	s.Phase = PhaseAttack
@@ -314,4 +365,21 @@ func (s *State) deal(firstID string) {
 			s.Deck = s.Deck[n:]
 		}
 	}
+}
+
+// FirstAttacker returns who begins the game: the player with the lowest trump, or the first player if
+// nobody has one.
+func FirstAttacker(players []Player, trumpCard string) string {
+	first, lowest := "", ""
+	for _, p := range players {
+		if first == "" {
+			first = p.ID
+		}
+		for _, card := range p.Hand {
+			if IsTrump(card, GetCardSuit(trumpCard)) && (lowest == "" || CanBeat(card, lowest, GetCardSuit(trumpCard))) {
+				first, lowest = p.ID, card
+			}
+		}
+	}
+	return first
 }

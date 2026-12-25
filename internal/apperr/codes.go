@@ -46,6 +46,7 @@ const (
 	NotDefender         = "not_defender"
 	NotYourAttack       = "not_your_attack"
 	NotYourDefence      = "not_your_defence"
+	AttackFull          = "attack_full"    // count
 	TooManyCards        = "too_many_cards" // count
 	WrongPhase          = "wrong_phase"
 )

@@ -19,6 +19,8 @@ export interface GameHudPatchSlice {
   hasCommittedCards: boolean;
   /** Cards the player has selected for the attack */
   selectedCount: number;
+  /** I have a card to add while the opponent is defending */
+  hasCardToThrowIn: boolean;
 }
 
 /** Result of a finished game for the player. `loserId` is the `winner` field: the server puts the loser there, empty for a draw. */
@@ -35,12 +37,17 @@ const RESULT_TEXT = {
 
 /** Key of the text that says what is going on, or null if there is nothing to say. */
 export function turnHint(
-  slice: Pick<GameHudPatchSlice, "currentPlayer" | "playerId" | "phase" | "finished" | "selectedCount">
+  slice: Pick<GameHudPatchSlice, "currentPlayer" | "playerId" | "phase" | "finished" | "selectedCount" | "hasCommittedCards" | "hasCardToThrowIn">
 ): string | null {
   if (slice.finished || !slice.currentPlayer || !["attack", "defend", "pickup"].includes(slice.phase)) return null;
   // Whether the opponent has anything to beat with is not known, so there is no hint for "pickup"
-  if (slice.currentPlayer !== slice.playerId) return `game.hint.opponent.${slice.phase === "attack" ? "attack" : "defend"}`;
+  const mine = slice.currentPlayer === slice.playerId;
+  if (!mine && slice.phase !== "attack") {
+    return slice.hasCardToThrowIn ? "game.hint.opponent.defendThrowIn" : "game.hint.opponent.defend";
+  }
+  if (!mine) return slice.hasCommittedCards ? "game.hint.opponent.throwIn" : "game.hint.opponent.attack";
   if (slice.phase === "attack" && slice.selectedCount > 0) return "game.hint.attackMore";
+  if (slice.phase === "attack" && slice.hasCommittedCards) return "game.hint.throwIn";
   return `game.hint.${slice.phase}`;
 }
 
@@ -152,7 +159,9 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
 
   const pickUpBtn = document.getElementById("pickUpBtn");
   const isDefender = slice.defenderId === slice.playerId;
-  pickUpBtn?.classList.toggle("hidden", !(isDefender && slice.hasCommittedCards && !slice.finished));
+  // In the attack phase all the cards on the table are beaten: there is nothing to pick up
+  const canPickUp = isDefender && slice.hasCommittedCards && slice.phase !== "attack" && !slice.finished;
+  pickUpBtn?.classList.toggle("hidden", !canPickUp);
 
   const statusEl = document.getElementById("gameStatus");
   const giveUpBtn = document.querySelector<HTMLButtonElement>("#giveUpBtn");
@@ -179,7 +188,8 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
 export function hudSliceFromGameState(
   gameState: GameStateShape,
   playerId: string,
-  hasCommittedCards: boolean
+  hasCommittedCards: boolean,
+  hasCardToThrowIn: boolean
 ): GameHudPatchSlice {
   return {
     round: gameState.round,
@@ -194,6 +204,7 @@ export function hudSliceFromGameState(
     finished: gameState.finished,
     winner: gameState.winner,
     hasCommittedCards,
+    hasCardToThrowIn,
     selectedCount: gameState.pendingAttacks?.length ?? 0,
   };
 }

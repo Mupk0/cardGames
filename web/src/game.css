@@ -446,12 +446,32 @@
 .discard .card:nth-child(4) { --x: -4%; --y: 4%; --turn: -28deg; }
 .discard .card:nth-child(5) { --x: 6%; --y: 1%; --turn: 4deg; }
 .discard .card:nth-child(6) { --x: -2%; --y: -3%; --turn: -8deg; }
-.board-cards-row {
-    display: flex;
+.board {
     flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    container-type: size;
+    --full-height: var(--card-height);
+}
+/* The largest cards that fit in one, two or three columns, or in one row. A pair with its gap takes
+   1.05 card heights + 8px across and 1.36 + 8px down */
+.board-cards {
+    --one-column: min((100cqh / var(--n) - 8px) / 1.36, (100cqw - 8px) / 1.05);
+    --two-columns: min((100cqh / var(--half) - 8px) / 1.36, (50cqw - 8px) / 1.05);
+    --three-columns: min((100cqh / var(--third) - 8px) / 1.36, (33.3cqw - 8px) / 1.05);
+    --one-row: min((100cqh - 8px) / 1.36, (100cqw / var(--n) - 8px) / 1.05);
+    --card-height: min(var(--full-height), max(var(--one-column), var(--two-columns), var(--three-columns), var(--one-row)));
+    --card-width: calc(var(--card-height) * 0.7);
+    display: flex;
     flex-wrap: wrap;
     gap: var(--spacing-sm);
+    align-content: center;
+    align-items: center;
     justify-content: center;
+    height: 100%;
+}
+.board-cards-row {
+    display: contents;
 }
 .card.card--selected {
     cursor: pointer;

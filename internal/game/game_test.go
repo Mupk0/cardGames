@@ -160,17 +160,17 @@ func TestCanBeat(t *testing.T) {
 
 func TestGenerateDeck_sizeAndUniques(t *testing.T) {
 	deck := GenerateDeck()
-	if len(deck) != 52 {
+	if len(deck) != 36 {
 		t.Fatalf("len = %d", len(deck))
 	}
-	seen := make(map[string]struct{}, 52)
+	seen := make(map[string]struct{}, 36)
 	for _, c := range deck {
-		if len(c) < 2 {
+		if CardValueOrder[GetCardValue(c)] < 6 {
 			t.Fatalf("bad card %q", c)
 		}
 		seen[c] = struct{}{}
 	}
-	if len(seen) != 52 {
+	if len(seen) != 36 {
 		t.Fatal("duplicate cards in deck")
 	}
 }

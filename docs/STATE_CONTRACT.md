@@ -20,7 +20,7 @@
 | `pending_attacks` | Карты, выбранные атакующим, но ещё не положенные на стол (JSONB-массив) | `GameModel.PendingAttacks` |
 | `discarded_cards` | Биткa | `GameModel.DiscardedCards` |
 | `table_cards` | Стол: пары «атака → защита». Пустая защита (`""`) означает «карта на столе, но ещё не отбита» (JSONB-объект) | `GameModel.TableCards` |
-| `last_defend_attack` | Последняя успешно отбитая атака — нужно для семантики «подкидывания после защиты» | `GameModel.LastDefendAttack` |
+| `last_defend_attack` | Атакующая карта, побитая последней в защите: клиенты показывают эту пару | `GameModel.LastDefendAttack` |
 | `last_defend_card` | Карта, которой отбили `last_defend_attack` | `GameModel.LastDefendCard` |
 | `winner` | ID проигравшего (Дурак); пусто, если игра идёт; пусто и `finished=true` — ничья | `GameModel.WinnerID` |
 | `finished` | Флаг завершения игры | `GameModel.Finished` |

@@ -14,9 +14,9 @@
 | `type` | Допустимые ключи JSON | Примечания |
 |--------|-------------------------|------------|
 | `set_ready` | `type`, `ready` | `ready`: логическое значение или строки `"true"` / `"false"` |
-| `play_card` | `type`, `card`, `attack_card`, `card_index`, `defending_card` | `card`: ранг+масть, например `AS`, `10H`. При защите обязателен `attack_card` — какую карту бьёте. `card_index` и `defending_card` допускаются, но не используются |
+| `play_card` | `type`, `card`, `attack_card`, `card_index`, `defending_card` | `card`: ранг+масть, например `AS`, `10H`. При защите обязателен `attack_card` — какую карту бьёте. `card_index` и `defending_card` допускаются, но не используются. Атакующий в фазе `defend` так подкидывает карту |
 | `unselect_card` | `type`, `card` | Вернуть в руку карту, выбранную для атаки, до `end_turn` |
-| `end_turn` | только `type` | |
+| `end_turn` | только `type` | После защиты без выбранных карт — «бито» |
 | `get_game_state` | `type`, при необходимости `game_id` | Непустой `game_id` должен соответствовать формату идентификатора игры на сервере |
 | `give_up` | только `type` | |
 | `pickup` | только `type` | |

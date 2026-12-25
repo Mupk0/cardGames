@@ -110,20 +110,11 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
 
   tableCardsEl.appendChild(createDeck(slice.trumpCard, slice.trumpSuit, slice.deckSize || 0));
 
-  if (slice.hasPendingAttacks) {
-    const row = document.createElement("div");
-    row.className = "board-cards-row board-card-area--pending";
-    slice.pendingAttacks.forEach((card) => {
-      const cardEl = createCardElement(card, slice.trumpSuit);
-      cardEl.classList.add("card--selected");
-      makeCardButton(cardEl, t("game.takeBack", { card: cardLabel(card, slice.trumpSuit) }), () => unselectCardFromUi(card));
-      row.appendChild(cardEl);
-    });
-    for (let i = 0; i < slice.hiddenPendingCount; i++) {
-      row.appendChild(createFaceDownCardElement());
-    }
-    tableCardsEl.appendChild(row);
-  }
+  const board = document.createElement("div");
+  board.className = "board";
+  const cards = document.createElement("div");
+  cards.className = "board-cards";
+  board.appendChild(cards);
 
   if (slice.hasCommittedCards) {
     const row = document.createElement("div");
@@ -147,8 +138,30 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
       }
       row.appendChild(pair);
     });
-    tableCardsEl.appendChild(row);
+    cards.appendChild(row);
   }
+
+  if (slice.hasPendingAttacks) {
+    const row = document.createElement("div");
+    row.className = "board-cards-row board-card-area--pending";
+    slice.pendingAttacks.forEach((card) => {
+      const cardEl = createCardElement(card, slice.trumpSuit);
+      cardEl.classList.add("card--selected");
+      makeCardButton(cardEl, t("game.takeBack", { card: cardLabel(card, slice.trumpSuit) }), () => unselectCardFromUi(card));
+      row.appendChild(cardEl);
+    });
+    for (let i = 0; i < slice.hiddenPendingCount; i++) {
+      row.appendChild(createFaceDownCardElement());
+    }
+    cards.appendChild(row);
+  }
+
+  // The cards become smaller if there are too many of them for the place, see game.css
+  const count = cards.querySelectorAll(".table-card-pair, .board-card-area--pending > .card").length || 1;
+  for (const [name, columns] of [["--n", 1], ["--half", 2], ["--third", 3]] as const) {
+    cards.style.setProperty(name, String(Math.ceil(count / columns)));
+  }
+  tableCardsEl.appendChild(board);
 
   tableCardsEl.appendChild(createDiscard(slice.discardSize));
 }

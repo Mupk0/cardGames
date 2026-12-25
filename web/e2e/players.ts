@@ -29,6 +29,9 @@ export async function register(page: Page, prefix = "e2e_"): Promise<string> {
   return username;
 }
 
+/** Cards dealt to each player: MinHandSize on the server. */
+export const HAND_SIZE = 6;
+
 /** Registers two players and waits until they are in the same game. */
 export async function startGame(browser: Browser): Promise<[Page, Page]> {
   const pages: [Page, Page] = [await openClient(browser), await openClient(browser)];
@@ -37,7 +40,7 @@ export async function startGame(browser: Browser): Promise<[Page, Page]> {
     await page.locator("#searchBtn").click();
   }
   for (const page of pages) {
-    await expect(page.locator("#hand .card")).toHaveCount(5, { timeout: 20_000 });
+    await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE, { timeout: 20_000 });
   }
   const id = await pages[0].locator("#gameId").textContent();
   await expect(pages[1].locator("#gameId")).toHaveText(id ?? "");

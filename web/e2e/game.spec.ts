@@ -1,5 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { askToGiveUp, byRole, choose, giveUp, openClient, PASSWORD, register, startGame } from "./players";
+import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, register, startGame } from "./players";
 
 async function expectEmptyForms(page: Page): Promise<void> {
   const values = await page.locator("#authSection input").evaluateAll((all) => all.map((i) => (i as HTMLInputElement).value));
@@ -54,7 +54,7 @@ test("the build does not publish its sources, a list of files or messages for de
   const consoleMessages: string[] = [];
   page.on("console", (m) => consoleMessages.push(`${m.type()}: ${m.text()}`));
   await page.reload(); // returns to the game
-  await expect(page.locator("#hand .card")).toHaveCount(5);
+  await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
   expect(consoleMessages.filter((m) => /^(log|debug)/.test(m))).toEqual([]);
 
   const script = (await page.locator("script[src]").getAttribute("src")) ?? "";
@@ -207,8 +207,12 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     }
     await beating.first().dragTo(target);
     defended = true;
-    // The beaten pair stays on the table for two seconds, then the defender attacks.
+    // The attacker may throw in more, or end the round: then the defender attacks
     await expect(attacker.locator("#tableCards .defend-card-overlay")).toBeVisible();
+    await expect(defender.locator("#pickUpBtn")).toBeHidden();
+    await expect(defender.locator("#endTurnBtn")).toBeHidden();
+    await expect(attacker.locator("#endTurnBtn")).toHaveText("Done");
+    await attacker.locator("#endTurnBtn").click();
     for (const page of pages) {
       await expect(page.locator("#tableCards .table-card-pair")).toHaveCount(0);
       await expect(page.locator("#tableCards .discard")).toHaveAccessibleName("Discarded: 2");
@@ -252,7 +256,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   }
   await expect(pages[0].locator("#leaderboardSection")).toBeHidden({ timeout: 20_000 }); // the game has begun
   for (const page of pages) {
-    await expect(page.locator("#hand .card")).toHaveCount(5, { timeout: 20_000 });
+    await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE, { timeout: 20_000 });
     await expect(page.locator("#gameResult")).toBeHidden();
     await expect(page.locator("#giveUpBtn")).toBeEnabled();
     await expect(page.locator("#gameId")).not.toHaveText(firstGame ?? "");
@@ -298,10 +302,10 @@ test("a selected card can be taken back, and giving up has to be confirmed", asy
   await cards.first().click();
   await expect(hidden).toHaveCount(1);
   await selected.click();
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(HAND_SIZE);
   await expect(hidden).toHaveCount(0);
   await expect(attacker.locator("#endTurnBtn")).toBeHidden();
-  await expect(attacker.locator("#hand .draggable-card")).toHaveCount(5); // any card can be chosen again
+  await expect(attacker.locator("#hand .draggable-card")).toHaveCount(HAND_SIZE); // any card can be chosen again
 
   // From the keyboard
   const code = await cards.nth(2).getAttribute("data-card");
@@ -320,7 +324,7 @@ test("a selected card can be taken back, and giving up has to be confirmed", asy
   await askToGiveUp(attacker);
   await attacker.keyboard.press("Escape");
   await expect(attacker.locator("#giveUpDialog")).toBeHidden();
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(HAND_SIZE);
 
   // The question disappears if the opponent ends the game first
   await askToGiveUp(attacker);
@@ -373,18 +377,18 @@ test("the whole game fits on the screen and can be played from the keyboard", as
   await attacker.keyboard.press("ArrowRight");
   await expect(cards.nth(1)).toBeFocused();
   await attacker.keyboard.press("End");
-  await expect(cards.nth(4)).toBeFocused();
-  await expect(cards.nth(4)).toHaveAccessibleName(/ of (spades|hearts|diamonds|clubs)/);
+  await expect(cards.nth(HAND_SIZE - 1)).toBeFocused();
+  await expect(cards.nth(HAND_SIZE - 1)).toHaveAccessibleName(/ of (spades|hearts|diamonds|clubs)/);
   await attacker.keyboard.press("Enter");
-  await expect(cards).toHaveCount(4);
-  await expect(cards.nth(3)).toBeFocused(); // the focus stays in the hand
+  await expect(cards).toHaveCount(HAND_SIZE - 1);
+  await expect(cards.nth(HAND_SIZE - 2)).toBeFocused(); // the focus stays in the hand
   await expect(attacker.locator("#endTurnBtn")).toBeVisible(); // appears when the server has answered
   // Safari on a Mac goes to buttons only with Option, unless this is changed in its settings
   await attacker.keyboard.press(test.info().project.name === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
   await expect(attacker.locator("#endTurnBtn")).toBeFocused();
   await attacker.keyboard.press("Enter");
   await expect(defender.locator("#tableCards .table-card-pair")).toHaveCount(1);
-  await expect(cards.nth(3)).toBeFocused();
+  await expect(cards.nth(HAND_SIZE - 2)).toBeFocused();
 });
 
 test("a trump card that beats several cards asks which one", async ({ browser }) => {
@@ -489,6 +493,69 @@ test("a new attack replaces the beaten cards, and any card can be played at once
   await expect(page.locator("#pickUpBtn")).toBeVisible();
 });
 
+test("the attacker throws in cards while the opponent is defending", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  const sent: string[] = [];
+  let socket: WebSocketRoute | undefined;
+  const send = (hand: string[], table: Record<string, string>, extra = {}) =>
+    socket?.send(
+      JSON.stringify({
+        type: "game_state", game_id: "g1", finished: false, hand, round: 0, deck_size: 10, current_player: "other",
+        attacker_id: me, defender_id: "other", phase: "defend", trump_card: "6S", table_cards: table, pending_attacks: [],
+        pending_attacks_count: 0, winner: "", elapsed_time: 1, turn_elapsed_time: 0,
+        players: [{ id: me, username: "me", hand_size: hand.length }, { id: "other", username: "other", hand_size: 4 }],
+        ...extra,
+      })
+    );
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+    ws.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      if (message.type === "get_active_game") send(["7D", "8C", "QH"], { "7H": "" });
+      if (["play_card", "end_turn"].includes(message.type)) sent.push([message.type, message.card].filter(Boolean).join(" "));
+    });
+  });
+  await page.reload();
+  const playable = page.locator("#hand .draggable-card");
+  const codes = () => playable.evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.card));
+  const hint = page.getByText("Your opponent is defending, you can add cards");
+  await expect.poll(codes).toEqual(["7D"]);
+  await expect(hint).toBeVisible();
+  await expect(page.locator("#endTurnBtn")).toBeHidden();
+  await playable.click();
+  await expect.poll(() => sent).toEqual(["play_card 7D"]);
+
+  // The opponent beats a card while I am dragging another one: the hand is rebuilt under it
+  send(["8C", "8D", "QH"], { "7H": "8H", "7D": "" });
+  await expect.poll(codes).toEqual(["8C", "8D"]);
+  await page.locator('#hand [data-card="8D"]').hover(); // waits until it lies still
+  const from = (await page.locator('#hand [data-card="8D"]').boundingBox())!;
+  const to = (await page.locator("#tableCards .board-cards").boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(from.x + 15, from.y - 40, { steps: 5 });
+  await expect(page.locator(".drag-custom-image")).toHaveCount(1);
+  send(["8C", "8D", "QH"], { "7H": "8H", "7D": "9D" });
+  await expect(page.locator("#tableCards .defend-card-overlay")).toHaveCount(2);
+  await page.mouse.move(to.x + to.width / 2, to.y + 10, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => sent).toEqual(["play_card 7D", "play_card 8D"]);
+  await page.mouse.move(to.x, to.y + 40, { steps: 3 });
+  await expect(page.locator(".drag-custom-image")).toHaveCount(0);
+
+  // All are beaten: it is my turn to add cards or to end the round
+  send(["8C", "QH"], { "7H": "8H", "7D": "9D", "8D": "10D" }, { phase: "attack", current_player: me });
+  await expect(page.locator("#endTurnBtn")).toHaveText("Done");
+  await expect.poll(codes).toEqual(["8C"]);
+  await playable.click();
+  await expect(page.locator("#endTurnBtn")).toHaveText("End turn");
+  await page.locator("#tableCards .card--selected").click(); // taken back
+  await expect(page.locator("#endTurnBtn")).toHaveText("Done");
+  await page.locator("#endTurnBtn").click();
+  await expect.poll(() => sent.at(-1)).toBe("end_turn");
+});
+
 test("the search goes on after a lost connection", async ({ browser }) => {
   const [first, second] = [await openClient(browser), await openClient(browser)];
   let connections = 0;
@@ -513,7 +580,7 @@ test("the search goes on after a lost connection", async ({ browser }) => {
 
   await second.locator("#searchBtn").click();
   for (const page of [first, second]) {
-    await expect(page.locator("#hand .card")).toHaveCount(5, { timeout: 20_000 });
+    await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE, { timeout: 20_000 });
   }
 });
 
@@ -535,7 +602,7 @@ test("a game that ended without a connection does not stay on the screen", async
     await register(page);
     await page.locator("#searchBtn").click();
   }
-  await expect(first.locator("#hand .card")).toHaveCount(5, { timeout: 20_000 });
+  await expect(first.locator("#hand .card")).toHaveCount(HAND_SIZE, { timeout: 20_000 });
   online = false;
   await server?.close();
   await current?.close({ code: 4500, reason: "connection lost" });
@@ -561,7 +628,7 @@ test("the game goes on after a reload and a lost connection", async ({ browser }
     ws.connectToServer();
   });
   await attacker.reload();
-  await expect(attacker.locator("#hand .card")).toHaveCount(4); // the selected card is on the table
+  await expect(attacker.locator("#hand .card")).toHaveCount(HAND_SIZE - 1); // the selected card is on the table
   await expect(attacker.locator("#tableCards .board-card-area--pending .card")).toHaveCount(1);
 
   await current?.close({ code: 4500, reason: "connection lost" });
@@ -615,8 +682,8 @@ test("cards fly between the deck, the table and the hands", async ({ browser }) 
   expect(own).toEqual(["to the table", "to the hand", "to the table"]);
   await attacker.evaluate(() => ((window as unknown as { flights: string[] }).flights.length = 0));
   await defender.locator("#pickUpBtn").click();
-  await expect(defender.locator("#hand .card")).toHaveCount(6);
-  await expect(attacker.locator("#hand .card")).toHaveCount(5);
+  await expect(defender.locator("#hand .card")).toHaveCount(HAND_SIZE + 1);
+  await expect(attacker.locator("#hand .card")).toHaveCount(HAND_SIZE);
 
   // The attacker sees the card leave for the opponent, and draws a new one
   await expect.poll(async () => new Set(await flights(attacker))).toEqual(new Set(["from the table", "to the hand"]));

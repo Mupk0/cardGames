@@ -20,6 +20,7 @@ import {buttonStateManager, preventDoubleSubmission} from './loading';
 import { registerHandPlayHandler, registerUnselectHandler } from './handPlayAction';
 import { hideBeatenCards, showBeatenCards } from './gameUi/beatenCards';
 import { chooseAttackCard, focusHand } from './gameUi/cardKeyboard';
+import { attackContext, attackProblem, getPlayerTurnFlags } from './gameUi/playerTurn';
 import { dismissGameResult, showGameResult } from './gameUi/gameResult';
 
 export type PlayTurnContext = {
@@ -60,19 +61,7 @@ export function listUndefendedAttackCards(
         .map(([attackCard]) => attackCard);
 }
 
-/** Pure: committed + pending + one new attack card vs defender hand size. */
-export function attackWouldExceedDefenderHandSize(opts: {
-    tableCards: Record<string, unknown> | null | undefined;
-    pendingAttacks: readonly string[] | null | undefined;
-    defenderHandSize: number;
-}): boolean {
-    const committed = opts.tableCards ? Object.keys(opts.tableCards).length : 0;
-    const pending = opts.pendingAttacks?.length ?? 0;
-    const totalAttackCards = committed + pending + 1;
-    return totalAttackCards > opts.defenderHandSize;
-}
-
-const ALL_CARDS = 52;
+const ALL_CARDS = 36;
 
 /** Pure: the server does not send the number, but every other card is in the deck, on the table or in a hand. */
 export function countDiscarded(
@@ -86,6 +75,7 @@ export function countDiscarded(
 }
 
 const updateGameStateInternal = (data: ServerGameStatePayload) => {
+    const previousPhase = state.gameState.phase;
     // Update finished status
     if (data.finished !== undefined) {
         state.gameState.finished = data.finished;
@@ -159,8 +149,10 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         state.gameState.tableCards = data.table_cards;
         if (tableBeingCleared) {
             state.gameState.lastDefendedPair = null;
-            // Otherwise the defender has picked the cards up: they disappear at once
-            if (Object.values(beatenCards).every(Boolean)) {
+            // Otherwise the defender has picked the cards up: they disappear at once. So do beaten cards
+            // that both players have already seen, while the attacker could throw in more
+            const seen = previousPhase === "attack" && Object.values(previousTableCards).every(Boolean);
+            if (!seen && Object.values(beatenCards).every(Boolean)) {
                 showBeatenCards(beatenCards, renderGame);
             }
         }
@@ -290,15 +282,9 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             return;
         }
 
-        const { isMyAttackTurn, isMyDefendTurn } = computePlayTurnFlags({
-            phase: state.gameState.phase,
-            attackerId: state.gameState.attackerId,
-            defenderId: state.gameState.defenderId,
-            currentPlayer: state.gameState.currentPlayer,
-            playerId: state.playerId,
-        });
+        const { isMyAttackTurn, isMyDefendTurn, canThrowIn } = getPlayerTurnFlags(state.gameState, state.playerId);
         
-        if (!isMyAttackTurn && !isMyDefendTurn) {
+        if (!isMyAttackTurn && !isMyDefendTurn && !canThrowIn) {
             showWarning(t("game.play.notYourTurn"));
             return;
         }
@@ -313,34 +299,22 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             return;
         }
 
-        if (isMyAttackTurn) {
-            // Check if adding this card would exceed defender's hand size
-            // Rule: Attacker cannot play more cards than defender has
-            const defender = state.gameState.players?.find(p => p.id === state.gameState.defenderId);
-            if (defender) {
-                const defenderHandSize = defender.hand_size !== undefined ? defender.hand_size : (defender.hand?.length || 0);
-                if (
-                    attackWouldExceedDefenderHandSize({
-                        tableCards: state.gameState.tableCards,
-                        pendingAttacks: state.gameState.pendingAttacks,
-                        defenderHandSize,
-                    })
-                ) {
-                    showWarning(t("game.play.tooManyAttacks", { n: defenderHandSize }));
-                    return;
-                }
+        if (isMyAttackTurn || canThrowIn) {
+            const problem = attackProblem(card, attackContext(state.gameState));
+            if (problem) {
+                showWarning(t(problem.key, problem.params));
+                return;
             }
-            
+
             // Attacker: select card to add to pending attacks
             sendMessage({type: "play_card", card: card});
             log(t("journal.attackSelected", { card }));
             hideBeatenCards();
+            if (canThrowIn) return; // it goes straight to the table when the server confirms it
             // Optimistically add to pending attacks for immediate UI feedback
-            if (!state.gameState.pendingAttacks) {
-                state.gameState.pendingAttacks = [];
-            }
-            if (!state.gameState.pendingAttacks.includes(card)) {
-                state.gameState.pendingAttacks.push(card);
+            const selected = state.gameState.pendingAttacks || [];
+            if (!selected.includes(card)) {
+                state.gameState.pendingAttacks = [...selected, card]; // push() would not notify the observers
                 renderGame(); // Update UI immediately
             }
         } else if (isMyDefendTurn) {
@@ -410,7 +384,8 @@ export function endTurn() {
             return;
         }
 
-        if (!state.gameState.pendingAttacks || state.gameState.pendingAttacks.length === 0) {
+        const afterDefence = Object.keys(state.gameState.tableCards || {}).length > 0; // then the round ends
+        if (!afterDefence && !state.gameState.pendingAttacks?.length) {
             showWarning(t("game.play.noPendingAttacks"));
             return;
         }

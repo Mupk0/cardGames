@@ -193,7 +193,7 @@ func TestPlayersMeetAndPlay(t *testing.T) {
 		t.Errorf("after the attack: %+v", got)
 	}
 	send(t, conns[defender], `{"type":"pickup"}`)
-	if got := readState(t, conns[defender]); len(got.Hand) != 6 || got.CurrentPlayer != attacker {
+	if got := readState(t, conns[defender]); len(got.Hand) != 7 || got.CurrentPlayer != attacker {
 		t.Errorf("after the pickup: %+v", got)
 	}
 

@@ -262,7 +262,7 @@ func chooseMove(msg *message) map[string]any {
 	slices.SortFunc(msg.Hand, func(a, b string) int { return cmp.Compare(weight(a), weight(b)) })
 
 	if msg.Phase == game.PhaseAttack {
-		if len(msg.Pending) > 0 {
+		if len(msg.Pending) > 0 || len(msg.Table) > 0 { // after a defence the round ends
 			return map[string]any{"type": "end_turn"}
 		}
 		return map[string]any{"type": "play_card", "card": msg.Hand[0]}

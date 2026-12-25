@@ -26,7 +26,7 @@ import {
   type OpponentsPatchSlice,
 } from "./gameUi/patchOpponents";
 import { withCardMotion, withOpponentMotion } from "./gameUi/cardMotion";
-import { getPlayerTurnFlags } from "./gameUi/playerTurn";
+import { attackContext, attackProblem, getPlayerTurnFlags } from "./gameUi/playerTurn";
 import { shouldApplySlice } from "./gameUi/sliceCache";
 import {
   patchGameTimeDisplayFromSlice,
@@ -40,7 +40,7 @@ const renderGameInternal = () => {
   }
 
   const gs = state.gameState;
-  const { isMyAttackTurn, isMyDefendTurn } = getPlayerTurnFlags(
+  const { isMyAttackTurn, isMyDefendTurn, canThrowIn } = getPlayerTurnFlags(
     gs,
     state.playerId
   );
@@ -69,7 +69,8 @@ const renderGameInternal = () => {
   const hudSlice: GameHudPatchSlice = hudSliceFromGameState(
     gs,
     state.playerId,
-    hasCommittedCards
+    hasCommittedCards,
+    canThrowIn && gs.hand.some((card) => !attackProblem(card, attackContext(gs)))
   );
   if (shouldApplySlice("hud", hudSlice)) {
     patchGameHudFromSlice(hudSlice);
@@ -101,6 +102,8 @@ const renderGameInternal = () => {
     tableCards: gs.tableCards,
     trumpSuit: gs.trumpSuit,
     finished: gs.finished,
+    defenderHandSize: attackContext(gs).defenderHandSize,
+    canThrowIn,
     isMyAttackTurn,
     isMyDefendTurn,
   };

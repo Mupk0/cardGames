@@ -18,7 +18,7 @@ const (
 	// MinPlayersToStart is the minimum number of ready players required to start a game
 	MinPlayersToStart = 2
 	// InitialCardsPerPlayer is the number of cards each player gets at the start
-	InitialCardsPerPlayer = 5
+	InitialCardsPerPlayer = gm.MinHandSize
 )
 
 // TryStartGames pairs ready players by rating and wait time (1v1), starts one or more games,
@@ -125,13 +125,15 @@ func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB strin
 	}
 	gameState.Deck = deck[deckIndex:]
 
-	if len(gameState.Players) > 0 {
-		gameState.CurrentPlayerID = gameState.Players[0].ID
-		gameState.AttackerID = gameState.Players[0].ID
-		if len(gameState.Players) > 1 {
-			gameState.DefenderID = gameState.Players[1].ID
-		}
+	hands := make([]gm.Player, len(gameState.Players))
+	for i, p := range gameState.Players {
+		hands[i] = gm.Player{ID: p.ID, Hand: p.Hand}
 	}
+	gameState.AttackerID, gameState.DefenderID = playerA, playerB
+	if gm.FirstAttacker(hands, trumpCard) == playerB {
+		gameState.AttackerID, gameState.DefenderID = playerB, playerA
+	}
+	gameState.CurrentPlayerID = gameState.AttackerID
 
 	if err := s.repo.CreateGame(ctx, gameState); err != nil {
 		return "", fmt.Errorf("failed to save game: %w", err)

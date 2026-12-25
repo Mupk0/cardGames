@@ -127,7 +127,7 @@ func TestIllegalActionsAreRejected(t *testing.T) {
 		{"attack: another rank", attack, attacker, play("9D", ""), "same value (rank)"},
 		{"attack: more cards than the defender has", fullAttack, attacker, play("6D", ""), "more cards than the defender has (2 cards)"},
 
-		{"defend: by the attacker", defend, attacker, play("9D", "6S"), "Not your turn to defend"},
+		{"defend: thrown in by the attacker with another rank", defend, attacker, play("9D", ""), "same value (rank)"},
 		{"defend: attack card not specified", defend, defender, play("7S", ""), "must specify which attack card"},
 		{"defend: malformed attack card", defend, defender, play("7S", "XX"), "Invalid attack card"},
 		{"defend: attack card not on the table", defend, defender, play("7S", "KS"), "Invalid attack card"},
@@ -251,12 +251,44 @@ func TestPartialDefenceKeepsTheTurn(t *testing.T) {
 	tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
 }
 
+func TestThrowingInDuringDefence(t *testing.T) {
+	tb := newTable(t, setup{
+		attacker: []string{"6C", "7D", "9D"}, defender: []string{"7S", "8D", "8C"},
+		phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""},
+	})
+	g := tb.load()
+	g.TurnStartTime = time.Now().UTC().Add(-svc.turnTimeout / 2)
+	if err := repo.SaveGame(context.Background(), g); err != nil {
+		t.Fatal(err)
+	}
+	tb.play(tb.attacker, "6C", "")
+	tb.wantHand(tb.attacker, "7D", "9D")
+	tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
+	g = tb.load()
+	if !reflect.DeepEqual(g.TableCards, map[string]string{"6S": "", "6C": ""}) || len(g.PendingAttacks) != 0 {
+		t.Errorf("table=%v pending=%v", g.TableCards, g.PendingAttacks)
+	}
+	if time.Since(g.TurnStartTime) > svc.turnTimeout/4 {
+		t.Error("the defender must get a full turn for the new card")
+	}
+
+	// The same after the defence, where nobody has to throw in
+	tb.play(tb.defender, "7S", "6S")
+	tb.play(tb.defender, "8C", "6C")
+	tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
+	tb.expireTurn(svc.turnTimeout + time.Second)
+	tb.wantTurn(gameLogic.PhaseAttack, tb.defender, tb.defender)
+	tb.wantHand(tb.attacker, "7D", "9D")
+}
+
 func TestSuccessfulDefencePassesTheAttack(t *testing.T) {
 	tb := newTable(t, setup{
 		attacker: []string{"9D", "10D", "JD", "QD"}, defender: []string{"7S", "8D", "8C", "8S", "KC"},
-		deck: []string{"3C", "4C", "5C", "2H"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""},
+		deck: []string{"3C", "4C", "5C", "6C", "QC", "2H"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""},
 	})
 	tb.play(tb.defender, "7S", "6S")
+	tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker) // who may throw in more
+	svc.EndTurn(context.Background(), tb.attacker)
 
 	g := tb.load()
 	discarded := append([]string{}, g.DiscardedCards...)
@@ -275,7 +307,7 @@ func TestSuccessfulDefencePassesTheAttack(t *testing.T) {
 			t.Errorf("hand size = %d, want %d", len(p.Hand), gameLogic.MinHandSize)
 		}
 	}
-	if !reflect.DeepEqual(g.Deck, []string{"5C", "2H"}) {
+	if !reflect.DeepEqual(g.Deck, []string{"QC", "2H"}) {
 		t.Errorf("deck = %v", g.Deck)
 	}
 	tb.wantTurn(gameLogic.PhaseAttack, tb.defender, tb.defender)
@@ -287,13 +319,13 @@ func TestPickup(t *testing.T) {
 	for _, phase := range []gameLogic.GamePhase{gameLogic.PhaseDefend, gameLogic.PhasePickup} {
 		t.Run("from the "+phase.String()+" phase", func(t *testing.T) {
 			tb := newTable(t, setup{
-				attacker: []string{"9D", "10D", "JD"}, defender: []string{"8D"}, deck: []string{"3C", "4C", "2H"},
+				attacker: []string{"9D", "10D", "JD"}, defender: []string{"8D"}, deck: []string{"3C", "4C", "5C", "2H"},
 				phase: phase, table: map[string]string{"6S": "7S", "6C": "", "6D": ""},
 			})
 			svc.Pickup(ctx, tb.defender)
 
-			tb.wantHand(tb.defender, "8D", "6S", "7S", "6C", "6D")
-			tb.wantHand(tb.attacker, "9D", "10D", "JD", "3C", "4C")
+			tb.wantHand(tb.defender, "8D", "6S", "7S", "6C", "6D", "2H")
+			tb.wantHand(tb.attacker, "9D", "10D", "JD", "3C", "4C", "5C")
 			tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
 			if g := tb.load(); len(g.TableCards) != 0 || len(g.DiscardedCards) != 0 || g.CurrentRound != 1 {
 				t.Errorf("table=%v discarded=%v round=%d", g.TableCards, g.DiscardedCards, g.CurrentRound)
@@ -379,14 +411,13 @@ func TestAbandonedGame(t *testing.T) {
 		tb := newTable(t, hands())
 		tb.expireTurn(timeout) // attacks with 6S
 		tb.play(tb.defender, "7S", "6S")
-		for _, card := range []string{"8D", "9D"} {
-			if tb.load().Finished {
-				t.Fatal("finished too early")
-			}
-			tb.play(tb.defender, card, "")
-			svc.EndTurn(ctx, tb.defender)
-			tb.expireTurn(timeout) // has to pick up
+		tb.expireTurn(timeout) // does not throw in: the round is over
+		if tb.load().Finished {
+			t.Fatal("finished too early")
 		}
+		tb.play(tb.defender, "8D", "")
+		svc.EndTurn(ctx, tb.defender)
+		tb.expireTurn(timeout) // has to pick up
 		tb.wantFinished(tb.attacker)
 		wantFinishReason(t, tb.attackerConn, reasonMissedTurns)
 		wantFinishReason(t, tb.defenderConn, reasonMissedTurns)
@@ -417,10 +448,8 @@ func TestAbandonedGame(t *testing.T) {
 		tb := newTable(t, hands())
 		tb.expireTurn(timeout) // the attacker misses one turn, 6S is played
 		tb.play(tb.defender, "7S", "6S")
+		tb.expireTurn(timeout) // and another one: the round is over
 		tb.play(tb.defender, "8D", "")
-		svc.EndTurn(ctx, tb.defender)
-		tb.expireTurn(timeout) // and another one
-		tb.play(tb.defender, "9D", "")
 		svc.EndTurn(ctx, tb.defender)
 		svc.Pickup(ctx, tb.attacker) // but then returns
 		tb.expireTurn(timeout)       // the defender misses one
@@ -540,7 +569,7 @@ func TestFullGames(t *testing.T) {
 		deck := gameLogic.GenerateDeck()
 		sort.Strings(deck)
 		rand.New(rand.NewSource(seed)).Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
-		id, a, b := createGame(t, deck[:5:5], deck[5:10:10], deck[10:])
+		id, a, b := createGame(t, deck[:6:6], deck[6:12:12], deck[12:])
 		g := loadGame(t, id)
 		g.TrumpCard = deck[len(deck)-1]
 		if err := repo.SaveGame(ctx, g); err != nil {
@@ -597,7 +626,7 @@ func botMove(ctx context.Context, tb *table, g *db.GameModel) {
 
 	switch g.Phase {
 	case gameLogic.PhaseAttack:
-		if len(g.PendingAttacks) > 0 {
+		if len(g.PendingAttacks) > 0 || len(g.TableCards) > 0 { // selected, or all are beaten
 			svc.EndTurn(ctx, g.AttackerID)
 			return
 		}

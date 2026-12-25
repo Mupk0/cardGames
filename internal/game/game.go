@@ -33,18 +33,17 @@ var CardValueOrder = map[string]int{
 	"10": 10, "J": 11, "Q": 12, "K": 13, "A": 14,
 }
 
-// GenerateDeck creates and shuffles a standard 52-card deck.
+// GenerateDeck creates and shuffles a 36-card deck, from sixes to aces.
 // Cards are represented as strings in the format "VS" where V is the value
-// (A, 2-10, J, Q, K) and S is the suit (S=Spades, H=Hearts, D=Diamonds, C=Clubs).
+// (A, 6-10, J, Q, K) and S is the suit (S=Spades, H=Hearts, D=Diamonds, C=Clubs).
 // Returns a shuffled slice of card strings.
 func GenerateDeck() []string {
 	suits := []string{"S", "H", "D", "C"}
-	values := []string{"A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"}
+	values := []string{"A", "6", "7", "8", "9", "10", "J", "Q", "K"}
 
 	// Pre-allocate deck with exact capacity
 	deck := make([]string, 0, len(suits)*len(values))
 
-	// Generate all 52 cards
 	for _, s := range suits {
 		for _, v := range values {
 			deck = append(deck, v+s)

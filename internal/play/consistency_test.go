@@ -42,7 +42,7 @@ func TestConcurrentActionsKeepAllCards(t *testing.T) {
 	ctx := context.Background()
 	for i := range 15 {
 		tb := newTable(t, setup{
-			attacker: []string{"9D", "10D"}, defender: []string{"7S", "7C", "7D", "KC"}, deck: []string{"3C", "4C", "5C", "2H"},
+			attacker: []string{"7H", "10D"}, defender: []string{"7S", "7C", "7D", "KC"}, deck: []string{"3C", "4C", "5C", "2H"},
 			phase: gameLogic.PhaseDefend, table: map[string]string{"6S": "", "6C": "", "6D": ""},
 		})
 		before := tb.load()
@@ -59,6 +59,7 @@ func TestConcurrentActionsKeepAllCards(t *testing.T) {
 			func() { tb.play(tb.defender, "7S", "6S") },
 			func() { tb.play(tb.defender, "7C", "6C") },
 			func() { tb.play(tb.defender, "7D", "6D") },
+			func() { tb.play(tb.attacker, "7H", "") }, // fits only after a defence
 			func() { svc.checkGameTimeout(ctx, tb.id) },
 			func() {
 				if i%3 == 1 {
@@ -73,8 +74,8 @@ func TestConcurrentActionsKeepAllCards(t *testing.T) {
 
 		after := tb.load()
 		checkAllCardsPresent(t, after, all)
-		if i%3 == 2 && (len(after.DiscardedCards) != 6 || after.AttackerID != tb.defender) {
-			t.Errorf("three defences: discarded %v, attacker %s", after.DiscardedCards, after.AttackerID)
+		if table := after.TableCards; i%3 == 2 && (table["6S"] != "7S" || table["6C"] != "7C" || table["6D"] != "7D") {
+			t.Errorf("three defences: table %v", table)
 		}
 		if t.Failed() {
 			t.Fatalf("attempt %d: %+v", i, after)
@@ -124,9 +125,9 @@ func TestFailedSaveIsRolledBack(t *testing.T) {
 
 	// The same move must be possible again.
 	svc.PlayCard(context.Background(), tb.defender, "7S", "6S")
-	tb.wantTurn(gameLogic.PhaseAttack, tb.defender, tb.defender)
-	if g := tb.load(); len(g.DiscardedCards) != 2 {
-		t.Errorf("discarded = %v, want both cards", g.DiscardedCards)
+	tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
+	if g := tb.load(); g.TableCards["6S"] != "7S" {
+		t.Errorf("table = %v, want the card beaten", g.TableCards)
 	}
 }
 

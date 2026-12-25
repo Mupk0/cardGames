@@ -3,7 +3,6 @@ import { t } from "../../i18n/i18n";
 import {
   canBeatAnyAttackCard,
   createCardElement,
-  parseCard,
   sortCards,
 } from "../cards";
 import { makeCardDraggable } from "../dragDrop";
@@ -11,6 +10,7 @@ import { showWarning } from "../notifications";
 import { playCardFromHandUi } from "../handPlayAction";
 import { keepHandFocus } from "./cardKeyboard";
 import { layOutHand } from "./fan";
+import { attackProblem } from "./playerTurn";
 
 export interface GameHandPatchSlice {
   hand: CardCode[];
@@ -18,6 +18,8 @@ export interface GameHandPatchSlice {
   tableCards: TableCards;
   trumpSuit: string | null;
   finished: boolean;
+  defenderHandSize: number;
+  canThrowIn: boolean;
   isMyAttackTurn: boolean;
   isMyDefendTurn: boolean;
 }
@@ -50,21 +52,10 @@ function rebuildHand(slice: GameHandPatchSlice): void {
     const cardDiv = createCardElement(card, slice.trumpSuit);
 
     let canSelect = false;
-    if (slice.isMyAttackTurn) {
-      const allAttackCards = [
-        ...(slice.pendingAttacks || []),
-        ...Object.keys(slice.tableCards || {}),
-      ];
-
-      if (allAttackCards.length === 0) {
-        canSelect = true;
-      } else {
-        const cardValue = parseCard(card).value;
-        canSelect = allAttackCards.some((attackCard) => {
-          const attackValue = parseCard(attackCard).value;
-          return attackValue === cardValue;
-        });
-      }
+    const attacking = slice.isMyAttackTurn || slice.canThrowIn;
+    const problem = attacking ? attackProblem(card, slice) : null;
+    if (attacking) {
+      canSelect = !problem;
     } else if (slice.isMyDefendTurn) {
       const undefendedAttackCards = Object.entries(slice.tableCards || {})
         .filter(([, defendCard]) => !defendCard)
@@ -88,25 +79,27 @@ function rebuildHand(slice: GameHandPatchSlice): void {
 
     if ((slice.isMyAttackTurn || slice.isMyDefendTurn) && !slice.finished) {
       cardDiv.classList.add(canSelect ? "hand-card--playable" : "hand-card--dimmed");
+    } else if (canSelect && !slice.finished) {
+      cardDiv.classList.add("hand-card--playable"); // to throw in; the others wait for my turn as usual
     }
 
     makeCardDraggable(
       cardDiv,
       card,
       canSelect,
-      slice.isMyAttackTurn,
+      attacking,
       slice.isMyDefendTurn
     );
 
     cardDiv.onclick = () => {
       if (
-        (slice.isMyAttackTurn || slice.isMyDefendTurn) &&
+        (attacking || slice.isMyDefendTurn) &&
         !slice.finished &&
         canSelect
       ) {
         playCardFromHandUi(card);
-      } else if (slice.isMyAttackTurn && !canSelect) {
-        showWarning(t("hand.sameRankWarning"));
+      } else if (slice.isMyAttackTurn && problem) {
+        showWarning(t(problem.key, problem.params));
       } else if (slice.isMyDefendTurn && !canSelect) {
         showWarning(t("hand.cannotBeatAny"));
       }

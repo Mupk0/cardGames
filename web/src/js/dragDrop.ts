@@ -5,9 +5,10 @@ import type { CardCode } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { state } from "./state";
 import { playCard } from "./game";
-import { canBeat, parseCard } from "./cards";
+import { canBeat } from "./cards";
 import { showWarning } from "./notifications";
 import { renderGame } from './render';
+import { attackContext, attackProblem, getPlayerTurnFlags } from './gameUi/playerTurn';
 import { noteDrop } from './gameUi/cardMotion';
 
 let draggedCard: string | null = null;
@@ -21,6 +22,11 @@ let dropZoneInitialized = false;
 export function initDragAndDrop() {
     // Set up drop zone for the table/board
     setupDropZone();
+    // The opponent's move may rebuild the hand while a card is dragged: then there is no "dragend". The
+    // pointer sends no events during the dragging, so it is over if there are any.
+    document.addEventListener('pointermove', () => {
+        if (draggedCard) handleDragEnd();
+    });
 }
 
 
@@ -273,13 +279,9 @@ function handleDrop(e: DragEvent) {
     }
     
     // Validate that it's the player's turn
-    const isAttacker = state.gameState.attackerId === state.playerId;
-    const isDefender = state.gameState.defenderId === state.playerId;
-    const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
-    const isMyAttackTurn = isAttacker && isCurrentPlayer;
-    const isMyDefendTurn = isDefender && isCurrentPlayer;
+    const { isMyAttackTurn, isMyDefendTurn, canThrowIn } = getPlayerTurnFlags(state.gameState, state.playerId);
     
-    if (!isMyAttackTurn && !isMyDefendTurn) {
+    if (!isMyAttackTurn && !isMyDefendTurn && !canThrowIn) {
         rejectDrop(t("drag.notYourTurn"));
         return;
     }
@@ -302,41 +304,10 @@ function handleDrop(e: DragEvent) {
         return;
     }
     
-    // Validate card can be played (only for attack)
-    if (isMyAttackTurn) {
-        // Check if adding this card would exceed defender's hand size
-        // Rule: Attacker cannot play more cards than defender has
-        const defender = state.gameState.players?.find(p => p.id === state.gameState.defenderId);
-        if (defender) {
-            const currentPending = state.gameState.pendingAttacks?.length || 0;
-            const currentCommitted = Object.keys(state.gameState.tableCards || {}).length;
-            const totalAttackCards = currentCommitted + currentPending + 1; // +1 for this new card
-            const defenderHandSize = defender.hand_size !== undefined ? defender.hand_size : (defender.hand?.length || 0);
-            
-            if (totalAttackCards > defenderHandSize) {
-                rejectDrop(t("drag.tooManyAttacks", { n: defenderHandSize }));
-                return;
-            }
-        }
-        
-        // For attack: check if card value matches existing attacks or if it's the first attack
-        const allAttackCards = [
-            ...(state.gameState.pendingAttacks || []),
-            ...Object.keys(state.gameState.tableCards || {})
-        ];
-        
-        if (allAttackCards.length > 0) {
-            const cardValue = parseCard(draggedCard).value;
-            const canSelect = allAttackCards.some(attackCard => {
-                const attackValue = parseCard(attackCard).value;
-                return attackValue === cardValue;
-            });
-            
-            if (!canSelect) {
-                rejectDrop(t("drag.sameRankOnly"));
-                return;
-            }
-        }
+    const problem = attackProblem(draggedCard, attackContext(state.gameState));
+    if (problem) {
+        rejectDrop(t(problem.key, problem.params));
+        return;
     }
     
     // Play the card (for attack, no attackCard parameter needed)

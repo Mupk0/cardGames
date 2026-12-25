@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameStateShape } from "../state";
-import { getPlayerTurnFlags } from "./playerTurn";
+import { attackProblem, getPlayerTurnFlags } from "./playerTurn";
 
 function slice(over: Partial<GameStateShape>): GameStateShape {
   return {
@@ -47,7 +47,7 @@ describe("getPlayerTurnFlags", () => {
       }),
       me
     );
-    expect(f).toEqual({ isMyAttackTurn: true, isMyDefendTurn: false });
+    expect(f).toEqual({ isMyAttackTurn: true, isMyDefendTurn: false, canThrowIn: false });
   });
 
   it("detects my defend turn", () => {
@@ -60,7 +60,7 @@ describe("getPlayerTurnFlags", () => {
       }),
       me
     );
-    expect(f).toEqual({ isMyAttackTurn: false, isMyDefendTurn: true });
+    expect(f).toEqual({ isMyAttackTurn: false, isMyDefendTurn: true, canThrowIn: false });
   });
 
   it("is false when phase matches role but not current player", () => {
@@ -88,4 +88,26 @@ describe("getPlayerTurnFlags", () => {
     );
     expect(f.isMyDefendTurn).toBe(false);
   });
+});
+
+it("the attacker can throw in while the opponent is defending", () => {
+  const defending = slice({ phase: "defend", attackerId: "a", defenderId: "d", currentPlayer: "d" });
+  expect(getPlayerTurnFlags(defending, "a").canThrowIn).toBe(true);
+  expect(getPlayerTurnFlags(defending, "d").canThrowIn).toBe(false);
+});
+
+it("attackProblem follows the rules of the server", () => {
+  const problem = (card: string, tableCards: Record<string, string>, pendingAttacks: string[], defenderHandSize: number) =>
+    attackProblem(card, { tableCards, pendingAttacks, defenderHandSize })?.key ?? null;
+  expect(problem("6S", {}, [], 1)).toBeNull(); // any card begins
+  expect(problem("6C", {}, ["6S"], 2)).toBeNull();
+  expect(problem("6C", {}, ["6S"], 1)).toBe("game.play.tooManyAttacks");
+  expect(problem("7C", {}, ["6S"], 6)).toBe("hand.sameRankWarning");
+  // The rank of a beating card fits too; beaten cards need no card of the defender
+  expect(problem("7C", { "6S": "7S" }, [], 1)).toBeNull();
+  expect(problem("8C", { "6S": "7S" }, [], 1)).toBe("hand.sameRankWarning");
+  expect(problem("7C", { "6S": "7S", "6D": "" }, [], 1)).toBe("game.play.tooManyAttacks");
+  const five = { "6S": "8S", "6C": "7C", "6D": "7D", "7S": "9S", "8D": "9D" };
+  expect(problem("9H", five, [], 7)).toBeNull();
+  expect(problem("9H", five, ["8C"], 7)).toBe("game.play.attackFull");
 });
