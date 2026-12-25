@@ -15,8 +15,8 @@ var (
 	cardRegex = regexp.MustCompile(`^([2-9]|10|[AJQK])[SHDC]$`)
 	// gameIDRegex validates game ID format (alphanumeric, underscores, hyphens)
 	gameIDRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
-	// usernameRegex validates username format (alphanumeric, underscores, 3-20 chars)
-	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9_]{3,20}$`)
+	// usernameRegex validates username format (alphanumeric, underscores, hyphens, 3-20 chars)
+	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]{3,20}$`)
 )
 
 const (
@@ -104,7 +104,7 @@ func ValidateUsername(username string) error {
 			fmt.Sprintf("username must be at most %d characters long", MaxUsernameLength))
 	}
 	if !usernameRegex.MatchString(username) {
-		return apperr.New(apperr.UsernameInvalid, "username may only contain letters, numbers, and underscores (3–20 characters)")
+		return apperr.New(apperr.UsernameInvalid, "username may only contain letters, numbers, underscores, and hyphens (3–20 characters)")
 	}
 	return nil
 }

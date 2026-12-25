@@ -104,7 +104,7 @@ function logError(errorObj: ErrorRecord) {
     }
     
     // Log to application log
-    log(`❌ Error [${errorObj.id}]: ${errorObj.message}`);
+    log(t("journal.error", { message: getUserFriendlyMessage(errorObj) }));
 }
 
 // How Chrome, Firefox and Safari describe a failed fetch

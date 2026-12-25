@@ -180,6 +180,31 @@ func TestPickupAndSkip(t *testing.T) {
 	wantHands(t, s, "9D", "8D 6C 6S 7S")
 }
 
+// The attacker takes cards from the deck before the defender, whichever of them comes first in Players.
+func TestAttackerIsDealtFirst(t *testing.T) {
+	end := map[string]func(*State) error{
+		"beaten":  func(s *State) error { _, err := s.PlayCard(s.DefenderID, "8S", "6S"); return err },
+		"pickup":  func(s *State) error { return s.Pickup(s.DefenderID) },
+		"skipped": func(s *State) error { s.Phase, s.Table = PhaseAttack, nil; return s.SkipAttack() },
+	}
+	for name, finish := range end {
+		for _, attacker := range []string{"a", "b"} {
+			s := position(PhaseDefend, "9D", "8S", map[string]string{"6S": ""})
+			if attacker == "b" {
+				s = position(PhaseDefend, "8S", "9D", map[string]string{"6S": ""})
+				s.AttackerID, s.DefenderID = "b", "a"
+			}
+			s.Deck = []string{"3C", "4C", "2H"} // fewer than the attacker needs
+			if err := finish(s); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if got := *s.hand(attacker); len(got) != 4 || !slices.Contains(got, "2H") {
+				t.Errorf("%s, attacker %s: hand = %v, want all cards of the deck", name, attacker, got)
+			}
+		}
+	}
+}
+
 func TestResult(t *testing.T) {
 	for _, tt := range []struct {
 		name  string

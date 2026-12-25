@@ -14,8 +14,11 @@ func TestMaxRatingDelta(t *testing.T) {
 	if d := maxRatingDelta(10 * time.Second); d != 100 {
 		t.Fatalf("10s: got %d", d)
 	}
-	if d := maxRatingDelta(100 * time.Second); d != matchDeltaCap {
-		t.Fatalf("100s should cap: got %d", d)
+	if d := maxRatingDelta(59 * time.Second); d != 300 {
+		t.Fatalf("59s: got %d", d)
+	}
+	if d := maxRatingDelta(time.Minute); d != matchAbsRatingCap {
+		t.Fatalf("any opponent should do after a minute: got %d", d)
 	}
 }
 
@@ -42,11 +45,26 @@ func TestPickMatchPair_widensWithWait(t *testing.T) {
 	if ok {
 		t.Fatal("300 rating diff should not match within 50 delta")
 	}
-	// 70s wait -> maxDelta 400 (50 + 7*50), |1800-1500| = 300 fits
-	now = t0.Add(70 * time.Second)
+	// 50s wait -> maxDelta 300 (50 + 5*50), |1800-1500| = 300 fits
+	now = t0.Add(50 * time.Second)
 	_, _, ok = pickMatchPair([]db.LobbyEntry{strong, weak}, now)
 	if !ok {
 		t.Fatal("after long wait, 300 gap should match within widened window")
+	}
+}
+
+func TestPickMatchPair_anyOpponentAfterMinute(t *testing.T) {
+	t0 := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	strong := db.LobbyEntry{PlayerID: "s", Ready: true, SearchStartedAt: t0, Rating: 2600}
+	weak := db.LobbyEntry{PlayerID: "w", Ready: true, SearchStartedAt: t0.Add(55 * time.Second), Rating: 1200}
+	closer := db.LobbyEntry{PlayerID: "c", Ready: true, SearchStartedAt: t0.Add(58 * time.Second), Rating: 1700}
+	entries := []db.LobbyEntry{strong, weak, closer}
+	if _, _, ok := pickMatchPair(entries, t0.Add(59*time.Second)); ok {
+		t.Fatal("matched too far ratings before a minute has passed")
+	}
+	a, b, ok := pickMatchPair(entries, t0.Add(time.Minute))
+	if !ok || a.PlayerID != "s" || b.PlayerID != "c" {
+		t.Fatalf("want s vs c, the closest rating; got %q vs %q, ok=%v", a.PlayerID, b.PlayerID, ok)
 	}
 }
 

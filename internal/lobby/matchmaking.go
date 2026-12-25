@@ -11,20 +11,16 @@ const (
 	matchDelta0       = 50
 	matchWidenEvery   = 10 * time.Second
 	matchWidenStep    = 50
-	matchDeltaCap     = 400
-	matchAbsRatingCap = 1 << 30 // abs rating diff guard for int overflow on subtraction
+	matchAnyAfter     = time.Minute // then any opponent will do: better an uneven game than none
+	matchAbsRatingCap = 1 << 30     // larger than any rating difference
 )
 
+// maxRatingDelta returns the rating difference allowed after the given wait.
 func maxRatingDelta(wait time.Duration) int {
-	if wait < 0 {
-		wait = 0
+	if wait >= matchAnyAfter {
+		return matchAbsRatingCap
 	}
-	steps := int(wait / matchWidenEvery)
-	d := matchDelta0 + steps*matchWidenStep
-	if d > matchDeltaCap {
-		return matchDeltaCap
-	}
-	return d
+	return matchDelta0 + int(max(wait, 0)/matchWidenEvery)*matchWidenStep
 }
 
 func absInt(x int) int {

@@ -16,8 +16,8 @@ export async function openClient(browser: Browser): Promise<Page> {
   return page;
 }
 
-export async function register(page: Page): Promise<string> {
-  const username = `e2e_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+export async function register(page: Page, prefix = "e2e_"): Promise<string> {
+  const username = prefix + randomUUID().replaceAll("-", "").slice(0, 12);
   await page.locator("#openRegisterBtn").click();
   await page.locator("#regUsername").fill(username);
   await page.locator("#regPassword").fill(PASSWORD);

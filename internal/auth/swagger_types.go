@@ -2,7 +2,7 @@ package auth
 
 // RegisterRequest is the JSON body for POST /api/register.
 type RegisterRequest struct {
-	Username  string `json:"username" example:"player_one" description:"3–20 chars, letters, digits, underscore"`
+	Username  string `json:"username" example:"player_one" description:"3–20 chars, letters, digits, underscore, hyphen"`
 	Email     string `json:"email,omitempty" example:"user@example.com" description:"optional, unique if set"`
 	Password  string `json:"password" example:"secretpass" description:"8–72 characters"`
 	UseCookie bool   `json:"use_cookie,omitempty" description:"put the refresh token into an HttpOnly cookie instead of the response"`

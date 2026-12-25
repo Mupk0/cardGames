@@ -39,6 +39,20 @@ test("server errors are shown in the chosen language", async ({ browser }) => {
   await expect(page.locator(".toast-error")).toContainText("Неверное имя пользователя или пароль");
 });
 
+test("a name with a hyphen is accepted, and the journal is in Russian", async ({ browser }) => {
+  const page = await openClient(browser);
+  await page.locator("#localeSelect").selectOption("ru");
+  await register(page, "mary-");
+  await page.locator("#searchBtn").click();
+  await page.locator("#searchBtn").click();
+  await page.locator("#logoutBtn").click();
+
+  const journal = page.locator("#log");
+  await expect(journal).toContainText("Вы вышли из аккаунта");
+  await expect(journal).toContainText("Поиск отменён");
+  expect(await journal.innerText()).not.toMatch(/[a-z]{3,}/i);
+});
+
 test("an unexpected client error is reported without personal data", async ({ browser }) => {
   const page = await openClient(browser);
   const username = await register(page);

@@ -18,6 +18,7 @@ import {
   updateLobby,
 } from "./lobby";
 import { state } from "./state";
+import { t } from "../i18n/i18n";
 import { syncConnectionBadge } from "./ui";
 import { log } from "./utils";
 import { resetRetryState, retryConnection } from "./websocketRetry";
@@ -84,7 +85,7 @@ async function requestTicketWithRefresh(): Promise<TicketResult> {
   if (result !== "unauthorized") {
     return result;
   }
-  log("🔒 No valid access token — refreshing the session");
+  console.debug("🔒 No valid access token — refreshing the session");
   const refreshed = await refreshSession();
   if (refreshed === "renewed") {
     return requestTicket();
@@ -116,43 +117,43 @@ function scheduleReconnect(): void {
         !state.sessionExpired &&
         (!state.socket || state.socket.readyState === WebSocket.CLOSED)
       ) {
-        log("🔄 Attempting to reconnect...");
+        console.debug("🔄 Attempting to reconnect...");
         void connectWebSocket();
       }
     },
     () => {
-      log("✅ Connection restored successfully");
+      console.debug("✅ Connection restored successfully");
     },
     () => {
-      log("❌ Failed to reconnect after all attempts");
+      log(t("journal.reconnectFailed"));
     }
   );
 }
 
 export async function connectWebSocket(): Promise<void> {
   if (!state.playerId) {
-    log("⚠️ Cannot connect: not signed in");
+    console.debug("⚠️ Cannot connect: not signed in");
     return;
   }
 
   if (state.socket && state.socket.readyState === WebSocket.OPEN) {
-    log("✅ Already connected to server");
+    console.debug("✅ Already connected to server");
     getActiveGame();
     loadUserStats();
     return;
   }
 
   if (state.socket && state.socket.readyState === WebSocket.CONNECTING) {
-    log("⏳ Connection in progress...");
+    console.debug("⏳ Connection in progress...");
     return;
   }
 
   if (requestingTicket) {
-    log("⏳ Connection in progress...");
+    console.debug("⏳ Connection in progress...");
     return;
   }
 
-  log("🔌 Connecting to server for session management...");
+  log(t("journal.connecting"));
   const playerId = state.playerId;
   requestingTicket = true;
   let result: TicketResult;
@@ -172,7 +173,7 @@ export async function connectWebSocket(): Promise<void> {
     return;
   }
   if (result === "unavailable") {
-    log("❌ Server is unavailable");
+    log(t("journal.serverUnavailable"));
     scheduleReconnect();
     return;
   }
@@ -180,7 +181,7 @@ export async function connectWebSocket(): Promise<void> {
   state.socket = new WebSocket(gameWebSocketUrl(result.ticket));
 
   state.socket.onopen = () => {
-    log("✅ Connected to server");
+    log(t("journal.connected"));
     resetRetryState();
     syncConnectionBadge();
     loadUserStats();
@@ -214,20 +215,20 @@ export async function connectWebSocket(): Promise<void> {
   };
 
   state.socket.onclose = (event: CloseEvent) => {
-    log(`code: ${event.code} type: ${event.type} reason: ${event.reason}`);
-    log("❌ Disconnected from server");
+    console.debug(`code: ${event.code} type: ${event.type} reason: ${event.reason}`);
+    log(t("journal.disconnected"));
     state.isSearchingForGame = false;
     syncConnectionBadge();
 
     if (takeReconnectAfterAccessTokenRefresh()) {
-      log("🔁 Reconnecting after access token refresh");
+      console.debug("🔁 Reconnecting after access token refresh");
       resetRetryState();
       void connectWebSocket();
       return;
     }
 
     if (event.code === 4003) {
-      log("🔒 Session ended: logged out or signed in elsewhere (4003)");
+      console.debug("🔒 Session ended: logged out or signed in elsewhere (4003)");
       resetRetryState();
       state.sessionExpired = true;
       handleErrorCentralized(
@@ -242,7 +243,7 @@ export async function connectWebSocket(): Promise<void> {
     }
 
     if (event.code === 4001) {
-      log("🔒 Access token expired (4001)");
+      console.debug("🔒 Access token expired (4001)");
       resetRetryState();
       void connectWebSocket(); // renews the session
       return;
@@ -282,6 +283,6 @@ function handleMessage(data: ServerMessage): void {
       handleActiveGame(data as never);
       break;
     default:
-      log(`📥 Unknown message type: ${data.type}`);
+      console.debug(`📥 Unknown message type: ${data.type}`);
   }
 }

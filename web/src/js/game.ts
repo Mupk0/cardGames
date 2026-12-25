@@ -168,16 +168,16 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         // Check if cards were picked up (cleared but not all were defended)
         const cardsPickedUp = tableBeingCleared && !previousAllDefended;
         
-        log(`🃏 Table cards update - previous: ${Object.keys(previousTableCards).length} cards, new: ${Object.keys(newTableCards).length} cards, previousAllDefended: ${previousAllDefended}, tableBeingCleared: ${tableBeingCleared}, cardsPickedUp: ${cardsPickedUp}, showBeatenCards: ${state.gameState.showBeatenCards}`);
+        console.debug(`🃏 Table cards update - previous: ${Object.keys(previousTableCards).length} cards, new: ${Object.keys(newTableCards).length} cards, previousAllDefended: ${previousAllDefended}, tableBeingCleared: ${tableBeingCleared}, cardsPickedUp: ${cardsPickedUp}, showBeatenCards: ${state.gameState.showBeatenCards}`);
         
         // If we're currently showing beaten cards, ignore ALL table_cards updates until delay expires
         if (state.gameState.showBeatenCards) {
             if (tableBeingCleared) {
                 // Store that we need to clear after delay
                 state.gameState.pendingTableClear = true;
-                log(`⏸️ Showing beaten cards - ignoring clear update, pendingTableClear set to true`);
+                console.debug(`⏸️ Showing beaten cards - ignoring clear update, pendingTableClear set to true`);
             } else {
-                log(`⏸️ Showing beaten cards - ignoring table update`);
+                console.debug(`⏸️ Showing beaten cards - ignoring table update`);
             }
             // Don't update tableCards - keep showing the beaten cards snapshot
             // Skip the rest of the table_cards handling, but continue with other updates
@@ -187,7 +187,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             state.gameState.pendingTableClear = false;
             state.gameState.beatenCardsSnapshot = null;
             state.gameState.lastDefendedPair = null;
-            log(`📥 Cards picked up - hiding immediately`);
+            console.debug(`📥 Cards picked up - hiding immediately`);
             // Don't render here - will be rendered at the end of updateGameStateInternal
         } else if (tableBeingCleared && previousAllDefended) {
             state.gameState.beatenCardsSnapshot = beatenCardsSnapshot;
@@ -196,7 +196,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             state.gameState.showBeatenCards = true;
             state.gameState.pendingTableClear = true;
             
-            log(`📸 Stored beaten cards snapshot (clearing after all defended): ${JSON.stringify(snapshot)}`);
+            console.debug(`📸 Stored beaten cards snapshot (clearing after all defended): ${JSON.stringify(snapshot)}`);
             // Don't update tableCards yet - keep showing the snapshot
             renderGame();
             
@@ -207,7 +207,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
                 state.gameState.beatenCardsSnapshot = null;
                 state.gameState.lastDefendedPair = null;
                 state.gameState.pendingTableClear = false;
-                log(`✅ Delay expired - clearing table`);
+                console.debug(`✅ Delay expired - clearing table`);
                 renderGame();
             }, 2000); // 2-second delay to show beaten cards
         } else {
@@ -286,7 +286,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         // Render final game state
         renderGame();
         
-        log("🏁 Game finished! Updating statistics...");
+        console.debug("🏁 Game finished! Updating statistics...");
         
         // Check if it's a draw (empty winner ID)
         if (!data.winner || data.winner === "") {
@@ -314,7 +314,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
                 state.gameState.finished = false;
                 state.gameState.gameId = null;
                 
-                log("✅ Draw game finished. You can search for a new game!");
+                log(t("game.finishedSearchAgain"));
             }, 3000); // Hide after 3 seconds
             
             return;
@@ -364,7 +364,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             if (gameSection) {
                 gameSection.classList.add("hidden");
             }
-            log("✅ Game finished. You can search for a new game!");
+            log(t("game.finishedSearchAgain"));
             // Clear game state
             state.gameState.gameId = null;
             state.gameState.finished = false;
@@ -410,10 +410,10 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
         syncConnectionBadge();
         
         if (data.current_player !== undefined) {
-            log(`👤 Current player: ${data.current_player === state.playerId ? "You" : (data.current_player || "None")}`);
+            console.debug(`👤 Current player: ${data.current_player === state.playerId ? "You" : (data.current_player || "None")}`);
         }
         
-        log(`🎮 Active game loaded: ${data.game_id}`);
+        console.debug(`🎮 Active game loaded: ${data.game_id}`);
     }
     
     // Always render game state
@@ -481,7 +481,7 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             
             // Attacker: select card to add to pending attacks
             sendMessage({type: "play_card", card: card});
-            log(`🃏 Selected card for attack: ${card}`);
+            log(t("journal.attackSelected", { card }));
             // Optimistically add to pending attacks for immediate UI feedback
             if (!state.gameState.pendingAttacks) {
                 state.gameState.pendingAttacks = [];
@@ -512,7 +512,7 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
                 card: card,
                 attack_card: targetAttackCard
             });
-            log(`🛡️ Defending ${targetAttackCard} with ${card}`);
+            log(t("journal.defended", { attackCard: targetAttackCard, card }));
         }
     });
 }
@@ -548,7 +548,7 @@ export function endTurn() {
 
         sendMessage({type: "end_turn"});
 
-        log(`✅ Ending turn with ${state.gameState.pendingAttacks.length} card(s)`);
+        log(t("journal.turnEnded", { n: state.gameState.pendingAttacks.length }));
 
         // Reset button after a short delay (server will update state)
         setTimeout(() => {
@@ -613,7 +613,7 @@ export function pickUp() {
 
         sendMessage({type: "pickup"});
 
-        log("📥 Picking up all cards from the board");
+        log(t("journal.pickedUp"));
         
         // Reset button after a short delay (server will update state)
         setTimeout(() => {
@@ -645,7 +645,7 @@ export function giveUp() {
 
         sendMessage({type: "give_up"});
 
-        log("🏳️ You gave up. Game will end...");
+        log(t("journal.gaveUp"));
 
         // Reset button after a short delay (server will update state)
         setTimeout(() => {

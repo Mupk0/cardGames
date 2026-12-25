@@ -144,7 +144,7 @@ export async function register() {
                 session.save();
                 scheduleAccessTokenRefresh();
                 updateAuthUI(true);
-                log("✅ Registration successful");
+                log(t("journal.registered"));
                 showSuccess(t("auth.registerSuccess"));
                 scheduleSocketConnect();
             } else {
@@ -186,7 +186,7 @@ export async function login() {
                 session.save();
                 scheduleAccessTokenRefresh();
                 updateAuthUI(true);
-                log("✅ Login successful");
+                log(t("journal.loggedIn"));
                 showSuccess(t("auth.loginSuccess"));
                 scheduleSocketConnect();
             } else {
@@ -207,9 +207,9 @@ export function signOut(): void {
         body: JSON.stringify(legacy ? { refresh_token: legacy } : {})
     }).then(
         (response) => {
-            if (!response.ok) log("⚠️ Could not revoke the session on the server");
+            if (!response.ok) log(t("journal.signOutFailed"));
         },
-        () => log("⚠️ Could not revoke the session on the server")
+        () => log(t("journal.signOutFailed"))
     );
     logout();
 }
@@ -223,9 +223,9 @@ export function logout(isExpired = false) {
     if (!isExpired && state.socket && state.socket.readyState === WebSocket.OPEN) {
         state.socket.send(encodeClientMessage({ type: CLIENT_MESSAGE_TYPES.LEAVE_LOBBY }));
     } else if (isExpired) {
-        log("⚠️ Session expired - skipping leave_lobby message");
+        console.debug("⚠️ Session expired - skipping leave_lobby message");
     } else {
-        log("⚠️ Could not connect to verify session");
+        console.debug("⚠️ Could not connect to verify session");
     }
     
     state.authToken = '';
@@ -246,7 +246,7 @@ export function logout(isExpired = false) {
     session.clear();
     syncConnectionBadge();
     updateAuthUI(false);
-    log("🚪 Logged out");
+    log(t("journal.loggedOut"));
     
     // Show appropriate message based on logout reason
     if (isExpired) {
@@ -367,7 +367,7 @@ export function initFormValidation() {
 
 export function restoreSession(): void {
     if (session.load()) {
-        log("🔄 Restoring session...");
+        log(t("journal.restoringSession"));
         state.sessionExpired = false;
         updateAuthUI(true);
         scheduleSocketConnect(); // gets an access token first
@@ -426,7 +426,7 @@ async function exchangeRefreshToken(): Promise<RefreshResult> {
         scheduleAccessTokenRefresh();
         return "renewed";
     } catch (e) {
-        log("Refresh request failed: " + e);
+        console.debug("Refresh request failed: " + e);
         return "unavailable";
     }
 }

@@ -5,7 +5,7 @@
 
 import "./styles.css";
 
-import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
+import { initI18n, setLocale, setLocaleChangeHandler, t, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
 import { initDragAndDrop } from "./js/dragDrop";
 import { initFormValidation, login, register, restoreSession, showLogin, showRegister, signOut } from "./js/auth";
@@ -101,7 +101,7 @@ document.addEventListener("visibilitychange", async () => {
   if (!document.hidden && state.playerId && state.socket) {
     if (state.socket.readyState === WebSocket.CLOSED || state.socket.readyState === WebSocket.CLOSING) {
       const { log } = await import("./js/utils");
-      log("🔄 Connection lost, attempting to reconnect...");
+      log(t("journal.reconnecting"));
       if (state.gameState.gameId) {
         void connectWebSocket();
       }

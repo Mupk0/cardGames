@@ -2,7 +2,6 @@
 // Provides convenient hooks and utilities for observing state changes
 
 import { stateManager, type StateChangeListener } from './state';
-import { log } from './utils';
 
 type ElementOrSelector = Element | string | null;
 type Values = Record<string, unknown>;
@@ -17,7 +16,7 @@ type Values = Record<string, unknown>;
 export function observeState(path: string, transform: ((value: unknown) => string) | null, element: ElementOrSelector): number | null {
     const el = typeof element === 'string' ? document.querySelector(element) : element;
     if (!el) {
-        log(`⚠️ Element not found for state observer: ${element}`);
+        console.debug(`⚠️ Element not found for state observer: ${element}`);
         return null;
     }
     
@@ -41,7 +40,7 @@ export function observeState(path: string, transform: ((value: unknown) => strin
 export function observeVisibility(path: string, condition: (value: unknown) => boolean, element: ElementOrSelector): number | null {
     const el = typeof element === 'string' ? document.querySelector(element) : element;
     if (!el) {
-        log(`⚠️ Element not found for visibility observer: ${element}`);
+        console.debug(`⚠️ Element not found for visibility observer: ${element}`);
         return null;
     }
     
@@ -73,7 +72,7 @@ export function observeVisibility(path: string, condition: (value: unknown) => b
 export function observeClass(path: string, getClass: (value: unknown) => string | null, element: ElementOrSelector): number | null {
     const el = typeof element === 'string' ? document.querySelector(element) : element;
     if (!el) {
-        log(`⚠️ Element not found for class observer: ${element}`);
+        console.debug(`⚠️ Element not found for class observer: ${element}`);
         return null;
     }
     

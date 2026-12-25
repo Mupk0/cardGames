@@ -28,14 +28,14 @@ function toInt(value: number | string | undefined): number {
 
 export function loadUserStats() {
     if (!state.playerId) {
-        log("⚠️ Could load stats without auth");
+        console.debug("⚠️ Could load stats without auth");
         return;
     }
 
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
         sendMessage({ type: "get_user_info" });
     } else {
-        log("⚠️ Could not connect to verify session");
+        console.debug("⚠️ Could not connect to verify session");
     }
 }
 
@@ -43,14 +43,14 @@ export function getActiveGame() {
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
         sendMessage({ type: "get_active_game" });
     } else {
-        log("⚠️ Not connected, cannot check for active game");
+        console.debug("⚠️ Not connected, cannot check for active game");
     }
 }
 
 export { patchLobbySearchStatusFromPlayers as updateLobby } from './gameUi/patchLobbySearch';
 
 export function handleNewGame(gameId: string) {
-    log(`🎮 Game found! Starting game: ${gameId}`);
+    log(t("journal.gameFound"));
     state.gameState.gameId = gameId;
     session.save();
     
@@ -86,7 +86,7 @@ export function handleActiveGame(data: ActiveGameMessage) {
         const alreadyShown =
             state.gameState.gameId === gameId &&
             document.getElementById("gameSection")?.classList.contains("hidden") === false;
-        log("🎮 Found active game: " + gameId);
+        console.debug("🎮 Found active game: " + gameId);
 
         state.gameState.gameId = gameId;
         session.save();
@@ -131,21 +131,21 @@ export function handleUserInfo(data: UserInfoMessage) {
             if (ratingEl) {
                 ratingEl.textContent = `${ratingVal}`;
             }
-            log(`📊 Statistics updated: ${wins} wins, ${losses} losses, rating ${ratingVal}`);
+            log(t("journal.stats", { wins, losses, rating: ratingVal }));
         }
     }
 }
 
 export function handleError(data: ServerError) {
     const text = serverErrorText(data);
-    log(`❌ Error: ${text}`);
+    log(t("journal.error", { message: text }));
 
     if (data.code === "session_expired") {
         // The server now closes the connection with code 4001, and the client renews the session.
         return;
     }
     if (data.code === "account_not_found") {
-        log("🔒 User not found - logging out...");
+        console.debug("🔒 User not found - logging out...");
         logout(true);
     }
     showError(text);
@@ -179,7 +179,7 @@ export function toggleSearch() {
         return;
     }
     startConnectWebSocket().then(() => {
-        log("WebSocket connection requested");
+        console.debug("WebSocket connection requested");
     });
     doStartSearch();
 }
@@ -192,12 +192,12 @@ async function startConnectWebSocket() {
 
     // Ensure WebSocket is connected
     if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        log("⚠️ Not connected to server, connecting first...");
+        console.debug("⚠️ Not connected to server, connecting first...");
         // Import dynamically to avoid circular dependency
         const { connectWebSocket: connect } = await import('./websocket');
         await connect();
         if (state.socket && state.socket.readyState === WebSocket.CLOSED) {
-            log("❌ Failed to connect to server");
+            console.debug("❌ Failed to connect to server");
         }
     }
 }
@@ -213,9 +213,9 @@ function doStartSearch() {
         }
         sendMessage({ type: "set_ready", ready: true });
         syncConnectionBadge();
-        log("🔍 Searching for game...");
+        log(t("journal.searchStarted"));
     } else {
-        log("❌ Cannot start search: not connected");
+        log(t("journal.searchNotConnected"));
         state.isSearchingForGame = false;
         buttonStateManager.reset("searchBtn");
         syncConnectionBadge();
@@ -227,7 +227,7 @@ export function stopSearch() {
 
     if (state.socket && state.socket.readyState === WebSocket.OPEN) {
         sendMessage({ type: "set_ready", ready: false });
-        log("❌ Search canceled");
+        log(t("journal.searchCanceled"));
     }
 
     buttonStateManager.reset("searchBtn");
@@ -273,7 +273,7 @@ export async function rejoinGame() {
             } else {
                 // Already connected, show game section and request game state
                 if (state.gameState.gameId) {
-                    log("🔄 Rejoining game: " + state.gameState.gameId);
+                    log(t("journal.gameRejoined"));
                     document.getElementById("gameSection")?.classList.remove("hidden");
                     setText("gameId", state.gameState.gameId);
 

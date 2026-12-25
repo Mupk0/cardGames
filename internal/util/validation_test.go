@@ -69,8 +69,15 @@ func TestValidateGameID(t *testing.T) {
 }
 
 func TestValidateUsername(t *testing.T) {
-	if err := ValidateUsername("user_123"); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"user_123", "mary-ann"} { // the client allows the same characters
+		if err := ValidateUsername(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"user name", "user.name", "имя-игрока"} {
+		if err := ValidateUsername(name); err == nil {
+			t.Fatalf("%q was accepted", name)
+		}
 	}
 	if err := ValidateUsername("ab"); err == nil {
 		t.Fatal("want error")

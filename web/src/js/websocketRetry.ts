@@ -3,7 +3,6 @@
 
 import { t } from "../i18n/i18n";
 import { state } from "./state";
-import { log } from "./utils";
 import { handleError, ErrorCategory, ErrorSeverity } from "./errorHandler";
 import { showWarning, showInfo } from "./notifications";
 
@@ -82,7 +81,7 @@ export function retryConnection(
         ? RETRY_CONFIG.reconnectGracePeriod 
         : calculateRetryDelay(retryAttempts - 1);
     
-    log(`🔄 Retry attempt ${retryAttempts + 1}/${RETRY_CONFIG.maxAttempts} in ${delay}ms...`);
+    console.debug(`🔄 Retry attempt ${retryAttempts + 1}/${RETRY_CONFIG.maxAttempts} in ${delay}ms...`);
     
     if (retryAttempts > 0) {
         showWarning(
@@ -105,7 +104,7 @@ export function retryConnection(
             setTimeout(() => {
                 if (state.socket && state.socket.readyState === WebSocket.OPEN) {
                     // Connection successful
-                    log(`✅ Reconnected successfully after ${attempt} attempt(s)`);
+                    console.debug(`✅ Reconnected successfully after ${attempt} attempt(s)`);
                     showInfo(t("ws.restored"), 3000);
                     resetRetryState();
                     

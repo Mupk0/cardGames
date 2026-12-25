@@ -209,7 +209,7 @@ func (s *State) Pickup(playerID string) error {
 	}
 	*hand = append(slices.Clone(*hand), s.takeTable()...)
 	s.LastAttack, s.LastDefence = "", ""
-	s.startRound()
+	s.startRound(s.AttackerID)
 	return nil
 }
 
@@ -257,24 +257,28 @@ func (s *State) takeTable() []string {
 
 // passAttack makes the defender the attacker of the next round.
 func (s *State) passAttack() {
+	attacker := s.AttackerID
 	if i := slices.IndexFunc(s.Players, func(p Player) bool { return p.ID == s.DefenderID }); i >= 0 {
 		s.AttackerID = s.DefenderID
 		s.DefenderID = s.Players[(i+1)%len(s.Players)].ID
 	}
-	s.startRound()
+	s.startRound(attacker)
 }
 
-func (s *State) startRound() {
+// startRound begins the next round. lastAttacker is who attacked in the previous one.
+func (s *State) startRound(lastAttacker string) {
 	s.Phase = PhaseAttack
 	s.Round++
 	s.Pending = nil
-	s.deal()
+	s.deal(lastAttacker)
 }
 
-// deal refills the hands from the deck in the order of players.
-func (s *State) deal() {
+// deal refills the hands from the deck: first the hand of the given player, then the others in turn.
+// The order decides who gets the last cards and the trump card.
+func (s *State) deal(firstID string) {
+	first := max(0, slices.IndexFunc(s.Players, func(p Player) bool { return p.ID == firstID }))
 	for i := range s.Players {
-		hand := &s.Players[i].Hand
+		hand := &s.Players[(first+i)%len(s.Players)].Hand
 		n := min(MinHandSize-len(*hand), len(s.Deck))
 		if n > 0 {
 			*hand = append(slices.Clone(*hand), s.Deck[:n]...)

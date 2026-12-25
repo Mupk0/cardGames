@@ -7,7 +7,6 @@ import {
   getSuitSymbol,
 } from "../cards";
 import { handleDropOnAttackCard, reinitDropZone } from "../dragDrop";
-import { log } from "../utils";
 
 type AttackCardEl = HTMLElement & {
   _dropHandlersAdded?: boolean;
@@ -153,11 +152,11 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
   }
 
   if (slice.isMyDefendTurn && slice.hasCommittedCards) {
-    log(`🛡️ Defender turn: Showing ${Object.keys(slice.tableCardsToRender).length} attack card(s) on board`);
+    console.debug(`🛡️ Defender turn: Showing ${Object.keys(slice.tableCardsToRender).length} attack card(s) on board`);
   }
 
   if (slice.hasPendingAttacks) {
-    log(`📋 Displaying ${slice.pendingAttacks.length} pending attack card(s) on board`);
+    console.debug(`📋 Displaying ${slice.pendingAttacks.length} pending attack card(s) on board`);
     const pendingSection = document.createElement("div");
     pendingSection.className = "board-card-area board-card-area--pending";
 
@@ -187,7 +186,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
     committedCardsContainer.className = "board-cards-row board-cards-row--committed";
 
     if (slice.showBeatenCards) {
-      log(`🎴 Rendering ${Object.keys(slice.tableCardsToRender).length} beaten card pairs from snapshot`);
+      console.debug(`🎴 Rendering ${Object.keys(slice.tableCardsToRender).length} beaten card pairs from snapshot`);
     }
 
     Object.entries(slice.tableCardsToRender).forEach(([attackCard, defendCard]) => {
@@ -261,7 +260,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
   }
 
   if (slice.hasPendingAttacks) {
-    log(
+    console.debug(
       `✅ Board visible with ${slice.pendingAttacks.length} pending attack(s): ${slice.pendingAttacks.join(", ")}`
     );
   }
