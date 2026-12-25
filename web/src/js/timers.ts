@@ -56,64 +56,39 @@ export interface TurnTimeDisplaySlice {
     turnTimeout: number;
 }
 
-/** Patch #turnTime visibility and countdown from an explicit slice. */
+/** Says whose avatar it is. Outside of the player's turn it shows the beginning of the name. */
+export function setAvatarPlayer(avatar: HTMLElement, playerId: string, name: string): void {
+    avatar.dataset.player = playerId;
+    avatar.dataset.initials = [...name].slice(0, 2).join("").toUpperCase();
+}
+
+function secondsLeft(slice: TurnTimeDisplaySlice): number {
+    const elapsed = slice.lastTurnElapsedTimeUpdate
+        ? slice.lastTurnElapsedTime + Math.floor((Date.now() - slice.lastTurnElapsedTimeUpdate) / 1000)
+        : Math.max(0, slice.turnElapsedTime);
+    return Math.max(0, slice.turnTimeout - elapsed);
+}
+
+/** Shows the countdown on the avatar of the player whose turn it is. */
 export function patchTurnTimeDisplayFromSlice(
     slice: TurnTimeDisplaySlice,
-    turnTimeEl: HTMLElement | null = document.getElementById("turnTime")
+    avatars: Iterable<HTMLElement> = document.querySelectorAll<HTMLElement>(".player-avatar")
 ) {
-    const turnTimeContainer = turnTimeEl ? turnTimeEl.closest(".info-item") : null;
-    if (!turnTimeEl) return;
-
+    const remaining = secondsLeft(slice);
+    const time = remaining >= 60
+        ? `${Math.floor(remaining / 60)}:${(remaining % 60).toString().padStart(2, "0")}`
+        : `${remaining}`;
+    // Only the player's own time is a reason to hurry
     const isMyTurn = slice.currentPlayer === slice.playerId;
 
-    if (!slice.finished && slice.currentPlayer) {
-        if (turnTimeContainer) {
-            turnTimeContainer.classList.remove("hidden");
-        }
-
-        let elapsed = 0;
-        if (
-            slice.lastTurnElapsedTimeUpdate &&
-            slice.lastTurnElapsedTime !== undefined
-        ) {
-            const timeSinceLastUpdate = Math.floor(
-                (Date.now() - slice.lastTurnElapsedTimeUpdate) / 1000
-            );
-            elapsed = slice.lastTurnElapsedTime + timeSinceLastUpdate;
-        } else if (
-            slice.turnElapsedTime !== undefined &&
-            slice.turnElapsedTime >= 0
-        ) {
-            elapsed = slice.turnElapsedTime;
-        }
-
-        const remaining = Math.max(0, slice.turnTimeout - elapsed);
-
-        if (remaining >= 60) {
-            const minutes = Math.floor(remaining / 60);
-            const seconds = remaining % 60;
-            turnTimeEl.textContent = `${minutes}:${seconds.toString().padStart(2, "0")}`;
-        } else {
-            turnTimeEl.textContent = `${remaining}s`;
-        }
-
-        turnTimeEl.classList.remove(
-            "turn-time-display--normal",
-            "turn-time-display--warn",
-            "turn-time-display--critical"
-        );
-        // Only the player's own time is a reason to hurry
-        if (isMyTurn && remaining <= 5) {
-            turnTimeEl.classList.add("turn-time-display--critical");
-        } else if (isMyTurn && remaining <= 10) {
-            turnTimeEl.classList.add("turn-time-display--warn");
-        } else {
-            turnTimeEl.classList.add("turn-time-display--normal");
-        }
-    } else {
-        if (turnTimeContainer) {
-            turnTimeContainer.classList.add("hidden");
-        }
+    for (const avatar of avatars) {
+        const active = !slice.finished && !!slice.currentPlayer && avatar.dataset.player === slice.currentPlayer;
+        avatar.textContent = active ? time : avatar.dataset.initials ?? "";
+        avatar.setAttribute("aria-hidden", String(!active));
+        avatar.style.setProperty("--left", active ? String(remaining / slice.turnTimeout) : "0");
+        avatar.classList.toggle("player-avatar--active", active);
+        avatar.classList.toggle("player-avatar--warn", active && isMyTurn && remaining <= 10 && remaining > 5);
+        avatar.classList.toggle("player-avatar--critical", active && isMyTurn && remaining <= 5);
     }
 }
 

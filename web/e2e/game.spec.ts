@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { byRole, giveUp, openClient, PASSWORD, register, startGame } from "./players";
+import { askToGiveUp, byRole, giveUp, openClient, PASSWORD, register, startGame } from "./players";
 
 test("register, log out and log in", async ({ browser }) => {
   const page = await openClient(browser);
@@ -166,7 +166,7 @@ test("a selected card can be taken back, and giving up has to be confirmed", asy
   await expect(attacker).toHaveTitle(/Your turn/);
   await expect(defender).not.toHaveTitle(/Your turn/);
   for (const page of pages) {
-    await expect(page.locator("#turnTime")).toHaveText(/^\d+s$/); // the opponent's time is visible too
+    await expect(page.locator(".player-avatar--active")).toHaveText(/^\d+$/); // the opponent's time is visible too
   }
 
   // With the mouse
@@ -191,17 +191,17 @@ test("a selected card can be taken back, and giving up has to be confirmed", asy
   await expect(hidden).toHaveCount(0);
   await expect(attacker.locator(`#hand [data-card="${code}"]`)).toBeFocused();
 
-  await attacker.locator("#giveUpBtn").click();
+  await askToGiveUp(attacker);
   await expect(attacker.locator("#giveUpCancelBtn")).toBeFocused(); // Enter by mistake does no harm
   await attacker.keyboard.press("Enter");
   await expect(attacker.locator("#giveUpDialog")).toBeHidden();
-  await attacker.locator("#giveUpBtn").click();
+  await askToGiveUp(attacker);
   await attacker.keyboard.press("Escape");
   await expect(attacker.locator("#giveUpDialog")).toBeHidden();
   await expect(cards).toHaveCount(5);
 
   // The question disappears if the opponent ends the game first
-  await attacker.locator("#giveUpBtn").click();
+  await askToGiveUp(attacker);
   await giveUp(defender);
   await expect(attacker.locator("#gameResultTitle")).toContainText("You Won");
   await expect(attacker.locator("#giveUpDialog")).toBeHidden();
@@ -224,7 +224,7 @@ test("the journal is collapsed, and the choice of sound is remembered", async ({
 test("the whole game fits on the screen and can be played from the keyboard", async ({ browser }) => {
   const pages = await startGame(browser);
   for (const page of pages) {
-    await expect(page.locator("#giveUpBtn")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#gameMenu summary")).toBeInViewport({ ratio: 1 });
     await expect(page.locator("#hand")).toBeInViewport({ ratio: 1 });
     await expect(page.locator("#currentPlayer")).toBeInViewport({ ratio: 1 });
   }

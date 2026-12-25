@@ -1,44 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { patchTurnTimeDisplayFromSlice, type TurnTimeDisplaySlice } from "./timers";
+import { patchTurnTimeDisplayFromSlice, setAvatarPlayer, type TurnTimeDisplaySlice } from "./timers";
 
-function show(over: Partial<TurnTimeDisplaySlice>): { text: string; classes: string[]; hidden: boolean } {
-  const fake = () => {
-    const classes = new Set<string>();
-    return {
-      textContent: "",
-      classes,
-      classList: {
-        add: (c: string) => void classes.add(c),
-        remove: (...cs: string[]) => cs.forEach((c) => classes.delete(c)),
-      },
-    };
+function avatar(id: string, name: string) {
+  const classes = new Set<string>();
+  const el = {
+    textContent: "",
+    dataset: {} as DOMStringMap,
+    classes,
+    left: "",
+    style: { setProperty: (_: string, value: string) => void (el.left = value) },
+    setAttribute() {},
+    classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) },
   };
-  const container = fake();
-  const el = { ...fake(), closest: () => container };
+  setAvatarPlayer(el as unknown as HTMLElement, id, name);
+  return el;
+}
+
+function show(over: Partial<TurnTimeDisplaySlice>) {
+  const [mine, other] = [avatar("me", "мария"), avatar("other", "bob")];
   patchTurnTimeDisplayFromSlice(
     {
       finished: false, currentPlayer: "me", playerId: "me", lastTurnElapsedTimeUpdate: null,
       lastTurnElapsedTime: 0, turnElapsedTime: 0, turnTimeout: 30, ...over,
     },
-    el as unknown as HTMLElement
+    [mine, other] as unknown as HTMLElement[]
   );
-  return { text: el.textContent, classes: [...el.classes], hidden: container.classes.has("hidden") };
+  return { mine, other };
 }
 
 describe("turn countdown", () => {
-  it("uses the time limit of the server", () => {
-    expect(show({ turnTimeout: 45, turnElapsedTime: 5 }).text).toBe("40s");
-    expect(show({ turnTimeout: 120, turnElapsedTime: 30 }).text).toBe("1:30");
+  it("is on the avatar of the current player", () => {
+    const { mine, other } = show({ turnElapsedTime: 15 });
+    expect([mine.textContent, mine.left, other.textContent, other.left]).toEqual(["15", "0.5", "BO", "0"]);
+    expect(show({ currentPlayer: "other" }).mine.textContent).toBe("МА");
   });
 
-  it("is shown for the opponent too, but does not hurry the player", () => {
-    const opponent = show({ currentPlayer: "other", turnElapsedTime: 27 });
-    expect(opponent).toEqual({ text: "3s", classes: ["turn-time-display--normal"], hidden: false });
-    expect(show({ turnElapsedTime: 27 }).classes).toEqual(["turn-time-display--critical"]);
+  it("uses the time limit of the server", () => {
+    expect(show({ turnTimeout: 45, turnElapsedTime: 5 }).mine.textContent).toBe("40");
+    expect(show({ turnTimeout: 120, turnElapsedTime: 30 }).mine.textContent).toBe("1:30");
+  });
+
+  it("hurries only the player", () => {
+    expect([...show({ turnElapsedTime: 27 }).mine.classes]).toContain("player-avatar--critical");
+    expect([...show({ turnElapsedTime: 22 }).mine.classes]).toContain("player-avatar--warn");
+    expect([...show({ currentPlayer: "other", turnElapsedTime: 27 }).other.classes]).toEqual(["player-avatar--active"]);
   });
 
   it("is hidden when nobody has a turn", () => {
-    expect(show({ currentPlayer: "" }).hidden).toBe(true);
-    expect(show({ finished: true }).hidden).toBe(true);
+    for (const over of [{ currentPlayer: "" }, { finished: true }]) {
+      const { mine, other } = show(over);
+      expect([mine.textContent, other.textContent]).toEqual(["МА", "BO"]);
+    }
   });
 });

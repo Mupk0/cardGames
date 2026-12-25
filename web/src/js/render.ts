@@ -29,7 +29,7 @@ import { getPlayerTurnFlags } from "./gameUi/playerTurn";
 import { shouldApplySlice } from "./gameUi/sliceCache";
 import {
   patchGameTimeDisplayFromSlice,
-  patchTurnTimeDisplayFromSlice,
+  updateTurnTimeDisplay,
 } from "./timers";
 
 const renderGameInternal = () => {
@@ -65,16 +65,6 @@ const renderGameInternal = () => {
     elapsedTime: gs.elapsedTime,
   });
 
-  patchTurnTimeDisplayFromSlice({
-    finished: gs.finished,
-    currentPlayer: gs.currentPlayer,
-    playerId: state.playerId,
-    lastTurnElapsedTimeUpdate: gs.lastTurnElapsedTimeUpdate,
-    lastTurnElapsedTime: gs.lastTurnElapsedTime,
-    turnElapsedTime: gs.turnElapsedTime,
-    turnTimeout: gs.turnTimeout,
-  });
-
   const hudSlice: GameHudPatchSlice = hudSliceFromGameState(
     gs,
     state.playerId,
@@ -83,6 +73,7 @@ const renderGameInternal = () => {
   if (shouldApplySlice("hud", hudSlice)) {
     patchGameHudFromSlice(hudSlice);
   }
+  updateTurnTimeDisplay(); // after the HUD, which says whose avatar is whose
 
   const tableSlice: GameTablePatchSlice = {
     tableCardsToRender,
@@ -135,6 +126,7 @@ const renderOpponentsHandsInternal = () => {
   };
   if (shouldApplySlice("opponents", slice)) {
     patchOpponentsHandsFromSlice(slice);
+    updateTurnTimeDisplay(); // the avatars are new
   }
 };
 

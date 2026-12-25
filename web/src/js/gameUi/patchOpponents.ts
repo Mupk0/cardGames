@@ -1,6 +1,7 @@
 import type { GamePlayer } from "../../gameTypes";
 import { tc } from "../../i18n/i18n";
 import { createFaceDownCardElement } from "../cards";
+import { setAvatarPlayer } from "../timers";
 
 export interface OpponentsPatchSlice {
   players: GamePlayer[];
@@ -33,15 +34,19 @@ export function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
     const opponentDiv = document.createElement("div");
     opponentDiv.className = "opponent-panel";
 
-    const opponentHeader = document.createElement("div");
-    opponentHeader.className = "opponent-header";
+    const name = opponent.username || opponent.id;
+    const avatar = document.createElement("div");
+    avatar.className = "player-avatar";
+    setAvatarPlayer(avatar, opponent.id, name);
 
+    const text = document.createElement("div");
+    text.className = "opponent-text";
     const opponentName = document.createElement("div");
-    opponentName.className = "opponent-name";
-    opponentName.textContent = opponent.username || opponent.id;
+    opponentName.className = "player-name";
+    opponentName.textContent = name;
 
     const cardCount = document.createElement("div");
-    cardCount.className = "opponent-count";
+    cardCount.className = "player-note";
     let handSize = opponent.hand_size !== undefined ? opponent.hand_size : 0;
 
     if (slice.attackerId === opponent.id) {
@@ -55,21 +60,16 @@ export function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
       { n: handSize }
     );
 
-    opponentHeader.appendChild(opponentName);
-    opponentHeader.appendChild(cardCount);
-    opponentDiv.appendChild(opponentHeader);
+    text.append(opponentName, cardCount);
 
-    const cardsContainer = document.createElement("div");
-    cardsContainer.className = "hand-container opponent-hand";
-
-    const displayedHandSize = handSize;
-    for (let i = 0; i < displayedHandSize; i++) {
-      const faceDownCard = createFaceDownCardElement();
-      faceDownCard.classList.add("opponent-face-down");
-      cardsContainer.appendChild(faceDownCard);
+    const cards = document.createElement("div");
+    cards.className = "opponent-hand";
+    cards.style.setProperty("--gaps", String(Math.max(1, handSize - 1)));
+    for (let i = 0; i < handSize; i++) {
+      cards.appendChild(createFaceDownCardElement());
     }
 
-    opponentDiv.appendChild(cardsContainer);
+    opponentDiv.append(avatar, text, cards);
     opponentsContainer.appendChild(opponentDiv);
   });
 }

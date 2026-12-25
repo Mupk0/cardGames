@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import en from "../../locales/en.json";
 import ru from "../../locales/ru.json";
-import { gameResult, patchGameHudFromSlice, type GameHudPatchSlice } from "./patchHud";
+import { gameResult, patchGameHudFromSlice, turnHint, type GameHudPatchSlice } from "./patchHud";
 
 const slice: GameHudPatchSlice = {
   round: 0,
@@ -16,6 +16,7 @@ const slice: GameHudPatchSlice = {
   finished: true,
   winner: null,
   hasCommittedCards: false,
+  selectedCount: 0,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -51,6 +52,19 @@ describe("game status", () => {
   it("shows no result before the end", () => {
     expect(status({ finished: false })[0]).toBe(en["game.statusInProgress"]);
   });
+});
+
+it("the hint says what to do", () => {
+  const hint = (over: Partial<GameHudPatchSlice>) =>
+    turnHint({ ...slice, finished: false, currentPlayer: "me", phase: "attack", ...over });
+  expect(hint({})).toBe("game.hint.attack");
+  expect(hint({ selectedCount: 1 })).toBe("game.hint.attackMore");
+  expect(hint({ finished: true })).toBeNull();
+  expect(hint({ currentPlayer: null })).toBeNull();
+  for (const phase of ["attack", "defend", "pickup"]) {
+    expect(en).toHaveProperty([hint({ phase }) ?? ""]);
+    expect(en).toHaveProperty([hint({ phase, currentPlayer: "other" }) ?? ""]);
+  }
 });
 
 it("both languages have the same texts", () => {

@@ -5,72 +5,63 @@ import {
   createFaceDownCardElement,
   getSuitColor,
   getSuitSymbol,
+  TEXT_STYLE,
 } from "../cards";
 import { unselectCardFromUi } from "../handPlayAction";
 import { cardLabel, makeCardButton } from "./cardKeyboard";
 import { handleDropOnAttackCard, reinitDropZone } from "../dragDrop";
 
-type AttackCardEl = HTMLElement & {
-  _dropHandlersAdded?: boolean;
-  _dragoverHandler?: (e: DragEvent) => void;
-  _dragleaveHandler?: (e: DragEvent) => void;
-  _dropHandler?: (e: DragEvent) => void;
-};
+/** The deck with the trump card under it; the trump suit alone when the deck is over. */
+function createDeck(trumpCard: string | null, trumpSuit: string | null, deckSize: number): HTMLDivElement {
+  const deck = document.createElement("div");
+  deck.className = "deck";
 
-function styleCardElement(cardEl: HTMLElement, useTableSize = false) {
-  if (useTableSize) {
-    cardEl.classList.add("card-styled-table");
-  } else {
-    cardEl.classList.add("card-styled");
+  if (deckSize === 0) {
+    if (trumpSuit) {
+      const suit = document.createElement("div");
+      suit.className = `deck-suit deck-suit--${getSuitColor(trumpSuit)}`;
+      suit.textContent = getSuitSymbol(trumpSuit) + TEXT_STYLE;
+      suit.title = t("game.trumpDealtTitle");
+      suit.setAttribute("role", "img");
+      suit.setAttribute("aria-label", `${t("game.labelTrumpSuit")}: ${t(`card.suit.${trumpSuit}`)}`);
+      deck.appendChild(suit);
+    }
+    return deck;
   }
-}
-
-function createTrumpLabel(): HTMLDivElement {
-  return document.createElement("div");
-}
-
-function createTrumpContainer(
-  trumpCard: string | null,
-  trumpSuit: string | null,
-  deckSize: number
-): HTMLDivElement {
-  const trumpContainer = document.createElement("div");
-  trumpContainer.className = "trump-container";
-
-  const trumpLabel = createTrumpLabel();
-  trumpContainer.appendChild(trumpLabel);
 
   if (trumpCard) {
-    const trumpCardEl = createCardElement(trumpCard, trumpSuit);
-    trumpCardEl.classList.add("trump-card-display");
-
-    const trumpCardDealt = deckSize === 0;
-    if (trumpCardDealt) {
-      trumpCardEl.classList.add("trump-card-dealt");
-      trumpCardEl.title = t("game.trumpDealtTitle");
-    }
-
-    trumpContainer.appendChild(trumpCardEl);
-  } else if (trumpSuit) {
-    const trumpCardEl = document.createElement("div");
-    trumpCardEl.className = "card trump trump-card-placeholder";
-
-    const trumpValue = document.createElement("div");
-    trumpValue.className = "card-value trump-value";
-    trumpValue.textContent = "★";
-
-    const trumpSuitEl = document.createElement("div");
-    trumpSuitEl.className = "card-suit trump-suit-large";
-    trumpSuitEl.textContent = getSuitSymbol(trumpSuit);
-    const suitColor = getSuitColor(trumpSuit);
-    trumpSuitEl.classList.add(suitColor === "red" ? "red" : "black");
-
-    trumpCardEl.appendChild(trumpValue);
-    trumpCardEl.appendChild(trumpSuitEl);
-    trumpContainer.appendChild(trumpCardEl);
+    const card = createCardElement(trumpCard, trumpSuit);
+    card.classList.add("deck-trump");
+    deck.appendChild(card);
   }
+  // The trump card is the last one of the deck
+  for (let i = 0; i < Math.min(3, deckSize - 1); i++) {
+    const card = createFaceDownCardElement();
+    card.classList.add(`deck-face--${i}`);
+    deck.appendChild(card);
+  }
+  const size = document.createElement("div");
+  size.className = "deck-size";
+  size.textContent = String(deckSize);
+  deck.appendChild(size);
+  return deck;
+}
 
-  return trumpContainer;
+/** Lets the defender drop a card anywhere on the pair. */
+function acceptDrop(pair: HTMLElement, attackCard: CardCode): void {
+  pair.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    pair.classList.add("drag-over-zone");
+  });
+  pair.addEventListener("dragleave", (e) => {
+    if (!pair.contains(e.relatedTarget as Node | null)) pair.classList.remove("drag-over-zone");
+  });
+  pair.addEventListener("drop", (e) => {
+    pair.classList.remove("drag-over-zone");
+    handleDropOnAttackCard(attackCard, e);
+  });
 }
 
 export interface GameTablePatchSlice {
@@ -102,170 +93,45 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
 
   tableCardsContainer.classList.remove("hidden");
 
-  const deckTrumpSection = document.createElement("div");
-  deckTrumpSection.className = "deck-trump-section deck-trump-section--board";
-
-  const deckContainer = document.createElement("div");
-  deckContainer.className = "deck-container deck-container--on-board";
-
-  const deckCardStack = document.createElement("div");
-  deckCardStack.className = "deck-card-stack";
-
-  const deckSize = slice.deckSize || 0;
-  if (deckSize > 0) {
-    const cardsToShow = Math.min(3, deckSize);
-    for (let i = 0; i < cardsToShow; i++) {
-      const faceDownCard = createFaceDownCardElement();
-      faceDownCard.classList.add("deck-stack-face", `deck-stack-face--layer${i}`);
-      deckCardStack.appendChild(faceDownCard);
-    }
-
-    const deckSizeLabel = document.createElement("div");
-    deckSizeLabel.textContent = `${deckSize}`;
-    deckSizeLabel.className = "deck-size-label";
-    deckCardStack.appendChild(deckSizeLabel);
-  } else {
-    const emptyDeck = document.createElement("div");
-    emptyDeck.className = "empty-deck";
-    emptyDeck.textContent = t("game.deckEmpty");
-    deckCardStack.appendChild(emptyDeck);
-  }
-
-  deckContainer.appendChild(deckCardStack);
-  deckTrumpSection.appendChild(deckContainer);
-
-  if (slice.trumpCard || slice.trumpSuit) {
-    const trumpContainer = createTrumpContainer(
-      slice.trumpCard,
-      slice.trumpSuit,
-      slice.deckSize
-    );
-    trumpContainer.classList.add("trump-container--under-deck");
-    deckTrumpSection.appendChild(trumpContainer);
-  }
-
-  tableCardsEl.appendChild(deckTrumpSection);
-
-  const shouldShowGameCards =
-    slice.hasPendingAttacks || slice.hasCommittedCards || slice.isMyDefendTurn;
-
-  if (!shouldShowGameCards) {
-    return;
-  }
-
-  if (slice.isMyDefendTurn && slice.hasCommittedCards) {
-    console.debug(`🛡️ Defender turn: Showing ${Object.keys(slice.tableCardsToRender).length} attack card(s) on board`);
-  }
+  tableCardsEl.appendChild(createDeck(slice.trumpCard, slice.trumpSuit, slice.deckSize || 0));
 
   if (slice.hasPendingAttacks) {
-    console.debug(`📋 Displaying ${slice.pendingAttacks.length} pending attack card(s) on board`);
-    const pendingSection = document.createElement("div");
-    pendingSection.className = "board-card-area board-card-area--pending";
-
-    const pendingCardsContainer = document.createElement("div");
-    pendingCardsContainer.className = "board-cards-row board-cards-row--pending";
-
+    const row = document.createElement("div");
+    row.className = "board-cards-row board-card-area--pending";
     slice.pendingAttacks.forEach((card) => {
       const cardEl = createCardElement(card, slice.trumpSuit);
-      styleCardElement(cardEl, true);
       cardEl.classList.add("card--selected");
       makeCardButton(cardEl, t("game.takeBack", { card: cardLabel(card, slice.trumpSuit) }), () => unselectCardFromUi(card));
-      pendingCardsContainer.appendChild(cardEl);
+      row.appendChild(cardEl);
     });
     for (let i = 0; i < slice.hiddenPendingCount; i++) {
-      const cardEl = createFaceDownCardElement();
-      styleCardElement(cardEl, true);
-      pendingCardsContainer.appendChild(cardEl);
+      row.appendChild(createFaceDownCardElement());
     }
-
-    pendingSection.appendChild(pendingCardsContainer);
-    tableCardsEl.appendChild(pendingSection);
+    tableCardsEl.appendChild(row);
   }
 
   if (slice.hasCommittedCards) {
-    const committedSection = document.createElement("div");
-    committedSection.className = `board-card-area board-card-area--committed${slice.hasPendingAttacks ? " board-card-area--after-pending" : ""}`;
-
-    const committedCardsContainer = document.createElement("div");
-    committedCardsContainer.className = "board-cards-row board-cards-row--committed";
-
-    if (slice.showBeatenCards) {
-      console.debug(`🎴 Rendering ${Object.keys(slice.tableCardsToRender).length} beaten card pairs from snapshot`);
-    }
-
+    const row = document.createElement("div");
+    row.className = "board-cards-row";
     Object.entries(slice.tableCardsToRender).forEach(([attackCard, defendCard]) => {
-      const pairWrapper = document.createElement("div");
-      pairWrapper.className = "table-card-pair";
-
+      const pair = document.createElement("div");
+      pair.className = "table-card-pair";
       const attackCardEl = createCardElement(attackCard, slice.trumpSuit);
-      styleCardElement(attackCardEl, true);
-      pairWrapper.appendChild(attackCardEl);
+      pair.appendChild(attackCardEl);
 
       if (defendCard) {
         const defendCardEl = createCardElement(defendCard, slice.trumpSuit);
-        styleCardElement(defendCardEl, true);
         defendCardEl.classList.add("defend-card-overlay");
-        pairWrapper.appendChild(defendCardEl);
+        pair.appendChild(defendCardEl);
+      } else if (slice.isMyDefendTurn && !slice.finished) {
+        pair.classList.add("droppable-attack-zone");
+        pair.dataset.label = t("game.beatHere");
+        attackCardEl.classList.add("droppable-attack-card");
+        attackCardEl.setAttribute("data-attack-card", attackCard);
+        acceptDrop(pair, attackCard);
       }
-
-      if (!defendCard) {
-        const isDefender = slice.defenderId === slice.playerId;
-        const isCurrentPlayer = slice.currentPlayer === slice.playerId;
-        const isMyDefendTurn = isDefender && isCurrentPlayer;
-
-        if (isMyDefendTurn && !slice.finished) {
-          pairWrapper.classList.add("droppable-attack-zone");
-          attackCardEl.classList.add("droppable-attack-card");
-          attackCardEl.setAttribute("data-attack-card", attackCard);
-          attackCardEl.draggable = false;
-
-          const el = attackCardEl as AttackCardEl;
-          if (!el._dropHandlersAdded) {
-            const dragoverHandler = (e: DragEvent) => {
-              e.preventDefault();
-              e.stopPropagation();
-              if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-              attackCardEl.classList.add("drag-over-attack");
-              pairWrapper.classList.add("drag-over-zone");
-            };
-
-            const dragleaveHandler = (e: DragEvent) => {
-              if (!attackCardEl.contains(e.relatedTarget as Node | null)) {
-                attackCardEl.classList.remove("drag-over-attack");
-                pairWrapper.classList.remove("drag-over-zone");
-              }
-            };
-
-            const dropHandler = (e: DragEvent) => {
-              e.preventDefault();
-              e.stopPropagation();
-              attackCardEl.classList.remove("drag-over-attack");
-              pairWrapper.classList.remove("drag-over-zone");
-              handleDropOnAttackCard(attackCard, e);
-            };
-
-            attackCardEl.addEventListener("dragover", dragoverHandler);
-            attackCardEl.addEventListener("dragleave", dragleaveHandler);
-            attackCardEl.addEventListener("drop", dropHandler);
-
-            el._dropHandlersAdded = true;
-            el._dragoverHandler = dragoverHandler;
-            el._dragleaveHandler = dragleaveHandler;
-            el._dropHandler = dropHandler;
-          }
-        }
-      }
-
-      committedCardsContainer.appendChild(pairWrapper);
+      row.appendChild(pair);
     });
-
-    committedSection.appendChild(committedCardsContainer);
-    tableCardsEl.appendChild(committedSection);
-  }
-
-  if (slice.hasPendingAttacks) {
-    console.debug(
-      `✅ Board visible with ${slice.pendingAttacks.length} pending attack(s): ${slice.pendingAttacks.join(", ")}`
-    );
+    tableCardsEl.appendChild(row);
   }
 }

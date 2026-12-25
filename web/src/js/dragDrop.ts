@@ -400,24 +400,23 @@ export function handleDropOnAttackCard(attackCard: CardCode, e: DragEvent) {
 
     // Create animated card that flies from hand to board. The original is hidden only visually, so it
     // still has a position.
-    const from = source.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = source;
+    const from = source.getBoundingClientRect(); // of the tilted card: its middle is the same
     const to = target.getBoundingClientRect();
     const animatedCard = source.cloneNode(true) as HTMLElement;
     animatedCard.classList.add('card-flight-clone');
     animatedCard.classList.remove(CLASS_DRAG_SOURCE_HIDDEN);
-    animatedCard.style.setProperty('--flight-left', `${from.left}px`);
-    animatedCard.style.setProperty('--flight-top', `${from.top}px`);
-    animatedCard.style.setProperty('--flight-w', `${from.width}px`);
-    animatedCard.style.setProperty('--flight-h', `${from.height}px`);
+    animatedCard.style.setProperty('--flight-left', `${from.left + (from.width - width) / 2}px`);
+    animatedCard.style.setProperty('--flight-top', `${from.top + (from.height - height) / 2}px`);
     document.body.appendChild(animatedCard);
 
     // Force reflow
     void animatedCard.offsetWidth;
 
     requestAnimationFrame(() => {
-        animatedCard.style.setProperty('--flight-left', `${to.left}px`);
-        animatedCard.style.setProperty('--flight-top', `${to.top + to.height * 0.5}px`); // Position for defending card (50% down)
-        animatedCard.style.setProperty('--flight-transform', 'scale(1)');
+        animatedCard.style.setProperty('--flight-left', `${to.left + to.width * 0.31}px`);
+        animatedCard.style.setProperty('--flight-top', `${to.top + to.height * 0.21}px`); // as .defend-card-overlay
+        animatedCard.style.setProperty('--flight-transform', 'rotate(6deg)');
 
         setTimeout(() => {
             animatedCard.remove();

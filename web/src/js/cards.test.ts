@@ -41,11 +41,11 @@ describe("getSuitSymbol / getSuitColor", () => {
 });
 
 describe("formatCardValue", () => {
-  it("maps face ranks to Cyrillic display", () => {
-    expect(formatCardValue("A")).toBe("Т");
-    expect(formatCardValue("J")).toBe("В");
-    expect(formatCardValue("Q")).toBe("Д");
-    expect(formatCardValue("K")).toBe("К");
+  it("uses the letters of the chosen language", () => {
+    expect(formatCardValue("A")).toBe("A");
+    expect(formatCardValue("J")).toBe("J");
+    expect(formatCardValue("Q")).toBe("Q");
+    expect(formatCardValue("K")).toBe("K");
   });
 
   it("passes through numeric ranks", () => {

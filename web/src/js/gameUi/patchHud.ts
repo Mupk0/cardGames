@@ -1,7 +1,8 @@
 import type { GamePlayer } from "../../gameTypes";
 import { t, tPhase } from "../../i18n/i18n";
 import type { GameStateShape } from "../state";
-import { getSuitColor, getSuitSymbol } from "../cards";
+import { getSuitColor, getSuitSymbol, TEXT_STYLE } from "../cards";
+import { setAvatarPlayer } from "../timers";
 
 export interface GameHudPatchSlice {
   round: number;
@@ -16,6 +17,8 @@ export interface GameHudPatchSlice {
   finished: boolean;
   winner: string | null;
   hasCommittedCards: boolean;
+  /** Cards the player has selected for the attack */
+  selectedCount: number;
 }
 
 /** Result of a finished game for the player. `loserId` is the `winner` field: the server puts the loser there, empty for a draw. */
@@ -29,6 +32,16 @@ const RESULT_TEXT = {
   lost: "game.statusYouLost",
   won: "game.statusYouWon",
 } as const;
+
+/** Key of the text that says what is going on, or null if there is nothing to say. */
+export function turnHint(
+  slice: Pick<GameHudPatchSlice, "currentPlayer" | "playerId" | "phase" | "finished" | "selectedCount">
+): string | null {
+  if (slice.finished || !slice.currentPlayer || !["attack", "defend", "pickup"].includes(slice.phase)) return null;
+  if (slice.currentPlayer !== slice.playerId) return `game.hint.opponent.${slice.phase}`;
+  if (slice.phase === "attack" && slice.selectedCount > 0) return "game.hint.attackMore";
+  return `game.hint.${slice.phase}`;
+}
 
 /** Patch round, deck, roles, phase, trump, pick-up affordance, and win/loss status from a state slice. */
 export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
@@ -46,25 +59,31 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
     }
   }
 
+  const nameOf = (id: string) => slice.players.find((p) => p.id === id)?.username || id;
   const currentPlayerEl = document.getElementById("currentPlayer");
   if (currentPlayerEl) {
-    const isYouCurrent = slice.currentPlayer === slice.playerId;
-    currentPlayerEl.className = `info-value current-player-label ${isYouCurrent ? "current-player-label--self" : "current-player-label--other"}`;
-    if (isYouCurrent) {
+    if (slice.currentPlayer === slice.playerId) {
       currentPlayerEl.textContent = t("game.currentPlayerYou");
     } else {
-      const currentPlayer = slice.players.find((p) => p.id === slice.currentPlayer);
-      const displayName = currentPlayer
-        ? currentPlayer.username || slice.currentPlayer
-        : slice.currentPlayer;
-      currentPlayerEl.textContent = displayName || t("game.waiting");
+      currentPlayerEl.textContent = slice.currentPlayer
+        ? t("game.turnOf", { name: nameOf(slice.currentPlayer) })
+        : t("game.waiting");
     }
+  }
+  const hintEl = document.getElementById("turnHint");
+  if (hintEl) {
+    const hint = turnHint(slice);
+    hintEl.textContent = hint ? t(hint) : "";
+  }
+  const myAvatar = document.getElementById("myAvatar");
+  if (myAvatar) {
+    setAvatarPlayer(myAvatar, slice.playerId, nameOf(slice.playerId));
   }
 
   const trumpSuitEl = document.getElementById("trumpSuit");
   if (trumpSuitEl) {
     if (slice.trumpSuit) {
-      const suitSymbol = getSuitSymbol(slice.trumpSuit);
+      const suitSymbol = getSuitSymbol(slice.trumpSuit) + TEXT_STYLE;
       const suitColor = getSuitColor(slice.trumpSuit);
       trumpSuitEl.textContent = suitSymbol;
       trumpSuitEl.className = `info-value trump-suit trump-suit--${suitColor}`;
@@ -131,22 +150,8 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   }
 
   const pickUpBtn = document.getElementById("pickUpBtn");
-  const pickUpHint = document.getElementById("pickUpHint");
   const isDefender = slice.defenderId === slice.playerId;
-  const showPickUp = isDefender && slice.hasCommittedCards && !slice.finished;
-
-  if (pickUpBtn && pickUpHint && showPickUp) {
-    pickUpBtn.classList.remove("hidden");
-    pickUpHint.classList.remove("hidden");
-    if (slice.phase === "pickup") {
-      pickUpHint.textContent = t("game.pickUpHintPickup");
-    } else {
-      pickUpHint.textContent = t("game.pickUpHintDefend");
-    }
-  } else if (pickUpBtn && pickUpHint) {
-    pickUpBtn.classList.add("hidden");
-    pickUpHint.classList.add("hidden");
-  }
+  pickUpBtn?.classList.toggle("hidden", !(isDefender && slice.hasCommittedCards && !slice.finished));
 
   const statusEl = document.getElementById("gameStatus");
   const giveUpBtn = document.querySelector<HTMLButtonElement>("#giveUpBtn");
@@ -188,5 +193,6 @@ export function hudSliceFromGameState(
     finished: gameState.finished,
     winner: gameState.winner,
     hasCommittedCards,
+    selectedCount: gameState.pendingAttacks?.length ?? 0,
   };
 }

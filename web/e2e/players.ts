@@ -51,8 +51,14 @@ export async function byRole(pages: [Page, Page]): Promise<[Page, Page]> {
   return (await playable(pages[0])) > 0 ? pages : [pages[1], pages[0]];
 }
 
+/** Chooses "Give up" in the menu of the game. */
+export async function askToGiveUp(page: Page): Promise<void> {
+  await page.locator("#gameMenu summary").click();
+  await page.locator("#giveUpBtn").click();
+}
+
 /** Gives up the current game and confirms it. */
 export async function giveUp(page: Page): Promise<void> {
-  await page.locator("#giveUpBtn").click();
+  await askToGiveUp(page);
   await page.locator("#giveUpConfirmBtn").click();
 }

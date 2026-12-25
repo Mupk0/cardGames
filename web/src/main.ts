@@ -4,6 +4,7 @@
  */
 
 import "./styles.css";
+import "./game.css";
 
 import { initI18n, setLocale, setLocaleChangeHandler, t, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
@@ -11,6 +12,7 @@ import { initDragAndDrop } from "./js/dragDrop";
 import { initFormValidation, login, register, restoreSession, showLogin, showRegister, signOut } from "./js/auth";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
+import { closeGameMenu, initGameMenu } from "./js/gameUi/gameMenu";
 import { closeGiveUpDialog, openGiveUpDialog } from "./js/gameUi/giveUpDialog";
 import { focusHand } from "./js/gameUi/cardKeyboard";
 import { dismissGameResult, renderGameResult } from "./js/gameUi/gameResult";
@@ -89,11 +91,13 @@ bindClick("searchBtn", () => {
 });
 bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
+  closeGameMenu();
 });
 bindClick("turnSoundBtn", () => {
   toggleTurnSound();
 });
 bindClick("giveUpBtn", () => {
+  closeGameMenu(); // first, so that the dialog returns the focus to the menu button
   openGiveUpDialog();
 });
 bindClick("giveUpCancelBtn", () => {
@@ -135,6 +139,7 @@ document.getElementById("regPassword")?.addEventListener("keypress", (e) => {
 window.addEventListener("load", () => {
   setupGlobalErrorHandlers();
   initTurnSignal();
+  initGameMenu();
   initUIStateObservers();
   initFormValidation();
   initDragAndDrop();

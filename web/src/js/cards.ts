@@ -1,7 +1,11 @@
 // Card utilities module
 // Handles card parsing, validation, and rendering
 
+import { t } from "../i18n/i18n";
 import { cardLabel } from "./gameUi/cardKeyboard";
+
+/** Asks for a plain character: phones would otherwise draw suits as emoji. */
+export const TEXT_STYLE = "\uFE0E";
 
 // CardValueOrder maps card values to their numeric order for comparison (matches backend)
 export const CardValueOrder: Record<string, number> = {
@@ -30,124 +34,42 @@ export function getSuitColor(suit: string): "red" | "black" {
     return (suit === 'H' || suit === 'D') ? 'red' : 'black';
 }
 
+/** The rank as it is printed on the card in the chosen language. */
 export function formatCardValue(value: string): string {
-    // Format card values for display using Russian Cyrillic letters
-    const valueMap: Record<string, string> = {
-        'A': 'Т', // Туз (Ace)
-        'J': 'В', // Валет (Jack)
-        'Q': 'Д', // Дама (Queen)
-        'K': 'К'  // Король (King)
-    };
-    return valueMap[value] || value;
+    return value in FACE_RANKS ? t(`card.short.${value}`) : value;
+}
+const FACE_RANKS = { J: true, Q: true, K: true, A: true };
+
+function part(className: string, text: string): HTMLDivElement {
+    const el = document.createElement("div");
+    el.className = className;
+    el.textContent = text;
+    return el;
 }
 
 export function createCardElement(cardString: string, trumpSuit: string | null = null): HTMLDivElement {
     const { value, suit } = parseCard(cardString);
-    const suitSymbol = getSuitSymbol(suit);
-    const suitColor = getSuitColor(suit);
-    const displayValue = formatCardValue(value);
-    const isTrump = trumpSuit && suit === trumpSuit;
-    const isNumeric = !['A', 'J', 'Q', 'K'].includes(value);
-    const numericValue = isNumeric ? parseInt(value) : 0;
+    const symbol = getSuitSymbol(suit) + TEXT_STYLE;
 
-    const cardDiv = document.createElement("div");
-    cardDiv.className = `card ${suitColor}`;
-    if (isTrump) {
-        cardDiv.classList.add("trump");
-    }
-    cardDiv.setAttribute("data-card", cardString);
-    cardDiv.setAttribute("role", "img");
-    cardDiv.setAttribute("aria-label", cardLabel(cardString, trumpSuit));
+    const card = document.createElement("div");
+    card.className = `card ${getSuitColor(suit)}`;
+    card.classList.toggle("trump", suit === trumpSuit);
+    card.setAttribute("data-card", cardString);
+    card.setAttribute("role", "img");
+    card.setAttribute("aria-label", cardLabel(cardString, trumpSuit));
 
-    // Top-left value
-    const valueEl = document.createElement("div");
-    valueEl.className = "card-value card-value-top";
-    valueEl.textContent = displayValue;
-    cardDiv.appendChild(valueEl);
-
-    // Top-left suit
-    const suitEl = document.createElement("div");
-    suitEl.className = "card-suit card-suit-top";
-    suitEl.textContent = suitSymbol;
-    cardDiv.appendChild(suitEl);
-
-    // Bottom-right value (inverted/mirrored)
-    const valueElBottom = document.createElement("div");
-    valueElBottom.className = "card-value card-value-bottom";
-    valueElBottom.textContent = displayValue;
-    cardDiv.appendChild(valueElBottom);
-
-    // Bottom-right suit (inverted/mirrored)
-    const suitElBottom = document.createElement("div");
-    suitElBottom.className = "card-suit card-suit-bottom";
-    suitElBottom.textContent = suitSymbol;
-    cardDiv.appendChild(suitElBottom);
-
-    // Center content based on card type
-    const centerContent = document.createElement("div");
-    centerContent.className = "card-center-content";
-    
-    if (isNumeric && numericValue >= 2 && numericValue <= 10) {
-        // For number cards (6-10), show suit symbols arranged on the card
-        const symbolsContainer = document.createElement("div");
-        symbolsContainer.className = "card-suit-symbols card-suit-symbols-grid";
-
-        const symbols: string[] = [];
-        for (let i = 0; i < numericValue; i++) {
-            symbols.push(suitSymbol);
-        }
-
-        symbols.forEach((symbol) => {
-            const symbolEl = document.createElement("div");
-            symbolEl.textContent = symbol;
-            symbolEl.className = `card-suit-cell ${suitColor}`;
-            symbolsContainer.appendChild(symbolEl);
-        });
-        
-        centerContent.appendChild(symbolsContainer);
-    } else if (value === 'A') {
-        // For Aces, show large suit symbol in center
-        const aceSymbol = document.createElement("div");
-        aceSymbol.className = `card-ace-symbol ${suitColor}`;
-        aceSymbol.textContent = suitSymbol;
-        centerContent.appendChild(aceSymbol);
-    } else {
-        // For face cards (J, Q, K), show large suit symbol in center
-        const faceSymbol = document.createElement("div");
-        faceSymbol.className = `card-face-symbol ${suitColor}`;
-        faceSymbol.textContent = suitSymbol;
-        centerContent.appendChild(faceSymbol);
-    }
-    
-    cardDiv.appendChild(centerContent);
-
-    // Add trump indicator
-    if (isTrump) {
-        const trumpBadge = document.createElement("div");
-        trumpBadge.className = "trump-badge";
-        trumpBadge.textContent = "★";
-        cardDiv.appendChild(trumpBadge);
-    }
-
-    return cardDiv;
+    const index = part("card-index", "");
+    index.append(part("card-value", formatCardValue(value)), part("card-suit", symbol));
+    card.append(index, part("card-suit-large", symbol));
+    return card;
 }
 
 export function createFaceDownCardElement(): HTMLDivElement {
-    const cardDiv = document.createElement("div");
-    cardDiv.className = "card face-down";
-    cardDiv.setAttribute("aria-hidden", "true");
-    
-    // Create card back pattern
-    const pattern = document.createElement("div");
-    pattern.className = "absolute card-back-pattern";
-    cardDiv.appendChild(pattern);
-
-    const backSymbol = document.createElement("div");
-    backSymbol.className = "absolute flex flex-center card-back-symbol text-3xl opacity-80";
-    backSymbol.textContent = "🂠";
-    cardDiv.appendChild(backSymbol);
-    
-    return cardDiv;
+    const card = document.createElement("div");
+    card.className = "card face-down";
+    card.setAttribute("aria-hidden", "true");
+    card.append(part("card-back", ""));
+    return card;
 }
 
 // canBeat checks if a defending card can beat an attacking card (matches backend logic)

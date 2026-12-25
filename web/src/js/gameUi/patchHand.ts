@@ -9,6 +9,7 @@ import { makeCardDraggable } from "../dragDrop";
 import { showWarning } from "../notifications";
 import { playCardFromHandUi } from "../handPlayAction";
 import { keepHandFocus } from "./cardKeyboard";
+import { layOutHand } from "./fan";
 
 export interface GameHandPatchSlice {
   hand: CardCode[];
@@ -39,6 +40,7 @@ function rebuildHand(slice: GameHandPatchSlice): void {
     return;
   }
 
+  const cards: HTMLElement[] = [];
   slice.hand.forEach((card) => {
     if (slice.pendingAttacks && slice.pendingAttacks.includes(card)) {
       return;
@@ -77,21 +79,14 @@ function rebuildHand(slice: GameHandPatchSlice): void {
           canSelect = true;
         } else {
           canSelect = false;
-          cardDiv.classList.add("hand-card--unplayable");
         }
       } else {
         canSelect = true;
       }
     }
 
-    if (!canSelect && (slice.isMyAttackTurn || slice.isMyDefendTurn)) {
-      if (!cardDiv.classList.contains("hand-card--unplayable")) {
-        cardDiv.classList.add("hand-card--muted");
-      }
-    }
-
-    if ((!slice.isMyAttackTurn && !slice.isMyDefendTurn) || slice.finished) {
-      cardDiv.classList.add("disabled");
+    if ((slice.isMyAttackTurn || slice.isMyDefendTurn) && !slice.finished) {
+      cardDiv.classList.add(canSelect ? "hand-card--playable" : "hand-card--dimmed");
     }
 
     makeCardDraggable(
@@ -116,6 +111,7 @@ function rebuildHand(slice: GameHandPatchSlice): void {
       }
     };
     cardDiv.setAttribute("aria-disabled", String(!canSelect || slice.finished));
-    handEl.appendChild(cardDiv);
+    cards.push(cardDiv);
   });
+  layOutHand(handEl, cards);
 }
