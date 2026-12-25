@@ -24,6 +24,8 @@
 | `last_defend_card` | Карта, которой отбили `last_defend_attack` | `GameModel.LastDefendCard` |
 | `winner` | ID проигравшего (Дурак); пусто, если игра идёт; пусто и `finished=true` — ничья | `GameModel.WinnerID` |
 | `finished` | Флаг завершения игры | `GameModel.Finished` |
+| `finish_reason` | Почему партия окончена: `cards`, `give_up`, `missed_turns` | `GameModel.FinishReason` |
+| `finished_at` | Когда партия окончена (для истории) | — |
 | `turn_start_time` | UTC-момент начала текущего хода (для таймаута) | `GameModel.TurnStartTime` |
 | `created_at` | UTC-момент создания игры | `GameModel.StartTime` |
 
@@ -32,6 +34,7 @@
 | Колонка | Что это |
 |---|---|
 | `hand` | Текущая рука каждого игрока (JSONB-массив карт) |
+| `rating_before`, `rating_after` | Рейтинг игрока до и после партии, пишутся вместе с итогом (для истории) |
 
 ### Таблица `players`
 

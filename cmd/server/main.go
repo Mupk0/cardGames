@@ -33,6 +33,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/clienterrors"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/history"
 	"github.com/Mupk0/cardsGo/internal/store"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -159,6 +160,10 @@ func main() {
 	// One-time tickets for opening a WebSocket from a browser
 	ticketRateLimiter := util.NewRateLimiter(60, time.Minute)
 	mux.Handle("/api/ws-ticket", util.RateLimitMiddleware(ticketRateLimiter)(http.HandlerFunc(wsServer.IssueTicket)))
+
+	// Finished games of the player
+	historyRateLimiter := util.NewRateLimiter(60, time.Minute)
+	mux.Handle("/api/games", util.RateLimitMiddleware(historyRateLimiter)(history.Handler(database, wsServer.Authenticate)))
 
 	if cfg.ClientErrorReports {
 		clientErrorLimiter := util.NewRateLimiter(10, time.Minute)

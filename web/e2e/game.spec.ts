@@ -121,6 +121,13 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   await expect(loser.locator("#userLosses")).toHaveText("1");
   await expect(winner.locator("#userWins")).toHaveText("1");
 
+  // Both see the game in the history
+  for (const [page, row] of [[loser, /Lost.*vs \S+ · gave up.*1476 \(−24\)/], [winner, /Won.*vs \S+ · gave up.*1524 \(\+24\)/]] as const) {
+    await page.locator("#historyBtn").click();
+    await expect(page.locator("#historyList li")).toHaveText([row]);
+    await expect(page.locator("#historyMoreBtn")).toBeHidden();
+  }
+
   // The result stays until it is closed, and the next game starts from it
   const firstGame = await winner.locator("#gameId").textContent();
   await winner.waitForTimeout(3500);
@@ -135,6 +142,15 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await expect(page.locator("#giveUpBtn")).toBeEnabled();
     await expect(page.locator("#gameId")).not.toHaveText(firstGame ?? "");
   }
+
+  // An open history is updated after the next game, and closed on logout
+  await winner.locator("#giveUpBtn").click();
+  await expect(loser.locator("#historyList li")).toHaveText([/Won/, /Lost/]);
+  await loser.locator("#localeSelect").selectOption("ru");
+  await expect(loser.locator("#historyList li").first()).toContainText("Победа");
+  await loser.locator("#logoutBtn").click();
+  await expect(loser.locator("#historySection")).toBeHidden();
+  await expect(loser.locator("#historyList li")).toHaveCount(0);
 });
 
 test("the whole game fits on the screen and can be played from the keyboard", async ({ browser }) => {

@@ -25,6 +25,7 @@ import {
 } from './validation';
 import { withLoading, preventDoubleSubmission } from './loading';
 import { forgetPlayer } from './gameUi/gameResult';
+import { closeHistory } from './history';
 import { resetSliceCache } from './gameUi/sliceCache';
 
 /** Refresh access JWT this many ms before `exp` so the server never sees an expired token on the socket. */
@@ -239,6 +240,7 @@ export function logout(isExpired = false) {
     // instead of skipping based on a previous user's cached slice.
     resetSliceCache();
     forgetPlayer();
+    closeHistory();
     
     // Close WebSocket connection on logout
     if (state.socket) {

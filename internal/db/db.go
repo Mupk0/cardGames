@@ -118,7 +118,7 @@ type GameModel struct {
 	LastDefendCard   string              // Last card used to defend (empty after pile cleared)
 	WinnerID         string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
 	Finished         bool                // Whether the game has ended
-	FinishReason     string              // Why the game has ended; not stored, so it is empty in a loaded game
+	FinishReason     string              // Why the game has ended (empty if it is not finished or the reason is unknown)
 	StartTime        time.Time           // When the game started (from created_at)
 	TurnStartTime    time.Time           // When the current player's turn started (UTC)
 }
@@ -288,6 +288,8 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 	if create {
 		query = sqlInsertGame
 		args = append(args, createdAtTime)
+	} else {
+		args = append(args, game.FinishReason)
 	}
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -358,7 +360,7 @@ func (d *DB) LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	var attackerID, defenderID, phase, trumpCard, lastDefendAttack, lastDefendCard sql.NullString
 	var deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, playersJSON []byte
 	var startTime, turnStartTime sql.NullTime
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &tableCardsJSON, &lastDefendAttack, &lastDefendCard, &gm.WinnerID, &gm.Finished, &startTime, &turnStartTime, &playersJSON); err != nil {
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &tableCardsJSON, &lastDefendAttack, &lastDefendCard, &gm.WinnerID, &gm.Finished, &gm.FinishReason, &startTime, &turnStartTime, &playersJSON); err != nil {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
 

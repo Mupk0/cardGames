@@ -9,6 +9,7 @@ import {sendMessage} from './websocket';
 import {canBeat, parseCard} from './cards';
 import {startGameTimer, stopGameTimer, updateGameTimeDisplay, updateTurnTimeDisplay} from './timers';
 import {renderGame, renderOpponentsHands} from './render';
+import { refreshHistory } from './history';
 import {loadUserStats, updateSearchButton} from './lobby';
 import { setText } from './dom';
 import { syncConnectionBadge } from './ui';
@@ -276,6 +277,7 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
 
         showGameResult(data);
         setTimeout(loadUserStats, 500); // the new rating is shown in the result
+        refreshHistory();
 
         // The next game can be searched for at once
         state.isSearchingForGame = false;

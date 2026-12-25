@@ -324,6 +324,15 @@ func (s *Server) authenticate(r *http.Request) (claims *auth.Claims, token strin
 	return claims, token, err
 }
 
+// Authenticate returns the user whose access token is in the Authorization header of an HTTP request.
+func (s *Server) Authenticate(r *http.Request) (userID string, err error) {
+	claims, err := s.authenticateToken(r.Context(), bearerToken(r))
+	if err != nil {
+		return "", err
+	}
+	return claims.UserID, nil
+}
+
 // authenticateToken checks an access token and its session.
 func (s *Server) authenticateToken(ctx context.Context, token string) (*auth.Claims, error) {
 	if token == "" {

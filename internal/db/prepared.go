@@ -8,7 +8,7 @@ import (
 
 const (
 	sqlLoadGame = `
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, created_at, turn_start_time,
+		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, COALESCE(finish_reason, ''), created_at, turn_start_time,
 			(SELECT COALESCE(json_agg(json_build_object('id', gp.player_id, 'hand', gp.hand, 'connected', COALESCE(p.connected, false))), '[]')
 			FROM game_players gp
 			LEFT JOIN players p ON p.id = gp.player_id
@@ -22,6 +22,7 @@ const (
 			current_round = $2, current_player = $3, attacker_id = $4, defender_id = $5, phase = $6, trump_card = $7,
 			deck = $8, pending_attacks = $9, discarded_cards = $10, table_cards = $11,
 			last_defend_attack = $12, last_defend_card = $13, winner = $14, finished = $15, turn_start_time = $16,
+			finish_reason = NULLIF($17, ''), finished_at = CASE WHEN $15 THEN now() END,
 			updated_at = now()
 		WHERE id = $1 AND NOT finished`
 	sqlGetActiveGameForPlayer = `

@@ -1895,3 +1895,60 @@ body:has(#gameSection:not(.hidden)) {
         flex-basis: 100%;
     }
 }
+
+/* Finished games */
+.btn--history {
+    background: var(--color-bg-tertiary);
+    color: var(--color-text-primary);
+}
+.history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.history-row {
+    display: grid;
+    grid-template-columns: 7em 1fr 17em 13em;
+    gap: 2px var(--spacing-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-left: 3px solid var(--color-text-secondary);
+    border-bottom: 1px solid var(--color-bg-tertiary);
+    font-size: var(--font-sm);
+}
+.history-row--won {
+    border-left-color: var(--color-success);
+}
+.history-row--lost {
+    border-left-color: var(--color-error);
+}
+.history-row__outcome {
+    font-weight: bold;
+}
+.history-row__details {
+    overflow-wrap: anywhere;
+}
+.history-row__date {
+    color: var(--color-text-secondary);
+    text-align: right;
+}
+.history-status {
+    margin: var(--spacing-sm) 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-sm);
+}
+@media (max-width: 800px) {
+    .history-row {
+        grid-template-columns: 1fr auto;
+    }
+    .history-row__outcome {
+        grid-column: 1;
+    }
+    .history-row__date {
+        grid-column: 2;
+        grid-row: 1;
+    }
+    .history-row__details,
+    .history-row__rating {
+        grid-column: 1 / -1;
+    }
+}

@@ -93,6 +93,48 @@ definitions:
       stack:
         type: string
     type: object
+  internal_history.Game:
+    properties:
+      finish_reason:
+        enum:
+        - cards
+        - give_up
+        - missed_turns
+        type: string
+      finished_at:
+        type: string
+      game_id:
+        type: string
+      opponent:
+        type: string
+      outcome:
+        enum:
+        - won
+        - lost
+        - draw
+        type: string
+      rating_after:
+        type: integer
+      rating_before:
+        type: integer
+    type: object
+  internal_history.Page:
+    properties:
+      games:
+        items:
+          $ref: '#/definitions/internal_history.Game'
+        type: array
+      has_more:
+        type: boolean
+    type: object
+  internal_history.Response:
+    properties:
+      data:
+        $ref: '#/definitions/internal_history.Page'
+      status:
+        example: ok
+        type: string
+    type: object
 host: localhost:8080
 info:
   contact:
@@ -137,6 +179,51 @@ paths:
       summary: Report a client error
       tags:
       - client
+  /api/games:
+    get:
+      description: 'Returns 20 finished games of the player, the latest first. Requires
+        `Authorization: Bearer <access JWT>`. Rate limit: 60 requests/minute per IP.'
+      parameters:
+      - description: Bearer <access JWT>
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      - description: 'Return games that ended before this game: game_id of the last
+          one received'
+        in: query
+        name: before
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_history.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Finished games
+      tags:
+      - games
   /api/login:
     post:
       consumes:

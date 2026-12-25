@@ -1,0 +1,113 @@
+//go:build integration
+
+package store
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/Mupk0/cardsGo/internal/auth"
+	"github.com/Mupk0/cardsGo/internal/db"
+	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/google/uuid"
+)
+
+// Run with `make test-integration`: needs DATABASE_URL pointing to a migrated database.
+func TestGameHistory(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, os.Getenv("DATABASE_URL"), db.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	repo := NewPostgres(database, auth.NewAccounts(database, 0))
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := database.Conn().Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newUser := func(rating int) (id, name string) {
+		id = uuid.NewString()
+		name = "it_" + strings.ReplaceAll(id, "-", "")[:16]
+		exec(`INSERT INTO users (id, username, password_hash, rating) VALUES ($1, $2, 'x', $3)`, id, name, rating)
+		t.Cleanup(func() {
+			exec(`DELETE FROM players WHERE id = $1`, id)
+			exec(`DELETE FROM users WHERE id = $1`, id)
+		})
+		return id, name
+	}
+	me, myName := newUser(1500)
+	bob, bobName := newUser(1500)
+	newGame := func() *db.GameModel {
+		g := &db.GameModel{
+			ID: "it-" + uuid.NewString(), TrumpCard: "2H", Phase: gameLogic.PhaseAttack, CurrentPlayerID: me, AttackerID: me, DefenderID: bob,
+			Players: []*db.PlayerModel{{ID: me, Hand: []string{"6S"}}, {ID: bob, Hand: []string{"7S"}}},
+		}
+		if err := repo.CreateGame(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { exec(`DELETE FROM games WHERE id = $1`, g.ID) })
+		return g
+	}
+	finish := func(loser, reason string) string {
+		g := newGame()
+		g.Finished, g.WinnerID, g.FinishReason, g.Phase = true, loser, reason, gameLogic.PhaseFinished
+		if err := repo.FinishGame(ctx, g, loser); err != nil {
+			t.Fatal(err)
+		}
+		if loaded, err := repo.LoadGame(ctx, g.ID); err != nil || loaded.FinishReason != reason {
+			t.Errorf("loaded reason = %+v, %v", loaded, err)
+		}
+		return g.ID
+	}
+	history := func(player, before string, limit int) []db.HistoryEntry {
+		t.Helper()
+		entries, err := database.GameHistory(ctx, player, before, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return entries
+	}
+	n := func(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: true} }
+	check := func(got db.HistoryEntry, want db.HistoryEntry) {
+		t.Helper()
+		if got.FinishedAt.IsZero() {
+			t.Error("no time")
+		}
+		got.FinishedAt = want.FinishedAt
+		if got != want {
+			t.Errorf("got  %+v\nwant %+v", got, want)
+		}
+	}
+
+	won, draw := finish(bob, "give_up"), finish("", "missed_turns")
+	newGame() // not finished: not in the history
+
+	mine := history(me, "", 10)
+	if len(mine) != 2 {
+		t.Fatalf("history = %+v", mine)
+	}
+	check(mine[0], db.HistoryEntry{GameID: draw, FinishReason: "missed_turns", Opponent: bobName, RatingBefore: n(1524), RatingAfter: n(1524)})
+	check(mine[1], db.HistoryEntry{GameID: won, LoserID: bob, FinishReason: "give_up", Opponent: bobName, RatingBefore: n(1500), RatingAfter: n(1524)})
+	check(history(bob, "", 10)[1], db.HistoryEntry{GameID: won, LoserID: bob, FinishReason: "give_up", Opponent: myName, RatingBefore: n(1500), RatingAfter: n(1476)})
+
+	if first := history(me, "", 1); len(first) != 1 || first[0].GameID != draw {
+		t.Errorf("first page = %+v", first)
+	}
+	if next := history(me, draw, 10); len(next) != 1 || next[0].GameID != won {
+		t.Errorf("second page = %+v", next)
+	}
+	if rest := history(me, won, 10); len(rest) != 0 {
+		t.Errorf("after the last game: %+v", rest)
+	}
+
+	// Games finished before migration 4 have neither a reason nor ratings
+	exec(`UPDATE games SET finish_reason = NULL, winner = NULL WHERE id = $1`, draw)
+	exec(`UPDATE game_players SET rating_before = NULL, rating_after = NULL WHERE game_id = $1`, draw)
+	exec(`DELETE FROM game_players WHERE game_id = $1 AND player_id = $2`, draw, bob)
+	check(history(me, "", 1)[0], db.HistoryEntry{GameID: draw})
+}

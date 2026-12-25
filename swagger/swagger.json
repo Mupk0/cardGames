@@ -64,6 +64,71 @@
                 }
             }
         },
+        "/api/games": {
+            "get": {
+                "description": "Returns 20 finished games of the player, the latest first. Requires `Authorization: Bearer \u003caccess JWT\u003e`. Rate limit: 60 requests/minute per IP.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "games"
+                ],
+                "summary": "Finished games",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer \u003caccess JWT\u003e",
+                        "name": "Authorization",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Return games that ended before this game: game_id of the last one received",
+                        "name": "before",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_history.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/api/login": {
             "post": {
                 "description": "Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP.",
@@ -537,6 +602,68 @@
                 },
                 "stack": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_history.Game": {
+            "type": "object",
+            "properties": {
+                "finish_reason": {
+                    "type": "string",
+                    "enum": [
+                        "cards",
+                        "give_up",
+                        "missed_turns"
+                    ]
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "game_id": {
+                    "type": "string"
+                },
+                "opponent": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string",
+                    "enum": [
+                        "won",
+                        "lost",
+                        "draw"
+                    ]
+                },
+                "rating_after": {
+                    "type": "integer"
+                },
+                "rating_before": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_history.Page": {
+            "type": "object",
+            "properties": {
+                "games": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_history.Game"
+                    }
+                },
+                "has_more": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "internal_history.Response": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_history.Page"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "ok"
                 }
             }
         }

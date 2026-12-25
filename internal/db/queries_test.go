@@ -245,11 +245,11 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 
 // gameRow returns a stored game; columns can be replaced by name.
 func gameRow(change map[string]any) *sqlmock.Rows {
-	columns := []string{"round", "current", "attacker", "defender", "phase", "trump", "deck", "pending", "discarded", "table", "last_attack", "last_defend", "winner", "finished", "created", "turn", "players"}
+	columns := []string{"round", "current", "attacker", "defender", "phase", "trump", "deck", "pending", "discarded", "table", "last_attack", "last_defend", "winner", "finished", "reason", "created", "turn", "players"}
 	values := map[string]any{
 		"round": 1, "current": uidA, "attacker": uidA, "defender": uidB, "phase": "attack", "trump": "AS",
 		"deck": []byte(`["KD","AS"]`), "pending": []byte(`[]`), "discarded": []byte(`[]`), "table": []byte(`{}`),
-		"winner": "", "finished": false, "created": time.Now(), "turn": time.Now(),
+		"winner": "", "finished": false, "reason": "", "created": time.Now(), "turn": time.Now(),
 		"players": []byte(`[{"id":"` + uidA + `","hand":["2H"],"connected":true},{"id":"` + uidB + `","hand":[],"connected":false}]`),
 	}
 	row := make([]driver.Value, len(columns))
@@ -318,6 +318,15 @@ func TestGameLookupErrors(t *testing.T) {
 		}
 		if err := lookup(d); !errors.Is(err, errDB) {
 			t.Errorf("%s: error = %v", query, err)
+		}
+	}
+	d, mock := mockDB(t)
+	mock.ExpectQuery(`FROM game_players gp`).WillReturnError(errDB)
+	mock.ExpectQuery(`FROM game_players gp`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f", "g"}).
+		AddRow("g1", time.Now(), "", "", "", nil, nil).AddRow("g2", time.Now(), "", "", "", nil, nil).RowError(1, errDB))
+	for range 2 {
+		if entries, err := d.GameHistory(ctx, uidA, "", 10); !errors.Is(err, errDB) || entries != nil {
+			t.Errorf("history = %v, %v", entries, err)
 		}
 	}
 	for _, query := range []string{`turn_start_time <=`, `WHERE finished AND id`} {

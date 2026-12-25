@@ -38,9 +38,6 @@ func (p *Postgres) SaveGame(ctx context.Context, game *db.GameModel) error {
 
 // FinishGame implements play.GameRepository: the game and the statistics are written in one transaction.
 func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
-	if loserID == "" {
-		return p.db.SaveGame(ctx, game)
-	}
 	var userIDs []string
 	err := p.db.SaveGameWith(ctx, game, func(tx *sql.Tx) error {
 		playerIDs := make([]string, 0, len(game.Players))
@@ -48,7 +45,7 @@ func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, loserID s
 			playerIDs = append(playerIDs, player.ID)
 		}
 		var err error
-		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, playerIDs, loserID)
+		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, game.ID, playerIDs, loserID)
 		return err
 	})
 	if err != nil {

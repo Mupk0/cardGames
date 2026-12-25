@@ -158,6 +158,40 @@
 
 ---
 
+### `GET /api/games`
+
+Сыгранные партии игрока, сначала последние, по 20 штук. Нужен заголовок `Authorization: Bearer <access JWT>`. Лимит: 60 запросов в минуту с IP.
+
+**Параметр `before`** (необязательный): `game_id` последней полученной партии, чтобы получить следующие 20.
+
+**Успех (`200`):**
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "games": [
+      {
+        "game_id": "game-1",
+        "finished_at": "2026-12-25T12:00:00Z",
+        "outcome": "won",
+        "finish_reason": "give_up",
+        "opponent": "bob",
+        "rating_before": 1500,
+        "rating_after": 1524
+      }
+    ],
+    "has_more": false
+  }
+}
+```
+
+`outcome` — `won`, `lost` или `draw` с точки зрения игрока. `finish_reason` — как в `game_state`. Поля `finish_reason`, `rating_before` и `rating_after` отсутствуют у партий, сыгранных до миграции 4, `opponent` — если аккаунта соперника больше нет.
+
+**Ошибки:** `400` — неверный `before`, `401` — access JWT недействителен, `405` — не GET, `429` — превышен лимит.
+
+---
+
 ### `POST /api/client-errors`
 
 | | |
@@ -339,7 +373,7 @@
 | `players` | array | `{ "id", "username", "hand_size" }` |
 | `finished` | boolean | Партия окончена |
 | `winner` | string | id **проигравшего** (название поля историческое). Пустая строка, пока партия идёт, и при ничьей (`finished: true`) |
-| `finish_reason` | string? | Почему партия окончена: `"cards"` — у кого-то закончились карты, `"give_up"` — проигравший сдался, `"missed_turns"` — проигравший (при ничьей оба) пропустил три хода подряд. Приходит в последнем сообщении партии; в базе не хранится |
+| `finish_reason` | string? | Почему партия окончена: `"cards"` — у кого-то закончились карты, `"give_up"` — проигравший сдался, `"missed_turns"` — проигравший (при ничьей оба) пропустил три хода подряд. Приходит в последнем сообщении партии |
 | `elapsed_time` | number | Секунды с начала партии |
 | `turn_elapsed_time` | number | Секунды текущего хода |
 | `last_defended_pair` | object? | `{ "attack_card", "defend_card" }` — последняя успешная защита |
@@ -438,6 +472,7 @@ sequenceDiagram
 | Метрики и трассировка | `internal/telemetry` |
 | Регистрация / логин / refresh / выход | `internal/auth/handlers.go` |
 | JWT, refresh, сессия | `internal/auth/jwt.go`, `internal/auth/refresh.go`, `internal/auth/session.go`, `internal/auth/session_listener.go` |
+| История партий | `internal/history`, `internal/db/history.go`, `web/src/js/history.ts` |
 | Тикеты для WebSocket | `internal/ws/ticket.go` |
 | WebSocket, маршрутизация сообщений | `internal/ws/connection.go`, `internal/ws/router.go` |
 | Валидация WS-сообщений | `internal/message/message.go` |
