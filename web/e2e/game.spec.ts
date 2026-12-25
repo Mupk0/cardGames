@@ -258,6 +258,7 @@ test("a selected card can be taken back, and giving up has to be confirmed", asy
 
 test("the journal is collapsed, and the choice of sound is remembered", async ({ browser }) => {
   const page = await openClient(browser);
+  await register(page);
   await expect(page.locator("#log")).toBeHidden();
   await page.locator("#log-heading").click();
   await expect(page.locator("#log")).toBeVisible();
@@ -657,4 +658,46 @@ test("the effects mark the trump, the turn and the victory", async ({ browser })
   send("g9", { ...end, winner: "other" });
   await expect(page.locator("#gameResultTitle")).toContainText("You Won");
   expect(await page.locator(".salute").count()).toBe(0);
+});
+
+test("the sign-in screen: the cards stay clear of the form, and the password can be shown", async ({ browser }) => {
+  const page = await openClient(browser);
+  const fan = page.locator("#authFan .card");
+  for (const [width, height] of [[1280, 720], [1024, 768], [760, 900], [721, 900], [720, 900], [375, 667], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await expect(fan).toHaveCount(4);
+    const gaps = await page.evaluate(async () => {
+      const cards = [...document.querySelectorAll<HTMLElement>("#authFan .card")];
+      await Promise.all(cards.flatMap((card) => card.getAnimations().map((a) => a.finished)));
+      const boxes = cards.map((card) => card.getBoundingClientRect());
+      const own = document.querySelector(".auth-intro")!.getBoundingClientRect();
+      const title = document.querySelector(".auth-intro__title")!.getBoundingClientRect();
+      const left = Math.min(...boxes.map((b) => b.left)) - own.left;
+      const right = own.right - Math.max(...boxes.map((b) => b.right));
+      const above = Math.min(...boxes.map((b) => b.top)) - own.top;
+      const below = title.top - Math.max(...boxes.map((b) => b.bottom));
+      return { left, right, above, below, overflow: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(Math.min(gaps.left, gaps.right, gaps.above, gaps.below), `${width}: ${JSON.stringify(gaps)}`).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(gaps.left - gaps.right), `centered at ${width}`).toBeLessThan(2);
+    expect(gaps.overflow).toBeLessThanOrEqual(0);
+  }
+
+  // Everything a new player needs fits on a phone
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.locator("#openRegisterBtn").click();
+  await expect(page.locator("#openRegisterBtn")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#registerBtn")).toBeInViewport({ ratio: 1 });
+  for (const id of ["turnSoundBtn", "logSection"]) await expect(page.locator(`#${id}`)).toBeHidden();
+
+  const password = page.locator("#regPassword");
+  const eye = page.locator('[data-reveals="regPassword"]');
+  await password.fill("secret-password");
+  await eye.click();
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(eye).toHaveAttribute("aria-pressed", "true");
+  await expect(eye.locator(".icon__off")).toHaveCSS("display", "inline");
+  await page.locator("#openLoginBtn").click();
+  await expect(page.locator("#loginForm")).toBeVisible();
+  await expect(password).toHaveAttribute("type", "password"); // hidden again
 });

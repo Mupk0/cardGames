@@ -9,7 +9,7 @@ import "./game.css";
 import { initI18n, setLocale, setLocaleChangeHandler, t, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
 import { initDragAndDrop } from "./js/dragDrop";
-import { initFormValidation, login, register, restoreSession, showLogin, showRegister, signOut } from "./js/auth";
+import { chooseAuthForm, initFormValidation, login, register, restoreSession, signOut } from "./js/auth";
 import { bindDialog } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
@@ -20,12 +20,12 @@ import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
-import { renderLobbyCards } from "./js/lobbyView";
+import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { renderGame, renderOpponentsHands } from "./js/render";
 import { state } from "./js/state";
 import { initTurnSignal, toggleTurnSound, updateTurnSignal } from "./js/turnSignal";
-import { refreshChromeI18n, toggleGameInfo, updateAuthUI } from "./js/ui";
+import { refreshChromeI18n, revealPassword, toggleGameInfo, updateAuthUI } from "./js/ui";
 import { initUIStateObservers } from "./js/uiStateObservers";
 import { connectWebSocket, sendMessage } from "./js/websocket";
 
@@ -60,13 +60,13 @@ bindClick("loginBtn", () => {
   void login();
 });
 bindClick("openRegisterBtn", () => {
-  showRegister();
+  chooseAuthForm("register");
 });
 bindClick("registerBtn", () => {
   void register();
 });
-bindClick("backToLoginBtn", () => {
-  showLogin();
+bindClick("openLoginBtn", () => {
+  chooseAuthForm("login");
 });
 bindClick("logoutBtn", () => {
   closeMenu("userInfo");
@@ -132,17 +132,18 @@ bindClick("closeResultBtn", () => {
   document.getElementById("searchBtn")?.focus();
 });
 
-document.getElementById("loginUsername")?.addEventListener("keypress", (e) => {
-  if (e.key === "Enter") void login();
-});
-document.getElementById("loginPassword")?.addEventListener("keypress", (e) => {
-  if (e.key === "Enter") void login();
-});
-document.getElementById("regUsername")?.addEventListener("keypress", (e) => {
-  if (e.key === "Enter") void register();
-});
-document.getElementById("regPassword")?.addEventListener("keypress", (e) => {
-  if (e.key === "Enter") void register();
+for (const [submit, ids] of [
+  [login, ["loginUsername", "loginPassword"]],
+  [register, ["regUsername", "regPassword", "regEmail"]],
+] as const) {
+  for (const id of ids) {
+    document.getElementById(id)?.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") void submit();
+    });
+  }
+}
+document.querySelectorAll<HTMLElement>("[data-reveals]").forEach((button) => {
+  button.addEventListener("click", () => revealPassword(button, button.getAttribute("aria-pressed") !== "true"));
 });
 
 window.addEventListener("load", () => {
@@ -150,6 +151,7 @@ window.addEventListener("load", () => {
   initTurnSignal();
   initMenus();
   renderLobbyCards();
+  dealAuthFan();
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
   initUIStateObservers();

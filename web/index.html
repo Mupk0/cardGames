@@ -149,46 +149,64 @@
         </dialog>
 
         <section class="section auth-card" id="authSection" data-i18n-aria-label="auth.heading">
-            <div id="loginForm">
-                <h2 data-i18n="auth.loginHeading">Sign in</h2>
-                <div class="form-field">
-                    <label for="loginUsername" data-i18n="auth.loginUsernameLabel">Username:</label>
-                    <input id="loginUsername" type="text" data-i18n-placeholder="auth.loginUsernamePlaceholder" placeholder="Enter username" autocomplete="username" required>
-                    <div id="loginUsernameError" class="field-error hidden"></div>
-                </div>
-                <div class="form-field">
-                    <label for="loginPassword" data-i18n="auth.loginPasswordLabel">Password:</label>
-                    <input id="loginPassword" type="password" data-i18n-placeholder="auth.loginPasswordPlaceholder" placeholder="Enter password" autocomplete="current-password" required>
-                    <div id="loginPasswordError" class="field-error hidden"></div>
-                </div>
-                <button type="button" id="loginBtn" class="btn btn--primary" data-i18n="auth.loginBtn">Login</button>
-                <button type="button" id="openRegisterBtn" class="btn btn--link" data-i18n="auth.openRegisterBtn">Register</button>
+            <div class="auth-intro">
+                <div id="authFan" class="lobby-fan" aria-hidden="true"></div>
+                <h2 class="auth-intro__title" data-i18n="auth.introTitle">Durak online</h2>
+                <p class="auth-intro__text" data-i18n="auth.introText">One-on-one games against a live opponent</p>
             </div>
-            <div id="registerForm" class="hidden">
-                <h2 data-i18n="auth.registerHeading">New player</h2>
-                <div class="form-field">
-                    <label for="regUsername" data-i18n="auth.regUsernameLabel">Username:</label>
-                    <input id="regUsername" type="text" data-i18n-placeholder="auth.regUsernamePlaceholder" placeholder="Choose username" autocomplete="username" required>
-                    <div id="regUsernameError" class="field-error hidden"></div>
+            <div>
+                <div class="auth-tabs" role="group" data-i18n-aria-label="auth.heading">
+                    <button type="button" id="openLoginBtn" aria-pressed="true" data-i18n="auth.loginHeading">Sign in</button>
+                    <button type="button" id="openRegisterBtn" aria-pressed="false" data-i18n="auth.registerHeading">Register</button>
                 </div>
-                <div class="form-field">
-                    <label for="regEmail" data-i18n="auth.regEmailLabel">Email (optional):</label>
-                    <input id="regEmail" type="email" data-i18n-placeholder="auth.regEmailPlaceholder" placeholder="your@email.com" autocomplete="email">
-                    <div id="regEmailError" class="field-error hidden"></div>
-                </div>
-                <div class="form-field">
-                    <label for="regPassword" data-i18n="auth.regPasswordLabel">Password:</label>
-                    <input id="regPassword" type="password" data-i18n-placeholder="auth.regPasswordPlaceholder" placeholder="Min 8 characters" autocomplete="new-password" required>
-                    <div id="regPasswordStrength" class="password-strength hidden">
-                        <div class="strength-bar">
-                            <div class="strength-bar-fill"></div>
-                        </div>
-                        <div class="strength-label"></div>
+                <div id="loginForm">
+                    <div class="form-field">
+                        <label for="loginUsername" data-i18n="auth.usernameLabel">Name</label>
+                        <input id="loginUsername" type="text" data-i18n-placeholder="auth.loginUsernamePlaceholder" placeholder="Enter your name" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+                        <div id="loginUsernameError" class="field-error hidden"></div>
                     </div>
-                    <div id="regPasswordError" class="field-error hidden"></div>
+                    <div class="form-field">
+                        <label for="loginPassword" data-i18n="auth.passwordLabel">Password</label>
+                        <div class="password-field">
+                            <input id="loginPassword" type="password" data-i18n-placeholder="auth.loginPasswordPlaceholder" placeholder="Enter password" autocomplete="current-password" required>
+                            <button type="button" class="password-field__eye" data-reveals="loginPassword" aria-pressed="false" data-i18n-aria-label="auth.showPassword" data-i18n-title="auth.showPassword">
+                                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12C5 7 8.5 5 12 5s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/><path class="icon__off" d="M4 3l17 18"/></svg>
+                            </button>
+                        </div>
+                        <div id="loginPasswordError" class="field-error hidden"></div>
+                    </div>
+                    <button type="button" id="loginBtn" class="btn btn--primary" data-i18n="auth.loginBtn">Login</button>
                 </div>
-                <button type="button" id="registerBtn" class="btn btn--primary" data-i18n="auth.registerBtn">Register</button>
-                <button type="button" id="backToLoginBtn" class="btn btn--link" data-i18n="auth.backToLoginBtn">← Back to Login</button>
+                <div id="registerForm" class="hidden">
+                    <div class="form-field">
+                        <label for="regUsername" data-i18n="auth.usernameLabel">Name</label>
+                        <input id="regUsername" type="text" data-i18n-placeholder="auth.regUsernamePlaceholder" placeholder="Choose a name" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="regUsernameHint" required>
+                        <div id="regUsernameHint" class="field-hint" data-i18n="auth.regUsernameHint">3 to 20 Latin letters, digits, _ and -</div>
+                        <div id="regUsernameError" class="field-error hidden"></div>
+                    </div>
+                    <div class="form-field">
+                        <label for="regPassword" data-i18n="auth.passwordLabel">Password</label>
+                        <div class="password-field">
+                            <input id="regPassword" type="password" data-i18n-placeholder="auth.regPasswordPlaceholder" placeholder="Min 8 characters" autocomplete="new-password" required>
+                            <button type="button" class="password-field__eye" data-reveals="regPassword" aria-pressed="false" data-i18n-aria-label="auth.showPassword" data-i18n-title="auth.showPassword">
+                                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12C5 7 8.5 5 12 5s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/><path class="icon__off" d="M4 3l17 18"/></svg>
+                            </button>
+                        </div>
+                        <div id="regPasswordStrength" class="password-strength hidden">
+                            <div class="strength-bar">
+                                <div class="strength-bar-fill"></div>
+                            </div>
+                            <div class="strength-label"></div>
+                        </div>
+                        <div id="regPasswordError" class="field-error hidden"></div>
+                    </div>
+                    <div class="form-field">
+                        <label for="regEmail" data-i18n="auth.regEmailLabel">Email, optional</label>
+                        <input id="regEmail" type="email" data-i18n-placeholder="auth.regEmailPlaceholder" placeholder="your@email.com" autocomplete="email">
+                        <div id="regEmailError" class="field-error hidden"></div>
+                    </div>
+                    <button type="button" id="registerBtn" class="btn btn--primary" data-i18n="auth.registerBtn">Create player</button>
+                </div>
             </div>
         </section>
 
@@ -258,7 +276,7 @@
         </dialog>
 
         <!-- Log Section -->
-        <section class="log-section" aria-labelledby="log-heading">
+        <section class="log-section" id="logSection" aria-labelledby="log-heading">
             <details>
                 <summary><h3 id="log-heading" class="log-heading" data-i18n="game.logHeading">Log</h3></summary>
                 <div id="log" role="log" aria-live="polite" aria-relevant="additions" class="app-log"></div>

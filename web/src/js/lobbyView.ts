@@ -15,8 +15,17 @@ export function formatWait(ms: number): string {
 
 /** Also called when the language changes: the letters on the cards depend on it. */
 export function renderLobbyCards(): void {
-  document.getElementById("lobbyFan")?.replaceChildren(...FAN.map((card) => createCardElement(card)));
+  for (const id of ["lobbyFan", "authFan"]) {
+    const fan = document.getElementById(id);
+    fan?.classList.remove("lobby-fan--deal");
+    fan?.replaceChildren(...FAN.map((card) => createCardElement(card)));
+  }
   document.getElementById("lobbyBacks")?.replaceChildren(...[0, 1, 2].map(createFaceDownCardElement));
+}
+
+/** Once, when the page opens: not again when the language changes. */
+export function dealAuthFan(): void {
+  document.getElementById("authFan")?.classList.add("lobby-fan--deal");
 }
 
 export function showSearching(searching: boolean): void {

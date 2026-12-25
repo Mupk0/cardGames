@@ -9,7 +9,7 @@ import { CLIENT_MESSAGE_TYPES } from "../wsConstants";
 import { serverErrorText } from "./serverError";
 import { state, session } from "./state";
 import { log } from './utils';
-import { updateAuthUI, syncConnectionBadge } from './ui';
+import { showAuthForm, updateAuthUI, syncConnectionBadge } from './ui';
 import { showError, showSuccess, showWarning } from './notifications';
 import { 
     validateLoginForm, 
@@ -265,23 +265,9 @@ export function logout(isExpired = false) {
     }
 }
 
-export function showRegister() {
-    const loginForm = document.querySelector<HTMLInputElement>("#loginForm");
-    const registerForm = document.querySelector<HTMLInputElement>("#registerForm");
-    if (loginForm) loginForm.classList.add("hidden");
-    if (registerForm) registerForm.classList.remove("hidden");
-    
-    // Clear validation errors when switching forms
-    clearValidationErrors();
-}
-
-export function showLogin() {
-    const registerForm = document.querySelector<HTMLInputElement>("#registerForm");
-    const loginForm = document.querySelector<HTMLInputElement>("#loginForm");
-    if (registerForm) registerForm.classList.add("hidden");
-    if (loginForm) loginForm.classList.remove("hidden");
-    
-    // Clear validation errors when switching forms
+/** Switches between the forms for signing in and for a new player. */
+export function chooseAuthForm(form: "login" | "register"): void {
+    showAuthForm(form);
     clearValidationErrors();
 }
 

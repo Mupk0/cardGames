@@ -6,6 +6,24 @@ import { setText } from "./dom";
 import { state } from "./state";
 import { initials } from "./timers";
 
+export function showAuthForm(form: "login" | "register"): void {
+    for (const [name, formId, tabId] of [
+        ["login", "loginForm", "openLoginBtn"],
+        ["register", "registerForm", "openRegisterBtn"],
+    ]) {
+        document.getElementById(formId)?.classList.toggle("hidden", name !== form);
+        document.getElementById(tabId)?.setAttribute("aria-pressed", String(name === form));
+    }
+    document.querySelectorAll<HTMLElement>("[data-reveals]").forEach((button) => revealPassword(button, false));
+}
+
+/** Shows or hides what is typed in the password field that the button belongs to. */
+export function revealPassword(button: HTMLElement, reveal: boolean): void {
+    const field = document.getElementById(button.dataset.reveals ?? "") as HTMLInputElement | null;
+    if (field) field.type = reveal ? "text" : "password";
+    button.setAttribute("aria-pressed", String(reveal));
+}
+
 /** A player sees the lobby and their menu, a visitor sees the login form. */
 export function updateAuthUI(isLoggedIn: boolean): void {
     const show = (id: string, visible: boolean) =>
@@ -15,14 +33,15 @@ export function updateAuthUI(isLoggedIn: boolean): void {
     show("lobbySection", isLoggedIn);
     show("connectionStatus", isLoggedIn);
     show("userInfo", isLoggedIn);
+    show("turnSoundBtn", isLoggedIn);
+    show("logSection", isLoggedIn);
+    showAuthForm("login"); // also hides a password that was shown
     show("searchBtn", true); // hidden again if there is an active game
     if (isLoggedIn) {
         setText("currentUsername", state.username ?? "");
         setText("menuUsername", state.username ?? "");
         setText("userAvatar", initials(state.username ?? ""));
     } else {
-        show("loginForm", true);
-        show("registerForm", false);
         show("gameSection", false);
         show("activeGameNotice", false);
     }
