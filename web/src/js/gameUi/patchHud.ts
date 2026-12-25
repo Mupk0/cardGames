@@ -38,7 +38,8 @@ export function turnHint(
   slice: Pick<GameHudPatchSlice, "currentPlayer" | "playerId" | "phase" | "finished" | "selectedCount">
 ): string | null {
   if (slice.finished || !slice.currentPlayer || !["attack", "defend", "pickup"].includes(slice.phase)) return null;
-  if (slice.currentPlayer !== slice.playerId) return `game.hint.opponent.${slice.phase}`;
+  // Whether the opponent has anything to beat with is not known, so there is no hint for "pickup"
+  if (slice.currentPlayer !== slice.playerId) return `game.hint.opponent.${slice.phase === "attack" ? "attack" : "defend"}`;
   if (slice.phase === "attack" && slice.selectedCount > 0) return "game.hint.attackMore";
   return `game.hint.${slice.phase}`;
 }

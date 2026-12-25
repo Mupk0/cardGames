@@ -95,7 +95,7 @@ func TestIllegalMoves(t *testing.T) {
 		{selected, take("b"), "not in defend or pickup phase"},
 		{cleared, take("b"), "No cards to pick up"},
 		{missing, take("c"), "Player not found"},
-		{defend, (*State).SkipAttack, "Only an attack"},
+		{defend, (*State).AttackOnTimeout, "Only an attack"},
 	} {
 		s := tt.state.copy()
 		err := tt.move(s)
@@ -185,7 +185,7 @@ func TestDefence(t *testing.T) {
 	wantHands(t, s, "9D 3C 4C 5C 6D", "8D 7D 8C 2H") // the trump card is dealt last
 }
 
-func TestPickupAndSkip(t *testing.T) {
+func TestPickup(t *testing.T) {
 	s := position(PhasePickup, "9D", "8D", map[string]string{"6S": "7S", "6C": ""})
 	s.LastAttack, s.LastDefence = "KS", "AS"
 	if err := s.Pickup("b"); err != nil {
@@ -195,20 +195,41 @@ func TestPickupAndSkip(t *testing.T) {
 	if s.AttackerID != "a" || s.Phase != PhaseAttack || s.Round != 1 || s.LastAttack != "" || len(s.Discarded) != 0 {
 		t.Errorf("after the pickup: %+v", s)
 	}
+}
 
-	s.Pending = []string{"9D"}
-	if err := s.SkipAttack(); err != nil || s.AttackerID != "b" || s.DefenderID != "a" || s.Round != 2 || len(s.Pending) != 0 {
-		t.Errorf("after skipping: err=%v %+v", err, s)
+func TestAttackOnTimeout(t *testing.T) {
+	for _, tt := range []struct {
+		name, hand, selected, played, left string
+		phase                              GamePhase
+	}{
+		{"the lowest card", "KS 10D 7C 9D", "", "7C", "KS 10D 9D", PhaseDefend},
+		{"trumps are the highest", "3H AC KS", "", "KS", "3H AC", PhaseDefend},
+		{"the lowest trump", "KH 3H", "", "3H", "KH", PhaseDefend},
+		{"the selected cards", "6C KS KD", "KS KD", "KD KS", "6C", PhaseDefend},
+		{"a card that cannot be beaten", "AD KH", "", "AD", "KH", PhasePickup},
+	} {
+		s := position(PhaseAttack, tt.hand, "AS 8C 4H", nil)
+		if tt.phase == PhasePickup {
+			s = position(PhaseAttack, tt.hand, "AS 8C", nil)
+		}
+		s.Pending = strings.Fields(tt.selected)
+		if err := s.AttackOnTimeout(); err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if got := strings.Join(slices.Sorted(maps.Keys(s.Table)), " "); got != tt.played {
+			t.Errorf("%s: played %q, want %q", tt.name, got, tt.played)
+		}
+		if got := strings.Join(s.Players[0].Hand, " "); got != tt.left || s.Phase != tt.phase || s.AttackerID != "a" || len(s.Pending) != 0 {
+			t.Errorf("%s: hand %q, %+v", tt.name, got, s)
+		}
 	}
-	wantHands(t, s, "9D", "8D 6C 6S 7S")
 }
 
 // The attacker takes cards from the deck before the defender, whichever of them comes first in Players.
 func TestAttackerIsDealtFirst(t *testing.T) {
 	end := map[string]func(*State) error{
-		"beaten":  func(s *State) error { _, err := s.PlayCard(s.DefenderID, "8S", "6S"); return err },
-		"pickup":  func(s *State) error { return s.Pickup(s.DefenderID) },
-		"skipped": func(s *State) error { s.Phase, s.Table = PhaseAttack, nil; return s.SkipAttack() },
+		"beaten": func(s *State) error { _, err := s.PlayCard(s.DefenderID, "8S", "6S"); return err },
+		"pickup": func(s *State) error { return s.Pickup(s.DefenderID) },
 	}
 	for name, finish := range end {
 		for _, attacker := range []string{"a", "b"} {
@@ -291,6 +312,8 @@ func randomMove(t *testing.T, rnd *rand.Rand, s *State) {
 	rnd.Shuffle(len(hand), func(i, j int) { hand[i], hand[j] = hand[j], hand[i] })
 	var err error
 	switch {
+	case s.Phase == PhaseAttack && rnd.IntN(20) == 0:
+		err = s.AttackOnTimeout()
 	case s.Phase == PhaseAttack && len(s.Pending) > 0 && rnd.IntN(2) == 0:
 		err = s.EndTurn(id)
 	case s.Phase == PhaseAttack:

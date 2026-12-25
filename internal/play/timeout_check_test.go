@@ -22,7 +22,7 @@ func expiredTable(t *testing.T) *table {
 func waitForNextTurn(t *testing.T, tb *table) {
 	t.Helper()
 	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if tb.load().AttackerID == tb.defender {
+		if tb.load().CurrentPlayerID == tb.defender {
 			return
 		}
 	}
@@ -52,7 +52,7 @@ func TestSlowGameDoesNotDelayOtherTimeouts(t *testing.T) {
 
 	waitDone(t, start(svc.checkAllGamesForTimeout), "the timeout check")
 	waitForNextTurn(t, other)
-	if slow.load().AttackerID != slow.attacker {
+	if slow.load().CurrentPlayerID != slow.attacker {
 		t.Error("the slow game was expected to be waiting")
 	}
 	release()

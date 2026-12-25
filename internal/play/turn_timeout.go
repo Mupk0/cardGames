@@ -92,8 +92,8 @@ func (s *Service) turnExpired(gameState *db.GameModel) bool {
 	return time.Since(gameState.TurnStartTime) >= s.turnTimeout
 }
 
-// handleTurnTimeout ends the turn of an absent player: the defender picks up the cards, the attacker
-// loses the attack. The caller must hold the game lock.
+// handleTurnTimeout ends the turn of an absent player: the defender picks up the cards, for the attacker
+// the lowest card is played, or the selected ones. The caller must hold the game lock.
 func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
 	absentID := gameState.CurrentPlayerID
 	gs := s.inMemory(gameID)
@@ -105,7 +105,7 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 	st := rulesState(gameState)
 	var err error
 	if st.Phase == gameLogic.PhaseAttack {
-		err = st.SkipAttack()
+		err = st.AttackOnTimeout()
 	} else {
 		err = st.Pickup(absentID)
 	}

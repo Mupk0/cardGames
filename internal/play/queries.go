@@ -5,6 +5,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -65,6 +66,15 @@ func (s *Service) SendState(ctx context.Context, playerID, gameID string) {
 	s.sendState(ctx, playerID, gameState)
 }
 
+// visiblePhase returns the phase as the player may see it. That the defender has nothing to beat with says
+// something about their hand, so only they learn it.
+func visiblePhase(gameState *db.GameModel, playerID string) gameLogic.GamePhase {
+	if gameState.Phase == gameLogic.PhasePickup && playerID != gameState.DefenderID {
+		return gameLogic.PhaseDefend
+	}
+	return gameState.Phase
+}
+
 // sendState sends the current game state to a specific player.
 // gameState must be exactly what is stored in the database: just loaded, or just saved with
 // saveMove or finishGame and not changed since.
@@ -107,6 +117,7 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.
 	}
 
 	msg := buildGameStateMessage(gameState.ID, player.Hand, gameState, tableCards, pendingAttacks, players)
+	msg.Phase = visiblePhase(gameState, playerID).String()
 	msg.PendingCount = len(gameState.PendingAttacks)
 	msg.TurnTimeout = int(s.turnTimeout.Seconds())
 	s.conns.Send(ctx, playerID, msg)

@@ -17,7 +17,7 @@ type GameStateMessage struct {
 	CurrentPlayer    string            `json:"current_player"`
 	AttackerID       string            `json:"attacker_id"`
 	DefenderID       string            `json:"defender_id"`
-	Phase            string            `json:"phase"`      // Serialized as string for JSON
+	Phase            string            `json:"phase"`      // The attacker gets "defend" instead of "pickup", see visiblePhase
 	TrumpCard        string            `json:"trump_card"` // The actual trump card (last card in deck)
 	DeckSize         int               `json:"deck_size"`
 	TableCards       map[string]string `json:"table_cards"`

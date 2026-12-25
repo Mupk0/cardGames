@@ -228,15 +228,29 @@ func (s *State) Pickup(playerID string) error {
 	return nil
 }
 
-// SkipAttack passes the attack to the defender because the attacker has run out of time. The attacker
-// keeps the selected cards.
-func (s *State) SkipAttack() error {
+// AttackOnTimeout attacks for a player who has run out of time: with the cards they have selected, or else
+// with the lowest one. An attack cannot be skipped.
+func (s *State) AttackOnTimeout() error {
 	if s.Phase != PhaseAttack {
-		return apperr.New(apperr.WrongPhase, "Only an attack can be skipped")
+		return apperr.New(apperr.WrongPhase, "Only an attack can be played on timeout")
 	}
-	s.LastAttack, s.LastDefence = "", ""
-	s.passAttack()
-	return nil
+	if hand := s.hand(s.AttackerID); len(s.Pending) == 0 && hand != nil && len(*hand) > 0 {
+		s.Pending = []string{lowestCard(*hand, GetCardSuit(s.TrumpCard))}
+	}
+	return s.EndTurn(s.AttackerID)
+}
+
+// lowestCard returns the card of the lowest rank; trumps are higher than all other cards.
+func lowestCard(hand []string, trumpSuit string) string {
+	return slices.MinFunc(hand, func(a, b string) int {
+		if aTrump, bTrump := IsTrump(a, trumpSuit), IsTrump(b, trumpSuit); aTrump != bTrump {
+			if aTrump {
+				return 1
+			}
+			return -1
+		}
+		return CardValueOrder[GetCardValue(a)] - CardValueOrder[GetCardValue(b)]
+	})
 }
 
 // Result reports whether the game is over: at most one player has cards left. That player has lost;

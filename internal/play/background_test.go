@@ -122,7 +122,7 @@ func TestPanicDoesNotStopTheGame(t *testing.T) {
 		r.expired.Store(false)
 		time.Sleep(1500 * time.Millisecond)
 		synctest.Wait()
-		if tb.load().AttackerID != tb.defender {
+		if tb.load().CurrentPlayerID != tb.defender {
 			t.Error("the timeout checker has not survived a panic")
 		}
 		stop()
@@ -142,19 +142,19 @@ func TestBackgroundWorkers(t *testing.T) {
 
 		time.Sleep(29 * time.Second)
 		synctest.Wait()
-		if tb.load().AttackerID != tb.attacker {
+		if tb.load().CurrentPlayerID != tb.attacker {
 			t.Error("the turn was ended before the limit")
 		}
 		r.expired.Store(true) // the checker must survive an unavailable database
 		time.Sleep(3 * time.Second)
 		synctest.Wait()
-		if tb.load().AttackerID != tb.attacker {
+		if tb.load().CurrentPlayerID != tb.attacker {
 			t.Error("the turn was ended without the database")
 		}
 		r.expired.Store(false)
 		time.Sleep(1500 * time.Millisecond)
 		synctest.Wait()
-		if tb.load().AttackerID != tb.defender {
+		if tb.load().CurrentPlayerID != tb.defender {
 			t.Error("the expired turn was not ended")
 		}
 

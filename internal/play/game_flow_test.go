@@ -222,6 +222,13 @@ func TestEndTurnWhenDefenderCannotBeat(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"KS", "9D"}, defender: []string{"7S", "8D"}, pending: []string{"KS"}})
 		svc.EndTurn(context.Background(), tb.attacker)
 		tb.wantTurn(gameLogic.PhasePickup, tb.defender, tb.attacker)
+		// The attacker must not learn that before the defender has decided.
+		if got := readState(t, tb.defenderConn).Phase; got != "pickup" {
+			t.Errorf("the defender sees the phase %q", got)
+		}
+		if got := readState(t, tb.attackerConn).Phase; got != "defend" {
+			t.Errorf("the attacker sees the phase %q", got)
+		}
 	})
 	t.Run("the attacker wins with the last card", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"KS"}, defender: []string{"7S", "8D"}, pending: []string{"KS"}})
@@ -312,17 +319,25 @@ func TestTurnTimeout(t *testing.T) {
 		}
 		tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
 	})
-	t.Run("the attacker loses the turn but keeps the cards", func(t *testing.T) {
-		tb := newTable(t, setup{attacker: []string{"6S", "6C"}, defender: []string{"7S"}, pending: []string{"6S"}})
+	t.Run("the attacker plays the lowest card", func(t *testing.T) {
+		tb := newTable(t, setup{attacker: []string{"9D", "3H", "6S"}, defender: []string{"7S", "8D"}})
 		tb.expireTurn(limit + time.Second)
-		tb.wantHand(tb.attacker, "6S", "6C")
-		tb.wantTurn(gameLogic.PhaseAttack, tb.defender, tb.defender)
+		tb.wantHand(tb.attacker, "9D", "3H")
+		tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
 		g := tb.load()
-		if len(g.PendingAttacks) != 0 || g.DefenderID != tb.attacker {
-			t.Errorf("pending=%v defender=%s", g.PendingAttacks, g.DefenderID)
+		if !reflect.DeepEqual(g.TableCards, map[string]string{"6S": ""}) {
+			t.Errorf("table = %v", g.TableCards)
 		}
 		if time.Since(g.TurnStartTime) > limit/2 {
 			t.Error("the next player must get a full turn")
+		}
+	})
+	t.Run("the attacker plays the selected cards", func(t *testing.T) {
+		tb := newTable(t, setup{attacker: []string{"6S", "9D", "9C"}, defender: []string{"10D", "8D"}, pending: []string{"9D", "9C"}})
+		tb.expireTurn(limit + time.Second)
+		tb.wantHand(tb.attacker, "6S")
+		if g := tb.load(); !reflect.DeepEqual(g.TableCards, map[string]string{"9D": "", "9C": ""}) || len(g.PendingAttacks) != 0 {
+			t.Errorf("table=%v pending=%v", g.TableCards, g.PendingAttacks)
 		}
 	})
 	for _, phase := range []gameLogic.GamePhase{gameLogic.PhaseDefend, gameLogic.PhasePickup} {
@@ -357,13 +372,14 @@ func TestAbandonedGame(t *testing.T) {
 	ctx := context.Background()
 	timeout := svc.turnTimeout + time.Second
 	hands := func() setup {
-		return setup{attacker: []string{"6S", "6C", "6D"}, defender: []string{"7S", "8D", "9D"}}
+		return setup{attacker: []string{"6S", "6C", "6D"}, defender: []string{"7S", "8D", "9D", "10D", "JD"}}
 	}
 
 	t.Run("the absent player loses", func(t *testing.T) {
 		tb := newTable(t, hands())
-		tb.expireTurn(timeout) // skips the attack
-		for _, card := range []string{"7S", "8D"} {
+		tb.expireTurn(timeout) // attacks with 6S
+		tb.play(tb.defender, "7S", "6S")
+		for _, card := range []string{"8D", "9D"} {
 			if tb.load().Finished {
 				t.Fatal("finished too early")
 			}
@@ -399,11 +415,12 @@ func TestAbandonedGame(t *testing.T) {
 	})
 	t.Run("a played turn resets the counter", func(t *testing.T) {
 		tb := newTable(t, hands())
-		tb.expireTurn(timeout) // the attacker misses one turn
-		tb.play(tb.defender, "7S", "")
+		tb.expireTurn(timeout) // the attacker misses one turn, 6S is played
+		tb.play(tb.defender, "7S", "6S")
+		tb.play(tb.defender, "8D", "")
 		svc.EndTurn(ctx, tb.defender)
 		tb.expireTurn(timeout) // and another one
-		tb.play(tb.defender, "8D", "")
+		tb.play(tb.defender, "9D", "")
 		svc.EndTurn(ctx, tb.defender)
 		svc.Pickup(ctx, tb.attacker) // but then returns
 		tb.expireTurn(timeout)       // the defender misses one

@@ -395,7 +395,7 @@
 | `current_player` | string | id игрока, чей сейчас ход |
 | `attacker_id` | string | Атакующий |
 | `defender_id` | string | Защищающийся |
-| `phase` | string | `"attack"` \| `"defend"` \| `"pickup"` \| `"finished"` |
+| `phase` | string | `"attack"` \| `"defend"` \| `"pickup"` \| `"finished"`. `"pickup"` (защитнику нечем бить) приходит только защитнику, атакующий видит `"defend"` |
 | `trump_card` | string | Козырь |
 | `deck_size` | number | Размер колоды |
 | `table_cards` | object | Карта атаки → карта защиты (или пусто, если ещё не отбита) |
