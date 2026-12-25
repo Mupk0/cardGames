@@ -127,10 +127,10 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     expect(sock!.url).toBe("ws://test.example/ws?ticket=t1");
 
     sock!.onmessage?.({
-      data: '{"type":"lobby_update","lobby_players":[{"id":"u1","username":"a"}]}',
+      data: '{"type":"lobby_update","online":3,"searching":1}',
     } as MessageEvent);
 
-    expect(mocks.updateLobby).toHaveBeenCalledWith([{ id: "u1", username: "a" }]);
+    expect(mocks.updateLobby).toHaveBeenCalledWith(3, 1);
   });
 
   it("delivers game_state to updateGameState", () => {

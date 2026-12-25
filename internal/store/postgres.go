@@ -87,8 +87,7 @@ func (p *Postgres) LobbyRemove(ctx context.Context, playerID string) error {
 	return p.db.LobbyRemove(ctx, playerID)
 }
 
-// UserOfPlayer implements lobby.Users.
-func (p *Postgres) UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {
+func (p *Postgres) userOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {
 	userID, err := p.accounts.GetUserIDFromPlayerIDCached(ctx, playerID)
 	if err != nil {
 		return nil, err
@@ -98,7 +97,7 @@ func (p *Postgres) UserOfPlayer(ctx context.Context, playerID string) (*auth.Use
 
 // Username implements play.Players. If the user is not found, it returns the player ID.
 func (p *Postgres) Username(ctx context.Context, playerID string) string {
-	user, err := p.UserOfPlayer(ctx, playerID)
+	user, err := p.userOfPlayer(ctx, playerID)
 	if err != nil {
 		return playerID
 	}

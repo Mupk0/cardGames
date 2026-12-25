@@ -52,10 +52,3 @@ export interface ServerGameStatePayload {
   turn_timeout?: number;
   last_defended_pair?: ServerLastDefendedPair | null;
 }
-
-export interface LobbyPlayer {
-  ready?: boolean;
-  id?: string;
-  username?: string;
-  [key: string]: unknown;
-}

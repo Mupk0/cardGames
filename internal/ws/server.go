@@ -31,7 +31,6 @@ type Repository interface {
 	play.GameRepository
 	play.Players
 	lobby.LobbyRepository
-	lobby.Users
 }
 
 // Config holds the server settings.
@@ -86,7 +85,7 @@ func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repos
 		Repo: repo, Players: repo, Connections: s.hub, Tasks: s.tasks, TurnTimeout: cfg.TurnTimeout,
 	})
 	s.lobby = lobby.New(lobby.Config{
-		Repo: repo, Users: repo, Connections: s.hub, Games: s.games, Tasks: s.tasks,
+		Repo: repo, Connections: s.hub, Games: s.games, Tasks: s.tasks,
 	})
 	return s
 }

@@ -60,15 +60,15 @@ describe("parseServerWebSocketPayload", () => {
     });
   });
 
-  it("preserves nested payload for lobby_update", () => {
+  it("preserves the payload of lobby_update", () => {
     const r = parseServerWebSocketPayload(
-      '{"type":"lobby_update","lobby_players":[{"id":"a"}],"lobby_players_count":1}'
+      '{"type":"lobby_update","online":2,"searching":1}'
     );
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect(r.data.type).toBe("lobby_update");
-      expect(Array.isArray(r.data.lobby_players)).toBe(true);
-      expect(r.data.lobby_players_count).toBe(1);
+      expect(r.data.online).toBe(2);
+      expect(r.data.searching).toBe(1);
     }
   });
 

@@ -62,6 +62,6 @@ func (s *Service) startMatches(ctx context.Context) {
 		s.tasks.Go(func() { s.games.AnnounceNewGame(ctx, gameID) })
 	}
 	if len(gameIDs) > 0 {
-		s.Broadcast()
+		s.scheduleUpdate()
 	}
 }

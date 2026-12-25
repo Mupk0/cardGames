@@ -99,7 +99,8 @@ describe("websocket_messages.md — server → client (decode)", () => {
       {
         wire: JSON.stringify({
           type: SERVER_MESSAGE_TYPES.LOBBY_UPDATE,
-          lobby_players: [],
+          online: 2,
+          searching: 1,
         }),
         expectedType: "lobby_update",
       },

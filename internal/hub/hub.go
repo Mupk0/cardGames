@@ -25,16 +25,11 @@ type Conn struct {
 	socket    *websocket.Conn
 	writeWait time.Duration
 
-	queue      chan outgoing
+	queue      chan []byte
 	closeOnce  sync.Once
 	closeFrame []byte        // sent after the queued messages; set before closing is closed
 	closing    chan struct{} // closed when no more messages are accepted
 	done       chan struct{} // closed when the writer has finished
-}
-
-type outgoing struct {
-	size int
-	send func(*websocket.Conn) error
 }
 
 const (
@@ -56,7 +51,7 @@ var (
 func newConn(playerID string, socket *websocket.Conn, writeWait time.Duration) *Conn {
 	c := &Conn{
 		playerID: playerID, socket: socket, writeWait: writeWait,
-		queue: make(chan outgoing, queueSize), closing: make(chan struct{}), done: make(chan struct{}),
+		queue: make(chan []byte, queueSize), closing: make(chan struct{}), done: make(chan struct{}),
 	}
 	go func() {
 		defer close(c.done)
@@ -104,14 +99,14 @@ func (c *Conn) finish() {
 	}
 }
 
-func (c *Conn) write(m outgoing, wait time.Duration) error {
+func (c *Conn) write(m []byte, wait time.Duration) error {
 	_ = c.socket.SetWriteDeadline(time.Now().Add(wait))
-	c.socket.EnableWriteCompression(m.size >= minCompressedSize)
-	return m.send(c.socket)
+	c.socket.EnableWriteCompression(len(m) >= minCompressedSize)
+	return c.socket.WriteMessage(websocket.TextMessage, m)
 }
 
 // enqueue never blocks. A client that has too many messages waiting is disconnected.
-func (c *Conn) enqueue(m outgoing) error {
+func (c *Conn) enqueue(m []byte) error {
 	select {
 	case <-c.closing:
 		return errClosed
@@ -127,15 +122,11 @@ func (c *Conn) enqueue(m outgoing) error {
 	}
 }
 
-func (c *Conn) sendText(b []byte) error {
-	return c.enqueue(outgoing{len(b), func(s *websocket.Conn) error { return s.WriteMessage(websocket.TextMessage, b) }})
-}
-
 // SendError sends an error message through this very connection, even if it has already been replaced.
 func (c *Conn) SendError(ctx context.Context, err error) {
 	b, sendErr := util.MarshalJSON(newErrorMessage(err))
 	if sendErr == nil {
-		sendErr = c.sendText(b)
+		sendErr = c.enqueue(b)
 	}
 	if sendErr != nil {
 		util.LogWarnContext(ctx, "Could not send the error message", "error", sendErr)
@@ -200,8 +191,8 @@ func New(writeWait time.Duration, maxPerIP int) *Hub {
 	}
 }
 
-// Allows checks whether the player may connect from an address with this util.LimitKey. The player's current connection does not count,
-// because the new one will replace it.
+// Allows checks whether the player may connect from an address with this util.LimitKey. The player's
+// current connection does not count, because the new one will replace it.
 func (h *Hub) Allows(playerID, limitKey string) bool {
 	if h.maxPerIP <= 0 {
 		return true
@@ -296,31 +287,12 @@ func (h *Hub) Send(ctx context.Context, playerID string, msg any) {
 		util.LogErrorContext(ctx, "Error marshaling message", err, "player_id", playerID)
 		return
 	}
-	logDropped(ctx, playerID, c.sendText(b))
+	logDropped(ctx, playerID, c.enqueue(b))
 }
 
 // SendError sends an error message to the player.
 func (h *Hub) SendError(ctx context.Context, playerID string, err error) {
 	h.Send(ctx, playerID, newErrorMessage(err))
-}
-
-// Broadcast sends msg as JSON to all connected players.
-func (h *Hub) Broadcast(ctx context.Context, msg any) {
-	b, err := util.MarshalJSON(msg)
-	if err != nil {
-		util.LogErrorContext(ctx, "Error marshaling broadcast message", err)
-		return
-	}
-	// Compressed only once for all connections
-	prepared, err := websocket.NewPreparedMessage(websocket.TextMessage, b)
-	if err != nil {
-		util.LogErrorContext(ctx, "Error preparing broadcast message", err)
-		return
-	}
-	m := outgoing{len(b), func(s *websocket.Conn) error { return s.WritePreparedMessage(prepared) }}
-	for playerID, c := range h.snapshot() {
-		logDropped(ctx, playerID, c.enqueue(m))
-	}
 }
 
 // logDropped reports a message that was not queued. The connection is closed then, so its reader cleans up.

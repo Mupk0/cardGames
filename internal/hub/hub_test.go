@@ -85,14 +85,15 @@ func TestNoLimit(t *testing.T) {
 	}
 }
 
-func TestSendAndBroadcast(t *testing.T) {
+func TestSend(t *testing.T) {
 	ctx := context.Background()
 	h := New(time.Second, 0)
 	_, a := add(t, h, "a", "ip")
 	_, b := add(t, h, "b", "ip")
 	h.SendError(ctx, "a", apperr.New(apperr.GameFinished, "only for a"))
 	h.Send(ctx, "nobody", "dropped")
-	h.Broadcast(ctx, map[string]string{"message": "for all"})
+	h.Send(ctx, "a", map[string]string{"message": "second"})
+	h.Send(ctx, "b", map[string]string{"message": "only for b"})
 
 	read := func(c *websocket.Conn) string {
 		t.Helper()
@@ -104,13 +105,11 @@ func TestSendAndBroadcast(t *testing.T) {
 		_ = json.Unmarshal(raw, &m)
 		return m.Message
 	}
-	if got := read(a); got != "only for a" {
-		t.Errorf("a received %q", got)
+	if first, second := read(a), read(a); first != "only for a" || second != "second" {
+		t.Errorf("a received %q and %q", first, second)
 	}
-	for _, c := range []*websocket.Conn{a, b} {
-		if got := read(c); got != "for all" {
-			t.Errorf("received %q", got)
-		}
+	if got := read(b); got != "only for b" {
+		t.Errorf("b received %q", got)
 	}
 }
 
@@ -135,6 +134,15 @@ func TestBrokenConnectionIsClosed(t *testing.T) {
 	}
 }
 
+func closed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
 func TestSlowClientDoesNotDelayOthers(t *testing.T) {
 	ctx := context.Background()
 	h := New(time.Minute, 0)
@@ -144,11 +152,12 @@ func TestSlowClientDoesNotDelayOthers(t *testing.T) {
 
 	start := time.Now()
 	for i := 0; ; i++ {
-		h.Broadcast(ctx, big)
+		h.Send(ctx, "slow", big)
+		h.Send(ctx, "fast", big)
 		if _, _, err := client.ReadMessage(); err != nil {
 			t.Fatalf("message %d: %v", i, err)
 		}
-		if slow.enqueue(outgoing{0, func(*websocket.Conn) error { return nil }}) != nil {
+		if closed(slow.closing) {
 			break // disconnected
 		}
 		if i > 1000 {
@@ -230,15 +239,12 @@ func TestCompressedMessagesArriveUnchanged(t *testing.T) {
 	}
 	long, short := strings.Repeat("long ", minCompressedSize), "short"
 	for _, text := range []string{long, short, long} {
-		h.Broadcast(context.Background(), text)
 		h.Send(context.Background(), "a", text)
 		h.Send(context.Background(), "b", text)
 		for _, c := range clients {
-			for range 2 {
-				var got string
-				if err := c.ReadJSON(&got); err != nil || got != text {
-					t.Fatalf("received %d characters, want %d: %v", len(got), len(text), err)
-				}
+			var got string
+			if err := c.ReadJSON(&got); err != nil || got != text {
+				t.Fatalf("received %d characters, want %d: %v", len(got), len(text), err)
 			}
 		}
 	}

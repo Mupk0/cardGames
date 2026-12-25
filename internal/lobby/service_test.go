@@ -3,6 +3,7 @@ package lobby
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -18,12 +19,12 @@ import (
 
 // recorder remembers what the service sends.
 type recorder struct {
-	mu         sync.Mutex
-	errors     []string
-	codes      []string
-	announced  []string
-	broadcasts int
-	delay      time.Duration // of an announcement
+	mu        sync.Mutex
+	errors    []string
+	codes     []string
+	announced []string
+	updates   []string      // e.g. "id 2/1": 2 players in the lobby, 1 searching
+	delay     time.Duration // of an announcement
 }
 
 func (r *recorder) SendError(_ context.Context, _ string, err error) {
@@ -33,10 +34,21 @@ func (r *recorder) SendError(_ context.Context, _ string, err error) {
 	r.codes = append(r.codes, apperr.From(err).Code)
 }
 
-func (r *recorder) Broadcast(context.Context, any) {
+func (r *recorder) Send(_ context.Context, playerID string, msg any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.broadcasts++
+	u := msg.(update)
+	r.updates = append(r.updates, fmt.Sprintf("%s %d/%d", playerID, u.Online, u.Searching))
+}
+
+// newUpdates returns the sorted updates sent since the last call.
+func (r *recorder) newUpdates() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	updates := r.updates
+	r.updates = nil
+	slices.Sort(updates)
+	return updates
 }
 
 func (r *recorder) AnnounceNewGame(_ context.Context, gameID string) {
@@ -52,19 +64,19 @@ func (r *recorder) games() []string {
 	return slices.Clone(r.announced)
 }
 
-func newService(t *testing.T, repo LobbyRepository, users Users) (*Service, *recorder) {
+func newService(t *testing.T, repo LobbyRepository) (*Service, *recorder) {
 	t.Helper()
 	ctx, stop := context.WithCancel(context.Background())
 	group := tasks.NewGroup(ctx)
 	t.Cleanup(func() { stop(); <-group.Close() })
 	r := &recorder{}
-	return New(Config{Repo: repo, Users: users, Connections: r, Games: r, Tasks: group}), r
+	return New(Config{Repo: repo, Connections: r, Games: r, Tasks: group}), r
 }
 
 func TestReadyPlayersAreMatched(t *testing.T) {
 	ctx := context.Background()
 	repo := storetest.NewMemory()
-	s, r := newService(t, repo, repo)
+	s, r := newService(t, repo)
 	a, b := repo.AddUser(1500), repo.AddUser(1510)
 	s.Join(ctx, a)
 	s.Join(ctx, b)
@@ -100,7 +112,7 @@ func TestMatchmakerWidensRatingWindow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		repo := storetest.NewMemory()
-		s, r := newService(t, repo, repo)
+		s, r := newService(t, repo)
 		ids := []string{repo.AddUser(1500), repo.AddUser(1700)}
 		for _, id := range ids {
 			if err := repo.LobbyUpsert(ctx, id, true); err != nil {
@@ -168,9 +180,10 @@ func (r *failingRepo) CreateGame(ctx context.Context, g *db.GameModel) error {
 
 func TestLobbyIsNotSentWhenItCannotBeRead(t *testing.T) {
 	repo := storetest.NewMemory()
-	s, r := newService(t, &failingRepo{Memory: repo, list: true}, repo)
+	_ = repo.LobbyUpsert(t.Context(), repo.AddUser(1500), true)
+	s, r := newService(t, &failingRepo{Memory: repo, list: true})
 	s.sendUpdate(context.Background())
-	if r.broadcasts != 0 {
+	if len(r.updates) != 0 {
 		t.Error("players were told that the lobby is empty")
 	}
 }
@@ -180,7 +193,7 @@ func TestDatabaseErrors(t *testing.T) {
 		ctx := context.Background()
 		memory := storetest.NewMemory()
 		repo := &failingRepo{Memory: memory}
-		s, r := newService(t, repo, memory)
+		s, r := newService(t, repo)
 		a, b := memory.AddUser(1500), memory.AddUser(1500)
 		inLobby := func() int { l, _ := memory.LobbyList(ctx); return len(l) }
 
@@ -239,7 +252,7 @@ func (r slowRepo) CreateGame(ctx context.Context, g *db.GameModel) error {
 func TestPlayersDoNotWaitForOtherGames(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		repo := slowRepo{storetest.NewMemory()}
-		s, r := newService(t, repo, repo)
+		s, r := newService(t, repo)
 		r.delay = 200 * time.Millisecond
 		for range 40 {
 			if err := repo.LobbyUpsert(t.Context(), repo.AddUser(1500), true); err != nil {
@@ -264,7 +277,7 @@ func TestMatchmakerRunsPeriodically(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		repo := storetest.NewMemory()
 		r := &recorder{}
-		s := New(Config{Repo: repo, Users: repo, Connections: r, Games: r, Tasks: tasks.NewGroup(ctx)})
+		s := New(Config{Repo: repo, Connections: r, Games: r, Tasks: tasks.NewGroup(ctx)})
 		for _, rating := range []int{1500, 1700} {
 			if err := repo.LobbyUpsert(ctx, repo.AddUser(rating), true); err != nil {
 				t.Fatal(err)
@@ -287,33 +300,52 @@ func TestMatchmakerRunsPeriodically(t *testing.T) {
 	})
 }
 
-func TestLobbyUpdatesAreJoined(t *testing.T) {
+func TestLobbyUpdates(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
 		repo := storetest.NewMemory()
-		r := &recorder{}
-		s := New(Config{Repo: repo, Users: repo, Connections: r, Games: r, Tasks: tasks.NewGroup(t.Context())})
-		sent := func() int {
-			r.mu.Lock()
-			defer r.mu.Unlock()
-			return r.broadcasts
+		s, r := newService(t, repo)
+		a, b, c := repo.AddUser(1500), repo.AddUser(2500), repo.AddUser(1500)
+		want := func(what string, updates ...string) {
+			t.Helper()
+			time.Sleep(time.Second) // also long enough to start games
+			synctest.Wait()
+			slices.Sort(updates)
+			if got := r.newUpdates(); !slices.Equal(got, updates) {
+				t.Errorf("%s: sent %q, want %q", what, got, updates)
+			}
 		}
-		for range 20 {
-			s.Broadcast()
-			time.Sleep(time.Millisecond)
+
+		s.Join(ctx, a)
+		s.Join(ctx, b)
+		if got := r.newUpdates(); len(got) != 0 {
+			t.Errorf("sent %q before the delay", got)
 		}
-		if n := sent(); n != 0 {
-			t.Errorf("%d updates before the delay", n)
-		}
+		want("two changes are sent once", a+" 2/0", b+" 2/0")
+		s.SetReady(ctx, a, true)
+		want("a searches", a+" 2/1", b+" 2/1")
+		s.SetReady(ctx, a, true)
+		want("a repeats the request, only a gets a reply", a+" 2/1")
+		s.Join(ctx, b)
+		want("b has reconnected, a knows everything", b+" 2/1")
+		s.Drop(ctx, c)
+		want("a player in a game loses the connection")
+		s.SetReady(ctx, a, false)
+		s.SetReady(ctx, b, true)
+		want("the numbers are the same, but both expect a reply", a+" 2/1", b+" 2/1")
+		s.Leave(ctx, b)
+		want("b leaves", a+" 1/0")
+		s.Drop(ctx, b)
+		want("b has already left")
+
+		s.Join(ctx, b)
+		s.Join(ctx, c)
+		want("three players", a+" 3/0", b+" 3/0", c+" 3/0")
+		s.SetReady(ctx, a, true)
+		s.SetReady(ctx, c, true)
 		time.Sleep(updateDelay)
 		synctest.Wait()
-		if n := sent(); n != 1 {
-			t.Errorf("%d updates for one series of changes", n)
-		}
-		s.Broadcast() // a later change is sent again
-		time.Sleep(updateDelay)
-		synctest.Wait()
-		if n := sent(); n != 2 {
-			t.Errorf("%d updates, want 2", n)
-		}
+		r.newUpdates()
+		want("a and c play and need no updates", b+" 1/0")
 	})
 }

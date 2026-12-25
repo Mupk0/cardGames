@@ -276,11 +276,6 @@ func (m *Memory) User(_ context.Context, userID string) (*auth.User, error) {
 	return &c, nil
 }
 
-// UserOfPlayer implements lobby.Users.
-func (m *Memory) UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {
-	return m.User(ctx, playerID)
-}
-
 // Username implements play.Players.
 func (m *Memory) Username(ctx context.Context, playerID string) string {
 	user, err := m.User(ctx, playerID)

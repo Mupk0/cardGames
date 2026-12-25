@@ -194,11 +194,7 @@ func TestDatabaseErrors(t *testing.T) {
 		{"load", failingRepo{load: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "You are not in any active game"},
 		{"save a move", failingRepo{save: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "Error saving game state"},
 		{"finish by a move", failingRepo{finish: true}, lastCard, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "Error saving game state"},
-		{"give up", failingRepo{finish: true}, attack, func(s *Service, tb *table) {
-			if s.GiveUp(ctx, tb.defender) {
-				t.Error("give up reported success")
-			}
-		}, "Error processing give up"},
+		{"give up", failingRepo{finish: true}, attack, func(s *Service, tb *table) { s.GiveUp(ctx, tb.defender) }, "Error processing give up"},
 		{"active game request", failingRepo{active: true}, attack, func(s *Service, tb *table) { s.SendActiveGame(ctx, tb.defender) }, "Something went wrong; please try again"},
 		{"state request", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.RequestState(ctx, tb.defender, tb.id) }, "Game not found"},
 		{"send the state", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.SendState(ctx, tb.defender, tb.id) }, ""},

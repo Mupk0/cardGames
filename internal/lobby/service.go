@@ -2,13 +2,11 @@ package lobby
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -26,15 +24,10 @@ type LobbyRepository interface {
 	CreateGame(ctx context.Context, game *db.GameModel) error
 }
 
-// Users provides names and statistics of players.
-type Users interface {
-	UserOfPlayer(ctx context.Context, playerID string) (*auth.User, error)
-}
-
-// Connections delivers messages to players.
+// Connections delivers messages to players. Messages to players who are not connected are dropped.
 type Connections interface {
 	SendError(ctx context.Context, playerID string, err error)
-	Broadcast(ctx context.Context, msg any)
+	Send(ctx context.Context, playerID string, msg any)
 }
 
 // Games notifies players about the games started for them.
@@ -45,7 +38,6 @@ type Games interface {
 // Config lists what a Service needs.
 type Config struct {
 	Repo        LobbyRepository
-	Users       Users
 	Connections Connections
 	Games       Games
 	Tasks       *tasks.Group
@@ -54,7 +46,6 @@ type Config struct {
 // Service manages waiting players and starts games for them.
 type Service struct {
 	repo  LobbyRepository
-	users Users
 	conns Connections
 	games Games
 	tasks *tasks.Group
@@ -63,12 +54,21 @@ type Service struct {
 	matchmakerOnce sync.Once
 
 	updateScheduled atomic.Bool // a lobby_update is going to be sent
-	updateMutex     sync.Mutex  // keeps the updates in order: an older list must not arrive last
+	updateMutex     sync.Mutex  // keeps the updates in order: older numbers must not arrive last
+	// shown is what the players in the lobby have been told. Guarded by updateMutex.
+	shown map[string]update
 }
 
 // New creates a service. The periodic matchmaking is started separately.
 func New(cfg Config) *Service {
-	return &Service{repo: cfg.Repo, users: cfg.Users, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks}
+	return &Service{repo: cfg.Repo, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks}
+}
+
+// update tells the players in the lobby how many of them there are and how many look for an opponent.
+type update struct {
+	Type      string `json:"type"`
+	Online    int    `json:"online"`
+	Searching int    `json:"searching"`
 }
 
 // Join adds a connected player to the lobby. Players join not ready.
@@ -78,7 +78,8 @@ func (s *Service) Join(ctx context.Context, playerID string) {
 	} else {
 		util.LogInfoContext(ctx, "Player joined lobby", "player_id", playerID)
 	}
-	s.Broadcast()
+	s.forgetShown(playerID) // the connection is new
+	s.scheduleUpdate()
 	s.startMatchesSoon()
 }
 
@@ -105,7 +106,8 @@ func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
 		}
 		return
 	}
-	s.Broadcast()
+	s.forgetShown(playerID) // the client expects a reply
+	s.scheduleUpdate()
 	// Try to start game if enough players are ready
 	s.startMatchesSoon()
 }
@@ -117,7 +119,7 @@ func (s *Service) Leave(ctx context.Context, playerID string) {
 	} else {
 		util.LogInfoContext(ctx, "Player left lobby", "player_id", playerID)
 	}
-	s.Broadcast()
+	s.scheduleUpdate()
 }
 
 // Drop removes a player whose connection is lost, so that they are not matched while disconnected.
@@ -127,15 +129,15 @@ func (s *Service) Drop(ctx context.Context, playerID string) {
 		return
 	}
 	util.LogInfoContext(ctx, "Player removed from lobby immediately on disconnect", "player_id", playerID)
-	s.Broadcast()
+	s.scheduleUpdate()
 }
 
 // updateDelay joins changes of the lobby that follow each other into one lobby_update.
 const updateDelay = 150 * time.Millisecond
 
-// Broadcast sends the lobby state to all connected players soon. Changes made in the meantime are
+// scheduleUpdate sends the lobby state to the players in the lobby soon. Changes made in the meantime are
 // included, so calling it again before that costs nothing.
-func (s *Service) Broadcast() {
+func (s *Service) scheduleUpdate() {
 	if s.updateScheduled.Swap(true) {
 		return
 	}
@@ -152,37 +154,35 @@ func (s *Service) Broadcast() {
 	})
 }
 
+// sendUpdate tells the players in the lobby how many they are, unless they know it already. Players in a game
+// are not in the lobby and do not see it.
 func (s *Service) sendUpdate(ctx context.Context) {
 	s.updateMutex.Lock()
 	defer s.updateMutex.Unlock()
-	players, err := s.playerList(ctx)
-	if err != nil {
-		util.LogWarnContext(ctx, "Error loading the lobby for lobby_update", "error", err)
-		return // an empty list would look as if everybody had left
-	}
-	s.conns.Broadcast(ctx, map[string]any{"type": "lobby_update", "lobby_players": players})
-}
-
-// playerList returns the players in the lobby with their usernames and statistics.
-func (s *Service) playerList(ctx context.Context) ([]map[string]any, error) {
 	entries, err := s.repo.LobbyList(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("get lobby players: %w", err)
+		util.LogWarnContext(ctx, "Error loading the lobby for lobby_update", "error", err)
+		return
 	}
-	var players []map[string]any
+	current := update{Type: "lobby_update", Online: len(entries)}
 	for _, e := range entries {
-		username, wins, losses, rating := e.PlayerID, 0, 0, e.Rating
-		if user, err := s.users.UserOfPlayer(ctx, e.PlayerID); err == nil {
-			username, wins, losses, rating = user.Username, user.Wins, user.Losses, user.Rating
+		if e.Ready {
+			current.Searching++
 		}
-		players = append(players, map[string]any{
-			"id":       e.PlayerID,
-			"username": username,
-			"ready":    e.Ready,
-			"wins":     wins,
-			"losses":   losses,
-			"rating":   rating,
-		})
 	}
-	return players, nil
+	shown := make(map[string]update, len(entries)) // without those who have left
+	for _, e := range entries {
+		if s.shown[e.PlayerID] != current {
+			s.conns.Send(ctx, e.PlayerID, current)
+		}
+		shown[e.PlayerID] = current
+	}
+	s.shown = shown
+}
+
+// forgetShown makes the next update reach the player even if nothing has changed.
+func (s *Service) forgetShown(playerID string) {
+	s.updateMutex.Lock()
+	defer s.updateMutex.Unlock()
+	delete(s.shown, playerID)
 }

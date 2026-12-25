@@ -50,7 +50,7 @@ export function getActiveGame() {
     }
 }
 
-export { patchLobbySearchStatusFromPlayers as updateLobby } from './gameUi/patchLobbySearch';
+export { patchLobbySearchStatus as updateLobby } from './gameUi/patchLobbySearch';
 
 export function handleNewGame(gameId: string) {
     log(t("journal.gameFound"));

@@ -82,24 +82,24 @@ func tryStartGames(t *testing.T) []string {
 
 func TestLobbyUpdatesReachOtherPlayers(t *testing.T) {
 	_, url := newServer(t)
-	watcherID, playerID := createPlayer(t, 1500), createPlayer(t, 1500)
-	watcher := dial(t, url, watcherID)
-	waitLobby(t, watcher, watcherID, "waiting")
+	playerID := createPlayer(t, 1500)
+	watcher := dial(t, url, createPlayer(t, 1500))
+	waitLobby(t, watcher, 1, 0)
 
 	player := dial(t, url, playerID)
-	waitLobby(t, watcher, playerID, "waiting")
+	waitLobby(t, watcher, 2, 0)
 	send(t, player, `{"type":"set_ready","ready":true}`)
-	waitLobby(t, watcher, playerID, "ready")
+	waitLobby(t, watcher, 2, 1)
 	send(t, player, `{"type":"set_ready","ready":false}`)
-	waitLobby(t, watcher, playerID, "waiting")
+	waitLobby(t, watcher, 2, 0)
 	send(t, player, `{"type":"leave_lobby"}`)
-	waitLobby(t, watcher, playerID, "absent")
+	waitLobby(t, watcher, 1, 0)
 
 	// Losing the connection stops the search as well.
 	send(t, player, `{"type":"set_ready","ready":true}`)
-	waitLobby(t, watcher, playerID, "ready")
+	waitLobby(t, watcher, 2, 1)
 	_ = player.Close()
-	waitLobby(t, watcher, playerID, "absent")
+	waitLobby(t, watcher, 1, 0)
 	if _, ok := lobbyEntry(t, playerID); ok {
 		t.Error("the disconnected player is still in the lobby")
 	}
@@ -283,7 +283,7 @@ func TestSignInElsewhereEndsConnection(t *testing.T) {
 		_, _ = testDB.Conn().Exec(`DELETE FROM users WHERE id = $1`, userID)
 	})
 	old, _ := dialToken(t, url, token)
-	waitLobby(t, old, userID, "waiting")
+	waitLobby(t, old, 1, 0)
 
 	// The old connection is closed on its next message even if the new session has not connected yet.
 	second, refreshToken, _ := signIn(t, testAuth.Login, creds)
@@ -295,17 +295,17 @@ func TestSignInElsewhereEndsConnection(t *testing.T) {
 
 	// Refreshing keeps the session, so the open connection survives.
 	conn, _ := dialToken(t, url, second)
-	waitLobby(t, conn, userID, "waiting")
+	waitLobby(t, conn, 1, 0)
 	refreshed, _, _ := signIn(t, testAuth.Refresh, map[string]string{"refresh_token": refreshToken})
 	send(t, conn, `{"type":"set_ready","ready":true}`)
-	waitLobby(t, conn, userID, "ready")
+	waitLobby(t, conn, 1, 1)
 	if _, code := dialToken(t, url, refreshed); code != http.StatusSwitchingProtocols {
 		t.Errorf("connecting with the refreshed token: %d", code)
 	}
 
 	// Connecting from the new session closes the previous connection at once.
 	conn, _ = dialToken(t, url, refreshed)
-	waitLobby(t, conn, userID, "waiting")
+	waitLobby(t, conn, 1, 0)
 	third, _, _ := signIn(t, testAuth.Login, creds)
 	if _, code := dialToken(t, url, third); code != http.StatusSwitchingProtocols {
 		t.Fatalf("connecting with the third token: %d", code)
@@ -395,10 +395,10 @@ func TestMatchmakerPairsWaitingPlayers(t *testing.T) {
 	defer cancel()
 	srv, url := newServer(t)
 	var conns []*websocket.Conn
-	for _, rating := range []int{1500, 1700} {
+	for i, rating := range []int{1500, 1700} {
 		id := createPlayer(t, rating)
 		conns = append(conns, dial(t, url, id))
-		waitLobby(t, conns[len(conns)-1], id, "waiting")
+		waitLobby(t, conns[i], i+1, i) // those before are already searching
 		if err := testDB.LobbyUpsert(ctx, id, true); err != nil {
 			t.Fatal(err)
 		}

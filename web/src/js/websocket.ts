@@ -2,7 +2,7 @@
 
 import { decodeServerWebSocketFrame, encodeClientMessage } from "@wsproto";
 import { apiUrl, gameWebSocketUrl } from "../env";
-import type { LobbyPlayer, ServerGameStatePayload } from "../gameTypes";
+import type { ServerGameStatePayload } from "../gameTypes";
 import { SERVER_MESSAGE_TYPES } from "../wsConstants";
 import type { ClientJSONMessage } from "../wsConstants";
 import { logout, refreshSession } from "./auth";
@@ -52,9 +52,9 @@ function takeReconnectAfterAccessTokenRefresh(): boolean {
 
 interface ServerMessage {
   type: string;
-  lobby_players?: unknown[];
   game_id?: string;
-  lobby_players_count?: number;
+  online?: number;
+  searching?: number;
   [key: string]: unknown;
 }
 
@@ -267,7 +267,7 @@ export function sendMessage(message: ClientJSONMessage): boolean {
 function handleMessage(data: ServerMessage): void {
   switch (data.type) {
     case SERVER_MESSAGE_TYPES.LOBBY_UPDATE:
-      updateLobby((data.lobby_players as LobbyPlayer[]) || []);
+      updateLobby(data.online ?? 0, data.searching ?? 0);
       break;
     case SERVER_MESSAGE_TYPES.NEW_GAME:
       handleNewGame(data.game_id as string);

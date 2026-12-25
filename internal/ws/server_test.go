@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -90,14 +91,11 @@ func send(t *testing.T, c *websocket.Conn, msg string) {
 }
 
 type lobbyMessage struct {
-	Type    string
-	Message string
-	GameID  string `json:"game_id"`
-	Players []struct {
-		ID     string
-		Ready  bool
-		Rating int
-	} `json:"lobby_players"`
+	Type      string
+	Message   string
+	GameID    string `json:"game_id"`
+	Online    int
+	Searching int
 }
 
 // readUntil skips messages until one satisfies the condition.
@@ -116,23 +114,11 @@ func readUntil(t *testing.T, c *websocket.Conn, what string, done func(lobbyMess
 	}
 }
 
-// waitLobby waits for a lobby_update in which the player is absent, waiting or ready.
-func waitLobby(t *testing.T, c *websocket.Conn, playerID, want string) {
+// waitLobby waits for a lobby_update with these numbers of players.
+func waitLobby(t *testing.T, c *websocket.Conn, online, searching int) {
 	t.Helper()
-	readUntil(t, c, "player to be "+want, func(m lobbyMessage) bool {
-		if m.Type != "lobby_update" {
-			return false
-		}
-		status := "absent"
-		for _, p := range m.Players {
-			if p.ID == playerID {
-				status = "waiting"
-				if p.Ready {
-					status = "ready"
-				}
-			}
-		}
-		return status == want
+	readUntil(t, c, fmt.Sprintf("%d players, %d searching", online, searching), func(m lobbyMessage) bool {
+		return m.Type == "lobby_update" && m.Online == online && m.Searching == searching
 	})
 }
 
@@ -227,7 +213,18 @@ func TestPlayersMeetAndPlay(t *testing.T) {
 				break
 			}
 		}
-		readUntil(t, conns[id], "lobby after the game", func(m lobbyMessage) bool { return m.Type == "lobby_update" })
+	}
+
+	// Players who are not in the lobby do not hear about it.
+	waitLobby(t, dial(t, url, repo.AddUser(1500)), 1, 0)
+	for _, id := range ids {
+		send(t, conns[id], `{"type":"get_user_info"}`)
+		readUntil(t, conns[id], "user_info", func(m lobbyMessage) bool {
+			if m.Type == "lobby_update" {
+				t.Errorf("a player outside the lobby received %+v", m)
+			}
+			return m.Type == "user_info"
+		})
 	}
 }
 
@@ -286,7 +283,7 @@ func TestReplacedSessionIsClosed(t *testing.T) {
 	third, _ := dialToken(t, url, token(3))
 	wantClosed(t, second, CloseCodeSessionReplaced)
 	send(t, third, `{"type":"set_ready","ready":true}`)
-	waitLobby(t, third, id, "ready")
+	waitLobby(t, third, 1, 1)
 }
 
 func TestExpiredTokenClosesConnection(t *testing.T) {
@@ -334,15 +331,15 @@ func TestConnectionsPerIPLimit(t *testing.T) {
 func TestLostConnectionLeavesTheLobby(t *testing.T) {
 	repo := storetest.NewMemory()
 	_, url := startServer(t, testConfig, repo)
-	watcherID, id := repo.AddUser(1500), repo.AddUser(1500)
-	watcher := dial(t, url, watcherID)
+	id := repo.AddUser(1500)
+	watcher := dial(t, url, repo.AddUser(1500))
 	c := dial(t, url, id)
 	send(t, c, `{"type":"set_ready","ready":true}`)
-	waitLobby(t, watcher, id, "ready")
+	waitLobby(t, watcher, 2, 1)
 	_ = c.Close()
-	waitLobby(t, watcher, id, "absent")
+	waitLobby(t, watcher, 1, 0)
 	dial(t, url, id)
-	waitLobby(t, watcher, id, "waiting") // the client has to start the search again
+	waitLobby(t, watcher, 2, 0) // the client has to start the search again
 }
 
 func TestOriginCheck(t *testing.T) {
