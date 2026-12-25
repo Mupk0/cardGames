@@ -37,6 +37,9 @@ Thumbs.db
 *.db
 *.sqlite
 
+# Database backups (deploy/backup.sh)
+/backups/
+
 # Logs
 *.log
 

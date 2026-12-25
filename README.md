@@ -176,6 +176,7 @@ make build
 │   ├── util/             # Конфиг, middleware, логи, валидация, rate limit
 │   └── ws/               # WebSocket: подключение, тикеты, маршрутизация сообщений
 ├── Dockerfile, compose.yaml  # Запуск в контейнерах (docs/DEPLOYMENT.md)
+├── compose.prod.yaml, deploy/  # Для сервера: nginx, обновление, копии БД
 ├── migrations/           # golang-migrate: *.up.sql / *.down.sql
 ├── swagger/              # Сгенерированный OpenAPI (make swagger)
 ├── web/                  # Веб-клиент: Vite + TypeScript → web/dist (раздаётся Go, если dist есть)
