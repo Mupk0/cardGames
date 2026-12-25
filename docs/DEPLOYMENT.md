@@ -78,6 +78,7 @@ docker compose exec -T postgres pg_dump -U postgres -Fc cardgame > cardgame.dump
 |---------|----------------|
 | `cardsgo_websocket_connections` | Открытые соединения |
 | `cardsgo_websocket_refused_total{reason}` | Отказы в соединении: `auth` — вход не подтверждён, `ip_limit` — лимит на адрес |
+| `cardsgo_websocket_slow_clients_total` | Соединения, закрытые из-за того, что клиент не успевал читать сообщения |
 | `cardsgo_games_active` | Незавершённые партии в БД. Пропадает, если БД не отвечает |
 | `cardsgo_games_started_total`, `cardsgo_games_finished_total` | Начатые и завершённые партии |
 | `cardsgo_panics_total` | Перехваченные паники в сообщениях игроков и фоновых задачах. Каждая — ошибка в коде, стек записан в лог (`Panic recovered`) |

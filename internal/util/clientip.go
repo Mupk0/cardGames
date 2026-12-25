@@ -4,6 +4,7 @@ package util
 import (
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 )
 
@@ -39,4 +40,18 @@ func ClientIP(r *http.Request, proxies int) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// LimitKey returns what per-client limits count for an address. A home or a server usually gets a whole /64
+// network of IPv6 addresses and can change them at will, so the network counts as one client.
+func LimitKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+	return netip.PrefixFrom(addr, 64).Masked().String()
 }

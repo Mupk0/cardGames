@@ -82,7 +82,6 @@ func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repos
 		tickets:  newTicketStore(),
 		upgrader: newUpgrader(cfg.AllowedOrigins, cfg.Compression),
 	}
-	s.hub.OnBroken = s.cleanupConnection
 	s.games = play.New(play.Config{
 		Repo: repo, Players: repo, Connections: s.hub, Tasks: s.tasks, TurnTimeout: cfg.TurnTimeout,
 	})

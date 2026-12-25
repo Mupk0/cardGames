@@ -55,6 +55,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	clientIP := util.RequestIP(r)
+	limitKey := util.LimitKey(clientIP)
 
 	claims, token, err := s.authenticate(r)
 	if err != nil {
@@ -65,7 +66,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	playerID := claims.UserID
 
-	if !s.hub.Allows(playerID, clientIP) {
+	if !s.hub.Allows(playerID, limitKey) {
 		telemetry.WebSocketRefused.WithLabelValues(telemetry.RefusedIPLimit).Inc()
 		util.LogWarnContext(ctx, "WebSocket per-IP connection limit exceeded", "ip", clientIP, "player_id", playerID)
 		http.Error(w, "Too many connections from this address. Try again later.", http.StatusTooManyRequests)
@@ -78,7 +79,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conn, replaced := s.hub.Add(playerID, socket, token, claims.AuthSessionID, clientIP)
+	conn, replaced := s.hub.Add(playerID, socket, token, claims.AuthSessionID, limitKey)
 	if conn == nil { // a newer login has connected since the check
 		s.closeReplaced(ctx, replaced, true)
 		return

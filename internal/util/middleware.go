@@ -74,13 +74,11 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
-// RateLimitMiddleware creates a middleware that rate limits requests based on IP address.
+// RateLimitMiddleware creates a middleware that rate limits requests based on IP address, see LimitKey.
 func RateLimitMiddleware(limiter *RateLimiter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := RequestIP(r)
-
-			if !limiter.Allow(ip) {
+			if !limiter.Allow(LimitKey(RequestIP(r))) {
 				apperr.Write(w, http.StatusTooManyRequests, apperr.New(apperr.RateLimited, "Rate limit exceeded. Please try again later."))
 				return
 			}

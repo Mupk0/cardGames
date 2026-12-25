@@ -66,3 +66,19 @@ func TestRequestIP_usesTrustedProxies(t *testing.T) {
 		t.Errorf("behind a proxy: %q", got)
 	}
 }
+
+func TestLimitKey(t *testing.T) {
+	for ip, want := range map[string]string{
+		"203.0.113.7":          "203.0.113.7",
+		"::ffff:203.0.113.7":   "203.0.113.7",
+		"2001:db8:1:2::1":      "2001:db8:1:2::/64",
+		"2001:db8:1:2:a:b:c:d": "2001:db8:1:2::/64",
+		"2001:db8:1:3::1":      "2001:db8:1:3::/64",
+		"fe80::1%eth0":         "fe80::/64",
+		"not an address":       "not an address",
+	} {
+		if got := LimitKey(ip); got != want {
+			t.Errorf("LimitKey(%q) = %q, want %q", ip, got, want)
+		}
+	}
+}

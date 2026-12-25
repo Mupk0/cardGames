@@ -114,28 +114,79 @@ func TestSendAndBroadcast(t *testing.T) {
 	}
 }
 
-func TestBrokenConnectionIsReported(t *testing.T) {
+// The reader of a broken connection must end, because it cleans up.
+func TestBrokenConnectionIsClosed(t *testing.T) {
 	h := New(time.Second, 0)
-	type broken struct {
-		playerID string
-		connID   int64
-	}
-	reports := make(chan broken, 2)
-	h.OnBroken = func(playerID string, connID int64) { reports <- broken{playerID, connID} }
-	c, _ := add(t, h, "a", "ip")
-	c.Close()
-	h.Send(context.Background(), "a", "x")
-	h.Broadcast(context.Background(), "x")
-	for range 2 {
+	c, client := add(t, h, "a", "ip")
+	_ = client.Close()
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+		h.Send(context.Background(), "a", "x")
 		select {
-		case got := <-reports:
-			if got != (broken{"a", c.ID}) {
-				t.Errorf("reported %+v", got)
+		case <-c.done:
+			if _, _, err := c.socket.ReadMessage(); err == nil {
+				t.Error("the socket is still open")
 			}
-		case <-time.After(3 * time.Second):
-			t.Fatal("the broken connection was not reported")
+			return
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the writer goes on")
 		}
 	}
+}
+
+func TestSlowClientDoesNotDelayOthers(t *testing.T) {
+	ctx := context.Background()
+	h := New(time.Minute, 0)
+	slow, _ := add(t, h, "slow", "ip") // never reads
+	_, client := add(t, h, "fast", "ip")
+	big := strings.Repeat("x", 256<<10)
+
+	start := time.Now()
+	for i := 0; ; i++ {
+		h.Broadcast(ctx, big)
+		if _, _, err := client.ReadMessage(); err != nil {
+			t.Fatalf("message %d: %v", i, err)
+		}
+		if slow.enqueue(outgoing{0, func(*websocket.Conn) error { return nil }}) != nil {
+			break // disconnected
+		}
+		if i > 1000 {
+			t.Fatal("the slow client is still connected")
+		}
+	}
+	h.Send(ctx, "slow", "dropped")
+	if waited := time.Since(start); waited > 20*time.Second {
+		t.Errorf("sending waited for the slow client: %v", waited)
+	}
+	select {
+	case <-slow.done:
+	case <-time.After(3 * time.Second):
+		t.Error("the writer of the slow client goes on")
+	}
+}
+
+func TestClosingDoesNotWaitForSlowClient(t *testing.T) {
+	h := New(time.Minute, 0)
+	slow, _ := add(t, h, "slow", "ip")
+	for range queueSize { // more than the network buffers hold, but not more than the queue does
+		h.Send(context.Background(), "slow", strings.Repeat("x", 1<<20))
+	}
+	_, client := add(t, h, "fast", "ip")
+	h.Send(context.Background(), "fast", "last words")
+	start := time.Now()
+	h.CloseAll(websocket.CloseServiceRestart, "restart")
+	if waited := time.Since(start); waited > closeWait+3*time.Second {
+		t.Errorf("closing took %v", waited)
+	}
+	var got string
+	if err := client.ReadJSON(&got); err != nil || got != "last words" {
+		t.Errorf("a queued message was lost: %q, %v", got, err)
+	}
+	if _, _, err := client.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseServiceRestart) {
+		t.Errorf("closed with %v", err)
+	}
+	<-slow.done
 }
 
 func TestCloseCodes(t *testing.T) {

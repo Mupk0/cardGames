@@ -45,6 +45,10 @@ var (
 	Panics = factory.NewCounter(prometheus.CounterOpts{
 		Name: "cardsgo_panics_total", Help: "Recovered panics in WebSocket handlers and background tasks.",
 	})
+	// SlowClients counts connections closed because the client did not read its messages in time.
+	SlowClients = factory.NewCounter(prometheus.CounterOpts{
+		Name: "cardsgo_websocket_slow_clients_total", Help: "WebSocket connections closed because of too many unread messages.",
+	})
 	// WebSocketRefused counts connections refused before the upgrade, by reason.
 	WebSocketRefused = factory.NewCounterVec(prometheus.CounterOpts{
 		Name: "cardsgo_websocket_refused_total", Help: "WebSocket connections refused, by reason.",
