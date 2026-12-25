@@ -4,6 +4,9 @@
 import { state, stateManager } from './state';
 import { ObserverManager } from './stateObservers';
 import { closeGiveUpDialog } from './gameUi/giveUpDialog';
+import { closeHistory } from './history';
+import { closeLeaderboard } from './leaderboard';
+import { showSearching } from './lobbyView';
 import { updateTurnSignal } from './turnSignal';
 import {updateAuthUI, syncConnectionBadge} from './ui';
 
@@ -30,10 +33,19 @@ export function initUIStateObservers() {
         uiObservers.observe(path, updateTurnSignal, true);
     }
 
+    let lastGameId: unknown = null;
     // The question whether to give up makes no sense once the game is over
     uiObservers.observe('gameState.gameId', (gameId) => {
         if (!gameId) closeGiveUpDialog();
+        // The lists must not cover a new game: its time is running. Every message about a game sets the id again.
+        if (gameId && gameId !== lastGameId) {
+            closeHistory();
+            closeLeaderboard();
+        }
+        lastGameId = gameId;
     });
+
+    uiObservers.observe('isSearchingForGame', (searching) => showSearching(!!searching), true);
 
     // Observe End Turn button visibility
     // This requires observing multiple state paths

@@ -145,11 +145,11 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   const [loser, winner] = pages;
   await giveUp(loser);
   await expect(loser.locator("#gameResultTitle")).toContainText("You Lost");
-  await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1476 (−24)");
+  await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1476 −24");
   await expect(winner.locator("#gameResultTitle")).toContainText("You Won");
   await expect(winner.locator("#gameResultReason")).toHaveText(/^Your opponent \S+ gave up\.$/);
   await expect(loser.locator("#gameResultReason")).toHaveText("You gave up.");
-  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 (+24)");
+  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 +24");
   await expect(loser.locator("#userLosses")).toHaveText("1");
   await expect(winner.locator("#userWins")).toHaveText("1");
 
@@ -158,6 +158,8 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await choose(page, "history");
     await expect(page.locator("#historyList li")).toHaveText([row]);
     await expect(page.locator("#historyMoreBtn")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#historySection")).toBeHidden();
   }
 
   // The result stays until it is closed, and the next game starts from it
@@ -167,7 +169,13 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   for (const page of pages) {
     await page.locator("#playAgainBtn").click();
     await expect(page.locator("#gameResult")).toBeHidden();
+    if (page === pages[0]) {
+      await expect(page.locator("#searchTime")).toHaveText(/^0:0\d$/);
+      await choose(page, "leaderboard");
+      await expect(page.locator("#leaderboardSection")).toBeVisible();
+    }
   }
+  await expect(pages[0].locator("#leaderboardSection")).toBeHidden({ timeout: 20_000 }); // the game has begun
   for (const page of pages) {
     await expect(page.locator("#hand .card")).toHaveCount(5, { timeout: 20_000 });
     await expect(page.locator("#gameResult")).toBeHidden();
@@ -175,17 +183,24 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await expect(page.locator("#gameId")).not.toHaveText(firstGame ?? "");
   }
 
-  // An open history is updated after the next game, and closed on logout
+  // An open history is updated after the next game
+  await choose(loser, "history");
   await giveUp(winner);
   await expect(loser.locator("#historyList li")).toHaveText([/Won/, /Lost/]);
+
+  await loser.locator("#historyCloseBtn").click();
 
   // Each player finds themselves in the leaderboard, wherever they are ranked
   for (const page of pages) {
     await choose(page, "leaderboard");
     await expect(page.locator(".leaderboard-me")).toHaveText(/\(you\)\d+11$/); // one win, one loss
+    await page.mouse.click(5, 300); // outside of the list
+    await expect(page.locator("#leaderboardSection")).toBeHidden();
   }
   await loser.locator('[data-locale="ru"]').click();
+  await choose(loser, "history");
   await expect(loser.locator("#historyList li").first()).toContainText("Победа");
+  await loser.keyboard.press("Escape");
   await choose(loser, "logout");
   await expect(loser.locator("#historySection")).toBeHidden();
   await expect(loser.locator("#historyList li")).toHaveCount(0);

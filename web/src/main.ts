@@ -10,6 +10,7 @@ import { initI18n, setLocale, setLocaleChangeHandler, t, type LocaleCode } from 
 import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
 import { initDragAndDrop } from "./js/dragDrop";
 import { initFormValidation, login, register, restoreSession, showLogin, showRegister, signOut } from "./js/auth";
+import { bindDialog } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
 import { closeGiveUpDialog, openGiveUpDialog } from "./js/gameUi/giveUpDialog";
@@ -19,6 +20,7 @@ import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
+import { renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { renderGame, renderOpponentsHands } from "./js/render";
 import { state } from "./js/state";
@@ -32,6 +34,7 @@ initI18n();
 setLocaleChangeHandler(() => {
   refreshChromeI18n();
   syncSearchButtonI18n();
+  renderLobbyCards();
   renderHistory();
   renderLeaderboard();
   updateTurnSignal();
@@ -146,6 +149,9 @@ window.addEventListener("load", () => {
   setupGlobalErrorHandlers();
   initTurnSignal();
   initMenus();
+  renderLobbyCards();
+  bindDialog("historySection", closeHistory);
+  bindDialog("leaderboardSection", closeLeaderboard);
   initUIStateObservers();
   initFormValidation();
   initDragAndDrop();

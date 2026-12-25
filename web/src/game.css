@@ -119,6 +119,8 @@
 
 /* ---- Layout ---- */
 .game-section {
+    position: relative;
+    margin-bottom: var(--spacing-lg);
     padding: var(--spacing-md) var(--spacing-lg);
     color: var(--on-felt);
     background: var(--felt);
@@ -429,37 +431,108 @@
     background: #ffd166;
 }
 
-/* ---- Result ---- */
+/* ---- Result: over the table, which stays in sight ---- */
+.game-over > :not(.game-result) {
+    opacity: 0.35;
+    pointer-events: none;
+}
+.game-over :is(.game-menu, .player-bar) {
+    visibility: hidden;
+}
+.game-over .game-info {
+    display: none;
+}
 .game-result {
-    margin-bottom: var(--spacing-sm);
-    padding: var(--spacing-lg);
+    position: absolute;
+    z-index: 25;
+    inset: 0;
+    width: min(420px, 100% - 24px);
+    height: fit-content;
+    margin: auto;
+    padding: var(--spacing-2xl) var(--spacing-lg);
     text-align: center;
     background: var(--felt-dark);
     border: 2px solid var(--on-felt-muted);
-    border-radius: var(--radius-lg);
+    border-radius: 16px;
 }
 .game-result[data-outcome="won"] {
     border-color: var(--accent);
 }
 .game-result[data-outcome="lost"] {
-    border-color: #ff6b5e;
+    border-color: #ff7b6e;
+}
+.game-result__players {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-lg);
+    color: var(--on-felt-muted);
+}
+.game-result__avatar {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    color: var(--on-felt);
+    font-size: var(--font-lg);
+    font-weight: bold;
+    background: var(--felt);
+    border: 3px solid var(--felt-light);
+    border-radius: 50%;
+}
+/* The winner */
+[data-outcome="won"] #resultMe,
+[data-outcome="lost"] #resultOpponent {
+    border-color: var(--accent);
 }
 .game-section .game-result__title {
-    margin: 0 0 var(--spacing-sm);
+    margin: var(--spacing-md) 0 var(--spacing-xs);
     color: var(--on-felt);
     font-size: var(--font-2xl);
     outline: none;
 }
 .game-result__text {
     min-height: 1.3em;
-    margin: 0 0 var(--spacing-sm);
+    margin: 0;
+    color: var(--on-felt-muted);
+    overflow-wrap: anywhere;
+}
+.game-result__rating {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-md);
+    min-height: 34px;
+    margin: var(--spacing-md) 0 var(--spacing-lg);
+    font-size: 28px;
+}
+.rating-change {
+    padding: 4px 12px;
+    font-size: var(--font-md);
+    font-weight: bold;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 14px;
+}
+.rating-change:empty {
+    display: none;
+}
+[data-outcome="won"] .rating-change {
+    color: #04342c;
+    background: var(--color-success);
+}
+[data-outcome="lost"] .rating-change {
+    color: #4a0f08;
+    background: #ff7b6e;
+}
+.game-result__actions {
+    display: flex;
+    justify-content: center;
+    gap: var(--spacing-sm);
 }
 .game-result__actions .btn {
-    padding: 10px 20px;
-    font-size: var(--font-sm);
-}
-.game-over :is(.game-menu, .game-info, .player-bar) {
-    display: none;
+    margin: 0;
+    padding: 12px 22px;
+    font-size: var(--font-md);
 }
 
 @media (max-width: 600px) {

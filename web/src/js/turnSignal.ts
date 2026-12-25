@@ -45,11 +45,10 @@ export function updateTurnSignal(): void {
   myTurn = now;
 }
 
-/** Also call when the language changes. */
+/** The icon is crossed out by CSS. */
 export function renderSoundButton(): void {
   const button = document.getElementById("turnSoundBtn");
   if (!button) return;
-  button.textContent = soundOn() ? "🔔" : "🔕";
   button.setAttribute("aria-pressed", String(soundOn()));
 }
 

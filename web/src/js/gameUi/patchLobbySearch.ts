@@ -13,7 +13,8 @@ export function patchLobbySearchStatusFromPlayers(players: LobbyPlayer[]): void 
   const readyPlayersCounter = readyPlayers.length;
 
   if (readyPlayersCounter === 0) {
-    searchStatusEl.textContent = t("lobby.onlineTotal", { n: totalPlayersCounter });
+    // The server does not count a player who has just finished a game: "0 online" would be wrong
+    searchStatusEl.textContent = totalPlayersCounter > 0 ? t("lobby.onlineTotal", { n: totalPlayersCounter }) : "";
   } else {
     searchStatusEl.textContent = t("lobby.searching", { n: readyPlayersCounter });
   }

@@ -152,6 +152,9 @@ export function handleUserInfo(data: UserInfoMessage) {
             if (ratingEl) {
                 ratingEl.textContent = `${ratingVal}`;
             }
+            setText("lobbyWins", `${wins}`);
+            setText("lobbyLosses", `${losses}`);
+            setText("lobbyRating", `${ratingVal}`);
             noteRating(ratingVal);
             log(t("journal.stats", { wins, losses, rating: ratingVal }));
         }

@@ -10,3 +10,22 @@ export function setText(id: string, text: string): void {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
 }
+
+/** Opens or closes a modal dialog, if it is not so yet. */
+export function setDialogOpen(id: string, open: boolean): void {
+    const dialog = document.getElementById(id) as HTMLDialogElement | null;
+    if (!dialog || !!dialog.open === open) return;
+    if (open) dialog.showModal();
+    else dialog.close();
+}
+
+/** Calls `onClose` when the player presses Escape, and closes the dialog by a click outside of it. */
+export function bindDialog(id: string, onClose: () => void): void {
+    const dialog = document.getElementById(id) as HTMLDialogElement | null;
+    dialog?.addEventListener("close", () => {
+        if (!dialog.open) onClose();
+    });
+    dialog?.addEventListener("click", (e) => {
+        if (e.target === dialog) dialog.close(); // the content is inside of .dialog__body
+    });
+}

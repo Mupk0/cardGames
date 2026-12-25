@@ -39,7 +39,7 @@ describe("loading the history", () => {
       const el = {
         classes, textContent: "", children: [] as unknown[],
         classList: { toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)) },
-        setAttribute: () => {}, toggleAttribute: () => {}, scrollIntoView: () => {}, append: () => {},
+        setAttribute: () => {}, toggleAttribute: () => {}, showModal: () => {}, close: () => {}, dataset: {}, append: () => {},
         replaceChildren: (...c: unknown[]) => { el.children = c; },
       };
       return el;

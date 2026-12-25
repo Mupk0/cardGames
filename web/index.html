@@ -11,7 +11,9 @@
         <header class="app-header">
             <h1 id="app-title" data-i18n="app.pageTitle">Card Game</h1>
             <span id="connectionStatus" class="status-badge waiting hidden" role="status" aria-live="polite" aria-atomic="true" data-i18n="connection.statusDisconnected">Disconnected</span>
-            <button type="button" id="turnSoundBtn" class="btn btn--icon" aria-pressed="true" data-i18n-aria-label="turnSound.label" data-i18n-title="turnSound.label">🔔</button>
+            <button type="button" id="turnSoundBtn" class="btn btn--icon" aria-pressed="true" data-i18n-aria-label="turnSound.label" data-i18n-title="turnSound.label">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/><path class="icon__off" d="M4 3l17 18"/></svg>
+            </button>
             <!-- The flags are drawn: Windows has no emoji for them -->
             <div class="locale-switcher" role="group" data-i18n-aria-label="locale.label">
                 <button type="button" class="flag-btn" data-locale="ru" lang="ru" aria-label="Русский" title="Русский">
@@ -33,9 +35,9 @@
                         <span><span data-i18n="auth.statWins"></span> <strong id="userWins" class="user-stats__wins">0</strong></span>
                         <span><span data-i18n="auth.statLosses"></span> <strong id="userLosses" class="user-stats__losses">0</strong></span>
                     </div>
-                    <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">📜 Game history</button>
-                    <button type="button" id="leaderboardBtn" class="btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">🏆 Leaderboard</button>
-                    <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">🚪 Logout</button>
+                    <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">Game history</button>
+                    <button type="button" id="leaderboardBtn" class="btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">Leaderboard</button>
+                    <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">Logout</button>
                 </div>
             </details>
         </header>
@@ -45,12 +47,21 @@
             <h2 id="game-heading" class="visually-hidden" data-i18n="game.heading">Game</h2>
 
             <div id="gameResult" class="game-result hidden">
+                <div class="game-result__players" aria-hidden="true">
+                    <span id="resultMe" class="game-result__avatar"></span>
+                    <span data-i18n="game.result.versus">vs</span>
+                    <span id="resultOpponent" class="game-result__avatar"></span>
+                </div>
                 <h3 id="gameResultTitle" class="game-result__title" tabindex="-1"></h3>
                 <p id="gameResultReason" class="game-result__text"></p>
-                <p id="gameResultRating" class="game-result__text" role="status"></p>
+                <p id="gameResultRating" class="game-result__rating" role="status">
+                    <span class="visually-hidden" data-i18n="auth.statRating">Rating:</span>
+                    <strong id="resultRating"></strong>
+                    <span id="resultChange" class="rating-change"></span>
+                </p>
                 <div class="game-result__actions">
-                    <button type="button" id="playAgainBtn" class="btn btn--success" data-i18n="game.result.playAgain">🔁 Play again</button>
-                    <button type="button" id="closeResultBtn" class="btn btn--muted" data-i18n="game.result.close">Close</button>
+                    <button type="button" id="playAgainBtn" class="btn btn--primary" data-i18n="game.result.playAgain">Play again</button>
+                    <button type="button" id="closeResultBtn" class="btn btn--outline" data-i18n="game.result.close">Close</button>
                 </div>
             </div>
 
@@ -63,7 +74,7 @@
                     <summary data-i18n-aria-label="game.menu" aria-label="Menu">⋯</summary>
                     <div class="menu__items">
                         <button type="button" id="toggleGameInfoBtn" class="btn btn--muted" aria-controls="gameInfoContainer" aria-expanded="false" data-i18n="game.showInfo">Show Info</button>
-                        <button type="button" id="giveUpBtn" class="btn btn--danger" data-i18n="game.giveUpBtn" data-i18n-title="game.giveUpHint">🏳️ Give Up</button>
+                        <button type="button" id="giveUpBtn" class="btn btn--danger" data-i18n="game.giveUpBtn" data-i18n-title="game.giveUpHint">Give Up</button>
                     </div>
                 </details>
             </div>
@@ -127,11 +138,13 @@
         </section>
 
         <dialog id="giveUpDialog" class="dialog" aria-labelledby="giveUpDialogTitle" aria-describedby="giveUpDialogText">
-            <h3 id="giveUpDialogTitle" data-i18n="game.giveUpConfirm.title">Give up?</h3>
-            <p id="giveUpDialogText" data-i18n="game.giveUpConfirm.text">You will lose this game.</p>
-            <div class="dialog__actions">
-                <button type="button" id="giveUpCancelBtn" class="btn btn--muted" autofocus data-i18n="game.giveUpConfirm.cancel">Keep playing</button>
-                <button type="button" id="giveUpConfirmBtn" class="btn btn--danger" data-i18n="game.giveUpBtn">🏳️ Give Up</button>
+            <div class="dialog__body">
+                <h3 id="giveUpDialogTitle" data-i18n="game.giveUpConfirm.title">Give up?</h3>
+                <p id="giveUpDialogText" data-i18n="game.giveUpConfirm.text">You will lose this game.</p>
+                <div class="dialog__actions">
+                    <button type="button" id="giveUpCancelBtn" class="btn btn--muted" autofocus data-i18n="game.giveUpConfirm.cancel">Keep playing</button>
+                    <button type="button" id="giveUpConfirmBtn" class="btn btn--danger" data-i18n="game.giveUpBtn">Give Up</button>
+                </div>
             </div>
         </dialog>
 
@@ -148,8 +161,8 @@
                     <input id="loginPassword" type="password" data-i18n-placeholder="auth.loginPasswordPlaceholder" placeholder="Enter password" autocomplete="current-password" required>
                     <div id="loginPasswordError" class="field-error hidden"></div>
                 </div>
-                <button type="button" id="loginBtn" class="btn btn--primary" data-i18n="auth.loginBtn">🔐 Login</button>
-                <button type="button" id="openRegisterBtn" class="btn btn--link" data-i18n="auth.openRegisterBtn">📝 Register</button>
+                <button type="button" id="loginBtn" class="btn btn--primary" data-i18n="auth.loginBtn">Login</button>
+                <button type="button" id="openRegisterBtn" class="btn btn--link" data-i18n="auth.openRegisterBtn">Register</button>
             </div>
             <div id="registerForm" class="hidden">
                 <h2 data-i18n="auth.registerHeading">New player</h2>
@@ -174,63 +187,78 @@
                     </div>
                     <div id="regPasswordError" class="field-error hidden"></div>
                 </div>
-                <button type="button" id="registerBtn" class="btn btn--primary" data-i18n="auth.registerBtn">✅ Register</button>
+                <button type="button" id="registerBtn" class="btn btn--primary" data-i18n="auth.registerBtn">Register</button>
                 <button type="button" id="backToLoginBtn" class="btn btn--link" data-i18n="auth.backToLoginBtn">← Back to Login</button>
             </div>
         </section>
 
         <section class="section lobby hidden" id="lobbySection" aria-labelledby="lobby-heading">
             <h2 id="lobby-heading" class="visually-hidden" data-i18n="connection.heading">New game</h2>
+            <div id="lobbyFan" class="lobby-fan" aria-hidden="true"></div>
+            <div id="lobbyBacks" class="lobby-backs" aria-hidden="true"></div>
+            <div class="lobby__waiting">
+                <div class="lobby__title" data-i18n="lobby.searchTitle">Looking for an opponent</div>
+                <div id="searchTime" class="lobby__time"></div>
+            </div>
             <div id="activeGameNotice" class="hidden active-game-notice mb-lg p-lg">
                 <div class="active-game-notice__row">
                     <div>
-                        <strong data-i18n="connection.activeGameTitle">🎮 Active Game Found!</strong>
+                        <strong data-i18n="connection.activeGameTitle">Active Game Found!</strong>
                         <div class="text-sm mt-sm active-game-notice__desc" data-i18n="connection.activeGameDesc">
                             You have an active game. Click "Rejoin Game" to continue playing.
                         </div>
                     </div>
-                    <button type="button" id="rejoinGameBtn" class="btn btn--rejoin" data-i18n="connection.rejoinBtn">🔄 Rejoin Game</button>
+                    <button type="button" id="rejoinGameBtn" class="btn btn--primary" data-i18n="connection.rejoinBtn">Rejoin Game</button>
                 </div>
             </div>
-            <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">🔍 Search Game</button>
+            <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">Search Game</button>
             <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
+            <dl class="lobby__stats">
+                <div><dt data-i18n="leaderboard.rating">Rating</dt><dd id="lobbyRating">1500</dd></div>
+                <div><dt data-i18n="leaderboard.wins">Wins</dt><dd id="lobbyWins">0</dd></div>
+                <div><dt data-i18n="leaderboard.losses">Losses</dt><dd id="lobbyLosses">0</dd></div>
+            </dl>
         </section>
 
         <!-- Leaderboard Section -->
-        <section class="section hidden" id="leaderboardSection" aria-labelledby="leaderboard-heading">
-            <div class="section-head">
-                <h3 id="leaderboard-heading" data-i18n="leaderboard.heading">Best players</h3>
-                <button type="button" id="leaderboardCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+        <dialog class="dialog dialog--list" id="leaderboardSection" aria-labelledby="leaderboard-heading">
+            <div class="dialog__body">
+                <div class="section-head">
+                    <h3 id="leaderboard-heading" data-i18n="leaderboard.heading">Best players</h3>
+                    <button type="button" id="leaderboardCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+                </div>
+                <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">
+                    <thead>
+                        <tr>
+                            <th scope="col" data-i18n="leaderboard.place">#</th>
+                            <th scope="col" data-i18n="leaderboard.player">Player</th>
+                            <th scope="col" data-i18n="leaderboard.rating">Rating</th>
+                            <th scope="col" data-i18n="leaderboard.wins">Wins</th>
+                            <th scope="col" data-i18n="leaderboard.losses">Losses</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboardRows"></tbody>
+                </table>
+                <p id="leaderboardStatus" class="history-status" role="status"></p>
+                <button type="button" id="leaderboardRetryBtn" class="btn btn--history hidden" data-i18n="leaderboard.retry">Try again</button>
             </div>
-            <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">
-                <thead>
-                    <tr>
-                        <th scope="col" data-i18n="leaderboard.place">#</th>
-                        <th scope="col" data-i18n="leaderboard.player">Player</th>
-                        <th scope="col" data-i18n="leaderboard.rating">Rating</th>
-                        <th scope="col" data-i18n="leaderboard.wins">Wins</th>
-                        <th scope="col" data-i18n="leaderboard.losses">Losses</th>
-                    </tr>
-                </thead>
-                <tbody id="leaderboardRows"></tbody>
-            </table>
-            <p id="leaderboardStatus" class="history-status" role="status"></p>
-            <button type="button" id="leaderboardRetryBtn" class="btn btn--history hidden" data-i18n="leaderboard.retry">Try again</button>
-        </section>
+        </dialog>
 
         <!-- History Section -->
-        <section class="section hidden" id="historySection" aria-labelledby="history-heading">
-            <div class="section-head">
-                <h3 id="history-heading" data-i18n="history.heading">Finished games</h3>
-                <button type="button" id="historyCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+        <dialog class="dialog dialog--list" id="historySection" aria-labelledby="history-heading">
+            <div class="dialog__body">
+                <div class="section-head">
+                    <h3 id="history-heading" data-i18n="history.heading">Finished games</h3>
+                    <button type="button" id="historyCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+                </div>
+                <ul id="historyList" class="history-list"></ul>
+                <p id="historyStatus" class="history-status" role="status"></p>
+                <button type="button" id="historyMoreBtn" class="btn btn--history hidden"></button>
             </div>
-            <ul id="historyList" class="history-list"></ul>
-            <p id="historyStatus" class="history-status" role="status"></p>
-            <button type="button" id="historyMoreBtn" class="btn btn--history hidden"></button>
-        </section>
+        </dialog>
 
         <!-- Log Section -->
-        <section class="section" aria-labelledby="log-heading">
+        <section class="log-section" aria-labelledby="log-heading">
             <details>
                 <summary><h3 id="log-heading" class="log-heading" data-i18n="game.logHeading">Log</h3></summary>
                 <div id="log" role="log" aria-live="polite" aria-relevant="additions" class="app-log"></div>

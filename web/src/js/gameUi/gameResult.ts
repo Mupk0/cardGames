@@ -4,6 +4,7 @@ import type { ServerGameStatePayload } from "../../gameTypes";
 import { t } from "../../i18n/i18n";
 import { setText } from "../dom";
 import { state } from "../state";
+import { initials } from "../timers";
 import { log } from "../utils";
 import { gameResult } from "./patchHud";
 
@@ -12,6 +13,7 @@ interface GameResult {
   /** The server's `finish_reason`; empty if it is unknown. */
   reason: string;
   loserName: string;
+  opponentName: string;
   ratingBefore: number | null;
   ratingAfter: number | null;
 }
@@ -36,13 +38,14 @@ let lastRating: number | null = null;
 export function describeResult(
   data: Pick<ServerGameStatePayload, "winner" | "players" | "finish_reason">,
   playerId: string
-): Pick<GameResult, "outcome" | "reason" | "loserName"> {
+): Pick<GameResult, "outcome" | "reason" | "loserName" | "opponentName"> {
   const loserId = data.winner || null;
   const players = data.players ?? [];
   return {
     outcome: gameResult(loserId, playerId),
     reason: data.finish_reason ?? "",
     loserName: players.find((p) => p.id === loserId)?.username || t("unknownPlayer"),
+    opponentName: players.find((p) => p.id !== playerId)?.username || t("unknownPlayer"),
   };
 }
 
@@ -55,9 +58,13 @@ export function resultReason({ outcome, reason, loserName }: Pick<GameResult, "o
 export function ratingText(before: number | null, after: number | null): string {
   if (after === null) return "";
   if (before === null) return t("game.result.rating", { rating: after });
+  return t("game.result.ratingChange", { rating: after, change: ratingChange(before, after) });
+}
+
+/** E.g. "+24" or "−24". */
+function ratingChange(before: number, after: number): string {
   const diff = after - before;
-  const change = diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : t("game.result.ratingSame");
-  return t("game.result.ratingChange", { rating: after, change });
+  return diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : t("game.result.ratingSame");
 }
 
 export function showGameResult(data: ServerGameStatePayload): void {
@@ -76,7 +83,11 @@ export function renderGameResult(): void {
   if (!shown) return;
   setText("gameResultTitle", t(TITLES[shown.outcome]));
   setText("gameResultReason", resultReason(shown));
-  setText("gameResultRating", ratingText(shown.ratingBefore, shown.ratingAfter));
+  setText("resultMe", initials(state.username ?? ""));
+  setText("resultOpponent", initials(shown.opponentName));
+  const { ratingBefore: before, ratingAfter: after } = shown;
+  setText("resultRating", after === null ? "" : String(after));
+  setText("resultChange", before === null || after === null ? "" : ratingChange(before, after));
   const panel = document.getElementById("gameResult");
   if (panel) panel.dataset.outcome = shown.outcome;
 }

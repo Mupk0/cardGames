@@ -28,7 +28,7 @@ describe("the leaderboard", () => {
       const el = {
         classes, className: "", textContent: "", children: [] as FakeElement[],
         classList: { add: (c: string) => classes.add(c), toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)) },
-        setAttribute: () => {}, scrollIntoView: () => {},
+        setAttribute: () => {}, showModal: () => {}, close: () => {}, dataset: {},
         append: (c: FakeElement) => el.children.push(c),
         replaceChildren: (...c: FakeElement[]) => { el.children = c; },
       };

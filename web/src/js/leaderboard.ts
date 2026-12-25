@@ -2,7 +2,8 @@
 
 import { t } from "../i18n/i18n";
 import { getWithToken } from "./api";
-import { setText } from "./dom";
+import { setDialogOpen, setText } from "./dom";
+import { initials } from "./timers";
 
 export interface Leader {
   place: number;
@@ -51,7 +52,7 @@ export function toggleLeaderboard(): void {
     return;
   }
   isOpen = true;
-  void load().then(() => document.getElementById("leaderboardSection")?.scrollIntoView({ block: "nearest" }));
+  void load();
 }
 
 export function closeLeaderboard(): void {
@@ -71,10 +72,12 @@ function playerRow(player: Leader, index: number): HTMLTableRowElement {
   const row = document.createElement("tr");
   if (player.me) row.className = "leaderboard-me";
   if (hasGapBefore(players, index)) row.classList.add("leaderboard-gap");
+  if (player.place <= 3) row.classList.add(`leaderboard-top${player.place}`);
   const name = player.me ? t("leaderboard.you", { name: player.username }) : player.username;
   for (const text of [player.place, name, player.rating, player.wins, player.losses]) {
     const cell = document.createElement("td");
     cell.textContent = String(text);
+    if (text === name) cell.dataset.initials = initials(player.username);
     row.append(cell);
   }
   return row;
@@ -82,7 +85,7 @@ function playerRow(player: Leader, index: number): HTMLTableRowElement {
 
 /** Also called when the language changes. */
 export function renderLeaderboard(): void {
-  document.getElementById("leaderboardSection")?.classList.toggle("hidden", !isOpen);
+  setDialogOpen("leaderboardSection", isOpen);
   document.getElementById("leaderboardBtn")?.setAttribute("aria-expanded", String(isOpen));
   document.getElementById("leaderboardTable")?.classList.toggle("hidden", players.length === 0);
   document.getElementById("leaderboardRows")?.replaceChildren(...players.map(playerRow));

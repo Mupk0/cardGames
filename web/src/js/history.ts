@@ -2,7 +2,7 @@
 
 import { getLocale, hasMessage, t } from "../i18n/i18n";
 import { getWithToken } from "./api";
-import { setText } from "./dom";
+import { setDialogOpen, setText } from "./dom";
 import { ratingText } from "./gameUi/gameResult";
 
 export interface HistoryGame {
@@ -70,7 +70,7 @@ export function toggleHistory(): void {
     return;
   }
   isOpen = true;
-  void load(false).then(() => document.getElementById("historySection")?.scrollIntoView({ block: "nearest" }));
+  void load(false);
 }
 
 /** Also forgets the loaded games: another player may sign in. */
@@ -107,7 +107,7 @@ function gameRow(game: HistoryGame): HTMLLIElement {
 
 /** Also called when the language changes. */
 export function renderHistory(): void {
-  document.getElementById("historySection")?.classList.toggle("hidden", !isOpen);
+  setDialogOpen("historySection", isOpen);
   document.getElementById("historyBtn")?.setAttribute("aria-expanded", String(isOpen));
   document.getElementById("historyList")?.replaceChildren(...games.map(gameRow));
 
