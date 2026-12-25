@@ -234,7 +234,6 @@
   "journal.stats": "📊 Wins: {{wins}}, losses: {{losses}}, rating: {{rating}}",
   "journal.searchStarted": "🔍 Searching for a game...",
   "journal.searchCanceled": "❌ Search canceled",
-  "journal.searchNotConnected": "❌ Cannot search: not connected to the server",
   "journal.gameFound": "🎮 Game found, starting",
   "journal.gameRejoined": "🔄 Returning to the game",
   "journal.attackSelected": "🃏 Card selected for the attack: {{card}}",

@@ -13,7 +13,7 @@ import { keepHandFocus } from "./cardKeyboard";
 export interface GameHandPatchSlice {
   hand: CardCode[];
   pendingAttacks: CardCode[];
-  tableCardsToRender: TableCards;
+  tableCards: TableCards;
   trumpSuit: string | null;
   finished: boolean;
   isMyAttackTurn: boolean;
@@ -50,7 +50,7 @@ function rebuildHand(slice: GameHandPatchSlice): void {
     if (slice.isMyAttackTurn) {
       const allAttackCards = [
         ...(slice.pendingAttacks || []),
-        ...Object.keys(slice.tableCardsToRender || {}),
+        ...Object.keys(slice.tableCards || {}),
       ];
 
       if (allAttackCards.length === 0) {
@@ -63,7 +63,7 @@ function rebuildHand(slice: GameHandPatchSlice): void {
         });
       }
     } else if (slice.isMyDefendTurn) {
-      const undefendedAttackCards = Object.entries(slice.tableCardsToRender || {})
+      const undefendedAttackCards = Object.entries(slice.tableCards || {})
         .filter(([, defendCard]) => !defendCard)
         .map(([attackCard]) => attackCard);
 

@@ -26,7 +26,6 @@ function slice(over: Partial<GameStateShape>): GameStateShape {
     lastTurnElapsedTime: 0,
     lastTurnElapsedTimeUpdate: null,
     showBeatenCards: false,
-    pendingTableClear: false,
     beatenCardsSnapshot: null,
     lastDefendedPair: null,
     ...over,

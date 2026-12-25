@@ -25,7 +25,6 @@ export interface GameStateShape {
   lastTurnElapsedTime: number;
   lastTurnElapsedTimeUpdate: number | null;
   showBeatenCards: boolean;
-  pendingTableClear: boolean;
   beatenCardsSnapshot: TableCards | null;
   lastDefendedPair: LastDefendedPair | null;
 }
@@ -76,7 +75,6 @@ function emptyGameState(): GameStateShape {
     lastTurnElapsedTime: 0,
     lastTurnElapsedTimeUpdate: null,
     showBeatenCards: false,
-    pendingTableClear: false,
     beatenCardsSnapshot: null,
     lastDefendedPair: null,
   };

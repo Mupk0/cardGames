@@ -13,6 +13,7 @@ import { showError, showInfo, showWarning } from './notifications';
 import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading';
 import { setText } from "./dom";
 import { syncConnectionBadge } from "./ui";
+import { hideBeatenCards } from "./gameUi/beatenCards";
 import { dismissGameResult, noteRating } from "./gameUi/gameResult";
 
 interface ActiveGameMessage {
@@ -56,8 +57,7 @@ export function handleNewGame(gameId: string) {
     // Nothing of the previous game may stay on the table
     state.gameState.finished = false;
     state.gameState.tableCards = {};
-    state.gameState.showBeatenCards = false;
-    state.gameState.beatenCardsSnapshot = null;
+    hideBeatenCards();
     state.gameState.gameId = gameId;
     session.save();
     
@@ -115,10 +115,17 @@ export function handleActiveGame(data: ActiveGameMessage) {
         }
         state.gameState.gameId = null;
         session.clearGame();
-        state.isSearchingForGame = false;
         const activeGameNotice = document.getElementById("activeGameNotice");
         if (activeGameNotice) {
             activeGameNotice.classList.add("hidden");
+        }
+
+        if (state.isSearchingForGame) {
+            // The server stops the search when the connection is lost, so a new one has to start it again
+            if (searchSocket !== state.socket) {
+                doStartSearch();
+            }
+            return;
         }
 
         // Show search button since there's no active game
@@ -187,15 +194,18 @@ export function syncSearchButtonI18n(): void {
     }
 }
 
+/** The connection on which the server has been asked to search. */
+let searchSocket: WebSocket | null = null;
+
 export function toggleSearch() {
     if (state.isSearchingForGame) {
         stopSearch();
         return;
     }
-    startConnectWebSocket().then(() => {
-        console.debug("WebSocket connection requested");
-    });
-    doStartSearch();
+    void startConnectWebSocket();
+    if (state.playerId) {
+        doStartSearch();
+    }
 }
 
 async function startConnectWebSocket() {
@@ -216,25 +226,21 @@ async function startConnectWebSocket() {
     }
 }
 
+/** Starts the search. Without a connection it begins as soon as there is one, see handleActiveGame. */
 function doStartSearch() {
-    if (state.socket && state.socket.readyState === WebSocket.OPEN) {
-        dismissGameResult();
-        state.isSearchingForGame = true;
-        updateSearchButton({ text: t("connection.cancelSearch"), variant: "cancel", hidden: false });
-        const searchBtn = document.querySelector<HTMLButtonElement>("#searchBtn");
-        if (searchBtn) {
-            searchBtn.disabled = false;
-            searchBtn.classList.remove("button-loading");
-        }
-        sendMessage({ type: "set_ready", ready: true });
-        syncConnectionBadge();
-        log(t("journal.searchStarted"));
-    } else {
-        log(t("journal.searchNotConnected"));
-        state.isSearchingForGame = false;
-        buttonStateManager.reset("searchBtn");
-        syncConnectionBadge();
+    dismissGameResult();
+    state.isSearchingForGame = true;
+    updateSearchButton({ text: t("connection.cancelSearch"), variant: "cancel", hidden: false });
+    const searchBtn = document.querySelector<HTMLButtonElement>("#searchBtn");
+    if (searchBtn) {
+        searchBtn.disabled = false;
+        searchBtn.classList.remove("button-loading");
     }
+    if (sendMessage({ type: "set_ready", ready: true })) {
+        searchSocket = state.socket;
+        log(t("journal.searchStarted"));
+    }
+    syncConnectionBadge();
 }
 
 /** Closes the result of the last game and looks for the next opponent. */
@@ -292,7 +298,7 @@ export async function rejoinGame() {
 
             // Connect to WebSocket if not already connected
             if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-                doStartSearch();
+                await startConnectWebSocket(); // the server sends the game itself
             } else {
                 // Already connected, show game section and request game state
                 if (state.gameState.gameId) {

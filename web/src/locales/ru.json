@@ -234,7 +234,6 @@
   "journal.stats": "📊 Победы: {{wins}}, поражения: {{losses}}, рейтинг: {{rating}}",
   "journal.searchStarted": "🔍 Ищем игру...",
   "journal.searchCanceled": "❌ Поиск отменён",
-  "journal.searchNotConnected": "❌ Поиск невозможен: нет соединения с сервером",
   "journal.gameFound": "🎮 Игра найдена, начинаем",
   "journal.gameRejoined": "🔄 Возвращаемся в игру",
   "journal.attackSelected": "🃏 Выбрана карта для атаки: {{card}}",

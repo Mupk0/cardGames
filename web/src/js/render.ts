@@ -49,8 +49,8 @@ const renderGameInternal = () => {
       ? gs.beatenCardsSnapshot
       : gs.tableCards;
 
-  const hasCommittedCards =
-    tableCardsToRender && Object.keys(tableCardsToRender).length > 0;
+  // The beaten cards are only shown: the moves and the buttons depend on the real table
+  const hasCommittedCards = Object.keys(gs.tableCards || {}).length > 0;
   // The opponent's selected cards are hidden until they end the turn: only the number is known
   const hiddenPendingCount =
     gs.attackerId !== state.playerId ? gs.pendingAttacksCount : 0;
@@ -97,7 +97,7 @@ const renderGameInternal = () => {
     finished: gs.finished,
     isMyDefendTurn,
     hasPendingAttacks,
-    hasCommittedCards,
+    hasCommittedCards: Object.keys(tableCardsToRender || {}).length > 0,
   };
   if (shouldApplySlice("table", tableSlice)) {
     patchGameTableFromSlice(tableSlice);
@@ -106,7 +106,7 @@ const renderGameInternal = () => {
   const handSlice: GameHandPatchSlice = {
     hand: gs.hand,
     pendingAttacks: gs.pendingAttacks || [],
-    tableCardsToRender,
+    tableCards: gs.tableCards,
     trumpSuit: gs.trumpSuit,
     finished: gs.finished,
     isMyAttackTurn,

@@ -18,6 +18,7 @@ import {showError, showInfo, showWarning} from './notifications';
 import {ErrorCategory, withErrorHandling} from './errorHandler';
 import {buttonStateManager, preventDoubleSubmission} from './loading';
 import { registerHandPlayHandler } from './handPlayAction';
+import { hideBeatenCards, showBeatenCards } from './gameUi/beatenCards';
 import { chooseAttackCard } from './gameUi/cardKeyboard';
 import { dismissGameResult, showGameResult } from './gameUi/gameResult';
 
@@ -144,87 +145,33 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
             state.gameState.lastDefendedPair = null;
         }
     }
-    // Handle table cards with delay for showing beaten cards
     if (data.table_cards !== undefined) {
         const previousTableCards = state.gameState.tableCards || {};
-        const newTableCards = data.table_cards;
-
-        // Table is being cleared after all cards were defended - delay the clear to show beaten cards
-        // This handles the case where server sends clear immediately after all cards are defended
-        // Store a snapshot of the beaten cards BEFORE clearing, including last defended pair info
-        const snapshot = JSON.parse(JSON.stringify(previousTableCards));
         const pair = state.gameState.lastDefendedPair;
-        const beatenCardsSnapshot = pair
-            ? { ...snapshot, [pair.attackCard]: pair.defendCard }
-            : { ...snapshot };
-        
-        // Check if all cards were just defended (transition from some undefended to all defended)
-        const previousHasCards = Object.keys(previousTableCards).length > 0;
-        const newHasCards = Object.keys(newTableCards).length > 0;
-        
-        // Check if previous cards were all defended (all have non-empty defendCard values)
-        const previousAllDefended = previousHasCards &&
-            Object.values(beatenCardsSnapshot).every(defendCard => defendCard !== "" && defendCard !== null && defendCard !== undefined);
-        
-        // Check if table is being cleared (transition from cards to empty)
-        const tableBeingCleared = previousHasCards && !newHasCards;
-        
-        // Check if cards were picked up (cleared but not all were defended)
-        const cardsPickedUp = tableBeingCleared && !previousAllDefended;
-        
-        console.debug(`🃏 Table cards update - previous: ${Object.keys(previousTableCards).length} cards, new: ${Object.keys(newTableCards).length} cards, previousAllDefended: ${previousAllDefended}, tableBeingCleared: ${tableBeingCleared}, cardsPickedUp: ${cardsPickedUp}, showBeatenCards: ${state.gameState.showBeatenCards}`);
-        
-        // If we're currently showing beaten cards, ignore ALL table_cards updates until delay expires
-        if (state.gameState.showBeatenCards) {
-            if (tableBeingCleared) {
-                // Store that we need to clear after delay
-                state.gameState.pendingTableClear = true;
-                console.debug(`⏸️ Showing beaten cards - ignoring clear update, pendingTableClear set to true`);
-            } else {
-                console.debug(`⏸️ Showing beaten cards - ignoring table update`);
-            }
-            // Don't update tableCards - keep showing the beaten cards snapshot
-            // Skip the rest of the table_cards handling, but continue with other updates
-        } else if (cardsPickedUp) {
-            // Cards were picked up (not beaten) - hide them immediately, no delay
-            state.gameState.tableCards = {};
-            state.gameState.pendingTableClear = false;
-            state.gameState.beatenCardsSnapshot = null;
-            state.gameState.lastDefendedPair = null;
-            console.debug(`📥 Cards picked up - hiding immediately`);
-            // Don't render here - will be rendered at the end of updateGameStateInternal
-        } else if (tableBeingCleared && previousAllDefended) {
-            state.gameState.beatenCardsSnapshot = beatenCardsSnapshot;
+        const beatenCards = pair
+            ? { ...previousTableCards, [pair.attackCard]: pair.defendCard }
+            : { ...previousTableCards };
+        const tableBeingCleared =
+            Object.keys(previousTableCards).length > 0 && Object.keys(data.table_cards).length === 0;
 
-            // Store last defended pair info with the snapshot so we can highlight it
-            state.gameState.showBeatenCards = true;
-            state.gameState.pendingTableClear = true;
-            
-            console.debug(`📸 Stored beaten cards snapshot (clearing after all defended): ${JSON.stringify(snapshot)}`);
-            // Don't update tableCards yet - keep showing the snapshot
-            renderGame();
-            
-            // Delay the actual clearing
-            setTimeout(() => {
-                if (!state.gameState.showBeatenCards) return; // another game has started
-                state.gameState.tableCards = {};
-                state.gameState.showBeatenCards = false;
-                state.gameState.beatenCardsSnapshot = null;
-                state.gameState.lastDefendedPair = null;
-                state.gameState.pendingTableClear = false;
-                console.debug(`✅ Delay expired - clearing table`);
-                renderGame();
-            }, 2000); // 2-second delay to show beaten cards
-        } else {
-            // Normal update (not all defended, or no change in defense status)
-            state.gameState.tableCards = newTableCards;
-            state.gameState.beatenCardsSnapshot = null;
-            state.gameState.pendingTableClear = false;
-            // Don't render here - will be rendered at the end of updateGameStateInternal
+        state.gameState.tableCards = data.table_cards;
+        if (tableBeingCleared) {
+            state.gameState.lastDefendedPair = null;
+            // Otherwise the defender has picked the cards up: they disappear at once
+            if (Object.values(beatenCards).every(Boolean)) {
+                showBeatenCards(beatenCards, renderGame);
+            }
         }
     }
     if (data.pending_attacks) state.gameState.pendingAttacks = data.pending_attacks;
     if (data.pending_attacks_count !== undefined) state.gameState.pendingAttacksCount = data.pending_attacks_count;
+    if (
+        Object.keys(state.gameState.tableCards || {}).length > 0 ||
+        state.gameState.pendingAttacks?.length > 0 ||
+        state.gameState.pendingAttacksCount > 0
+    ) {
+        hideBeatenCards(); // the next attack has begun
+    }
     if (data.players) state.gameState.players = data.players;
     if (data.winner !== undefined) state.gameState.winner = data.winner;
     
@@ -391,6 +338,7 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             // Attacker: select card to add to pending attacks
             sendMessage({type: "play_card", card: card});
             log(t("journal.attackSelected", { card }));
+            hideBeatenCards();
             // Optimistically add to pending attacks for immediate UI feedback
             if (!state.gameState.pendingAttacks) {
                 state.gameState.pendingAttacks = [];

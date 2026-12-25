@@ -15,6 +15,7 @@ import {
   handleNewGame,
   handleUserInfo,
   loadUserStats,
+  stopSearch,
   updateLobby,
 } from "./lobby";
 import { state } from "./state";
@@ -126,6 +127,9 @@ function scheduleReconnect(): void {
     },
     () => {
       log(t("journal.reconnectFailed"));
+      if (state.isSearchingForGame) {
+        stopSearch();
+      }
     }
   );
 }
@@ -217,8 +221,7 @@ export async function connectWebSocket(): Promise<void> {
   state.socket.onclose = (event: CloseEvent) => {
     console.debug(`code: ${event.code} type: ${event.type} reason: ${event.reason}`);
     log(t("journal.disconnected"));
-    state.isSearchingForGame = false;
-    syncConnectionBadge();
+    syncConnectionBadge(); // a search goes on after reconnecting, see handleActiveGame
 
     if (takeReconnectAfterAccessTokenRefresh()) {
       console.debug("🔁 Reconnecting after access token refresh");

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   handleActiveGame: vi.fn(),
   loadUserStats: vi.fn(),
   getActiveGame: vi.fn(),
+  stopSearch: vi.fn(),
   handleErrorCentralized: vi.fn(),
   syncConnectionBadge: vi.fn(),
   resetRetryState: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("./lobby", () => ({
   handleNewGame: mocks.handleNewGame,
   handleUserInfo: mocks.handleUserInfo,
   loadUserStats: mocks.loadUserStats,
+  stopSearch: mocks.stopSearch,
   updateLobby: mocks.updateLobby,
 }));
 
@@ -153,6 +155,17 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     sock.onmessage?.({ data: "not-json" } as MessageEvent);
     expect(mocks.handleErrorCentralized).toHaveBeenCalled();
     expect(mocks.updateLobby).not.toHaveBeenCalled();
+  });
+
+  it("keeps the search while reconnecting and stops it when the attempts run out", () => {
+    state.isSearchingForGame = true;
+    MockWebSocket.last!.onclose?.({ code: 1006, type: "close", reason: "" } as CloseEvent);
+    expect(state.isSearchingForGame).toBe(true);
+    expect(mocks.stopSearch).not.toHaveBeenCalled();
+
+    const onFailure = mocks.retryConnection.mock.calls[0][2];
+    onFailure();
+    expect(mocks.stopSearch).toHaveBeenCalledTimes(1);
   });
 
   describe("when a ticket is refused", () => {
