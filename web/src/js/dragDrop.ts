@@ -405,12 +405,16 @@ export function showDefence(attackCard: CardCode, card: CardCode) {
 const TOUCH_DRAG_PX = 10;
 /** The card is held above the finger, to be seen. It is played where its middle is. */
 const TOUCH_LIFT_PX = 36;
+/** After a longer touch the browser decides whether it was a tap, and sends "click" */
+const TAP_MS = 500;
+/** How long the browser may take to send "click" after the finger is up */
+const LATE_CLICK_MS = 500;
 
-let touch: { id: number; card: CardCode; x: number; y: number; image: HTMLElement | null } | null = null;
+let touch: { id: number; card: CardCode; x: number; y: number; time: number; image: HTMLElement | null } | null = null;
 
 function handleTouchStart(e: PointerEvent, card: CardCode) {
     if (e.pointerType === 'mouse' || touch) return;
-    touch = { id: e.pointerId, card, x: e.clientX, y: e.clientY, image: null };
+    touch = { id: e.pointerId, card, x: e.clientX, y: e.clientY, time: e.timeStamp, image: null };
 }
 
 function startTouchDrag(card: CardCode): HTMLElement | null {
@@ -479,9 +483,12 @@ function handleTouchMove(e: PointerEvent) {
 
 function handleTouchEnd(e: PointerEvent) {
     if (!touch || e.pointerId !== touch.id) return;
-    const { image } = touch;
+    const { image, card, time } = touch;
     touch = null;
-    if (!image) return; // a tap: "click" follows
+    if (!image) {
+        if (e.type === 'pointerup' && e.timeStamp - time < TAP_MS) tapCard(card);
+        return;
+    }
     const [x, y] = [e.clientX, e.clientY - TOUCH_LIFT_PX];
     if (e.type === 'pointerup' && isOverTable(x, y)) {
         const attackCard = pairAt(x, y)?.querySelector('.droppable-attack-card')?.getAttribute('data-attack-card');
@@ -490,17 +497,34 @@ function handleTouchEnd(e: PointerEvent) {
     }
     markPair(null);
     handleDragEnd();
-    // After a short movement the browser may still send "click", which would play the card again
+    ignoreLateClick(); // sent after a short movement, it would play the card
+}
+
+/**
+ * Chrome sends no "click" for a tap soon after a quick movement: it takes the tap for the end of scrolling.
+ * So the card is played when the finger is up.
+ */
+function tapCard(card: CardCode) {
+    const cardElement = document.querySelector<HTMLElement>(`#hand [data-card="${card}"]`);
+    if (!cardElement) return;
+    cardElement.click();
+    ignoreLateClick(); // the hand has changed: it could play the card that is now under the finger
+}
+
+/** Ignores the "click" that belongs to the touch that has just ended. */
+function ignoreLateClick() {
     const ignoreClick = (click: Event) => {
         click.preventDefault();
         click.stopPropagation();
+        stopIgnoring();
     };
     const stopIgnoring = () => {
+        clearTimeout(timer);
         document.removeEventListener('click', ignoreClick, { capture: true });
         document.removeEventListener('pointerdown', stopIgnoring, { capture: true });
     };
-    document.addEventListener('click', ignoreClick, { capture: true, once: true });
-    // The next touch is a new tap, even if the timer is late on a slow phone
+    const timer = setTimeout(stopIgnoring, LATE_CLICK_MS);
+    document.addEventListener('click', ignoreClick, { capture: true });
+    // The next touch is a new tap
     document.addEventListener('pointerdown', stopIgnoring, { capture: true });
-    setTimeout(stopIgnoring, 50);
 }

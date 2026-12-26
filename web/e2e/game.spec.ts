@@ -808,6 +808,8 @@ test("cards can be dragged with a finger on a phone on its side", async ({ brows
   // A tap still plays, and only once, even right after the dragging
   await page.touchscreen.tap(eight.x, eight.y);
   await expect.poll(() => sent).toEqual(["8C"]);
+  await page.waitForTimeout(600); // a late "click" would play another card or take this one back
+  expect(sent).toEqual(["8C"]);
 
   // Attack
   send(true, ["7D", "8C", "QH"], {});
