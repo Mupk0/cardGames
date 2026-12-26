@@ -72,6 +72,15 @@ docker compose up -d --wait server
 
 Соберите `make build`, примените `make migrate` и запускайте `./server` из каталога, где лежит `web/dist`. Обязательные в production переменные — в [API.md](API.md#переменные-окружения).
 
+## Клиент и API на разных хостах
+
+Если API и WebSocket живут не там, где страница, задайте при сборке клиента (в `web/.env.production` или окружении) переменные Vite:
+
+- `VITE_API_ORIGIN` — адрес API без завершающего слэша, например `https://api.example.com`. Пустое значение — тот же адрес, что у страницы.
+- `VITE_WS_ORIGIN` — адрес WebSocket без пути, например `wss://api.example.com`. По умолчанию берётся хост страницы.
+
+Если хосты на одном сайте (например, `game.example.com` и `api.example.com`), достаточно добавить адрес страницы в `ALLOWED_ORIGINS`. Для разных сайтов нужны настройки cookie из [API.md](API.md#post-apirefresh). CSP сервера разрешает соединения только с ним самим: если страницу отдаёт он же, а API находится на другом хосте, дополните политику в `internal/util/middleware.go`.
+
 ## Соединения с БД
 
 Сервер держит до `DB_MAX_OPEN_CONNS` (25) соединений и ещё одно для уведомлений о сессиях. Сумма по всем серверам должна быть меньше `max_connections` PostgreSQL (по умолчанию 100). Если под нагрузкой растёт `db_client_operation_duration_seconds_count{db_operation_name="sql.conn.prepare"}`, соединения открываются заново: увеличьте `DB_MAX_IDLE_CONNS`.

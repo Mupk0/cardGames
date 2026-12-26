@@ -3,7 +3,7 @@
 // Two browsers play real games on temporary servers with temporary databases, which are deleted at the end.
 // DATABASE_URL only says where PostgreSQL is: the database in it is not changed.
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const OUT = join(ROOT, "screenshots");
+// READMEs are in English: the pictures for them are taken apart from the others and copied to docs/images
+const FOR_README = process.env.README_IMAGES === "1";
+const OUT = join(ROOT, "screenshots", FOR_README ? "en" : "");
+const README_IMAGES = [
+  { device: "desktop", shot: "game-defend-several", file: "game-desktop.webp", width: 1600 },
+  { device: "mobile", shot: "lobby", file: "lobby-phone.webp", width: 780 },
+  { device: "mobile", shot: "game-defend-several", file: "game-phone.webp", width: 780 },
+  { device: "mobile", shot: "result-won", file: "result-phone.webp", width: 780 },
+];
 const PASSWORD = "screenshots-1";
 
 const DEVICES = {
@@ -41,6 +49,7 @@ const SHOTS = [
   "history", "leaderboard", "lobby-english", "connection-lost",
 ];
 
+const fileName = (shot) => `${String(SHOTS.indexOf(shot) + 1).padStart(2, "0")}-${shot}.png`;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Things to undo at the end, also after a failure or Ctrl+C. */
@@ -116,15 +125,14 @@ async function capture(browser, base, device) {
     taken.add(name);
     if (!messages) await page.waitForFunction(() => !document.querySelector(".toast"), null, { timeout: 12_000 });
     await wait(delay);
-    const number = String(SHOTS.indexOf(name) + 1).padStart(2, "0");
-    await page.screenshot({ path: join(dir, `${number}-${name}.png`) });
+    await page.screenshot({ path: join(dir, fileName(name)) });
   }
 
   let visitors = 0;
   async function open(url = base) {
     const context = await browser.newContext({
       ...contextOptions,
-      locale: "ru-RU",
+      locale: FOR_README ? "en-US" : "ru-RU",
       extraHTTPHeaders: { "X-Forwarded-For": `10.0.0.${++visitors}` },
     });
     const page = await context.newPage();
@@ -249,7 +257,7 @@ async function capture(browser, base, device) {
   await attacker.keyboard.press("Escape");
 
   // Nobody moves: the time of the attacker runs out twice
-  for (const [text, name] of [["1", "missed-turn"], ["Ещё", "missed-turn-last-warning"]]) {
+  for (const [text, name] of [["1", "missed-turn"], [FOR_README ? "one more" : "Ещё", "missed-turn-last-warning"]]) {
     await attacker.waitForFunction((t) => document.querySelector("#missedTurns").textContent.includes(t), text, { timeout: 150_000 });
     await shot(attacker, name, { delay: 600, messages: true });
   }
@@ -272,7 +280,7 @@ async function capture(browser, base, device) {
   }
   await defender.click('[data-locale="en"]');
   await shot(defender, "lobby-english");
-  await defender.click('[data-locale="ru"]');
+  await defender.click(`[data-locale="${FOR_README ? "en" : "ru"}"]`);
 
   await watcher.click("#closeResultBtn");
   let online = true;
@@ -428,6 +436,35 @@ async function makeOverviews(browser, device, temp) {
   await page.close();
 }
 
+/** Smaller copies for README.md. */
+async function makeReadmeImages(browser, device) {
+  const dir = join(ROOT, "docs", "images");
+  mkdirSync(dir, { recursive: true });
+  const page = await browser.newPage();
+  for (const { shot, file, width } of README_IMAGES.filter((image) => image.device === device)) {
+    const source = join(OUT, device, fileName(shot));
+    if (!existsSync(source)) continue; // capture() has said that it is missing
+    const png = readFileSync(source, "base64");
+    const webp = await page.evaluate(
+      async ([data, width]) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = Math.round((image.height * width) / image.width);
+        const context = canvas.getContext("2d");
+        context.imageSmoothingQuality = "high";
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL("image/webp", 0.85).split(",")[1];
+      },
+      [png, width]
+    );
+    writeFileSync(join(dir, file), Buffer.from(webp, "base64"));
+  }
+  await page.close();
+}
+
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set: run `make screenshots`");
   const chosen = process.argv.slice(2);
@@ -449,6 +486,7 @@ async function main() {
       devices.map(async (device) => {
         await capture(browser, await startServer(binary, device), device);
         await makeOverviews(browser, device, temp);
+        if (FOR_README) await makeReadmeImages(browser, device);
       })
     );
     console.log(`Done: ${OUT}`);

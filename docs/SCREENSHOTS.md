@@ -7,6 +7,12 @@ make screenshots                  # оба варианта, около 5 мин
 make screenshots DEVICES=mobile   # только телефон
 ```
 
+Картинки для README снимает отдельная команда: она играет на английском, складывает кадры в `screenshots/en/`, а сжатые копии четырёх из них — в `docs/images/`. Эти копии хранятся в git.
+
+```bash
+make readme-images
+```
+
 Нужны запущенный PostgreSQL с правом создавать базы (`DATABASE_URL`), `psql` и Chromium (один раз: `cd web && npx playwright install chromium`).
 
 - Скрипт `web/scripts/screenshots.mjs` собирает клиент и сервер, запускает их со временными базами и играет настоящие партии. В конце, а также при ошибке и Ctrl+C, базы удаляются. База из `DATABASE_URL` не меняется.

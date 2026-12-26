@@ -1,254 +1,118 @@
-# cardsGo — онлайн-«дурак» (Go + PostgreSQL + TypeScript)
+# Durak online
 
-Игра в дурака один на один в реальном времени: сервер на Go, веб-клиент на TypeScript, игровой обмен по **WebSocket**, состояние партий в **PostgreSQL**.
+Real-time one-on-one games of [durak](https://en.wikipedia.org/wiki/Durak), the classic card game: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
 
-## Возможности
+![A game in a desktop browser: two cards to beat, with the playable ones raised in the hand](docs/images/game-desktop.webp)
 
-- Партии 1 на 1: атака, защита, подбор, козырь, добор, ничья, сдача, таймаут хода.
-- Таблица лидеров по рейтингу с местом самого игрока.
-- История партий с итогом, причиной окончания и изменением рейтинга.
-- Управление мышью, касанием и с клавиатуры: стрелки переключают карты, Enter играет карту, Tab ведёт к кнопкам хода.
-- Подбор соперника по рейтингу Elo.
-- Реванш с последним соперником.
-- Просмотр чужих рейтинговых партий без карт в руках.
-- Партия с другом по ссылке: приглашение действует 10 минут, рейтинг не меняется.
-- Переподключение к незавершённой партии, в том числе после перезапуска сервера.
-- Регистрация и вход, короткий access JWT и refresh-токены, которые заменяются при каждом обновлении.
-- Веб-клиент без UI-фреймворка: перетаскивание карт, русский и английский языки.
-- REST только для авторизации и `/health`, Swagger UI, структурированные логи (`slog`).
+<p align="center">
+  <img src="docs/images/lobby-phone.webp" width="30%" alt="The main screen on a phone">
+  <img src="docs/images/game-phone.webp" width="30%" alt="A game on a phone">
+  <img src="docs/images/result-phone.webp" width="30%" alt="The result of a won game with the new rating">
+</p>
 
-## Особенности проекта
+## Features
 
-**Источник правды — база данных.** После каждого действия партия целиком (руки, колода, стол, фаза) сохраняется одной транзакцией. В памяти процесса лежит рабочая копия стола, она восстанавливается из БД. Правила описаны в [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md).
+- Matchmaking by Elo rating, rematches, and private games with a friend by a link
+- Leaderboard, game history, and watching rated games without seeing the hands
+- Reconnection to an unfinished game, even after a restart of the server
+- Mouse, touch and keyboard controls, moves read aloud, four-colour suits
+- English and Russian, desktop and phone in both orientations
 
-**Сервер проверяет ходы сам.** Клиент шлёт намерение (`play_card`, `unselect_card`, `end_turn`, `pickup`), а сервер проверяет очередь, фазу, наличие карты и правила. Чужие карты не передаются, только их количество. Карты, выбранные для атаки, соперник увидит только после `end_turn`.
+## Quick start
 
-**Атака в два шага.** `play_card` добавляет карту в `pending_attacks`, `end_turn` выкладывает выбранное на стол. Если защитнику нечем бить ни одну карту, игра сразу переходит в фазу `pickup`; атакующему об этом не сообщается, он видит `defend`.
-
-**Действия партии идут по очереди.** У каждой партии своя блокировка: ход, сдача и таймаут не могут выполняться одновременно. При остановке сервер дожидается сохранения начатых ходов.
-
-**Таймаут хода (30 с).** Фоновая проверка раз в секунду: защитник автоматически забирает карты, за атакующего ходят выбранные им карты, а если их нет — младшая (козыри старше остальных), после защиты вместо этого объявляется «бито». Пропустить атаку нельзя. Три пропущенных хода подряд — поражение; если так же долго отсутствует и соперник, объявляется ничья.
-
-**Рейтинг.** Elo. Каждая следующая победа над тем же соперником за 3 дня меняет рейтинг обоих вдвое меньше предыдущей, поэтому перелить его с одного аккаунта на другой нельзя: все такие победы вместе дают меньше двух первых. Партии с другом по ссылке рейтинг не меняют.
-
-**Подбор соперника.** Допустимая разница рейтинга начинается с 50 и растёт на 50 каждые 10 секунд ожидания, а через минуту подойдёт любой соперник, сначала ближайший по рейтингу. Пары пересчитываются каждые 2 секунды, а также когда кто-то подключается или меняет готовность. Стартовый рейтинг 1500, K = 48 для первых 20 партий и 32 дальше. Ничья рейтинг не меняет.
-
-**Одна активная сессия на аккаунт.** Новый вход увеличивает `auth_session_id`: старые токены перестают работать, прежний сокет закрывается с кодом 4003. Refresh-токены хранятся в БД как SHA-256 и меняются при каждом обновлении; в браузере токен лежит в `HttpOnly`-cookie.
-
-**Защита от злоупотреблений.** Лимиты на вход, регистрацию и refresh, на частоту WS-сообщений и число соединений с одного IP, строгая проверка полей сообщений.
-
-**Клиент обновляет только изменившиеся части экрана.** Состояние меняют только `setState` и `setGame` (`web/src/js/state.ts`), после каждого изменения `view.ts` один раз обновляет страницу. Экран (вход, лобби, поиск, партия, итог) вычисляется из состояния, а `gameUi/*` пропускает перерисовку, если данные не изменились. Формат сообщений изолирован в `web/src/wsproto`.
-
-**Рассчитан на один экземпляр сервера.** Соединения, кэши, лимиты и блокировка старта игры живут в памяти процесса, а при запуске сервер очищает лобби. Второй экземпляр на той же БД потребует доработок.
-
-Известные проблемы и планы — в [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md).
-
-## Документация в репозитории
-
-| Файл | Содержание |
-|------|------------|
-| [docs/API.md](docs/API.md) | Контракт API: REST, WebSocket, форматы ответов, переменные окружения, сценарии интеграции. |
-| [docs/websocket_messages.md](docs/websocket_messages.md) | Поля и типы сообщений WebSocket (клиент → сервер и сервер → клиент). |
-| [docs/SECURITY_FIXES.md](docs/SECURITY_FIXES.md) | Меры безопасности и конфигурация, отражённые в коде. |
-| [docs/STRUCTURED_LOGGING.md](docs/STRUCTURED_LOGGING.md) | Структурированное логирование и использование `internal/util/logger.go`. |
-| [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | **Точки роста:** единый список проблем, идей и планов сервера и клиента. |
-| [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) | Что хранится в БД, что в памяти, как восстанавливается партия. |
-| [docs/TELEGRAM_MINI_APP.md](docs/TELEGRAM_MINI_APP.md) | План Telegram Mini App: вход, страница `/tg`, приглашения. Готовы только приглашения для сайта. |
-
-Полное описание эндпоинтов и полей игры — в **`docs/API.md`**.
-
-## Требования
-
-- Go **1.27.5** или новее (см. `go.mod`); более старая версия с настройками по умолчанию скачает нужную сама
-- PostgreSQL **12+**; `setup.sh` ожидает роль `postgres` с паролем `postgres`
-- Node.js и npm для веб-клиента (в CI используется Node 24)
-
-Отдельно ставить [golang-migrate](https://github.com/golang-migrate/migrate) не нужно: `make migrate` запускает его через `go run` (при первом запуске нужна сеть).
-
-## Быстрый старт
-
-### 1. PostgreSQL
-
-**macOS (Homebrew):**
+You need Go 1.27.5+, Node.js with npm (CI uses 24) and a running PostgreSQL 12+ with the role `postgres` and the password `postgres`.
 
 ```bash
-brew install postgresql@17
-brew services start postgresql@17
+./setup.sh       # creates the database "cardgame" and applies the migrations
+make web-build   # builds the client into web/dist
+make run         # http://localhost:8080
 ```
 
-**Ubuntu/Debian:**
+To play against yourself, open a second browser or a private window: an account has one active session.
+
+To use another database, create it, set `DATABASE_URL` and run `make migrate` instead of `./setup.sh`:
 
 ```bash
-sudo apt-get update
-sudo apt-get install postgresql postgresql-contrib
-sudo systemctl start postgresql
+export DATABASE_URL='postgres://user:password@localhost:5432/cardgame?sslmode=disable'
 ```
 
-**Windows:** установка с [официального сайта PostgreSQL](https://www.postgresql.org/download/windows/).
+Nothing else has to be configured for local use. The server reads environment variables and does not load `.env` itself; [.env.example](.env.example) shows the main ones and how to load them, and [docs/API.md](docs/API.md#переменные-окружения) lists all.
 
-### 2. База данных
+For production with Docker Compose, nginx, backups and metrics, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-**macOS / Linux:**
+## Development
+
+For hot reload of the client, keep `make run` going and start Vite in another terminal. It opens on http://localhost:5173 and passes API and WebSocket requests to the server:
 
 ```bash
-./setup.sh
+cd web && npm install && npm run dev
 ```
 
-**Вручную (в том числе Windows):**
+| Command | What it does |
+|---------|--------------|
+| `make test` | Go tests with the race detector, no database needed |
+| `make test-integration` | Go tests on a real database; stop the server that uses it |
+| `make test-e2e` | Browser tests; once before: `cd web && npx playwright install chromium webkit` |
+| `make go-verify`, `make web-verify` | The Go and client checks of CI: formatting, linters, types, tests, build |
+| `make swagger` | Updates the OpenAPI description, served at `/swagger/` outside production |
+| `make screenshots` | Pictures of every screen ([docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)) |
+| `make load-test` | Simulated players; only for a disposable database |
 
-```bash
-createdb cardgame
-export DATABASE_URL='postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable'
-make migrate
-```
+The integration and browser tests need `DATABASE_URL` with the migrations applied. `make help` lists all the commands.
 
-На сервере перед запуском примените миграции к той же БД, что указана в `DATABASE_URL`. Если установлен CLI `migrate`:
+**Migrations** are pairs of files `NNNNNN_name.up.sql` and `NNNNNN_name.down.sql` in `migrations/`. Add new ones and do not change those already released. `make migrate` runs [golang-migrate](https://github.com/golang-migrate/migrate) with `go run`, so there is nothing to install.
 
-```bash
-migrate -path migrations -database "$DATABASE_URL" up
-```
+## How it works
 
-Версия схемы хранится в таблице `schema_migrations`. Новые изменения схемы добавляйте парами файлов `NNNNNN_name.up.sql` / `NNNNNN_name.down.sql` в каталоге `migrations/`, а уже выпущенные файлы не меняйте (см. [документацию golang-migrate](https://github.com/golang-migrate/migrate/blob/master/MIGRATIONS.md)).
-
-### 3. Окружение (по желанию)
-
-Для локального запуска ничего задавать не нужно. Сервер читает только переменные окружения и **не загружает `.env` сам**. Чтобы создать и применить файл:
-
-```bash
-cp -n .env.example .env
-set -a; source .env; set +a
-```
-
-В production обязательны `ENV=production`, `JWT_SECRET` (не короче 32 символов) и шифрованное соединение с удалённой БД. За HTTPS-прокси задайте также `HTTPS_ONLY=true`, `TRUST_PROXY=1` и `ALLOWED_ORIGINS`. Без `JWT_SECRET` сервер при каждом запуске берёт случайный.
-
-По умолчанию: строка подключения `postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable`, сервер `0.0.0.0:8080`. Полный список переменных — в **`docs/API.md`** и `internal/util/config.go`.
-
-### 4. Запуск
-
-**Сервер и клиент вместе:**
-
-```bash
-make web-build
-make run
-```
-
-Без `make web-build` вместо интерфейса сервер ответит подсказкой. После первой сборки его нужно перезапустить.
-
-**Готовый бинарник** (запускать из корня репозитория, рядом нужен `web/dist`):
-
-```bash
-make build
-./server
-```
-
-Сервер слушает адрес из `HTTP_ADDR` (по умолчанию `http://localhost:8080`). Интерактивная спецификация REST: **`http://localhost:8080/swagger/`** (при `ENV=production` выключена). Регенерация OpenAPI: `make swagger`.
-
-**В контейнерах, метрики, трассировка, production** — [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-
-## REST (кратко)
-
-- `GET /live` — процесс работает, `GET /ready` (или `/health`) — отвечает и БД.
-- `POST /api/register`, `POST /api/login` — в ответе поля `token` (access JWT), `refresh_token`, `user_id`, `username`.
-- `POST /api/refresh` — тело `{"refresh_token":"..."}` или cookie, новая пара токенов.
-- `POST /api/logout` — завершает сессию: refresh-токен и access JWT перестают действовать.
-- `POST /api/ws-ticket` — одноразовый тикет для WebSocket.
-
-Игра и лобби — **только через WebSocket** `GET /ws` с одноразовым тикетом `?ticket=...` (браузер) или access JWT в заголовке `Authorization: Bearer ...`. Подробности и коды закрытия сокета — в **`docs/API.md`**.
-
-## Структура проекта
+- **The database is the source of truth.** Every move saves the whole game in one transaction, and the copy in memory can be restored from it at any time ([docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md)).
+- **The server checks every move.** The client only sends intentions. It never receives the opponent's cards, just their number, and the cards chosen for an attack stay hidden until the turn ends.
+- **The moves of a game go one at a time.** Each game has its own lock, and on shutdown the server waits for the moves in progress.
+- **A turn takes 30 seconds.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done". Three missed turns in a row lose the game.
+- **Matchmaking widens with time.** The allowed difference in rating starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
+- **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them.
+- **One session per account.** A new sign-in ends the previous one. Access tokens live for 15 minutes; refresh tokens change on every use and stay in an `HttpOnly` cookie.
+- **One server instance.** Connections, locks and limits live in memory, so a second instance on the same database is not supported.
 
 ```
-.
-├── cmd/
-│   ├── server/           # Точка входа, маршруты HTTP
-│   └── loadtest/         # Нагрузочный тест
-├── internal/
-│   ├── apperr/           # Ошибки для пользователя: коды и параметры
-│   ├── auth/             # JWT, refresh, HTTP-обработчики
-│   ├── clienterrors/     # Приём отчётов об ошибках веб-клиента
-│   ├── db/               # Работа с БД, кэши, подготовленные запросы
-│   ├── game/             # Правила игры: чистые функции, без БД
-│   ├── history/          # Список сыгранных партий (GET /api/games)
-│   ├── hub/              # Открытые WebSocket-соединения и отправка сообщений
-│   ├── integration/      # Интеграционные тесты (тег integration)
-│   ├── leaderboard/      # Таблица лидеров (GET /api/leaderboard)
-│   ├── lobby/            # Лобби, подбор пары и старт партий
-│   ├── message/          # Формат и проверка сообщений клиента
-│   ├── play/             # Партии: ходы, таймауты, сдача, рассылка состояния
-│   ├── rating/           # Рейтинг Elo
-│   ├── store/            # Репозитории на PostgreSQL; storetest — в памяти, для тестов
-│   ├── telemetry/        # Метрики Prometheus и трассировка OpenTelemetry
-│   ├── tasks/            # Учёт фоновых задач для корректной остановки
-│   ├── util/             # Конфиг, middleware, логи, валидация, rate limit
-│   └── ws/               # WebSocket: подключение, тикеты, маршрутизация сообщений
-├── Dockerfile, compose.yaml  # Запуск в контейнерах (docs/DEPLOYMENT.md)
-├── compose.prod.yaml, deploy/  # Для сервера: nginx, обновление, копии БД
-├── migrations/           # golang-migrate: *.up.sql / *.down.sql
-├── swagger/              # Сгенерированный OpenAPI (make swagger)
-├── web/                  # Веб-клиент: Vite + TypeScript → web/dist (раздаётся Go, если dist есть)
-└── docs/                 # Документация (ссылки выше)
+cmd/server        entry point and HTTP routes
+cmd/loadtest      load test
+internal/game     the rules, without a database or network
+internal/play     games: moves, timeouts, giving up, watching
+internal/lobby    matchmaking, invites, rematches
+internal/ws       WebSocket connections and message routing
+internal/auth     accounts, tokens, sessions
+internal/db       queries and caches
+migrations        database schema
+web               client: Vite and TypeScript
+deploy            nginx, updates and backups for a server
 ```
 
-## Разработка
+## Rules
 
-```bash
-make migrate            # применить миграции
-make migrate-version    # текущая версия миграций (golang-migrate)
-make migrate-down       # откатить последнюю миграцию
-make migrate-status     # список таблиц (psql)
-make web-build          # собрать фронт в web/dist (Node/npm)
-make build              # web-build + собрать бинарник server
-make run                # go run ./cmd/server (фронт не собирает)
-make dev              # air, если установлен
-make test             # тесты Go с -race без БД, включая партии и лобби (нужен компилятор C)
-make test-integration # партии, лобби, вход и refresh на реальной БД (нужен DATABASE_URL с миграциями; сервер на этой БД остановите)
-make test-e2e         # тесты в браузере (нужен DATABASE_URL с миграциями; один раз: cd web && npx playwright install chromium)
-make screenshots      # снимки всех экранов в screenshots/ (docs/SCREENSHOTS.md)
-make load-test        # нагрузка на запущенный сервер (TRUST_PROXY=1, только одноразовая БД: создаёт пользователей load_*)
-make web-verify       # npm ci, типы, ESLint, Vitest и сборка
-make vuln             # известные уязвимости в коде, модулях и версии Go
-make go-verify        # все проверки Go, как в CI
-make fmt              # gofmt
-make vet              # go vet
-make lint             # golangci-lint через go run (версия закреплена)
-make swagger          # обновить swagger/
-```
+The goal is to get rid of your cards: the player left with cards is the *durak*, the fool. If both run out at once, it is a draw. A card is beaten by a higher one of the same suit or by a trump.
 
-Фронтенд в режиме разработки (HMR): в одном терминале `go run ./cmd/server` (или `make run`), в другом — `cd web && npm install && npm run dev` и открыть **http://localhost:5173** (запросы к API и WebSocket проксируются на сервер по умолчанию `127.0.0.1:8080`).
+- There are 36 cards, from sixes to aces. Hands are refilled to 6 after every round, the attacker first.
+- The player with the lowest trump goes first.
+- An attack starts with one or more cards of the same rank. During and after the defence the attacker may throw in cards of the ranks already on the table.
+- A round has at most 6 attacking cards, and no more unbeaten ones than the defender has cards.
+- When everything is beaten, the attacker says "Done" and the defender attacks next. A defender who picks up the cards is attacked again.
 
-**Продакшен-сборка фронта (`npm run build` в `web/`):** если API и WebSocket живут на другом хосте, задайте переменные Vite (в `.env.production` или окружении CI):
+## Documentation
 
-- `VITE_API_ORIGIN` — полный HTTP(S)-origin без завершающего слэша, например `https://api.example.com`. К нему дописываются пути `/api/...`. Пустое значение — тот же origin, что у страницы (удобно, когда статика и API с одного хоста).
-- `VITE_WS_ORIGIN` — origin для WebSocket без пути, например `wss://api.example.com`; к нему добавляется `/ws?ticket=...`. Если не задано, используется `ws(s)://` + `location.host` страницы.
+These documents are in Russian.
 
-Оба адреса должны быть на одном сайте со страницей (например, `game.example.com` и `api.example.com`), иначе браузер не отправит cookie с refresh-токеном. CSP сервера разрешает соединения только с ним самим: если страницу отдаёт он же, а API находится на другом хосте, политику нужно дополнить в `internal/util/middleware.go`.
+| Document | About |
+|----------|-------|
+| [API.md](docs/API.md) | REST, WebSocket, environment variables |
+| [websocket_messages.md](docs/websocket_messages.md) | Fields of the WebSocket messages |
+| [STATE_CONTRACT.md](docs/STATE_CONTRACT.md) | What is in the database and what is in memory |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production, metrics, tracing |
+| [SECURITY_FIXES.md](docs/SECURITY_FIXES.md) | Security measures |
+| [STRUCTURED_LOGGING.md](docs/STRUCTURED_LOGGING.md) | Logs |
+| [SCREENSHOTS.md](docs/SCREENSHOTS.md) | How the pictures are taken |
+| [IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | Known limits and plans |
+| [TELEGRAM_MINI_APP.md](docs/TELEGRAM_MINI_APP.md) | Plan of a Telegram Mini App |
 
-```bash
-make clean-db   # осторожно: удаляет таблицы
-make setup      # БД и миграции
-```
+## License
 
-## Производительность и безопасность (кратко)
-
-Кэш чтения пользователей, батчи обновлений, пул буферов для JSON, подготовленные запросы, индексы в миграциях. CORS, лимиты тел запросов, таймауты SQL, rate limit, лимиты WebSocket — см. **`docs/SECURITY_FIXES.md`** и **`docs/API.md`**.
-
-## Правила игры
-
-Цель — избавиться от карт. Кто остался с картами, тот «дурак»; если карты закончились у обоих, это ничья. Карта бьётся старшей той же масти или козырем.
-
-Колода из 36 карт (от шестёрок до тузов), в руке по 6 карт, до стольких же идёт добор.
-
-Играют двое, по правилам обычного подкидного дурака:
-
-- Первым ходит обладатель младшего козыря. Если козырей нет ни у кого, то тот, кто дольше ждал в лобби.
-- Первая атака — одна или несколько карт одного достоинства. Подкидывать можно и во время защиты, и после неё: карты тех достоинств, что уже лежат на столе, включая побившие.
-- В одной атаке не больше 6 карт, а небитых на столе — не больше, чем карт в руке у защитника.
-- Когда всё побито, атакующий подкидывает ещё или говорит «бито» (`end_turn` без выбранных карт), и ход переходит защитнику. Сама атака заканчивается, только если подкинуть заведомо нельзя: на столе 6 карт или у кого-то пустая рука.
-- Если защитник решил взять карты, подкинуть вдогонку уже нельзя.
-- Первым добирает атакующий.
-
-Поле `winner` в `game_state` содержит id **проигравшего**, а при ничьей пустое.
-
-## Лицензия
-
-[MIT](LICENSE).
+[MIT](LICENSE)

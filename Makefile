@@ -1,4 +1,4 @@
-.PHONY: screenshots test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -80,6 +80,9 @@ DEVICES ?=
 
 screenshots: web-build ## Pictures of all screens in screenshots/ (DATABASE_URL: any database, it is not changed; DEVICES=mobile for one kind)
 	@cd web && DATABASE_URL="$(DATABASE_URL)" node scripts/screenshots.mjs $(DEVICES)
+
+readme-images: web-build ## The same in English, with smaller copies in docs/images/ for README.md
+	@cd web && DATABASE_URL="$(DATABASE_URL)" README_IMAGES=1 node scripts/screenshots.mjs
 
 LOAD_ARGS ?= -players 40 -duration 30s
 
