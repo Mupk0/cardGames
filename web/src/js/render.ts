@@ -6,7 +6,8 @@
 // stay unconditional because their visible output depends on `Date.now()`
 // even when the slice itself is stable.
 
-import { state } from "./state";
+import { bottomPlayerId, state } from "./state";
+import { renderWatchControls } from "./watch";
 import { withErrorBoundary } from "./errorHandler";
 import {
   hudSliceFromGameState,
@@ -32,6 +33,13 @@ import {
   patchGameTimeDisplayFromSlice,
   updateTurnTimeDisplay,
 } from "./timers";
+
+/** The player at the bottom: the cards already selected are on the table. */
+const watchedHand = (gs: typeof state.gameState): GameHandPatchSlice["watched"] => {
+  const player = gs.players[0];
+  const selected = gs.attackerId === player?.id ? gs.pendingAttacksCount : 0;
+  return player ? { name: player.username || player.id, size: Math.max(0, (player.hand_size ?? 0) - selected) } : null;
+};
 
 const renderPlayerSide = () => {
   const gs = state.gameState;
@@ -101,12 +109,13 @@ const renderPlayerSide = () => {
     canThrowIn,
     isMyAttackTurn,
     isMyDefendTurn,
+    watched: gs.watching ? watchedHand(gs) : null,
   };
   // Both are checked: each check also remembers the slice
   const tableChanged = shouldApplySlice("table", tableSlice);
   const handChanged = shouldApplySlice("hand", handSlice);
   if (tableChanged || handChanged) {
-    withCardMotion(gs, () => {
+    withCardMotion({ ...gs, bottomId: bottomPlayerId(state) }, () => {
       if (tableChanged) patchGameTableFromSlice(tableSlice);
       if (handChanged) patchPlayerHandFromSlice(handSlice);
     });
@@ -117,7 +126,7 @@ const renderOpponents = () => {
   const gs = state.gameState;
   const slice: OpponentsPatchSlice = {
     players: gs.players,
-    playerId: state.playerId,
+    playerId: bottomPlayerId(state),
     attackerId: gs.attackerId,
     pendingAttacksCount: gs.pendingAttacksCount,
   };
@@ -130,6 +139,7 @@ const renderOpponents = () => {
 /** Shows the game, unless it has only been announced and its cards are still on the way. */
 export const renderGame = withErrorBoundary(() => {
   if (state.gameState.players.length === 0) return;
+  renderWatchControls();
   renderPlayerSide();
   renderOpponents(); // after the table: the cards may go there from it
 }, "GameRenderer");

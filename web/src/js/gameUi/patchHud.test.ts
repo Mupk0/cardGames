@@ -20,6 +20,7 @@ const slice: GameHudPatchSlice = {
   hasCardToThrowIn: false,
   missedTurns: 0,
   maxMissedTurns: 3,
+  watching: false,
 };
 
 afterEach(() => vi.unstubAllGlobals());

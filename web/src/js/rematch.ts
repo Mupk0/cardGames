@@ -66,11 +66,11 @@ const STATUS = { offered: "rematch.offered", received: "rematch.received", close
 export function renderRematch(lobby: boolean): void {
   const { rematch } = state;
   const status = rematch && STATUS[rematch];
-  setText("rematchStatus", status ? t(status) : "");
+  setText("rematchStatus", status && !state.gameState.watching ? t(status) : "");
   setText("rematchBtn", t(rematch === "received" ? "rematch.accept" : "rematch.offer"));
   const button = document.getElementById("rematchBtn") as HTMLButtonElement | null;
   if (button) button.disabled = rematch === "offered" || rematch === "closed";
   button?.classList.toggle("btn--countdown", rematch === "received");
-  setVisible("rematchBtn", rematch !== "expired");
+  setVisible("rematchBtn", rematch !== "expired" && !state.gameState.watching);
   setVisible("rematchNotice", lobby && rematch === "received");
 }

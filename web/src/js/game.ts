@@ -16,7 +16,7 @@ import { refreshLeaderboard } from "./leaderboard";
 import { buttonStateManager, preventDoubleSubmission } from "./loading";
 import { showError, showInfo, showWarning } from "./notifications";
 import { isConnected, sendMessage } from "./socket";
-import { batch, setGame, setState, state } from "./state";
+import { batch, emptyGameState, setGame, setState, state } from "./state";
 import { startGameTimer, stopGameTimer } from "./timers";
 import { log } from "./utils";
 
@@ -31,10 +31,11 @@ export function listUndefendedAttackCards(
 }
 
 const updateGameStateInternal = (data: ServerGameStatePayload) => {
-    const before = state.gameState;
+    // The own game takes the place of the one that has been watched
+    const before = state.gameState.watching ? emptyGameState() : state.gameState;
     batch(() => {
         if (data.game_id && !data.finished) dismissGameResult(); // of the previous game
-        setState({ gameState: applyGameState(state.gameState, data, Date.now()) });
+        setState({ gameState: applyGameState(before, data, Date.now()) });
         if (state.gameState.open) setState({ isSearchingForGame: false, lobby: null });
         timeBeatenCards();
     });

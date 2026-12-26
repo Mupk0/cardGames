@@ -26,6 +26,7 @@ export interface GameHudPatchSlice {
   /** Missed in a row by this player */
   missedTurns: number;
   maxMissedTurns: number;
+  watching: boolean;
 }
 
 /** Result of a finished game for the player. `loserId` is the `winner` field: the server puts the loser there, empty for a draw. */
@@ -56,6 +57,13 @@ export function turnHint(
   return `game.hint.${slice.phase}`;
 }
 
+/** For a watcher: who is to move and what they do. */
+function watchHint(slice: GameHudPatchSlice, nameOf: (id: string) => string): string {
+  if (slice.finished || !slice.currentPlayer) return "";
+  const action = slice.phase !== "attack" ? "defend" : slice.hasCommittedCards ? "throwIn" : "attack";
+  return t(`watch.hint.${action}`, { name: nameOf(slice.currentPlayer) });
+}
+
 /** Patch round, deck, roles, phase, trump, pick-up affordance, and win/loss status from a state slice. */
 export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   const roundEl = document.getElementById("round");
@@ -73,9 +81,12 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   }
 
   const nameOf = (id: string) => slice.players.find((p) => p.id === id)?.username || id;
+  const bottomId = slice.watching ? (slice.players[0]?.id ?? "") : slice.playerId;
   const currentPlayerEl = document.getElementById("currentPlayer");
   if (currentPlayerEl) {
-    if (slice.currentPlayer === slice.playerId) {
+    if (slice.watching) {
+      currentPlayerEl.textContent = nameOf(bottomId);
+    } else if (slice.currentPlayer === slice.playerId) {
       currentPlayerEl.textContent = t("game.currentPlayerYou");
     } else {
       currentPlayerEl.textContent = slice.currentPlayer
@@ -86,13 +97,13 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   const hintEl = document.getElementById("turnHint");
   if (hintEl) {
     const hint = turnHint(slice);
-    hintEl.textContent = hint ? t(hint) : "";
+    hintEl.textContent = slice.watching ? watchHint(slice, nameOf) : hint ? t(hint) : "";
   }
   const missedEl = document.getElementById("missedTurns");
-  if (missedEl) missedEl.textContent = slice.finished ? "" : missedTurnsText(slice.missedTurns, slice.maxMissedTurns);
+  if (missedEl) missedEl.textContent = slice.finished ? "" : slice.watching ? t("watch.badge") : missedTurnsText(slice.missedTurns, slice.maxMissedTurns);
   const myAvatar = document.getElementById("myAvatar");
   if (myAvatar) {
-    setAvatarPlayer(myAvatar, slice.playerId, nameOf(slice.playerId));
+    setAvatarPlayer(myAvatar, bottomId, nameOf(bottomId));
   }
 
   const trumpSuitEl = document.getElementById("trumpSuit");
@@ -176,7 +187,9 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   const giveUpBtn = document.querySelector<HTMLButtonElement>("#giveUpBtn");
   if (statusEl) {
     statusEl.className = "info-value";
-    if (slice.finished) {
+    if (slice.finished && slice.watching) {
+      statusEl.textContent = t("watch.over");
+    } else if (slice.finished) {
       const result = gameResult(slice.winner, slice.playerId);
       statusEl.textContent = t(RESULT_TEXT[result]);
       statusEl.classList.add(`status-${result}`);
@@ -232,6 +245,7 @@ export function hudSliceFromGameState(
     hasCardToThrowIn,
     missedTurns: gameState.missedTurns,
     maxMissedTurns: gameState.maxMissedTurns,
+    watching: gameState.watching,
     selectedCount: gameState.pendingAttacks?.length ?? 0,
   };
 }

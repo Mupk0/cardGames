@@ -3,8 +3,10 @@ import { t } from "../../i18n/i18n";
 import {
   canBeatAnyAttackCard,
   createCardElement,
+  createFaceDownCardElement,
   sortCards,
 } from "../cards";
+import { setText } from "../dom";
 import { makeCardDraggable } from "../dragDrop";
 import { showWarning } from "../notifications";
 import { playCard } from "../game";
@@ -22,6 +24,8 @@ export interface GameHandPatchSlice {
   canThrowIn: boolean;
   isMyAttackTurn: boolean;
   isMyDefendTurn: boolean;
+  /** Instead of the own hand: a player whose cards are not known */
+  watched: { name: string; size: number } | null;
 }
 
 /** Rebuild the local player's hand from a state slice. */
@@ -34,6 +38,12 @@ function rebuildHand(slice: GameHandPatchSlice): void {
   if (!handEl) return;
 
   handEl.innerHTML = "";
+  const { watched } = slice;
+  setText("hand-heading", watched ? t("watch.hand", { name: watched.name, n: watched.size }) : t("game.yourHandHeading"));
+  if (watched) {
+    layOutHand(handEl, Array.from({ length: watched.size }, createFaceDownCardElement));
+    return;
+  }
 
   if (slice.hand.length === 0) {
     const empty = document.createElement("div");

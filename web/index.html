@@ -53,6 +53,7 @@
                         <span id="onlineStat" class="hidden"><span data-i18n="lobby.online"></span> <strong id="onlineCount"></strong></span>
                     </div>
                     <button type="button" id="inviteBtn" class="btn" data-i18n="invite.create">Play with a friend</button>
+                    <button type="button" id="watchBtn" class="btn" data-i18n="watch.open">Watch games</button>
                     <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">Game history</button>
                     <button type="button" id="leaderboardBtn" class="btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">Leaderboard</button>
                     <button type="button" id="rulesBtn" class="btn" data-i18n="rules.open">Rules</button>
@@ -159,6 +160,7 @@
                 </div>
                 <div class="game-actions">
                     <button type="button" id="endTurnBtn" class="hidden btn btn--action" data-i18n="game.endTurnBtn">End Turn</button>
+                    <button type="button" id="stopWatchBtn" class="hidden btn btn--action" data-i18n="watch.stop">Leave</button>
                     <button type="button" id="pickUpBtn" class="hidden btn btn--action" data-i18n="game.pickUpBtn">Pick Up Cards</button>
                 </div>
             </div>
@@ -295,12 +297,24 @@
                 <h4 data-i18n="rules.time.title">Time</h4>
                 <p data-i18n="rules.time.text">The ring around the avatar shows the time left. When it runs out, the game moves for you: it plays the cards you have chosen or the lowest one, picks up the cards, or says “Done”. Three missed turns in a row lose the game.</p>
                 <h4 data-i18n="rules.rating.title">Rating</h4>
-                <p data-i18n="rules.rating.text">It grows when you win and falls when you lose. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link do not change it.</p>
+                <p data-i18n="rules.rating.text">It grows when you win and falls when you lose. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link do not change it. Other players may watch rated games, but they do not see the cards in the hands.</p>
                 <h4 data-i18n="rules.controls.title">How to play a card</h4>
                 <p data-i18n="rules.controls.text">Tap it or drag it to the table. To take a chosen card back before the turn ends, tap it on the table.</p>
                 <div class="dialog__actions">
                     <button type="button" id="rulesDoneBtn" class="btn btn--primary" data-i18n="rules.done">Got it</button>
                 </div>
+            </div>
+        </dialog>
+
+        <dialog class="dialog dialog--list" id="watchDialog" aria-labelledby="watch-heading">
+            <div class="dialog__body">
+                <div class="section-head">
+                    <h3 id="watch-heading" data-i18n="watch.heading">Games now</h3>
+                    <button type="button" id="watchCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
+                </div>
+                <ul id="watchRows" class="watch-list"></ul>
+                <p id="watchStatus" class="history-status" role="status"></p>
+                <button type="button" id="watchRefreshBtn" class="btn btn--history" data-i18n="watch.refresh">Refresh</button>
             </div>
         </dialog>
 

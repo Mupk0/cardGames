@@ -76,6 +76,11 @@ func (p *Postgres) FilterFinishedGames(ctx context.Context, gameIDs []string) ([
 	return p.db.FilterFinishedGames(ctx, gameIDs)
 }
 
+// ListRatedGames implements play.GameRepository.
+func (p *Postgres) ListRatedGames(ctx context.Context, limit int) ([]db.ActiveGame, error) {
+	return p.db.ListRatedGames(ctx, limit)
+}
+
 // LobbyUpsert implements lobby.LobbyRepository.
 func (p *Postgres) LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
 	return p.db.LobbyUpsert(ctx, playerID, ready)

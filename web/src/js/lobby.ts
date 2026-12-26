@@ -15,6 +15,7 @@ import { isConnected, sendMessage } from "./socket";
 import { batch, emptyGameState, setGame, setState, state } from "./state";
 import { startGameTimer, stopGameTimer } from "./timers";
 import { log } from "./utils";
+import { resumeWatching, watchFailed } from "./watch";
 import { connectWebSocket } from "./websocket";
 
 interface ActiveGameMessage {
@@ -64,7 +65,7 @@ export function handleActiveGame(data: ActiveGameMessage) {
     }
 
     const { open, finished } = state.gameState;
-    if (!finished) {
+    if (!finished && !resumeWatching()) {
         // If a game is still on the screen, it ended while there was no connection
         if (open) {
             stopGameTimer();
@@ -121,6 +122,7 @@ export function handleError(data: ServerError) {
         logout(true);
     }
     if (["invite_not_found", "invite_taken", "already_in_game"].includes(data.code ?? "")) endInvite();
+    if (data.code === "game_not_found" || data.code === "game_finished") watchFailed();
     if (data.code === "search_failed" && state.isSearchingForGame) {
         // The server is not looking for an opponent, so the player must not go on waiting
         resetSearch();

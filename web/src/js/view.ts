@@ -9,6 +9,7 @@ import { showInvite, showSearching } from "./lobbyView";
 import { renderRematch } from "./rematch";
 import { renderGame } from "./render";
 import { currentScreen, state } from "./state";
+import { closeWatchList } from "./watch";
 import { updateTurnSignal } from "./turnSignal";
 import { showPlayer, syncConnectionBadge } from "./ui";
 
@@ -43,6 +44,7 @@ function showScreen(): void {
     searchBtn.classList.toggle("hidden", screen === "game" || screen === "rejoin" || screen === "inviting");
   }
   setVisible("inviteBtn", screen === "lobby" || screen === "result");
+  setVisible("watchBtn", screen === "lobby" || screen === "result");
   showInvite(screen === "inviting" ? state.invite : null);
   renderRematch(screen === "lobby" || screen === "searching");
   setVisible("inviteNotice", !!state.openedInvite);
@@ -68,6 +70,7 @@ function closeOutdatedDialogs(): void {
   setDialogOpen("giveUpDialog", false);
   setDialogOpen("rulesDialog", false);
   if (gameId) {
+    closeWatchList();
     closeHistory();
     closeLeaderboard();
   }

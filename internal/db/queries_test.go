@@ -304,6 +304,7 @@ func TestGameLookupErrors(t *testing.T) {
 		`SELECT gp.game_id`:     func(d *DB) error { _, err := d.GetActiveGameForPlayer(ctx, uidA); return err },
 		`turn_start_time <=`:    func(d *DB) error { _, err := d.GetExpiredGames(ctx, time.Now()); return err },
 		`WHERE finished AND id`: func(d *DB) error { _, err := d.FilterFinishedGames(ctx, []string{"g"}); return err },
+		`AND g.rated`:           func(d *DB) error { _, err := d.ListRatedGames(ctx, 5); return err },
 		`SELECT count`:          func(d *DB) error { _, err := d.CountActiveGames(ctx); return err },
 	}
 	for query, lookup := range lookups {

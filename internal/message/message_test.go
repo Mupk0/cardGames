@@ -66,6 +66,15 @@ func TestValidateGetGameStateMessage(t *testing.T) {
 	}
 }
 
+func TestValidateWatchGame(t *testing.T) {
+	for _, m := range []Message{{"game_id": "ab"}, {}, {"game_id": ""}, {"game_id": "bad id"}, {"game_id": 5.0}} {
+		m["type"] = "watch_game"
+		if err, want := Validate(m), m["game_id"] == "ab"; (err == nil) != want {
+			t.Errorf("%v: %v", m, err)
+		}
+	}
+}
+
 func TestValidate_typeOnly(t *testing.T) {
 	if err := Validate(Message{"type": "end_turn"}); err != nil {
 		t.Fatal(err)

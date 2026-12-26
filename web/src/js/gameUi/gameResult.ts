@@ -18,6 +18,8 @@ interface GameResult {
   opponentName: string;
   ratingBefore: number | null;
   ratingAfter: number | null;
+  /** For a game of others: the name of the winner, and nothing about the rating */
+  watchedWinner?: string;
 }
 
 const TITLES = { draw: "game.statusDraw", lost: "game.statusYouLost", won: "game.statusYouWon" } as const;
@@ -31,6 +33,12 @@ const REASONS: Record<string, string> = {
   "lost.missed_turns": "game.result.lostMissedTurns",
   "draw.cards": "game.result.drawCards",
   "draw.missed_turns": "game.result.drawMissedTurns",
+};
+
+/** Where the usual text says "your opponent" */
+const WATCHED_REASONS: Record<string, string> = {
+  "won.give_up": "watch.gaveUp",
+  "won.missed_turns": "watch.missedTurns",
 };
 
 let shown: GameResult | null = null;
@@ -52,8 +60,19 @@ export function describeResult(
   };
 }
 
-export function resultReason({ outcome, reason, loserName }: Pick<GameResult, "outcome" | "reason" | "loserName">): string {
-  const key = REASONS[`${outcome}.${reason}`];
+/** The same from the side of the winner, who is not the player. */
+export function describeWatched(data: Pick<ServerGameStatePayload, "winner" | "players" | "finish_reason">): GameResult {
+  const winner = data.players?.find((p) => p.id !== data.winner);
+  const result = describeResult(data, winner?.id ?? "");
+  return { ...result, ratingBefore: null, ratingAfter: null, watchedWinner: winner?.username || t("unknownPlayer") };
+}
+
+function title({ outcome, watchedWinner }: GameResult): string {
+  return watchedWinner !== undefined && outcome !== "draw" ? t("watch.won", { name: watchedWinner }) : t(TITLES[outcome]);
+}
+
+export function resultReason({ outcome, reason, loserName, watchedWinner }: Pick<GameResult, "outcome" | "reason" | "loserName" | "watchedWinner">): string {
+  const key = (watchedWinner !== undefined && WATCHED_REASONS[`${outcome}.${reason}`]) || REASONS[`${outcome}.${reason}`];
   return key ? t(key, { name: loserName }) : "";
 }
 
@@ -71,8 +90,10 @@ function ratingChange(before: number, after: number): string {
 }
 
 export function showGameResult(data: ServerGameStatePayload): void {
-  shown = { ...describeResult(data, state.playerId), ratingBefore: lastRating, ratingAfter: null };
-  log(t("journal.gameFinished", { result: t(TITLES[shown.outcome]), reason: resultReason(shown) }));
+  shown = state.gameState.watching
+    ? describeWatched(data)
+    : { ...describeResult(data, state.playerId), ratingBefore: lastRating, ratingAfter: null };
+  log(t("journal.gameFinished", { result: title(shown), reason: resultReason(shown) }));
   renderGameResult();
   clearTimeout(timer);
   const delay = lastMoveMs(shown.reason === "cards");
@@ -86,7 +107,7 @@ function openResult(): void {
   const section = document.getElementById("gameSection");
   section?.classList.remove("game-ending");
   section?.classList.add("game-over");
-  if (shown?.outcome === "won") {
+  if (shown?.outcome === "won" && shown.watchedWinner === undefined) {
     salute();
     countRating();
   }
@@ -105,9 +126,9 @@ function countRating(): void {
 /** Also called when the language changes. */
 export function renderGameResult(): void {
   if (!shown) return;
-  setText("gameResultTitle", t(TITLES[shown.outcome]));
+  setText("gameResultTitle", title(shown));
   setText("gameResultReason", resultReason(shown));
-  setText("resultMe", initials(state.username ?? ""));
+  setText("resultMe", initials(shown.watchedWinner ?? state.username ?? ""));
   setText("resultOpponent", initials(shown.opponentName));
   const { ratingBefore: before, ratingAfter: after } = shown;
   setText("resultRating", after === null ? "" : String(after));
@@ -119,7 +140,7 @@ export function renderGameResult(): void {
 /** Remembers the player's rating, to show how the game has changed it. */
 export function noteRating(rating: number): void {
   lastRating = rating;
-  if (shown) {
+  if (shown && shown.watchedWinner === undefined) {
     const isNew = shown.ratingAfter !== rating;
     shown.ratingAfter = rating;
     renderGameResult();

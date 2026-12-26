@@ -29,6 +29,7 @@ import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
 import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
 import { refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
+import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
 import { renderView } from "./js/view";
 import { reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
 
@@ -42,6 +43,7 @@ setLocaleChangeHandler(() => {
   renderLobbyCards();
   renderHistory();
   renderLeaderboard();
+  renderWatchList();
   renderGameResult();
   resetSliceCache(); // the state is the same, but the texts are not
   renderView();
@@ -107,6 +109,13 @@ bindClick("inviteBtn", () => {
   closeMenu("userInfo");
   createInvite();
 });
+bindClick("watchBtn", () => {
+  closeMenu("userInfo");
+  openWatchList();
+});
+bindClick("watchCloseBtn", closeWatchList);
+bindClick("watchRefreshBtn", refreshWatchList);
+bindClick("stopWatchBtn", stopWatching);
 bindClick("cancelInviteBtn", cancelInvite);
 bindClick("copyInviteBtn", () => {
   void copyInvite();
@@ -186,6 +195,7 @@ window.addEventListener("load", () => {
   dealAuthFan();
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
+  bindDialog("watchDialog", closeWatchList);
   bindDialog("rulesDialog", () => {});
   setConnectionHandlers({
     onMessage: handleMessage,

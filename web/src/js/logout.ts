@@ -11,6 +11,7 @@ import { batch, emptyGameState, session, setState, state } from "./state";
 import { stopGameTimer } from "./timers";
 import { clearAccessTokenRefreshSchedule } from "./tokens";
 import { log } from "./utils";
+import { closeWatchList } from "./watch";
 
 /** Ends the session in this tab only (see signOut in ./auth for the logout button). */
 export function logout(isExpired = false) {
@@ -41,6 +42,7 @@ export function logout(isExpired = false) {
     stopGameTimer();
     closeHistory();
     closeLeaderboard();
+    closeWatchList();
     socket?.close();
     session.clear();
     log(t("journal.loggedOut"));

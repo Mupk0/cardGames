@@ -10,6 +10,14 @@ const game = (change: Partial<GameStateShape>): GameStateShape => ({
 });
 
 describe("moveNews", () => {
+  it("names both players to those who watch", () => {
+    const watched = { watching: true, players: [{ id: "a", username: "Ann" }, { id: "b", username: "Bob" }], attackerId: "a", defenderId: "b" };
+    const [before, attacked, beaten] = ["{}", '{"7H":""}', '{"7H":"QH"}'].map((table) => game({ ...watched, tableCards: JSON.parse(table) }));
+    expect(moveNews(before, attacked, "me")).toEqual(["Ann attacks: 7 of hearts"]);
+    expect(moveNews(attacked, beaten, "me")).toEqual(["Bob defends. Attack: 7 of hearts. Answer: queen of hearts"]);
+    expect(turnNews(before, game({ ...watched, finished: true, winner: "a" }), "me")).toEqual(["Bob wins!"]);
+  });
+
   it("names the trump suit of a new game", () => {
     expect(moveNews(emptyGameState(), game({ tableCards: { "7H": "" } }), "me")).toEqual(["Trump Suit: spades"]);
   });

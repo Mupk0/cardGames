@@ -886,6 +886,34 @@ button:disabled {
     color: var(--color-text-secondary);
     font-size: var(--font-sm);
 }
+/* Games to watch */
+.watch-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.watch-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    padding: var(--spacing-sm) 0;
+    border-bottom: 1px solid var(--color-bg-tertiary);
+}
+.watch-row__text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.watch-row__note {
+    display: block;
+    color: var(--color-text-secondary);
+    font-size: var(--font-sm);
+}
+.watch-row .btn {
+    flex: none;
+    margin: 0;
+}
+
 /* Best players */
 .leaderboard {
     width: 100%;

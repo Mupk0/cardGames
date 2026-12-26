@@ -95,6 +95,15 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.
 		return
 	}
 
+	msg := s.stateMessage(ctx, gameState, playerID, player.Hand)
+	if !gameState.Finished { // the in-memory state of a finished game is gone
+		msg.MissedTurns = s.inMemory(gameState.ID).missedTurnCount(playerID)
+	}
+	s.conns.Send(ctx, playerID, msg)
+}
+
+// stateMessage describes the game as the player may see it; playerID is "" for those who only watch.
+func (s *Service) stateMessage(ctx context.Context, gameState *db.GameModel, playerID string, hand []string) *GameStateMessage {
 	tableCards := gameState.TableCards
 	if gameState.Finished || tableCards == nil {
 		tableCards = map[string]string{}
@@ -116,13 +125,10 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.
 		})
 	}
 
-	msg := buildGameStateMessage(gameState.ID, player.Hand, gameState, tableCards, pendingAttacks, players)
+	msg := buildGameStateMessage(gameState.ID, hand, gameState, tableCards, pendingAttacks, players)
 	msg.Phase = visiblePhase(gameState, playerID).String()
 	msg.PendingCount = len(gameState.PendingAttacks)
 	msg.TurnTimeout = int(s.turnTimeout.Seconds())
 	msg.MaxMissedTurns = maxMissedTurns
-	if !gameState.Finished { // the in-memory state of a finished game is gone
-		msg.MissedTurns = s.inMemory(gameState.ID).missedTurnCount(playerID)
-	}
-	s.conns.Send(ctx, playerID, msg)
+	return msg
 }

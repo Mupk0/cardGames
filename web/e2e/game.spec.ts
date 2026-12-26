@@ -1246,3 +1246,63 @@ test("a new player can read the rules and is warned about missed turns", async (
   send(0);
   await expect(warning).toHaveText("");
 });
+
+test("a game can be watched without seeing the cards in the hands", async ({ browser }) => {
+  const [attacker, defender] = await byRole(await startGame(browser));
+  const names = [await attacker.locator("#currentUsername").textContent(), await defender.locator("#currentUsername").textContent()];
+  const watcher = await openClient(browser);
+  const received: { type: string; hand?: string[]; pending_attacks?: string[] }[] = [];
+  watcher.on("websocket", (ws) => ws.on("framereceived", (f) => received.push(JSON.parse(String(f.payload)))));
+  await register(watcher);
+
+  const open = async () => {
+    await choose(watcher, "watch");
+    const row = watcher.locator(".watch-row", { hasText: names[0]! });
+    await expect(row).toContainText(names[1]!);
+    await row.getByRole("button").click();
+    await expect(watcher.locator("#watchDialog")).toBeHidden();
+    await expect(watcher.locator("#hand .face-down")).toHaveCount(HAND_SIZE);
+  };
+  await open();
+  await expect(watcher.locator(".opponent-hand .face-down")).toHaveCount(HAND_SIZE);
+  await expect(watcher.locator("#missedTurns")).toHaveText("Watching");
+  await expect(watcher.locator("#turnHint")).toHaveText(`Choosing a card: ${names[0]}`);
+  await expect(watcher.locator("#gameMenu #giveUpBtn")).toHaveClass(/hidden/);
+
+  // The chosen card stays face down until the turn ends
+  const card = attacker.locator("#hand .draggable-card").first();
+  const code = await card.getAttribute("data-card");
+  await card.click();
+  await expect(watcher.locator(".board-card-area--pending .face-down")).toHaveCount(1);
+  await expect(watcher.locator("#hand .card, .opponent-hand .card")).toHaveCount(2 * HAND_SIZE - 1);
+  await attacker.locator("#endTurnBtn").click();
+  await expect(watcher.locator(`.table-card-pair [data-card="${code}"]`)).toBeVisible();
+  const states = received.filter((m) => m.type === "watch_state");
+  expect(states.length).toBeGreaterThan(2);
+  expect(states.flatMap((m) => [...(m.hand ?? []), ...(m.pending_attacks ?? [])])).toEqual([]);
+  expect(received.some((m) => m.type === "game_state")).toBe(false);
+
+  for (const [width, height] of [[568, 270], [667, 331], [320, 568], [375, 667], [1280, 720]]) {
+    await watcher.setViewportSize({ width, height });
+    await expect(watcher.locator("#stopWatchBtn")).toBeInViewport({ ratio: 1 });
+    const overflow = () =>
+      watcher.evaluate(() => [document.documentElement.scrollWidth - innerWidth, Math.max(0, document.documentElement.scrollHeight - innerHeight)]);
+    await expect.poll(overflow, `${width}x${height}`).toEqual([0, 0]);
+  }
+
+  await watcher.locator("#stopWatchBtn").click();
+  await expect(watcher.locator("#searchBtn")).toBeVisible();
+  await defender.locator("#pickUpBtn").click();
+  await expect(attacker.locator(".table-card-pair")).toHaveCount(0);
+
+  await choose(watcher, "watch");
+  await watcher.locator(".watch-row", { hasText: names[0]! }).getByRole("button").click();
+  await expect(watcher.locator("#stopWatchBtn")).toBeVisible();
+  await giveUp(attacker);
+  await expect(watcher.locator("#gameResultTitle")).toHaveText(`${names[1]} wins!`);
+  await expect(watcher.locator("#gameResultReason")).toHaveText(`${names[0]} gave up.`);
+  await expect(watcher.locator("#gameResultRating")).toBeHidden();
+  await expect(watcher.locator("#rematchBtn")).toBeHidden();
+  await watcher.locator("#closeResultBtn").click();
+  await expect(watcher.locator("#searchBtn")).toBeVisible();
+});

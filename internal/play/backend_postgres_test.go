@@ -83,3 +83,10 @@ func holdLock(t *testing.T, query string, args ...any) (release func()) {
 	}
 	return release
 }
+
+func makeUnrated(t *testing.T, gameID string) {
+	t.Helper()
+	if _, err := testDB.Conn().Exec(`UPDATE games SET rated = false WHERE id = $1`, gameID); err != nil {
+		t.Fatal(err)
+	}
+}

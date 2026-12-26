@@ -37,3 +37,12 @@ func blockFinishedQuery(t *testing.T) (release func()) {
 	t.Cleanup(release)
 	return release
 }
+
+func makeUnrated(t *testing.T, gameID string) {
+	t.Helper()
+	g := loadGame(t, gameID)
+	g.Unrated = true
+	if err := repo.SaveGame(t.Context(), g); err != nil {
+		t.Fatal(err)
+	}
+}

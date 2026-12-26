@@ -233,8 +233,29 @@ function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: num
   ).onfinish = () => ghost.remove();
 }
 
+export interface MotionGame {
+  gameId: string | null;
+  trumpSuit: string | null;
+  /** Both hands are face down then, and cards come from both */
+  watching?: boolean;
+  bottomId?: string;
+  attackerId?: string | null;
+  defenderId?: string | null;
+}
+
+/** The roles before the change: the last defence of a round swaps them at once. */
+let roles: Pick<MotionGame, "attackerId" | "defenderId"> = {};
+
+/** The end of the hand of the watched player at the bottom. */
+function bottomPlace(): Place | null {
+  const hand = document.querySelector<HTMLElement>("#hand");
+  const last = hand?.querySelector<HTMLElement>(".card:last-child");
+  if (last) return placeOf(last);
+  return hand && { ...placeOf(hand), width: 40 };
+}
+
 /** Call around the rebuilding of the table and the hand. */
-export function withCardMotion(game: { gameId: string | null; trumpSuit: string | null }, rebuild: () => void): void {
+export function withCardMotion(game: MotionGame, rebuild: () => void): void {
   const sameGame = game.gameId !== null && game.gameId === shownGameId;
   const before = canMove() && sameGame ? captureCards() : null;
   // The style is gone together with the element
@@ -247,7 +268,9 @@ export function withCardMotion(game: { gameId: string | null; trumpSuit: string 
   takenArriveAt = null;
 
   const after = captureCards();
-  if (after.hand.length > 0) shownGameId = game.gameId;
+  if (after.hand.length > 0 || game.watching) shownGameId = game.gameId;
+  const { attackerId, defenderId } = sameGame ? roles : game;
+  roles = { attackerId: game.attackerId, defenderId: game.defenderId };
   if (after.table.length + after.selected.length + after.hidden.length > 0) hideTrumpCall();
   if (!canMove() || (after.hand.length === 0 && !before)) return;
 
@@ -289,16 +312,19 @@ export function withCardMotion(game: { gameId: string | null; trumpSuit: string 
   });
   draw(after, plan.drawn);
   const opponent = opponentPlace();
-  if (opponent) moveOpponentCards(before, after, plan.played, opponent);
+  const bottom = game.watching ? bottomPlace() : null;
+  const attackerPlace = bottom && attackerId === game.bottomId ? bottom : opponent;
+  const defenderPlace = bottom && defenderId === game.bottomId ? bottom : opponent;
+  if (attackerPlace && defenderPlace) moveOpponentCards(before, after, plan.played, attackerPlace, defenderPlace, attackerPlace === opponent);
 
   const pile = document.querySelector<HTMLElement>("#tableCards .discard")!;
   const pileCard = pile.querySelector<HTMLElement>(".card:last-child");
   const gone = [...plan.discarded, ...plan.taken];
   gone.forEach((card, i) => {
     const from = before.places.get(card)!;
-    const toOpponent = plan.taken.length > 0 && opponent;
+    const toOpponent = plan.taken.length > 0 && defenderPlace;
     const to = toOpponent
-      ? opponent
+      ? defenderPlace
       : { ...placeOf(pile), width: pileCard?.offsetWidth ?? from.width };
     leave(before.elements.get(card)!, tilts.get(card)!, from, to, i * STEP_MS, !toOpponent);
   });
@@ -308,29 +334,29 @@ export function withCardMotion(game: { gameId: string | null; trumpSuit: string 
       .slice(pileBefore)
       .forEach((el, i) => el.animate({ opacity: [0, 1] }, { duration: 100, delay: FLIGHT_MS * 0.8 + i * STEP_MS, fill: "backwards" }));
   }
-  if (plan.taken.length > 0) takenArriveAt = FLIGHT_MS * 0.8;
+  if (plan.taken.length > 0 && defenderPlace === opponent) takenArriveAt = FLIGHT_MS * 0.8;
 }
 
 /** The opponent selects cards for the attack face down, then shows them; or beats a card with an open one. */
-function moveOpponentCards(before: Snapshot, after: Snapshot, played: string[], opponent: Place): void {
+function moveOpponentCards(before: Snapshot, after: Snapshot, played: string[], attacker: Place, defender: Place, attackerOnTop: boolean): void {
   const now = performance.now();
   const key = (i: number) => `hidden-${i}`;
   const known = before.hidden.length;
   resumeFlights(new Map(after.hidden.slice(0, known).map(({ el }, i) => [key(i), el])));
   after.hidden.slice(known).forEach(({ el }, i) =>
-    fly(key(known + i), el, { from: opponent, startAt: now + i * STEP_MS, faceDown: false })
+    fly(key(known + i), el, { from: attacker, startAt: now + i * STEP_MS, faceDown: false })
   );
   played.forEach((card, i) =>
     fly(card, after.elements.get(card)!, {
-      from: before.hidden[i]?.place ?? opponent,
+      from: before.hidden[i]?.place ?? (after.elements.get(card)!.matches(".defend-card-overlay") ? defender : attacker),
       startAt: now + i * STEP_MS,
       faceDown: true,
     })
   );
   // Selected cards taken back. It is not known which ones: the last ones go
   const takenBack = played.length > 0 ? [] : before.hidden.slice(after.hidden.length);
-  takenBack.forEach(({ el, place }, i) => leave(el, "", place, opponent, i * STEP_MS, false));
-  if (takenBack.length > 0) takenArriveAt = FLIGHT_MS * 0.8;
+  takenBack.forEach(({ el, place }, i) => leave(el, "", place, attacker, i * STEP_MS, false));
+  if (takenBack.length > 0 && attackerOnTop) takenArriveAt = FLIGHT_MS * 0.8;
 }
 
 /** The trump card is turned up after the deal, also if the table is rebuilt meanwhile. */

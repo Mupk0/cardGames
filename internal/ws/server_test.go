@@ -393,3 +393,46 @@ func TestCompression(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchAGame(t *testing.T) {
+	repo := storetest.NewMemory()
+	_, url := startServer(t, testConfig, repo)
+	players := map[string]*websocket.Conn{}
+	for range 2 {
+		id := repo.AddUser(1500)
+		players[id] = dial(t, url, id)
+		send(t, players[id], `{"type":"set_ready","ready":true}`)
+	}
+	var state play.GameStateMessage
+	for _, c := range players {
+		state = nextGame(t, c)
+	}
+
+	id := repo.AddUser(1500)
+	watcher := dial(t, url, id)
+	watched := func(c *websocket.Conn) {
+		t.Helper()
+		readUntil(t, c, "watch_state", func(m lobbyMessage) bool { return m.Type == "watch_state" && m.GameID == state.GameID })
+	}
+	send(t, watcher, `{"type":"list_games"}`)
+	readUntil(t, watcher, "games", func(m lobbyMessage) bool { return m.Type == "games" })
+	send(t, watcher, `{"type":"watch_game","game_id":"`+state.GameID+`"}`)
+	watched(watcher)
+	send(t, watcher, `{"type":"play_card","card":"AS"}`)
+	readUntil(t, watcher, "refusal of a move", func(m lobbyMessage) bool { return m.Type == "error" })
+
+	// A new connection does not go on with it by itself: the page may have been opened anew
+	again := dial(t, url, id)
+	waitLobby(t, again, 3, 0)
+	send(t, players[state.AttackerID], `{"type":"give_up"}`)
+	_ = again.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	for {
+		_, raw, err := again.ReadMessage()
+		if err != nil {
+			break
+		}
+		if strings.Contains(string(raw), "watch_state") {
+			t.Fatalf("message = %s", raw)
+		}
+	}
+}

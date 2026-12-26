@@ -20,6 +20,9 @@ export const CLIENT_MESSAGE_TYPES = {
   LEAVE_LOBBY: "leave_lobby",
   GET_USER_INFO: "get_user_info",
   GET_ACTIVE_GAME: "get_active_game",
+  LIST_GAMES: "list_games",
+  WATCH_GAME: "watch_game",
+  STOP_WATCHING: "stop_watching",
 } as const;
 
 export const SERVER_MESSAGE_TYPES = {
@@ -33,6 +36,8 @@ export const SERVER_MESSAGE_TYPES = {
   ERROR: "error",
   USER_INFO: "user_info",
   ACTIVE_GAME: "active_game",
+  GAMES: "games",
+  WATCH_STATE: "watch_state",
 } as const;
 
 /** Outgoing JSON messages (current wire format). */
@@ -57,4 +62,7 @@ export type ClientJSONMessage =
   | { type: typeof CLIENT_MESSAGE_TYPES.DECLINE_REMATCH }
   | { type: typeof CLIENT_MESSAGE_TYPES.LEAVE_LOBBY }
   | { type: typeof CLIENT_MESSAGE_TYPES.GET_USER_INFO }
-  | { type: typeof CLIENT_MESSAGE_TYPES.GET_ACTIVE_GAME };
+  | { type: typeof CLIENT_MESSAGE_TYPES.GET_ACTIVE_GAME }
+  | { type: typeof CLIENT_MESSAGE_TYPES.LIST_GAMES }
+  | { type: typeof CLIENT_MESSAGE_TYPES.WATCH_GAME; game_id: string }
+  | { type: typeof CLIENT_MESSAGE_TYPES.STOP_WATCHING };

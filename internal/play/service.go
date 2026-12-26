@@ -27,6 +27,8 @@ type GameRepository interface {
 	GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error)
 	// FilterFinishedGames returns those of the given games that are finished.
 	FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error)
+	// ListRatedGames returns unfinished rated games, those of the strongest players first.
+	ListRatedGames(ctx context.Context, limit int) ([]db.ActiveGame, error)
 }
 
 // Players provides information about players.
@@ -70,6 +72,11 @@ type Service struct {
 		// may have ended in another process, so check the loaded game before using it.
 		gameOf map[string]string
 	}
+	// watchers holds the games that players watch by player ID
+	watchers struct {
+		sync.Mutex
+		gameOf map[string]string
+	}
 	// locks holds one mutex per game that is being used right now
 	locks struct {
 		sync.Mutex
@@ -95,6 +102,7 @@ func New(cfg Config) *Service {
 	}
 	s.states.byID = make(map[string]*GameState)
 	s.states.gameOf = make(map[string]string)
+	s.watchers.gameOf = make(map[string]string)
 	s.locks.byID = make(map[string]*gameLock)
 	return s
 }
@@ -135,6 +143,7 @@ func (s *Service) AnnounceNewGame(ctx context.Context, gameID string) {
 		if ctx.Err() != nil {
 			return
 		}
+		s.StopWatching(p.ID)
 		if !s.conns.IsConnected(p.ID) {
 			util.LogDebugContext(ctx, "Player not connected, skipping notification", "player_id", p.ID, "game_id", gameID)
 			continue

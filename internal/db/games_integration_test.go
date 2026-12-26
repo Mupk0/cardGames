@@ -124,6 +124,36 @@ func TestGameLookups(t *testing.T) {
 	}
 }
 
+func TestListRatedGames(t *testing.T) {
+	g, finished, friendly := storedGame(t), storedGame(t), storedGame(t)
+	finished.Finished = true
+	if err := testDB.SaveGame(t.Context(), finished); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testDB.Conn().Exec(`UPDATE games SET rated = false WHERE id = $1`, friendly.ID); err != nil {
+		t.Fatal(err)
+	}
+	games, err := testDB.ListRatedGames(t.Context(), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, listed := range games {
+		if listed.ID == finished.ID || listed.ID == friendly.ID {
+			t.Errorf("listed: %+v", listed)
+		}
+		if listed.ID == g.ID {
+			found = true
+			if len(listed.Players) != 2 || listed.Players[0].Username == "" || listed.Players[0].Rating == 0 || listed.DeckSize != len(g.Deck) {
+				t.Errorf("game = %+v", listed)
+			}
+		}
+	}
+	if !found {
+		t.Error("the game is not listed")
+	}
+}
+
 // The query changes all games, also those of other tests, so it is rolled back.
 func TestRestartTurnsQuery(t *testing.T) {
 	expired, future, finished := storedGame(t), storedGame(t), storedGame(t)

@@ -228,6 +228,31 @@ func (m *Memory) GetExpiredGames(_ context.Context, startedBefore time.Time) ([]
 	return ids, nil
 }
 
+// ListRatedGames implements play.GameRepository.
+func (m *Memory) ListRatedGames(_ context.Context, limit int) ([]db.ActiveGame, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var games []db.ActiveGame
+	total := func(g db.ActiveGame) (sum int) {
+		for _, p := range g.Players {
+			sum += p.Rating
+		}
+		return sum
+	}
+	for id, g := range m.games {
+		if g.Finished || g.Unrated {
+			continue
+		}
+		active := db.ActiveGame{ID: id, StartTime: g.StartTime, DeckSize: len(g.Deck)}
+		for _, p := range g.Players {
+			active.Players = append(active.Players, db.ActivePlayer{Username: m.users[p.ID].Username, Rating: m.users[p.ID].Rating})
+		}
+		games = append(games, active)
+	}
+	slices.SortFunc(games, func(a, b db.ActiveGame) int { return total(b) - total(a) })
+	return games[:min(limit, len(games))], nil
+}
+
 // FilterFinishedGames implements play.GameRepository.
 func (m *Memory) FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error) {
 	m.mu.Lock()

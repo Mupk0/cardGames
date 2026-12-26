@@ -8,6 +8,7 @@ import { handleInvite, handleInviteClosed } from "./invite";
 import { handleActiveGame, handleError, handleNewGame, handleUserInfo } from "./lobby";
 import { handleRematch } from "./rematch";
 import { setState } from "./state";
+import { handleGames, handleWatchState, type ListedGame } from "./watch";
 
 export interface ServerMessage {
   type: string;
@@ -37,6 +38,12 @@ export function handleMessage(data: ServerMessage): void {
     case SERVER_MESSAGE_TYPES.GAME_STATE:
       // Full game_state payload from server (see docs/websocket_messages.md).
       void updateGameState(data as ServerGameStatePayload);
+      break;
+    case SERVER_MESSAGE_TYPES.GAMES:
+      handleGames(data as { games?: ListedGame[] });
+      break;
+    case SERVER_MESSAGE_TYPES.WATCH_STATE:
+      handleWatchState(data as ServerGameStatePayload);
       break;
     case SERVER_MESSAGE_TYPES.TURN_MISSED:
       handleTurnMissed(data as TurnMissedMessage);

@@ -98,9 +98,10 @@ func (s *Service) saveMove(ctx context.Context, gameState *db.GameModel, st *gam
 	return false, s.repo.SaveGame(ctx, gameState)
 }
 
-// broadcastState is sendState for all players of the game.
+// broadcastState is sendState for all players of the game, and for those who watch it.
 func (s *Service) broadcastState(ctx context.Context, gameState *db.GameModel) {
 	for _, p := range gameState.Players {
 		s.sendState(ctx, p.ID, gameState)
 	}
+	s.sendToWatchers(ctx, gameState)
 }

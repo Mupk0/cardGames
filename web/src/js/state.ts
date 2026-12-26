@@ -5,6 +5,8 @@ import type { CardCode, GamePlayer, LastDefendedPair, TableCards } from "../game
 export interface GameStateShape {
   /** The table is on the screen. Otherwise `gameId` is a game that the player can return to */
   open: boolean;
+  /** The game of other players: the player only looks on */
+  watching: boolean;
   gameId: string | null;
   hand: CardCode[];
   round: number;
@@ -61,6 +63,7 @@ export interface AppStateShape {
 export function emptyGameState(): GameStateShape {
   return {
     open: false,
+    watching: false,
     gameId: null,
     hand: [],
     round: 0,
@@ -153,6 +156,11 @@ export function setGame(change: Partial<GameStateShape>): void {
 /** For tests. */
 export function resetState(): void {
   setState(emptyState());
+}
+
+/** Whose place is at the bottom of the screen: the player, or one of those who are watched. */
+export function bottomPlayerId({ playerId, gameState }: ReadonlyState): string {
+  return gameState.watching ? (gameState.players[0]?.id ?? "") : playerId;
 }
 
 export type Screen = "auth" | "lobby" | "searching" | "inviting" | "rejoin" | "game" | "result";

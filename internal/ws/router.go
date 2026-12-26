@@ -44,6 +44,12 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 		s.games.GiveUp(ctx, playerID)
 	case "get_game_state":
 		s.games.RequestState(ctx, playerID, m.String("game_id"))
+	case "list_games":
+		s.games.ListGames(ctx, playerID)
+	case "watch_game":
+		s.games.Watch(ctx, playerID, m.String("game_id"))
+	case "stop_watching":
+		s.games.StopWatching(playerID)
 	case "get_active_game":
 		s.games.SendActiveGame(ctx, playerID)
 	case "get_user_info":

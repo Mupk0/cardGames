@@ -97,6 +97,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 	socket.SetReadLimit(s.cfg.MaxMessageSize)
 
+	s.games.StopWatching(playerID) // on an older connection
 	// Send the state before serving messages. new_game is not sent, because the game is not new and
 	// game_state is enough for the client to restore it.
 	if s.games.Resume(ctx, playerID) {
@@ -274,6 +275,7 @@ func (s *Server) cleanupConnection(playerID string, connID int64) {
 	if s.tasks.IsClosed() {
 		return
 	}
+	s.games.StopWatching(playerID)
 	s.lobby.Drop(context.Background(), playerID)
 }
 

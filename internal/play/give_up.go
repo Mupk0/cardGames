@@ -51,6 +51,7 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) {
 		return
 	}
 
+	s.sendToWatchers(ctx, gameState)
 	// Broadcast to all players with delay to ensure message delivery
 	for _, p := range gameState.Players {
 		// Check for context cancellation
