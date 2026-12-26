@@ -43,6 +43,9 @@ Thumbs.db
 # Logs
 *.log
 
+# Pictures of the interface (make screenshots)
+/screenshots/
+
 # Frontend (Vite)
 web/node_modules/
 web/dist/

@@ -1,4 +1,4 @@
-.PHONY: test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: screenshots test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -75,6 +75,11 @@ test-integration: ## Integration tests with -tags integration and the race detec
 
 test-e2e: web-build ## Browser tests (needs DATABASE_URL with migrations; once: cd web && npx playwright install chromium webkit)
 	@cd web && DATABASE_URL="$(DATABASE_URL)" npm run test:e2e
+
+DEVICES ?=
+
+screenshots: web-build ## Pictures of all screens in screenshots/ (DATABASE_URL: any database, it is not changed; DEVICES=mobile for one kind)
+	@cd web && DATABASE_URL="$(DATABASE_URL)" node scripts/screenshots.mjs $(DEVICES)
 
 LOAD_ARGS ?= -players 40 -duration 30s
 

@@ -13,5 +13,10 @@ export default tseslint.config(
       sourceType: "module",
       globals: { ...globals.browser },
     },
+  },
+  {
+    files: ["scripts/**/*.mjs"],
+    // The functions given to the page run in the browser
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   }
 );
