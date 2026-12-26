@@ -42,7 +42,7 @@ function showScreen(): void {
     searchBtn.classList.toggle("search-btn--default", !searching);
     searchBtn.classList.toggle("hidden", screen === "game" || screen === "rejoin" || screen === "inviting");
   }
-  setVisible("inviteBtn", screen === "lobby");
+  setVisible("inviteBtn", screen === "lobby" || screen === "result");
   showInvite(screen === "inviting" ? state.invite : null);
   renderRematch(screen === "lobby" || screen === "searching");
   setVisible("inviteNotice", !!state.openedInvite);

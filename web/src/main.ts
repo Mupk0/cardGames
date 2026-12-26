@@ -23,7 +23,7 @@ import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
 import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { handleMessage } from "./js/messages";
-import { closeResult, declineRematch, offerRematch } from "./js/rematch";
+import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
 import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
@@ -100,8 +100,10 @@ bindClick("searchBtn", () => {
 });
 bindClick("rematchBtn", offerRematch);
 bindClick("acceptRematchBtn", offerRematch);
-bindClick("declineRematchBtn", declineRematch);
-bindClick("inviteBtn", createInvite);
+bindClick("inviteBtn", () => {
+  closeMenu("userInfo");
+  createInvite();
+});
 bindClick("cancelInviteBtn", cancelInvite);
 bindClick("copyInviteBtn", () => {
   void copyInvite();
@@ -113,9 +115,10 @@ bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
   closeMenu("gameMenu");
 });
-for (const id of ["lobbyRulesBtn", "gameRulesBtn"]) {
+for (const id of ["rulesBtn", "gameRulesBtn"]) {
   bindClick(id, () => {
-    closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
+    // First, so that the dialog returns the focus to the menu button
+    closeMenu(id === "rulesBtn" ? "userInfo" : "gameMenu");
     setDialogOpen("rulesDialog", true);
   });
 }

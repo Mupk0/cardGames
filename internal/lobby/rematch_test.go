@@ -126,3 +126,20 @@ func TestRematchOfferEndsWhenOpponentIsMatched(t *testing.T) {
 		t.wantInvites("the opponent plays", t.host+" rematch closed")
 	})
 }
+
+func TestRematchOfferExpires(t *testing.T) {
+	testInvites(t, func(t *inviteTest) {
+		ctx := t.Context()
+		t.play(t.host, t.guest, true)
+		t.s.OfferRematch(ctx, t.host)
+		t.s.DeclineRematch(ctx, t.host)
+		time.Sleep(rematchAnswerTime / 2)
+		t.s.OfferRematch(ctx, t.host)
+		t.r.newInvites()
+		time.Sleep(rematchAnswerTime * 3 / 4) // the time of the first offer does not end the second one
+		t.wantInvites("there is still time")
+		time.Sleep(rematchAnswerTime / 2)
+		t.wantInvites("no answer", t.host+" rematch closed", t.guest+" rematch expired")
+		t.wantGames("nobody has agreed", 0)
+	})
+}

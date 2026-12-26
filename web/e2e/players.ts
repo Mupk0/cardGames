@@ -54,7 +54,7 @@ export async function byRole(pages: [Page, Page]): Promise<[Page, Page]> {
 }
 
 /** Chooses an item of the player's menu. */
-export async function choose(page: Page, item: "history" | "leaderboard" | "logout"): Promise<void> {
+export async function choose(page: Page, item: "history" | "invite" | "leaderboard" | "logout" | "rules"): Promise<void> {
   await page.locator("#userInfo summary").click();
   await page.locator(`#${item}Btn`).click();
 }

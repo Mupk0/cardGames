@@ -29,7 +29,7 @@ export function handleMessage(data: ServerMessage): void {
       handleInviteClosed();
       break;
     case SERVER_MESSAGE_TYPES.REMATCH:
-      handleRematch(data as { status?: string });
+      handleRematch(data as { status?: string; seconds?: number });
       break;
     case SERVER_MESSAGE_TYPES.NEW_GAME:
       handleNewGame(data.game_id as string);

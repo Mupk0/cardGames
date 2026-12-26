@@ -195,7 +195,7 @@ async function inviteLink(host: Page): Promise<string> {
 test("a friend opens a link, registers and gets into the game", async ({ browser }) => {
   const host = await openClient(browser);
   await register(host);
-  await host.locator("#inviteBtn").click();
+  await choose(host, "invite");
   const link = await inviteLink(host);
   await expect(host.locator("#searchBtn")).toBeHidden();
   // The link works after the host has reloaded the page
@@ -223,7 +223,7 @@ test("a friend opens a link, registers and gets into the game", async ({ browser
 test("a guest waits for a host who is away, and sees that the invite is cancelled", async ({ browser }) => {
   const host = await openClient(browser);
   await register(host);
-  await host.locator("#inviteBtn").click();
+  await choose(host, "invite");
   const link = await inviteLink(host);
   await host.goto("about:blank");
 
@@ -268,6 +268,30 @@ test("a rematch starts when both want it, and the second win brings less", async
   await loser.locator("#playAgainBtn").click();
   await expect(winner.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
   await expect(winner.locator("#rematchBtn")).toBeDisabled();
+});
+
+test("an offer of a rematch is refused if nobody accepts it in time", async ({ browser }) => {
+  const [loser, winner] = await startGame(browser);
+  await giveUp(loser);
+  await loser.locator("#rematchBtn").click();
+  const accept = winner.locator("#rematchBtn");
+  await expect(accept).toHaveText("Accept the rematch");
+  const colour = () => accept.evaluate((e) => parseFloat(getComputedStyle(e).backgroundSize));
+  await expect.poll(colour).toBeLessThan(70); // it runs out
+  // The time goes on in the lobby
+  await winner.locator("#closeResultBtn").click();
+  const inLobby = winner.locator("#acceptRematchBtn");
+  await expect(inLobby).toBeVisible();
+  expect(await inLobby.evaluate((e) => parseFloat(getComputedStyle(e).backgroundSize))).toBeLessThan(70);
+  await expect(winner.locator("#rematchNotice")).toBeHidden({ timeout: 6000 });
+  await expect(loser.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
+
+  // The rest is in the menu
+  await expect(winner.locator("#searchBtn")).toHaveText("New game");
+  await expect(winner.locator("#userRating")).toBeHidden();
+  await winner.locator("#userInfo summary").click();
+  await expect(winner.locator("#userRating")).toHaveText("1524");
+  await expect(winner.locator("#inviteBtn")).toBeVisible();
 });
 
 test("attack, defend by dragging and give up", async ({ browser }) => {
@@ -685,12 +709,15 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await page.reload();
   await register(page, "a_long_");
   await fits("lobby");
+  await page.locator("#userInfo summary").click();
+  await fits("menu");
+  await page.locator("#userInfo summary").click();
   const search = page.locator("#searchBtn");
   await search.click();
   await expect(search).toHaveClass(/search-btn--cancel/);
   await fits("search");
   await search.click();
-  await page.locator("#inviteBtn").click();
+  await choose(page, "invite");
   await expect(page.locator("#inviteLink")).toBeVisible();
   await fits("invite");
   await page.locator("#cancelInviteBtn").click();
@@ -1103,7 +1130,7 @@ test("a new player can read the rules and is warned about missed turns", async (
   const page = await openClient(browser);
   await register(page);
   const rules = page.locator("#rulesDialog");
-  await page.locator("#lobbyRulesBtn").click();
+  await choose(page, "rules");
   await expect(rules).toBeVisible();
   await expect(rules).toContainText("36 cards");
   await page.locator("#rulesDoneBtn").click();
@@ -1129,7 +1156,7 @@ test("a new player can read the rules and is warned about missed turns", async (
   await page.reload();
 
   // The rules do not cover a game that has just begun
-  await page.locator("#lobbyRulesBtn").click();
+  await choose(page, "rules");
   await expect(rules).toBeVisible();
   await expect.poll(() => !!socket).toBe(true);
   send(1);

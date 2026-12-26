@@ -2,7 +2,6 @@
 // Handles lobby management, game search, and user statistics
 
 import { t } from "../i18n/i18n";
-import { setText } from "./dom";
 import { hideBeatenCards } from "./gameUi/beatenCards";
 import { expectDeal } from "./gameUi/cardMotion";
 import { dismissGameResult, noteRating } from "./gameUi/gameResult";
@@ -99,9 +98,6 @@ export function handleUserInfo(data: UserInfoMessage) {
             if (ratingEl) {
                 ratingEl.textContent = `${ratingVal}`;
             }
-            setText("lobbyWins", `${wins}`);
-            setText("lobbyLosses", `${losses}`);
-            setText("lobbyRating", `${ratingVal}`);
             noteRating(ratingVal);
             log(t("journal.stats", { wins, losses, rating: ratingVal }));
         }

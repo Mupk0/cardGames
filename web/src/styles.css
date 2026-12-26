@@ -1366,9 +1366,6 @@ button:disabled {
         animation: none;
     }
 }
-#lobbyRulesBtn {
-    margin: 0;
-}
 .lobby__title {
     font-size: var(--font-2xl);
     font-weight: bold;
@@ -1380,23 +1377,14 @@ button:disabled {
 }
 .lobby:not(.lobby--searching, .lobby--inviting) .lobby-backs,
 .lobby:not(.lobby--searching) .lobby__waiting,
-.lobby--searching :is(.lobby-fan, .lobby__stats) {
+.lobby--searching .lobby-fan {
     display: none;
 }
-.lobby--inviting :is(.lobby-fan, .lobby__stats, #searchStatus) {
+.lobby--inviting :is(.lobby-fan, #searchStatus) {
     display: none;
 }
 .lobby--inviting .lobby-backs {
     display: flex;
-}
-.lobby__actions {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-md);
-    align-items: center;
-}
-#inviteBtn {
-    margin: 0;
 }
 .invite {
     display: grid;
@@ -1434,6 +1422,11 @@ button:disabled {
 .rematch-notice .btn {
     margin: 0;
 }
+/* The time to accept runs out from right to left, see showTimeLeft */
+.btn.btn--countdown,
+.btn.btn--countdown:hover {
+    background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 100% 100% #b08d4a;
+}
 .invite-notice {
     margin: 0 0 var(--spacing-md);
     font-weight: bold;
@@ -1460,24 +1453,6 @@ button:disabled {
 .btn--outline:hover,
 #searchBtn.search-btn--cancel:hover {
     background: rgba(255, 255, 255, 0.1);
-}
-.lobby__stats {
-    display: flex;
-    gap: 40px;
-    margin: var(--spacing-sm) 0 0;
-}
-.lobby__stats > div {
-    display: flex;
-    flex-direction: column-reverse;
-}
-.lobby__stats dt {
-    color: var(--color-text-secondary);
-    font-size: var(--font-sm);
-}
-.lobby__stats dd {
-    margin: 0;
-    font-size: var(--font-2xl);
-    font-weight: bold;
 }
 /* Nothing to offer during a game; its result has a button of its own */
 .lobby:has(#searchBtn.hidden):has(#activeGameNotice.hidden):has(#invitePanel.hidden),
@@ -1613,10 +1588,31 @@ button:disabled {
         margin-top: 2px;
     }
     .lobby {
-        --card-height: clamp(40px, calc(100dvh - 268px), 100px);
+        --card-height: clamp(40px, calc(100dvh - 225px), 110px);
         --card-width: calc(var(--card-height) * 0.7);
         gap: clamp(6px, calc((100dvh - 250px) / 10), 14px);
         padding: 6px var(--spacing-sm);
+    }
+    .lobby--inviting {
+        --card-height: clamp(40px, calc(100dvh - 268px), 100px);
+    }
+    .player-menu .menu__items {
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        width: min(380px, 100vw - 24px);
+        max-height: calc(100dvh - 52px);
+        overflow-y: auto;
+    }
+    .player-menu__title,
+    .user-stats {
+        grid-column: 1 / -1;
+    }
+    .user-stats {
+        grid-auto-flow: column;
+    }
+    .user-stats > span {
+        justify-content: center;
+        gap: var(--spacing-xs);
     }
     .lobby-fan,
     .lobby-backs {
@@ -1626,27 +1622,15 @@ button:disabled {
     .lobby #searchBtn {
         padding-block: 10px;
     }
-    .lobby__actions {
-        flex-direction: row;
-    }
     /* The offer takes the place of the cards */
     .lobby:has(#rematchNotice:not(.hidden)) :is(.lobby-fan, .lobby-backs) {
         display: none;
-    }
-    /* The text is beside the button in the corner, the buttons are below it */
-    .rematch-notice {
-        row-gap: 6px;
-    }
-    .rematch-notice strong {
-        flex-basis: 100%;
-        text-align: center;
     }
     .rematch-notice .btn {
         padding-block: 6px;
     }
     .invite {
         gap: 8px;
-        padding-top: 12px; /* the text starts below the button in the corner */
     }
     .invite__row {
         flex-wrap: nowrap;
@@ -1658,32 +1642,12 @@ button:disabled {
         margin-bottom: 4px;
         font-size: var(--font-sm);
     }
-    /* In the corner: there is no room below */
-    .lobby {
-        position: relative;
-    }
-    #lobbyRulesBtn {
-        position: absolute;
-        top: 10px;
-        right: 10px;
-        padding: 6px 12px;
-        font-size: var(--font-sm);
-    }
-    .lobby:has(#activeGameNotice:not(.hidden)) #lobbyRulesBtn {
-        display: none;
-    }
     .lobby__title {
         font-size: var(--font-lg);
     }
     .lobby__time {
         margin: 0;
         font-size: var(--font-md);
-    }
-    .lobby__stats {
-        margin: 0;
-    }
-    .lobby__stats dd {
-        font-size: var(--font-lg);
     }
     .active-game-notice__row {
         flex-wrap: nowrap;
@@ -1693,11 +1657,10 @@ button:disabled {
         margin: 0;
         padding: var(--spacing-sm);
     }
-    .lobby__stats,
     .active-game-notice__desc {
         line-height: 1.2;
     }
-    .lobby:has(#activeGameNotice:not(.hidden)) :is(.lobby__stats, .lobby-fan) {
+    .lobby:has(#activeGameNotice:not(.hidden)) .lobby-fan {
         display: none;
     }
 }

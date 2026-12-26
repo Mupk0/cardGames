@@ -12,6 +12,9 @@ import (
 // rematchTime is how long after a game its players can agree on another one.
 const rematchTime = 10 * time.Minute
 
+// rematchAnswerTime is how long the opponent can accept an offer. Then it is refused for them.
+const rematchAnswerTime = 5 * time.Second
+
 // rematch is an offer to play once more. Offers are kept in memory only: they end with the connection.
 type rematch struct {
 	from, to string
@@ -23,11 +26,14 @@ const (
 	rematchOffered  = "offered"  // the player waits for an answer
 	rematchReceived = "received" // the opponent waits for an answer
 	rematchClosed   = "closed"   // the opponent has refused, or can no longer play
+	rematchExpired  = "expired"  // the player has not accepted the offer in time
 )
 
 type rematchMessage struct {
 	Type   string `json:"type"`
 	Status string `json:"status"`
+	// Seconds left to accept the offer, only for rematchReceived
+	Seconds int `json:"seconds,omitempty"`
 }
 
 func (s *Service) sendRematch(ctx context.Context, playerID, status string) {
@@ -69,9 +75,24 @@ func (s *Service) OfferRematch(ctx context.Context, playerID string) {
 		s.refuseRematch(ctx, playerID)
 		return
 	}
-	s.rematches = append(s.rematches, &rematch{from: playerID, to: opponentID, rated: rated})
+	offer = &rematch{from: playerID, to: opponentID, rated: rated}
+	s.rematches = append(s.rematches, offer)
 	s.sendRematch(ctx, playerID, rematchOffered)
-	s.sendRematch(ctx, opponentID, rematchReceived)
+	s.conns.Send(ctx, opponentID, rematchMessage{Type: "rematch", Status: rematchReceived, Seconds: int(rematchAnswerTime / time.Second)})
+	time.AfterFunc(rematchAnswerTime, func() { s.expireRematch(offer) })
+}
+
+// expireRematch refuses an offer that has not been accepted in time. The offer may be over already.
+func (s *Service) expireRematch(offer *rematch) {
+	s.invitesMutex.Lock()
+	defer s.invitesMutex.Unlock()
+	if !slices.Contains(s.rematches, offer) {
+		return
+	}
+	s.removeRematch(offer)
+	ctx := s.tasks.Context()
+	s.sendRematch(ctx, offer.from, rematchClosed)
+	s.sendRematch(ctx, offer.to, rematchExpired)
 }
 
 // DeclineRematch refuses the offer of the opponent or takes the player's own one back.

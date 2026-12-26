@@ -46,12 +46,12 @@ describe("a rematch", () => {
   });
 
   it("follows the server, but not an unknown status", () => {
-    for (const status of ["offered", "received", "closed"]) {
+    for (const status of ["offered", "received", "closed", "expired"]) {
       handleRematch({ status });
       expect(state.rematch).toBe(status);
     }
     handleRematch({ status: "other" });
-    expect(state.rematch).toBe("closed");
+    expect(state.rematch).toBe("expired");
   });
 
   it("is impossible without the opponent, which is not an error for the player", () => {

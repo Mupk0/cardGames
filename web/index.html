@@ -48,8 +48,10 @@
                         <span><span data-i18n="auth.statWins"></span> <strong id="userWins" class="user-stats__wins">0</strong></span>
                         <span><span data-i18n="auth.statLosses"></span> <strong id="userLosses" class="user-stats__losses">0</strong></span>
                     </div>
+                    <button type="button" id="inviteBtn" class="btn" data-i18n="invite.create">Play with a friend</button>
                     <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">Game history</button>
                     <button type="button" id="leaderboardBtn" class="btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">Leaderboard</button>
+                    <button type="button" id="rulesBtn" class="btn" data-i18n="rules.open">Rules</button>
                     <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">Logout</button>
                 </div>
             </details>
@@ -75,8 +77,8 @@
                 <p id="rematchStatus" class="game-result__text" role="status"></p>
                 <div class="game-result__actions">
                     <button type="button" id="rematchBtn" class="btn btn--primary">Rematch</button>
-                    <button type="button" id="playAgainBtn" class="btn btn--outline" data-i18n="game.result.playAgain">New opponent</button>
-                    <button type="button" id="closeResultBtn" class="btn btn--outline" data-i18n="game.result.close">Close</button>
+                    <button type="button" id="playAgainBtn" class="btn btn--outline" data-i18n="game.result.playAgain">New game</button>
+                    <button type="button" id="closeResultBtn" class="btn btn--outline" data-i18n="game.result.close">Main menu</button>
                 </div>
             </div>
 
@@ -256,27 +258,17 @@
             </div>
             <div id="rematchNotice" class="rematch-notice hidden">
                 <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
-                <button type="button" id="acceptRematchBtn" class="btn btn--primary" data-i18n="rematch.accept">Accept the rematch</button>
-                <button type="button" id="declineRematchBtn" class="btn btn--outline" data-i18n="rematch.decline">Decline</button>
+                <button type="button" id="acceptRematchBtn" class="btn btn--primary btn--countdown" data-i18n="rematch.accept">Accept the rematch</button>
             </div>
-            <div class="lobby__actions">
-                <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">Search Game</button>
-                <button type="button" id="inviteBtn" class="btn btn--outline" data-i18n="invite.create">Play with a friend</button>
-            </div>
+            <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">New game</button>
             <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
-            <dl class="lobby__stats">
-                <div><dt data-i18n="leaderboard.rating">Rating</dt><dd id="lobbyRating">1500</dd></div>
-                <div><dt data-i18n="leaderboard.wins">Wins</dt><dd id="lobbyWins">0</dd></div>
-                <div><dt data-i18n="leaderboard.losses">Losses</dt><dd id="lobbyLosses">0</dd></div>
-            </dl>
-            <button type="button" id="lobbyRulesBtn" class="btn btn--outline" data-i18n="rules.open">Rules</button>
         </section>
 
         <dialog class="dialog dialog--list rules" id="rulesDialog" aria-labelledby="rules-heading">
             <div class="dialog__body">
                 <div class="section-head">
                     <h3 id="rules-heading" data-i18n="rules.title">How to play</h3>
-                    <button type="button" id="rulesCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+                    <button type="button" id="rulesCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
                 </div>
                 <h4 data-i18n="rules.goal.title">The goal</h4>
                 <p data-i18n="rules.goal.text">Get rid of your cards. When the deck is empty, the player left with cards loses: they are the durak, the fool. If both run out at once, it is a draw.</p>
@@ -309,7 +301,7 @@
             <div class="dialog__body">
                 <div class="section-head">
                     <h3 id="leaderboard-heading" data-i18n="leaderboard.heading">Best players</h3>
-                    <button type="button" id="leaderboardCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+                    <button type="button" id="leaderboardCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
                 </div>
                 <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">
                     <thead>
@@ -333,7 +325,7 @@
             <div class="dialog__body">
                 <div class="section-head">
                     <h3 id="history-heading" data-i18n="history.heading">Finished games</h3>
-                    <button type="button" id="historyCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+                    <button type="button" id="historyCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
                 </div>
                 <ul id="historyList" class="history-list"></ul>
                 <p id="historyStatus" class="history-status" role="status"></p>

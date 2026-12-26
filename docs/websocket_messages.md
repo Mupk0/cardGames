@@ -42,7 +42,7 @@
 | `lobby_update` | `online` и `searching`: сколько игроков подключено, включая тех, кто в партии, и сколько ищут соперника. Только для тех, кто в лобби |
 | `invite` | Игрок ждёт друга: `code` и `host` (`true` у того, кто создал ссылку) |
 | `invite_closed` | Приглашение отменено или истекло |
-| `rematch` | Реванш: `status` — `offered`, `received` или `closed` |
+| `rematch` | Реванш: `status` — `offered`, `received` (`seconds` — сколько секунд на ответ), `closed` или `expired` |
 | `new_game` | Назначен `game_id` |
 | `error` | Код `code`, пояснение `message` на английском, опционально `params` |
 | `user_info` | Профиль в поле `data` |

@@ -21,6 +21,8 @@ export function inviteLink(code: string): string {
 
 /** The connection on which the server has last been asked about the invite. */
 let askedSocket: WebSocket | null = null;
+/** The player has just asked for a link. */
+let requested = false;
 
 /**
  * Notes the invite in the address of the page. It stays there until the server answers: a reload is harmless.
@@ -45,6 +47,7 @@ function sendInviteRequest(): void {
 
 export function createInvite(): void {
   if (sendMessage({ type: CLIENT_MESSAGE_TYPES.CREATE_INVITE })) {
+    requested = true;
     askedSocket = state.socket;
     return;
   }
@@ -58,13 +61,13 @@ export function handleInvite(data: { code?: string; host?: boolean }): void {
   if (host && state.invite?.host && state.invite.code !== code) {
     showWarning(t("invite.linkChanged"), 8000); // the old one has expired meanwhile
   }
-  const requested = document.activeElement?.id === "inviteBtn";
   batch(() => {
     forgetLink();
     dismissGameResult();
     setState({ invite: { code, host }, isSearchingForGame: false, rematch: null });
   });
-  if (requested) document.getElementById("copyInviteBtn")?.focus(); // the pressed button has disappeared
+  if (requested) document.getElementById("copyInviteBtn")?.focus();
+  requested = false;
 }
 
 /** The host has cancelled the invite, or its time is over. */
@@ -77,7 +80,7 @@ export function handleInviteClosed(): void {
 export function cancelInvite(): void {
   sendMessage({ type: CLIENT_MESSAGE_TYPES.CANCEL_INVITE });
   setState({ invite: null });
-  document.getElementById("inviteBtn")?.focus();
+  document.getElementById("searchBtn")?.focus();
 }
 
 /** The invite has led to a game or to nothing. The server is not told about it. */
