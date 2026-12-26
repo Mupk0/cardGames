@@ -6,6 +6,7 @@ import { renderOpponents } from "../../gameUi/patchOpponents";
 import { shouldApplySlice } from "../../gameUi/sliceCache";
 import { bottomPlayerId, type GameStateShape, state } from "../../state";
 import { type DurakHudSlice, patchDurakHud } from "./hud";
+import { durakMotion } from "./motion";
 import { playCard } from "./moves";
 import {
   attackContext,
@@ -127,7 +128,7 @@ export function renderDurak(): void {
   const tableChanged = shouldApplySlice("table", table);
   const handChanged = shouldApplySlice("hand", hand);
   if (tableChanged || handChanged) {
-    withCardMotion({ ...gs, ...gs.durak, bottomId: bottomPlayerId(state) }, () => {
+    withCardMotion(durakMotion(gs), () => {
       if (tableChanged) patchGameTableFromSlice(table);
       if (handChanged) showHand(hand);
     });
