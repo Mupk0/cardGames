@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -149,7 +150,7 @@ func (s *Service) AnnounceNewGame(ctx context.Context, gameID string) {
 			continue
 		}
 		util.LogDebugContext(ctx, "Notifying player about new game", "player_id", p.ID, "game_id", gameID)
-		s.conns.Send(ctx, p.ID, map[string]any{"type": "new_game", "game_id": gameID})
+		s.conns.Send(ctx, p.ID, message.NewGame{Type: message.TypeNewGame, GameID: gameID})
 		// Small delay between messages to avoid overwhelming the connection
 		select {
 		case <-ctx.Done():

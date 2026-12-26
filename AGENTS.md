@@ -30,7 +30,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 
 ## Changes that go together
 
-- WebSocket message: the server, `web/src/wsConstants.ts`, `docs/websocket_messages.md` and `web/src/wsproto/websocketContract.test.ts`.
+- WebSocket message: `schema/websocket.json`, `make messages`, the code of the server and the client, `docs/websocket_messages.md`. A new field of a client message also needs a check in `internal/message/message.go`.
 - Error code: `internal/apperr/codes.go` and `serverError.<code>` in both files of `web/src/locales`. Do not rename existing codes.
 - Interface text: `en.json` and `ru.json`, with the same keys and parameters.
 - HTTP handler: its swagger comments, `make swagger`, `docs/API.md`.
@@ -43,4 +43,4 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - Code, comments, documentation and commits are in simple English.
 - Commit subjects are imperative and say what changes, without prefixes such as `feat:`.
 - Documentation describes the present; history belongs in git.
-- Do not edit `swagger/` by hand.
+- Do not edit `swagger/` and `*.gen.*` files by hand.

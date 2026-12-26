@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -106,14 +107,14 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 	}
 
 	st := rulesState(gameState)
-	missed := turnMissedMessage{Type: "turn_missed", GameID: gameID, Action: missedPickup, Cards: []string{}}
+	missed := message.TurnMissed{Type: message.TypeTurnMissed, GameID: gameID, Action: message.MissedActionPickup, Cards: []string{}}
 	var err error
 	if st.Phase == gameLogic.PhaseAttack {
 		err = st.AttackOnTimeout()
-		missed.Action = missedEndRound
+		missed.Action = message.MissedActionEndRound
 		for _, card := range slices.Sorted(maps.Keys(st.Table)) {
 			if _, before := gameState.TableCards[card]; !before {
-				missed.Action = missedAttack
+				missed.Action = message.MissedActionAttack
 				missed.Cards = append(missed.Cards, card)
 			}
 		}
@@ -137,21 +138,6 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 	}
 }
 
-// What was done for a player who has run out of time.
-const (
-	missedAttack   = "attack"    // the cards were played
-	missedEndRound = "end_round" // nothing was thrown in, the round is over
-	missedPickup   = "pickup"    // the cards on the table were picked up
-)
-
-// turnMissedMessage tells a player what was done for them. It follows the game_state with the result.
-type turnMissedMessage struct {
-	Type   string   `json:"type"`
-	GameID string   `json:"game_id"`
-	Action string   `json:"action"`
-	Cards  []string `json:"cards"`
-}
-
 // finishAbandonedGame ends the game when the current player has missed too many turns in a row.
 // The absent player loses. If the opponent has been away for as long, nobody has won: it is a draw.
 func (s *Service) finishAbandonedGame(ctx context.Context, gameState *db.GameModel, gs *GameState) {
@@ -168,7 +154,7 @@ func (s *Service) finishAbandonedGame(ctx context.Context, gameState *db.GameMod
 	if bothAbsent {
 		loserID = ""
 	}
-	if err := s.finishGame(ctx, gameState, loserID, reasonMissedTurns); err != nil {
+	if err := s.finishGame(ctx, gameState, loserID, message.FinishReasonMissedTurns); err != nil {
 		util.LogErrorContext(ctx, "Error saving an abandoned game", err, "game_id", gameState.ID, "loser_id", loserID)
 		return
 	}

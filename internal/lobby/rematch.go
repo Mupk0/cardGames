@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -21,23 +22,8 @@ type rematch struct {
 	rated    bool // the same as the last game
 }
 
-// Values of rematchMessage.Status.
-const (
-	rematchOffered  = "offered"  // the player waits for an answer
-	rematchReceived = "received" // the opponent waits for an answer
-	rematchClosed   = "closed"   // the opponent has refused, or can no longer play
-	rematchExpired  = "expired"  // the player has not accepted the offer in time
-)
-
-type rematchMessage struct {
-	Type   string `json:"type"`
-	Status string `json:"status"`
-	// Seconds left to accept the offer, only for rematchReceived
-	Seconds int `json:"seconds,omitempty"`
-}
-
 func (s *Service) sendRematch(ctx context.Context, playerID, status string) {
-	s.conns.Send(ctx, playerID, rematchMessage{Type: "rematch", Status: status})
+	s.conns.Send(ctx, playerID, message.Rematch{Type: message.TypeRematch, Status: status})
 }
 
 // OfferRematch offers the last opponent another game, or accepts their offer: then the game starts.
@@ -53,13 +39,13 @@ func (s *Service) OfferRematch(ctx context.Context, playerID string) {
 
 	offer := s.rematchOf(playerID)
 	if offer != nil && offer.from == playerID {
-		s.sendRematch(ctx, playerID, rematchOffered)
+		s.sendRematch(ctx, playerID, message.RematchStatusOffered)
 		return
 	}
 	if offer != nil {
 		s.removeRematch(offer)
 		if !s.startPair(ctx, offer.from, offer.to, offer.rated) {
-			s.sendRematch(ctx, offer.from, rematchClosed)
+			s.sendRematch(ctx, offer.from, message.RematchStatusClosed)
 			s.refuseRematch(ctx, playerID)
 		}
 		return
@@ -77,8 +63,8 @@ func (s *Service) OfferRematch(ctx context.Context, playerID string) {
 	}
 	offer = &rematch{from: playerID, to: opponentID, rated: rated}
 	s.rematches = append(s.rematches, offer)
-	s.sendRematch(ctx, playerID, rematchOffered)
-	s.conns.Send(ctx, opponentID, rematchMessage{Type: "rematch", Status: rematchReceived, Seconds: int(rematchAnswerTime / time.Second)})
+	s.sendRematch(ctx, playerID, message.RematchStatusOffered)
+	s.conns.Send(ctx, opponentID, message.Rematch{Type: message.TypeRematch, Status: message.RematchStatusReceived, Seconds: int(rematchAnswerTime / time.Second)})
 	time.AfterFunc(rematchAnswerTime, func() { s.expireRematch(offer) })
 }
 
@@ -91,8 +77,8 @@ func (s *Service) expireRematch(offer *rematch) {
 	}
 	s.removeRematch(offer)
 	ctx := s.tasks.Context()
-	s.sendRematch(ctx, offer.from, rematchClosed)
-	s.sendRematch(ctx, offer.to, rematchExpired)
+	s.sendRematch(ctx, offer.from, message.RematchStatusClosed)
+	s.sendRematch(ctx, offer.to, message.RematchStatusExpired)
 }
 
 // DeclineRematch refuses the offer of the opponent or takes the player's own one back.
@@ -151,7 +137,7 @@ func (s *Service) closeRematch(ctx context.Context, playerID string) {
 	if other == playerID {
 		other = offer.to
 	}
-	s.sendRematch(ctx, other, rematchClosed)
+	s.sendRematch(ctx, other, message.RematchStatusClosed)
 }
 
 // closeStaleRematches ends the offers whose players have been matched with somebody else.

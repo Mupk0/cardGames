@@ -1,8 +1,8 @@
 // Watching the games of other players: a list to choose from, then the table without the cards in the hands.
 
-import type { ServerGameStatePayload } from "../gameTypes";
+import type { Incoming, ServerGameStatePayload } from "../gameTypes";
 import { t } from "../i18n/i18n";
-import { CLIENT_MESSAGE_TYPES } from "../wsConstants";
+import { CLIENT_MESSAGE_TYPES, type GamesMessage, type ListedGame } from "../wsproto/messages.gen";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { applyGameState } from "./gameMessage";
 import { hideBeatenCards, timeBeatenCards } from "./gameUi/beatenCards";
@@ -12,13 +12,6 @@ import { showWarning } from "./notifications";
 import { sendMessage } from "./socket";
 import { batch, emptyGameState, setState, state } from "./state";
 import { formatGameTime, startGameTimer, stopGameTimer } from "./timers";
-
-export interface ListedGame {
-  game_id: string;
-  players: { username: string; rating: number }[];
-  deck_size: number;
-  elapsed_time: number;
-}
 
 /** null while the server has not answered */
 let games: ListedGame[] | null = null;
@@ -46,7 +39,7 @@ export function refreshWatchList(): void {
   renderWatchList();
 }
 
-export function handleGames(data: { games?: ListedGame[] }): void {
+export function handleGames(data: Incoming<GamesMessage>): void {
   if (!isOpen) return;
   games = data.games ?? [];
   renderWatchList();

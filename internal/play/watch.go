@@ -8,24 +8,12 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
 // maxListedGames is how many games are offered to watch at once.
 const maxListedGames = 20
-
-// listedGame is a game that can be watched.
-type listedGame struct {
-	GameID      string         `json:"game_id"`
-	Players     []listedPlayer `json:"players"`
-	DeckSize    int            `json:"deck_size"`
-	ElapsedTime int            `json:"elapsed_time"` // seconds
-}
-
-type listedPlayer struct {
-	Username string `json:"username"`
-	Rating   int    `json:"rating"`
-}
 
 // ListGames sends the games that can be watched. Games with a friend are private and not among them.
 func (s *Service) ListGames(ctx context.Context, playerID string) {
@@ -35,15 +23,15 @@ func (s *Service) ListGames(ctx context.Context, playerID string) {
 		s.conns.SendError(ctx, playerID, err)
 		return
 	}
-	games := make([]listedGame, 0, len(active))
+	games := make([]message.ListedGame, 0, len(active))
 	for _, g := range active {
-		listed := listedGame{GameID: g.ID, DeckSize: g.DeckSize, ElapsedTime: max(0, int(time.Since(g.StartTime).Seconds()))}
+		listed := message.ListedGame{GameID: g.ID, DeckSize: g.DeckSize, ElapsedTime: max(0, int(time.Since(g.StartTime).Seconds()))}
 		for _, p := range g.Players {
-			listed.Players = append(listed.Players, listedPlayer(p))
+			listed.Players = append(listed.Players, message.ListedPlayer(p))
 		}
 		games = append(games, listed)
 	}
-	s.conns.Send(ctx, playerID, map[string]any{"type": "games", "games": games})
+	s.conns.Send(ctx, playerID, message.Games{Type: message.TypeGames, Games: games})
 }
 
 // Watch sends the state of a game to a player who does not take part in it, now and after every move. It
@@ -111,10 +99,10 @@ func (s *Service) sendToWatchers(ctx context.Context, gameState *db.GameModel) {
 
 // watchMessage is the state without anything that only one of the players knows: a watcher could tell it to
 // the opponent.
-func (s *Service) watchMessage(ctx context.Context, gameState *db.GameModel) *GameStateMessage {
+func (s *Service) watchMessage(ctx context.Context, gameState *db.GameModel) *message.GameState {
 	msg := s.stateMessage(ctx, gameState, "", []string{})
-	msg.Type = "watch_state"
+	msg.Type = message.TypeWatchState
 	// The stored order may change, and the players must keep their places on the screen
-	slices.SortFunc(msg.Players, func(a, b PlayerInfo) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(msg.Players, func(a, b message.Player) int { return cmp.Compare(a.ID, b.ID) })
 	return msg
 }

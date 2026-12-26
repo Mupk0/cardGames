@@ -1,5 +1,5 @@
 import { t } from "../i18n/i18n";
-import { CLIENT_MESSAGE_TYPES } from "../wsConstants";
+import { CLIENT_MESSAGE_TYPES } from "../wsproto/messages.gen";
 import { hideBeatenCards } from "./gameUi/beatenCards";
 import { forgetPlayer } from "./gameUi/gameResult";
 import { resetSliceCache } from "./gameUi/sliceCache";

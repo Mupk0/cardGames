@@ -17,42 +17,42 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 	defer telemetry.ObserveAction(m.Type(), time.Now())
 
 	switch m.Type() {
-	case "set_ready":
+	case message.TypeSetReady:
 		// A player joins the lobby not ready; the search starts with this message
 		s.lobby.SetReady(ctx, playerID, m.Bool("ready"))
-	case "create_invite":
+	case message.TypeCreateInvite:
 		s.lobby.CreateInvite(ctx, playerID)
-	case "accept_invite":
+	case message.TypeAcceptInvite:
 		s.lobby.AcceptInvite(ctx, playerID, m.String("code"))
-	case "cancel_invite":
+	case message.TypeCancelInvite:
 		s.lobby.CancelInvite(ctx, playerID)
-	case "offer_rematch":
+	case message.TypeOfferRematch:
 		s.lobby.OfferRematch(ctx, playerID)
-	case "decline_rematch":
+	case message.TypeDeclineRematch:
 		s.lobby.DeclineRematch(ctx, playerID)
-	case "leave_lobby":
+	case message.TypeLeaveLobby:
 		s.lobby.Leave(ctx, playerID)
-	case "play_card":
+	case message.TypePlayCard:
 		s.games.PlayCard(ctx, playerID, m.String("card"), m.String("attack_card"))
-	case "unselect_card":
+	case message.TypeUnselectCard:
 		s.games.UnselectCard(ctx, playerID, m.String("card"))
-	case "end_turn":
+	case message.TypeEndTurn:
 		s.games.EndTurn(ctx, playerID)
-	case "pickup":
+	case message.TypePickup:
 		s.games.Pickup(ctx, playerID)
-	case "give_up":
+	case message.TypeGiveUp:
 		s.games.GiveUp(ctx, playerID)
-	case "get_game_state":
+	case message.TypeGetGameState:
 		s.games.RequestState(ctx, playerID, m.String("game_id"))
-	case "list_games":
+	case message.TypeListGames:
 		s.games.ListGames(ctx, playerID)
-	case "watch_game":
+	case message.TypeWatchGame:
 		s.games.Watch(ctx, playerID, m.String("game_id"))
-	case "stop_watching":
+	case message.TypeStopWatching:
 		s.games.StopWatching(playerID)
-	case "get_active_game":
+	case message.TypeGetActiveGame:
 		s.games.SendActiveGame(ctx, playerID)
-	case "get_user_info":
+	case message.TypeGetUserInfo:
 		s.sendUserInfo(ctx, playerID)
 	default:
 		util.LogWarnContext(ctx, "Unknown message type", "player_id", playerID, "message_type", m.Type(), "message", m)
@@ -68,14 +68,7 @@ func (s *Server) sendUserInfo(ctx context.Context, playerID string) {
 		return
 	}
 
-	s.hub.Send(ctx, playerID, map[string]any{
-		"type": "user_info",
-		"data": map[string]any{
-			"user_id":  user.ID,
-			"username": user.Username,
-			"wins":     user.Wins,
-			"losses":   user.Losses,
-			"rating":   user.Rating,
-		},
-	})
+	s.hub.Send(ctx, playerID, message.UserInfo{Type: message.TypeUserInfo, Data: message.UserInfoData{
+		UserID: user.ID, Username: user.Username, Wins: user.Wins, Losses: user.Losses, Rating: user.Rating,
+	}})
 }

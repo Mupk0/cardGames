@@ -6,6 +6,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -37,12 +38,7 @@ func (s *Service) SendActiveGame(ctx context.Context, playerID string) {
 		return
 	}
 
-	s.conns.Send(ctx, playerID, map[string]interface{}{
-		"type": "active_game",
-		"data": map[string]interface{}{
-			"game_id": gameID,
-		},
-	})
+	s.conns.Send(ctx, playerID, message.ActiveGame{Type: message.TypeActiveGame, Data: message.ActiveGameData{GameID: gameID}})
 }
 
 func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
@@ -103,7 +99,7 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.
 }
 
 // stateMessage describes the game as the player may see it; playerID is "" for those who only watch.
-func (s *Service) stateMessage(ctx context.Context, gameState *db.GameModel, playerID string, hand []string) *GameStateMessage {
+func (s *Service) stateMessage(ctx context.Context, gameState *db.GameModel, playerID string, hand []string) *message.GameState {
 	tableCards := gameState.TableCards
 	if gameState.Finished || tableCards == nil {
 		tableCards = map[string]string{}
@@ -116,9 +112,9 @@ func (s *Service) stateMessage(ctx context.Context, gameState *db.GameModel, pla
 	}
 
 	// Build players list with usernames and hand sizes (using optimized structure)
-	players := make([]PlayerInfo, 0, len(gameState.Players))
+	players := make([]message.Player, 0, len(gameState.Players))
 	for _, p := range gameState.Players {
-		players = append(players, PlayerInfo{
+		players = append(players, message.Player{
 			ID:       p.ID,
 			Username: s.players.Username(ctx, p.ID),
 			HandSize: len(p.Hand), // Include hand size for displaying face-down cards
@@ -127,7 +123,7 @@ func (s *Service) stateMessage(ctx context.Context, gameState *db.GameModel, pla
 
 	msg := buildGameStateMessage(gameState.ID, hand, gameState, tableCards, pendingAttacks, players)
 	msg.Phase = visiblePhase(gameState, playerID).String()
-	msg.PendingCount = len(gameState.PendingAttacks)
+	msg.PendingAttacksCount = len(gameState.PendingAttacks)
 	msg.TurnTimeout = int(s.turnTimeout.Seconds())
 	msg.MaxMissedTurns = maxMissedTurns
 	return msg

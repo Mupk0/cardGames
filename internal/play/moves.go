@@ -8,6 +8,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -93,7 +94,7 @@ func (s *Service) saveMove(ctx context.Context, gameState *db.GameModel, st *gam
 		gameState.TurnStartTime = time.Now().UTC()
 	}
 	if loserID, over := st.Result(); over {
-		return true, s.finishGame(ctx, gameState, loserID, reasonCards)
+		return true, s.finishGame(ctx, gameState, loserID, message.FinishReasonCards)
 	}
 	return false, s.repo.SaveGame(ctx, gameState)
 }

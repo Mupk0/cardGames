@@ -54,6 +54,7 @@ cd web && npm install && npm run dev
 | `make test-integration` | Go tests on a real database; stop the server that uses it |
 | `make test-e2e` | Browser tests; once before: `cd web && npx playwright install chromium webkit` |
 | `make go-verify`, `make web-verify` | The Go and client checks of CI: formatting, linters, types, tests, build |
+| `make messages` | Updates the types of the WebSocket messages, for Go and TypeScript, from `schema/websocket.json` |
 | `make swagger` | Updates the OpenAPI description, served at `/swagger/` outside production |
 | `make screenshots` | Pictures of every screen ([docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)) |
 | `make load-test` | Simulated players; only for a disposable database |
@@ -76,6 +77,8 @@ The integration and browser tests need `DATABASE_URL` with the migrations applie
 ```
 cmd/server        entry point and HTTP routes
 cmd/loadtest      load test
+cmd/wsgen         generator of the message types
+schema            the WebSocket messages, the source of their types
 internal/game     the rules, without a database or network
 internal/play     games: moves, timeouts, giving up, watching
 internal/lobby    matchmaking, invites, rematches

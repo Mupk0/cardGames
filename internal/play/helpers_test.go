@@ -10,6 +10,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/google/uuid"
 )
@@ -84,10 +85,10 @@ func (in *inbox) next(t *testing.T) []byte {
 }
 
 // readState returns the next game_state message, failing on timeout.
-func readState(t *testing.T, in *inbox) GameStateMessage {
+func readState(t *testing.T, in *inbox) message.GameState {
 	t.Helper()
 	for {
-		var msg GameStateMessage
+		var msg message.GameState
 		if json.Unmarshal(in.next(t), &msg) == nil && msg.Type == "game_state" {
 			return msg
 		}

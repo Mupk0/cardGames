@@ -1,6 +1,7 @@
 package message
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -123,5 +124,32 @@ func TestRejectInvalidJSONValueKinds_null(t *testing.T) {
 	err := rejectInvalidJSONValueKinds(Message{"type": nil})
 	if err == nil {
 		t.Fatal("want error")
+	}
+}
+
+// Validate and the schema must agree about which fields there are and which are required.
+func TestValidateFollowsSchema(t *testing.T) {
+	values := map[string]any{
+		"ready": true, "card": "AS", "attack_card": "10H", "defending_card": "KD", "card_index": 1.0,
+		"game_id": "ab", "code": "ABC",
+	}
+	for _, m := range clientMessages {
+		full := Message{"type": m.name}
+		for _, f := range m.fields {
+			if values[f.name] == nil {
+				t.Fatalf("%s: add a value of %q to this test", m.name, f.name)
+			}
+			full[f.name] = values[f.name]
+		}
+		if err := Validate(full); err != nil {
+			t.Errorf("%v: %v", full, err)
+		}
+		for _, f := range m.fields {
+			without := maps.Clone(full)
+			delete(without, f.name)
+			if err := Validate(without); (err == nil) != f.optional {
+				t.Errorf("%s without %q: optional is %t, but the error is %v", m.name, f.name, f.optional, err)
+			}
+		}
 	}
 }

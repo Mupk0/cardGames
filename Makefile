@@ -1,4 +1,4 @@
-.PHONY: screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -34,6 +34,10 @@ swagger: ## Regenerate OpenAPI docs (swagger/swagger.json, swagger/swagger.yaml)
 
 swagger-check: swagger ## Fail if the committed OpenAPI docs are out of date
 	@git diff --exit-code -- swagger || { echo "Run 'make swagger' and commit the result"; exit 1; }
+
+messages: ## Regenerate the types of the WebSocket messages, Go and TypeScript, from schema/websocket.json
+	@go run ./cmd/wsgen
+	@echo "Message types updated"
 
 WEB_NPM_CHECK = cd web && (command -v npm >/dev/null 2>&1 || { echo "npm not found; install Node.js or run commands in web/ manually"; exit 1; })
 

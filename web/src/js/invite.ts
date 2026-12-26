@@ -1,7 +1,8 @@
 // A game with a friend: one player sends a link, the other one opens it.
 
+import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
-import { CLIENT_MESSAGE_TYPES } from "../wsConstants";
+import { CLIENT_MESSAGE_TYPES, type InviteMessage } from "../wsproto/messages.gen";
 import { dismissGameResult } from "./gameUi/gameResult";
 import { showError, showInfo, showSuccess, showWarning } from "./notifications";
 import { sendMessage } from "./socket";
@@ -55,7 +56,7 @@ export function createInvite(): void {
   void connectWebSocket();
 }
 
-export function handleInvite(data: { code?: string; host?: boolean }): void {
+export function handleInvite(data: Incoming<InviteMessage>): void {
   const code = data.code ?? "";
   const host = data.host === true;
   if (host && state.invite?.host && state.invite.code !== code) {

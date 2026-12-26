@@ -7,6 +7,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/message"
 )
 
 func TestRulesStateRoundTrip(t *testing.T) {
@@ -44,7 +45,7 @@ func TestBuildGameStateMessage(t *testing.T) {
 	if msg.ElapsedTime < 90 || msg.ElapsedTime > 92 || msg.TurnElapsedTime < 10 || msg.TurnElapsedTime > 12 {
 		t.Errorf("elapsed = %d, turn = %d, want about 90 and 10", msg.ElapsedTime, msg.TurnElapsedTime)
 	}
-	if msg.LastDefendedPair == nil || *msg.LastDefendedPair != (LastDefendedPair{"6S", "7S"}) {
+	if msg.LastDefendedPair == nil || *msg.LastDefendedPair != (message.DefendedPair{AttackCard: "6S", DefendCard: "7S"}) {
 		t.Errorf("last defended pair = %+v", msg.LastDefendedPair)
 	}
 	g.Finished = true // the players see the move that has ended the game
@@ -59,6 +60,20 @@ func TestBuildGameStateMessage(t *testing.T) {
 		msg = buildGameStateMessage("g", nil, g, nil, nil, nil)
 		if msg.ElapsedTime != 0 || msg.TurnElapsedTime != 0 {
 			t.Errorf("start %v: elapsed = %d, turn = %d", start, msg.ElapsedTime, msg.TurnElapsedTime)
+		}
+	}
+}
+
+// The rules know nothing about the messages, so nothing but this test keeps their phases the same.
+func TestPhasesAreTheSameInMessages(t *testing.T) {
+	for phase, want := range map[gameLogic.GamePhase]string{
+		gameLogic.PhaseAttack:   message.PhaseAttack,
+		gameLogic.PhaseDefend:   message.PhaseDefend,
+		gameLogic.PhasePickup:   message.PhasePickup,
+		gameLogic.PhaseFinished: message.PhaseFinished,
+	} {
+		if phase.String() != want {
+			t.Errorf("phase %q is sent as %q", phase, want)
 		}
 	}
 }

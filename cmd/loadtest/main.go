@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/gorilla/websocket"
 )
 
@@ -178,17 +179,10 @@ func connect(server *url.URL, username, ip string, s *stats) (*player, error) {
 	return &player{id: reply.Data.UserID, ws: conn}, nil
 }
 
-type message struct {
-	Type          string            `json:"type"`
-	Message       string            `json:"message"`
-	Hand          []string          `json:"hand"`
-	CurrentPlayer string            `json:"current_player"`
-	Phase         game.GamePhase    `json:"phase"`
-	TrumpCard     string            `json:"trump_card"`
-	Table         map[string]string `json:"table_cards"`
-	Pending       []string          `json:"pending_attacks"`
-	Finished      bool              `json:"finished"`
-	Winner        string            `json:"winner"`
+// reply has the fields of the messages that matter here: game_state and error.
+type reply struct {
+	message.GameState
+	Message string `json:"message"`
 }
 
 // play searches for games and plays them until the context is done.
@@ -202,13 +196,13 @@ func (p *player) play(ctx context.Context, think time.Duration, s *stats) {
 		}
 		return true
 	}
-	if !send(map[string]any{"type": "set_ready", "ready": true}) {
+	if !send(map[string]any{"type": message.TypeSetReady, "ready": true}) {
 		return
 	}
 
 	var sent time.Time // when the move that is being waited for was sent
 	for {
-		var msg message
+		var msg reply
 		if err := p.ws.ReadJSON(&msg); err != nil {
 			if ctx.Err() == nil {
 				s.fail("read: " + err.Error())
@@ -216,10 +210,10 @@ func (p *player) play(ctx context.Context, think time.Duration, s *stats) {
 			return
 		}
 		switch {
-		case msg.Type == "error":
+		case msg.Type == message.TypeError:
 			s.fail("server: " + msg.Message)
 			continue
-		case msg.Type != "game_state":
+		case msg.Type != message.TypeGameState:
 			continue
 		}
 		if !sent.IsZero() {
@@ -227,7 +221,7 @@ func (p *player) play(ctx context.Context, think time.Duration, s *stats) {
 			sent = time.Time{}
 		}
 
-		next := map[string]any{"type": "set_ready", "ready": true}
+		next := map[string]any{"type": message.TypeSetReady, "ready": true}
 		if msg.Finished {
 			s.gameSeen()
 		} else if msg.CurrentPlayer == p.id {
@@ -250,7 +244,7 @@ func (p *player) play(ctx context.Context, think time.Duration, s *stats) {
 }
 
 // chooseMove attacks with the lowest card and beats with the lowest suitable one, trumps last.
-func chooseMove(msg *message) map[string]any {
+func chooseMove(msg *reply) map[string]any {
 	trump := game.GetCardSuit(msg.TrumpCard)
 	weight := func(card string) int {
 		w := game.CardValueOrder[game.GetCardValue(card)]
@@ -261,23 +255,23 @@ func chooseMove(msg *message) map[string]any {
 	}
 	slices.SortFunc(msg.Hand, func(a, b string) int { return cmp.Compare(weight(a), weight(b)) })
 
-	if msg.Phase == game.PhaseAttack {
-		if len(msg.Pending) > 0 || len(msg.Table) > 0 { // after a defence the round ends
-			return map[string]any{"type": "end_turn"}
+	if msg.Phase == message.PhaseAttack {
+		if len(msg.PendingAttacks) > 0 || len(msg.TableCards) > 0 { // after a defence the round ends
+			return map[string]any{"type": message.TypeEndTurn}
 		}
-		return map[string]any{"type": "play_card", "card": msg.Hand[0]}
+		return map[string]any{"type": message.TypePlayCard, "card": msg.Hand[0]}
 	}
-	for attackCard, defence := range msg.Table {
+	for attackCard, defence := range msg.TableCards {
 		if defence != "" {
 			continue
 		}
 		for _, card := range msg.Hand {
 			if game.CanBeat(attackCard, card, trump) {
-				return map[string]any{"type": "play_card", "card": card, "attack_card": attackCard}
+				return map[string]any{"type": message.TypePlayCard, "card": card, "attack_card": attackCard}
 			}
 		}
 	}
-	return map[string]any{"type": "pickup"}
+	return map[string]any{"type": message.TypePickup}
 }
 
 type stats struct {

@@ -1,63 +1,53 @@
 // Passes the messages of the server to the modules that they are for.
 
-import type { ServerGameStatePayload } from "../gameTypes";
-import { SERVER_MESSAGE_TYPES } from "../wsConstants";
+import { SERVER_MESSAGE_TYPES, type ServerMessage } from "../wsproto/messages.gen";
 import { updateGameState } from "./game";
-import { handleTurnMissed, type TurnMissedMessage } from "./gameUi/missedTurns";
+import { handleTurnMissed } from "./gameUi/missedTurns";
 import { handleInvite, handleInviteClosed } from "./invite";
 import { handleActiveGame, handleError, handleNewGame, handleUserInfo } from "./lobby";
 import { handleRematch } from "./rematch";
 import { setState } from "./state";
-import { handleGames, handleWatchState, type ListedGame } from "./watch";
-
-export interface ServerMessage {
-  type: string;
-  game_id?: string;
-  online?: number;
-  searching?: number;
-  [key: string]: unknown;
-}
+import { handleGames, handleWatchState } from "./watch";
 
 export function handleMessage(data: ServerMessage): void {
   switch (data.type) {
     case SERVER_MESSAGE_TYPES.LOBBY_UPDATE:
-      setState({ lobby: { online: data.online ?? 0, searching: data.searching ?? 0 } });
+      setState({ lobby: { online: data.online, searching: data.searching } });
       break;
     case SERVER_MESSAGE_TYPES.INVITE:
-      handleInvite(data as { code?: string; host?: boolean });
+      handleInvite(data);
       break;
     case SERVER_MESSAGE_TYPES.INVITE_CLOSED:
       handleInviteClosed();
       break;
     case SERVER_MESSAGE_TYPES.REMATCH:
-      handleRematch(data as { status?: string; seconds?: number });
+      handleRematch(data);
       break;
     case SERVER_MESSAGE_TYPES.NEW_GAME:
-      handleNewGame(data.game_id as string);
+      handleNewGame(data.game_id);
       break;
     case SERVER_MESSAGE_TYPES.GAME_STATE:
-      // Full game_state payload from server (see docs/websocket_messages.md).
-      void updateGameState(data as ServerGameStatePayload);
+      void updateGameState(data);
       break;
     case SERVER_MESSAGE_TYPES.GAMES:
-      handleGames(data as { games?: ListedGame[] });
+      handleGames(data);
       break;
     case SERVER_MESSAGE_TYPES.WATCH_STATE:
-      handleWatchState(data as ServerGameStatePayload);
+      handleWatchState(data);
       break;
     case SERVER_MESSAGE_TYPES.TURN_MISSED:
-      handleTurnMissed(data as TurnMissedMessage);
+      handleTurnMissed(data);
       break;
     case SERVER_MESSAGE_TYPES.ERROR:
-      handleError(data as never);
+      handleError(data);
       break;
     case SERVER_MESSAGE_TYPES.USER_INFO:
-      handleUserInfo(data as never);
+      handleUserInfo(data);
       break;
     case SERVER_MESSAGE_TYPES.ACTIVE_GAME:
-      handleActiveGame(data as never);
+      handleActiveGame(data);
       break;
     default:
-      console.debug(`📥 Unknown message type: ${data.type}`);
+      console.debug(`📥 Unknown message type: ${(data as { type: string }).type}`);
   }
 }

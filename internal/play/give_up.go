@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -45,7 +46,7 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) {
 
 	// Process give up
 	loserID := playerID
-	if err := s.finishGame(ctx, gameState, loserID, reasonGiveUp); err != nil {
+	if err := s.finishGame(ctx, gameState, loserID, message.FinishReasonGiveUp); err != nil {
 		util.LogErrorContext(ctx, "Error saving game after give up", err, "game_id", gameID, "player_id", playerID)
 		s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Error processing give up"))
 		return

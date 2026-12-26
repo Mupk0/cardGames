@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { CLIENT_MESSAGE_TYPES, SERVER_MESSAGE_TYPES } from "../wsConstants";
-import type { ClientJSONMessage } from "../wsConstants";
+import { CLIENT_MESSAGE_TYPES, SERVER_MESSAGE_TYPES } from "./messages.gen";
+import type { ClientMessage } from "./messages.gen";
 import { decodeServerWebSocketFrame, encodeClientMessage } from "./index";
 
 /** Rank + suit per doc: 2–9, 10, J, Q, K, A and S, H, D, C. */
@@ -15,7 +15,7 @@ function keys(obj: Record<string, unknown>): string[] {
   return Object.keys(obj).sort();
 }
 
-function roundTripClient(msg: ClientJSONMessage): Record<string, unknown> {
+function roundTripClient(msg: ClientMessage): Record<string, unknown> {
   const raw = encodeClientMessage(msg);
   const parsed = JSON.parse(raw) as Record<string, unknown>;
   expect(typeof raw).toBe("string");
@@ -64,7 +64,7 @@ describe("websocket_messages.md — client → server", () => {
   });
 
   it("end_turn, give_up, pickup, create_invite, cancel_invite, offer_rematch, decline_rematch, leave_lobby, get_user_info, get_active_game: only type", () => {
-    const onlyType: ClientJSONMessage[] = [
+    const onlyType: ClientMessage[] = [
       { type: CLIENT_MESSAGE_TYPES.END_TURN },
       { type: CLIENT_MESSAGE_TYPES.GIVE_UP },
       { type: CLIENT_MESSAGE_TYPES.PICKUP },

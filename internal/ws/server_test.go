@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/auth"
-	"github.com/Mupk0/cardsGo/internal/play"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/store/storetest"
 	"github.com/gorilla/websocket"
 )
@@ -68,7 +68,7 @@ func dial(t *testing.T, url, userID string) *websocket.Conn {
 }
 
 // readState returns the next game_state message, failing on timeout.
-func readState(t *testing.T, c *websocket.Conn) play.GameStateMessage {
+func readState(t *testing.T, c *websocket.Conn) message.GameState {
 	t.Helper()
 	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
 	for {
@@ -76,7 +76,7 @@ func readState(t *testing.T, c *websocket.Conn) play.GameStateMessage {
 		if err != nil {
 			t.Fatalf("no game_state received: %v", err)
 		}
-		var msg play.GameStateMessage
+		var msg message.GameState
 		if json.Unmarshal(raw, &msg) == nil && msg.Type == "game_state" {
 			return msg
 		}
@@ -150,7 +150,7 @@ func wantClosed(t *testing.T, c *websocket.Conn, code int) {
 	}
 }
 
-func nextGame(t *testing.T, c *websocket.Conn) play.GameStateMessage {
+func nextGame(t *testing.T, c *websocket.Conn) message.GameState {
 	t.Helper()
 	readUntil(t, c, "new_game", func(m lobbyMessage) bool { return m.Type == "new_game" })
 	return readState(t, c)
@@ -167,7 +167,7 @@ func TestPlayersMeetAndPlay(t *testing.T) {
 		conns[id] = dial(t, url, id)
 		send(t, conns[id], `{"type":"set_ready","ready":"true"}`)
 	}
-	states := map[string]play.GameStateMessage{}
+	states := map[string]message.GameState{}
 	for _, id := range ids {
 		states[id] = nextGame(t, conns[id])
 	}
@@ -403,7 +403,7 @@ func TestWatchAGame(t *testing.T) {
 		players[id] = dial(t, url, id)
 		send(t, players[id], `{"type":"set_ready","ready":true}`)
 	}
-	var state play.GameStateMessage
+	var state message.GameState
 	for _, c := range players {
 		state = nextGame(t, c)
 	}

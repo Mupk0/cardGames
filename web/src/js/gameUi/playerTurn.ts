@@ -38,7 +38,7 @@ export function attackContext(gameState: GameStateShape): AttackContext {
   return {
     tableCards: gameState.tableCards || {},
     pendingAttacks: gameState.pendingAttacks || [],
-    defenderHandSize: defender ? defender.hand_size ?? defender.hand?.length ?? 0 : Infinity,
+    defenderHandSize: defender ? defender.hand_size ?? 0 : Infinity,
   };
 }
 

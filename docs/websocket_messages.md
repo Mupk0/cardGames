@@ -170,9 +170,18 @@ Only rated games can be watched, and only by those who do not play. Watching end
 
 | What | Where |
 |------|-------|
+| Names, fields and types of all messages | `schema/websocket.json` |
+| Types made from it by `make messages` | `internal/message/messages.gen.go`, `web/src/wsproto/messages.gen.ts` |
 | Connections, close codes, tickets | `internal/ws` |
 | Checks of client messages | `internal/message/message.go` |
 | `game_state` | `internal/play/state_message.go` |
-| Types and codec of the web client | `web/src/wsConstants.ts`, `web/src/wsproto` |
+| Codec of the web client | `web/src/wsproto/index.ts` |
 
-After a change of the messages update this file and `web/src/wsproto/websocketContract.test.ts`.
+To change the messages, edit the schema, run `make messages` and update this file. `make test` fails if the generated files are out of date, or if a message or a field is missing here.
+
+A field in the schema has a `name`, a `type`, and may have a `doc` and `optional`. The types are:
+
+- `string`, `int`, `bool`, `card`;
+- `flag` — a boolean or the text `"true"` / `"false"`, only from the client;
+- the name of one of the `enums` or `types` of the schema;
+- `T[]` — a list, `map<T>` — an object with any keys. `map<scalar>` has strings and numbers as values.

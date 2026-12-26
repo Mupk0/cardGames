@@ -7,7 +7,7 @@ import "./styles.css";
 import "./game.css";
 
 import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
-import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
+import { CLIENT_MESSAGE_TYPES } from "./wsproto/messages.gen";
 import { initDragAndDrop } from "./js/dragDrop";
 import { chooseAuthForm, initFormValidation, login, register, restoreSession, signOut } from "./js/auth";
 import { bindDialog, setDialogOpen } from "./js/dom";

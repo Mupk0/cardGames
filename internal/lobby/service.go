@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -69,19 +70,12 @@ type Service struct {
 	updateScheduled atomic.Bool // a lobby_update is going to be sent
 	updateMutex     sync.Mutex  // keeps the updates in order: older numbers must not arrive last
 	// shown is what the players in the lobby have been told. Guarded by updateMutex.
-	shown map[string]update
+	shown map[string]message.LobbyUpdate
 }
 
 // New creates a service. The periodic matchmaking is started separately.
 func New(cfg Config) *Service {
 	return &Service{repo: cfg.Repo, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks}
-}
-
-// update tells the players in the lobby how many players are connected and how many look for an opponent.
-type update struct {
-	Type      string `json:"type"`
-	Online    int    `json:"online"`
-	Searching int    `json:"searching"`
 }
 
 // Join adds a connected player to the lobby. Players join not ready.
@@ -195,13 +189,13 @@ func (s *Service) sendUpdate(ctx context.Context) {
 		util.LogWarnContext(ctx, "Error loading the lobby for lobby_update", "error", err)
 		return
 	}
-	current := update{Type: "lobby_update", Online: s.conns.Count()}
+	current := message.LobbyUpdate{Type: message.TypeLobbyUpdate, Online: s.conns.Count()}
 	for _, e := range entries {
 		if e.Ready {
 			current.Searching++
 		}
 	}
-	shown := make(map[string]update, len(entries)) // without those who have left
+	shown := make(map[string]message.LobbyUpdate, len(entries)) // without those who have left
 	for _, e := range entries {
 		if s.shown[e.PlayerID] != current {
 			s.conns.Send(ctx, e.PlayerID, current)

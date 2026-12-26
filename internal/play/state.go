@@ -147,13 +147,6 @@ func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*db
 	return gameState, unlock
 }
 
-// Reasons for the end of a game, sent to clients as finish_reason.
-const (
-	reasonCards       = "cards"        // somebody ran out of cards
-	reasonGiveUp      = "give_up"      // the loser gave up
-	reasonMissedTurns = "missed_turns" // the loser, or both players in a draw, missed too many turns in a row
-)
-
 // finishGame marks the game as finished and saves it together with player statistics in a single
 // transaction, then drops the in-memory state. An empty loserID means a draw: statistics are unchanged.
 //

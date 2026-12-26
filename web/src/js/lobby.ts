@@ -1,7 +1,9 @@
 // Lobby module
 // Handles lobby management, game search, and user statistics
 
+import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
+import type { ActiveGameMessage, UserInfoMessage } from "../wsproto/messages.gen";
 import { hideBeatenCards } from "./gameUi/beatenCards";
 import { expectDeal } from "./gameUi/cardMotion";
 import { dismissGameResult, noteRating } from "./gameUi/gameResult";
@@ -17,14 +19,6 @@ import { startGameTimer, stopGameTimer } from "./timers";
 import { log } from "./utils";
 import { resumeWatching, watchFailed } from "./watch";
 import { connectWebSocket } from "./websocket";
-
-interface ActiveGameMessage {
-    data?: { game_id?: string };
-}
-
-interface UserInfoMessage {
-    data?: { wins?: number | string; losses?: number | string; rating?: number | string };
-}
 
 function toInt(value: number | string | undefined): number {
     return parseInt(String(value), 10);
@@ -49,7 +43,7 @@ export function handleNewGame(gameId: string) {
 }
 
 /** The answer to get_active_game. The server also sends the game itself, so it may already be on the screen. */
-export function handleActiveGame(data: ActiveGameMessage) {
+export function handleActiveGame(data: Incoming<ActiveGameMessage>) {
     const gameId = data.data?.game_id;
     if (gameId) {
         console.debug("🎮 Found active game: " + gameId);
@@ -82,7 +76,7 @@ export function handleActiveGame(data: ActiveGameMessage) {
     continueInvite();
 }
 
-export function handleUserInfo(data: UserInfoMessage) {
+export function handleUserInfo(data: Incoming<UserInfoMessage>) {
     if (data.data) {
         const wins = toInt(data.data.wins) || 0;
         const losses = toInt(data.data.losses) || 0;

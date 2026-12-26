@@ -14,6 +14,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/google/uuid"
 )
 
@@ -209,8 +210,8 @@ func TestSelectedCardCanBeTakenBack(t *testing.T) {
 	if got := readState(t, tb.attackerConn); !reflect.DeepEqual(got.PendingAttacks, []string{"6C"}) || got.TurnTimeout != 30 {
 		t.Errorf("state of the attacker = %+v", got)
 	}
-	if got := readState(t, tb.defenderConn); got.PendingCount != 1 {
-		t.Errorf("pending count of the defender = %d, want 1", got.PendingCount)
+	if got := readState(t, tb.defenderConn); got.PendingAttacksCount != 1 {
+		t.Errorf("pending count of the defender = %d, want 1", got.PendingAttacksCount)
 	}
 	tb.wantHand(tb.attacker, "6S", "6C")
 	if after := tb.load().TurnStartTime; !after.Equal(before) {
@@ -404,16 +405,16 @@ func TestTurnTimeout(t *testing.T) {
 func TestMissedTurnIsReported(t *testing.T) {
 	timeout := svc.turnTimeout + time.Second
 	// next returns the state and the message after it.
-	next := func(t *testing.T, in *inbox) (GameStateMessage, turnMissedMessage) {
+	next := func(t *testing.T, in *inbox) (message.GameState, message.TurnMissed) {
 		t.Helper()
 		st := readState(t, in)
-		var m turnMissedMessage
+		var m message.TurnMissed
 		if err := json.Unmarshal(in.next(t), &m); err != nil || m.Type != "turn_missed" {
 			t.Fatalf("message %+v, %v", m, err)
 		}
 		return st, m
 	}
-	want := func(t *testing.T, st GameStateMessage, m turnMissedMessage, missed int, action string, cards ...string) {
+	want := func(t *testing.T, st message.GameState, m message.TurnMissed, missed int, action string, cards ...string) {
 		t.Helper()
 		if st.MissedTurns != missed || st.MaxMissedTurns != maxMissedTurns {
 			t.Errorf("missed %d of %d, want %d", st.MissedTurns, st.MaxMissedTurns, missed)
@@ -426,7 +427,7 @@ func TestMissedTurnIsReported(t *testing.T) {
 	tb := newTable(t, setup{attacker: []string{"6S", "9D", "QD"}, defender: []string{"7S", "8D", "KC"}})
 	tb.expireTurn(timeout)
 	st, m := next(t, tb.attackerConn)
-	want(t, st, m, 1, missedAttack, "6S")
+	want(t, st, m, 1, message.MissedActionAttack, "6S")
 	if got := readState(t, tb.defenderConn); got.MissedTurns != 0 {
 		t.Errorf("the opponent's missed turns = %d, want their own", got.MissedTurns)
 	}
@@ -438,7 +439,7 @@ func TestMissedTurnIsReported(t *testing.T) {
 	readState(t, tb.defenderConn)
 	tb.expireTurn(timeout)
 	st, m = next(t, tb.attackerConn)
-	want(t, st, m, 2, missedEndRound)
+	want(t, st, m, 2, message.MissedActionEndRound)
 	readState(t, tb.defenderConn) // and nothing about the attacker's missed turn
 
 	tb.play(tb.defender, "8D", "")
@@ -455,7 +456,7 @@ func TestMissedTurnIsReported(t *testing.T) {
 	tb = newTable(t, setup{attacker: []string{"9D"}, defender: []string{"8D"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""}})
 	tb.expireTurn(timeout)
 	st, m = next(t, tb.defenderConn)
-	want(t, st, m, 1, missedPickup)
+	want(t, st, m, 1, message.MissedActionPickup)
 }
 
 func TestAbandonedGame(t *testing.T) {
@@ -477,8 +478,8 @@ func TestAbandonedGame(t *testing.T) {
 		svc.EndTurn(ctx, tb.defender)
 		tb.expireTurn(timeout) // has to pick up
 		tb.wantFinished(tb.attacker)
-		wantFinishReason(t, tb.attackerConn, reasonMissedTurns)
-		wantFinishReason(t, tb.defenderConn, reasonMissedTurns)
+		wantFinishReason(t, tb.attackerConn, message.FinishReasonMissedTurns)
+		wantFinishReason(t, tb.defenderConn, message.FinishReasonMissedTurns)
 		if l, w := loadStats(t, tb.attacker), loadStats(t, tb.defender); l.losses != 1 || w.wins != 1 {
 			t.Errorf("loser %+v, winner %+v", l, w)
 		}
@@ -492,7 +493,7 @@ func TestAbandonedGame(t *testing.T) {
 			tb.expireTurn(timeout)
 		}
 		tb.wantFinished("")
-		wantFinishReason(t, tb.attackerConn, reasonMissedTurns)
+		wantFinishReason(t, tb.attackerConn, message.FinishReasonMissedTurns)
 		for _, id := range []string{tb.attacker, tb.defender} {
 			if got := loadStats(t, id); got != (stats{0, 0, 1500}) {
 				t.Errorf("stats = %+v", got)
@@ -536,8 +537,8 @@ func TestSelectedCardsAreHiddenFromOpponent(t *testing.T) {
 	tb := newTable(t, setup{attacker: []string{"6S", "6C"}, defender: []string{"7S", "8D"}})
 	tb.play(tb.attacker, "6S", "")
 
-	if msg := readState(t, tb.attackerConn); !reflect.DeepEqual(msg.PendingAttacks, []string{"6S"}) || msg.PendingCount != 1 {
-		t.Errorf("attacker sees %v (%d)", msg.PendingAttacks, msg.PendingCount)
+	if msg := readState(t, tb.attackerConn); !reflect.DeepEqual(msg.PendingAttacks, []string{"6S"}) || msg.PendingAttacksCount != 1 {
+		t.Errorf("attacker sees %v (%d)", msg.PendingAttacks, msg.PendingAttacksCount)
 	}
 	raw := tb.defenderConn.next(t)
 	if s := string(raw); strings.Contains(s, `"6S"`) || !strings.Contains(s, `"pending_attacks":[]`) || !strings.Contains(s, `"pending_attacks_count":1`) {
@@ -545,8 +546,8 @@ func TestSelectedCardsAreHiddenFromOpponent(t *testing.T) {
 	}
 
 	svc.EndTurn(context.Background(), tb.attacker)
-	if msg := readState(t, tb.defenderConn); len(msg.TableCards) != 1 || msg.PendingCount != 0 {
-		t.Errorf("after the turn: table %v, pending %d", msg.TableCards, msg.PendingCount)
+	if msg := readState(t, tb.defenderConn); len(msg.TableCards) != 1 || msg.PendingAttacksCount != 0 {
+		t.Errorf("after the turn: table %v, pending %d", msg.TableCards, msg.PendingAttacksCount)
 	}
 }
 
@@ -565,7 +566,7 @@ func TestGiveUp(t *testing.T) {
 			t.Errorf("loser %+v, winner %+v", l, w)
 		}
 		for _, c := range []*inbox{tb.attackerConn, tb.defenderConn} {
-			if msg := readState(t, c); !msg.Finished || msg.Winner != loser || msg.FinishReason != reasonGiveUp {
+			if msg := readState(t, c); !msg.Finished || msg.Winner != loser || msg.FinishReason != message.FinishReasonGiveUp {
 				t.Errorf("final state: finished=%v winner=%s reason=%s", msg.Finished, msg.Winner, msg.FinishReason)
 			}
 		}
@@ -585,8 +586,8 @@ func TestFinishReasonOfPlayedGame(t *testing.T) {
 	if svc.snapshotGameStates()[tb.id] != nil {
 		t.Error("the finished game is still in memory")
 	}
-	wantFinishReason(t, tb.attackerConn, reasonCards)
-	wantFinishReason(t, tb.defenderConn, reasonCards)
+	wantFinishReason(t, tb.attackerConn, message.FinishReasonCards)
+	wantFinishReason(t, tb.defenderConn, message.FinishReasonCards)
 }
 
 func TestStateIsPrivate(t *testing.T) {
@@ -599,7 +600,7 @@ func TestStateIsPrivate(t *testing.T) {
 			t.Errorf("the message reveals %s: %s", card, raw)
 		}
 	}
-	var msg GameStateMessage
+	var msg message.GameState
 	if err := json.Unmarshal(raw, &msg); err != nil {
 		t.Fatal(err)
 	}
@@ -789,7 +790,7 @@ func TestFinishedGameCannotBeOverwritten(t *testing.T) {
 	ctx := context.Background()
 	gameID, attacker, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
 	stale := loadGame(t, gameID)
-	if err := svc.finishGame(ctx, loadGame(t, gameID), attacker, reasonGiveUp); err != nil {
+	if err := svc.finishGame(ctx, loadGame(t, gameID), attacker, message.FinishReasonGiveUp); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.saveMove(ctx, stale, rulesState(stale)); !errors.Is(err, db.ErrGameFinished) {

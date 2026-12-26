@@ -1,6 +1,7 @@
 // The state of the client. It is changed only by setState and setGame, and the screen follows it: see ./view.
 
 import type { CardCode, GamePlayer, LastDefendedPair, TableCards } from "../gameTypes";
+import type { RematchStatus } from "../wsproto/messages.gen";
 
 export interface GameStateShape {
   /** The table is on the screen. Otherwise `gameId` is a game that the player can return to */
@@ -57,7 +58,7 @@ export interface AppStateShape {
   /** The code of a link that the server has not been asked about or has not answered yet */
   openedInvite: string;
   /** Another game with the last opponent: offered by the player or by the opponent, impossible, or not accepted in time */
-  rematch: "offered" | "received" | "closed" | "expired" | null;
+  rematch: RematchStatus | null;
   /** Players in the lobby, as the server last reported; null if it has not yet */
   lobby: { online: number; searching: number } | null;
 }

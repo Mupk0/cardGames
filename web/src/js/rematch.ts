@@ -1,7 +1,8 @@
 // Another game with the last opponent. It starts when both have asked for it.
 
+import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
-import { CLIENT_MESSAGE_TYPES } from "../wsConstants";
+import { CLIENT_MESSAGE_TYPES, type RematchMessage } from "../wsproto/messages.gen";
 import { setText, setVisible } from "./dom";
 import { dismissGameResult } from "./gameUi/gameResult";
 import { showWarning } from "./notifications";
@@ -22,7 +23,7 @@ export function declineRematch(): void {
   setState({ rematch: null });
 }
 
-export function handleRematch(data: { status?: string; seconds?: number }): void {
+export function handleRematch(data: Incoming<RematchMessage>): void {
   const { status } = data;
   if (status !== "offered" && status !== "received" && status !== "closed" && status !== "expired") return;
   offerSocket = state.socket;

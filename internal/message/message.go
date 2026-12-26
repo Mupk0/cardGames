@@ -4,7 +4,9 @@ package message
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -32,40 +34,29 @@ func (m Message) Bool(key string) bool {
 // MaxCardIndex is the maximum accepted hand index in play_card (sanity bound).
 const MaxCardIndex = 64
 
-// allowedKeys lists permitted top-level JSON keys per message type.
-var allowedKeys = map[string][]string{
-	"set_ready":       {"type", "ready"},
-	"play_card":       {"type", "card", "card_index", "defending_card", "attack_card"},
-	"unselect_card":   {"type", "card"},
-	"get_game_state":  {"type", "game_id"},
-	"end_turn":        {"type"},
-	"give_up":         {"type"},
-	"pickup":          {"type"},
-	"create_invite":   {"type"},
-	"accept_invite":   {"type", "code"},
-	"cancel_invite":   {"type"},
-	"offer_rematch":   {"type"},
-	"decline_rematch": {"type"},
-	"leave_lobby":     {"type"},
-	"get_user_info":   {"type"},
-	"get_active_game": {"type"},
-	"list_games":      {"type"},
-	"watch_game":      {"type", "game_id"},
-	"stop_watching":   {"type"},
+// clientMessage is a message that clients may send, see clientMessages.
+type clientMessage struct {
+	name   string
+	fields []clientField // besides the type
 }
 
-func validateAllowedKeys(msg Message, msgType string) error {
-	allowed, ok := allowedKeys[msgType]
-	if !ok {
-		return fmt.Errorf("unsupported message type %q for field checking", msgType)
+type clientField struct {
+	name     string
+	optional bool
+}
+
+func findClientMessage(msgType string) *clientMessage {
+	i := slices.IndexFunc(clientMessages, func(m clientMessage) bool { return m.name == msgType })
+	if i < 0 {
+		return nil
 	}
-	set := make(map[string]struct{}, len(allowed))
-	for _, k := range allowed {
-		set[k] = struct{}{}
-	}
+	return &clientMessages[i]
+}
+
+func validateAllowedKeys(msg Message, known *clientMessage) error {
 	for k := range msg {
-		if _, ok := set[k]; !ok {
-			return fmt.Errorf("unknown field %q — remove it or use a different message type (type was %q)", k, msgType)
+		if k != "type" && !slices.ContainsFunc(known.fields, func(f clientField) bool { return f.name == k }) {
+			return fmt.Errorf("unknown field %q — remove it or use a different message type (type was %q)", k, known.name)
 		}
 	}
 	return nil
@@ -225,29 +216,12 @@ func validateType(msg Message) error {
 		return fmt.Errorf("send a JSON object with a \"type\" field (string), e.g. {\"type\":\"play_card\", ...}")
 	}
 
-	validTypes := map[string]bool{
-		"set_ready":       true,
-		"play_card":       true,
-		"unselect_card":   true,
-		"end_turn":        true,
-		"get_game_state":  true,
-		"give_up":         true,
-		"pickup":          true,
-		"create_invite":   true,
-		"accept_invite":   true,
-		"cancel_invite":   true,
-		"offer_rematch":   true,
-		"decline_rematch": true,
-		"leave_lobby":     true,
-		"get_user_info":   true,
-		"get_active_game": true,
-		"list_games":      true,
-		"watch_game":      true,
-		"stop_watching":   true,
-	}
-
-	if !validTypes[msgType] {
-		return fmt.Errorf("unknown command %q. Allowed: set_ready, play_card, unselect_card, end_turn, get_game_state, give_up, pickup, create_invite, accept_invite, cancel_invite, offer_rematch, decline_rematch, leave_lobby, get_user_info, get_active_game, list_games, watch_game, stop_watching", msgType)
+	if findClientMessage(msgType) == nil {
+		names := make([]string, 0, len(clientMessages))
+		for _, m := range clientMessages {
+			names = append(names, m.name)
+		}
+		return fmt.Errorf("unknown command %q. Allowed: %s", msgType, strings.Join(names, ", "))
 	}
 
 	return nil
@@ -286,31 +260,31 @@ func Validate(msg Message) error {
 		return err
 	}
 
-	msgType := msg["type"].(string)
-
-	if err := validateAllowedKeys(msg, msgType); err != nil {
+	known := findClientMessage(msg.Type())
+	if err := validateAllowedKeys(msg, known); err != nil {
 		return err
 	}
+	if len(known.fields) == 0 {
+		return validateTypeOnlyMessage(msg, known.name)
+	}
 
-	switch msgType {
-	case "set_ready":
+	switch known.name {
+	case TypeSetReady:
 		return validateSetReady(msg)
-	case "play_card":
+	case TypePlayCard:
 		return validatePlayCard(msg)
-	case "unselect_card":
+	case TypeUnselectCard:
 		return validateUnselectCard(msg)
-	case "get_game_state":
+	case TypeGetGameState:
 		return validateGetGameState(msg)
-	case "watch_game":
+	case TypeWatchGame:
 		if msg.String("game_id") == "" {
 			return fmt.Errorf("\"game_id\" must be the id of a game from list_games")
 		}
 		return validateGetGameState(msg)
-	case "accept_invite":
+	case TypeAcceptInvite:
 		return validateAcceptInvite(msg)
-	case "end_turn", "give_up", "pickup", "create_invite", "cancel_invite", "offer_rematch", "decline_rematch", "leave_lobby", "get_user_info", "get_active_game", "list_games", "stop_watching":
-		return validateTypeOnlyMessage(msg, msgType)
 	default:
-		return fmt.Errorf("unknown command %q", msgType)
+		return fmt.Errorf("no validation for the command %q", known.name)
 	}
 }

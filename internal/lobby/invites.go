@@ -9,6 +9,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -19,18 +20,6 @@ const (
 	// inviteCodeLength gives 60 random bits, 5 in every character.
 	inviteCodeLength = 12
 )
-
-// inviteMessage tells a player that they wait for a friend.
-type inviteMessage struct {
-	Type string `json:"type"`
-	Code string `json:"code"`
-	Host bool   `json:"host"` // the player has created the invite, and has not opened the link
-}
-
-// inviteClosed tells a player that their invite is over without a game.
-type inviteClosed struct {
-	Type string `json:"type"`
-}
 
 // CreateInvite sends the player the code for a friend: a new one, or the one they already have.
 func (s *Service) CreateInvite(ctx context.Context, playerID string) {
@@ -138,7 +127,7 @@ func (s *Service) closeExpiredInvites(ctx context.Context) {
 		}
 		for _, id := range []string{in.HostID, in.GuestID} {
 			if id != "" {
-				s.conns.Send(ctx, id, inviteClosed{Type: "invite_closed"})
+				s.conns.Send(ctx, id, message.InviteClosed{Type: message.TypeInviteClosed})
 			}
 		}
 		s.deleteInvite(ctx, in)
@@ -169,7 +158,7 @@ func (s *Service) leaveInvite(ctx context.Context, playerID string) {
 	}
 	s.removeInvite(ctx, in)
 	if in.GuestID != "" {
-		s.conns.Send(ctx, in.GuestID, inviteClosed{Type: "invite_closed"})
+		s.conns.Send(ctx, in.GuestID, message.InviteClosed{Type: message.TypeInviteClosed})
 	}
 }
 
@@ -193,7 +182,7 @@ func (s *Service) removeInvite(ctx context.Context, in *db.Invite) {
 }
 
 func (s *Service) sendInvite(ctx context.Context, playerID string, in *db.Invite) {
-	s.conns.Send(ctx, playerID, inviteMessage{Type: "invite", Code: in.Code, Host: in.HostID == playerID})
+	s.conns.Send(ctx, playerID, message.Invite{Type: message.TypeInvite, Code: in.Code, Host: in.HostID == playerID})
 }
 
 // stopSearch makes sure that the player gets no other opponent. It fails if they are playing already.

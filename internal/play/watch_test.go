@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Mupk0/cardsGo/internal/message"
 )
 
-func readWatched(t *testing.T, in *inbox) (GameStateMessage, string) {
+func readWatched(t *testing.T, in *inbox) (message.GameState, string) {
 	t.Helper()
 	raw := in.next(t)
-	var msg GameStateMessage
+	var msg message.GameState
 	if err := json.Unmarshal(raw, &msg); err != nil || msg.Type != "watch_state" {
 		t.Fatalf("message = %s, want watch_state", raw)
 	}
@@ -42,8 +44,8 @@ func TestWatcherSeesNoHiddenCards(t *testing.T) {
 	svc.PlayCard(ctx, attacker, "9S", "")
 	selected, more := readWatched(t, in)
 	raw += more
-	if len(selected.PendingAttacks) != 0 || selected.PendingCount != 1 {
-		t.Errorf("selected cards = %v, %d", selected.PendingAttacks, selected.PendingCount)
+	if len(selected.PendingAttacks) != 0 || selected.PendingAttacksCount != 1 {
+		t.Errorf("selected cards = %v, %d", selected.PendingAttacks, selected.PendingAttacksCount)
 	}
 	for _, card := range []string{"9S", "9C", "KD", "6S", "7D", "8D", "QC"} {
 		if strings.Contains(raw, `"`+card+`"`) {
@@ -74,7 +76,7 @@ func TestWatchingEndsWithTheGame(t *testing.T) {
 	readWatched(t, in)
 
 	svc.GiveUp(ctx, attacker)
-	if last, _ := readWatched(t, in); !last.Finished || last.Winner != attacker || last.FinishReason != reasonGiveUp {
+	if last, _ := readWatched(t, in); !last.Finished || last.Winner != attacker || last.FinishReason != message.FinishReasonGiveUp {
 		t.Errorf("last state = %+v", last)
 	}
 	svc.watchers.Lock()
@@ -109,10 +111,7 @@ func TestWatchRefused(t *testing.T) {
 	}
 
 	svc.ListGames(ctx, watcher)
-	var list struct {
-		Type  string
-		Games []listedGame
-	}
+	var list message.Games
 	if err := json.Unmarshal(in.next(t), &list); err != nil || list.Type != "games" {
 		t.Fatalf("list = %+v, %v", list, err)
 	}

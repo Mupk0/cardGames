@@ -42,7 +42,7 @@ describe("moveNews", () => {
   it("tells how the round has ended", () => {
     const roles = { attackerId: "me", defenderId: "other", phase: "defend" };
     const before = game({ ...roles, tableCards: { "7H": "" } });
-    const picked = applyGameState(before, { game_id: "g1", table_cards: {}, last_defended_pair: null }, 0);
+    const picked = applyGameState(before, { game_id: "g1", table_cards: {} }, 0);
     expect(moveNews(before, picked, "me")).toEqual(["Your opponent picks up the cards"]);
     // The last defence ends the round in the same message
     const pair = { attack_card: "7H", defend_card: "8H" };

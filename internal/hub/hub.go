@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/gorilla/websocket"
@@ -133,16 +134,9 @@ func (c *Conn) SendError(ctx context.Context, err error) {
 	}
 }
 
-type errorMessage struct {
-	Type    string        `json:"type"`
-	Code    string        `json:"code"`
-	Message string        `json:"message"`
-	Params  apperr.Params `json:"params,omitempty"`
-}
-
-func newErrorMessage(err error) errorMessage {
+func newErrorMessage(err error) message.Error {
 	e := apperr.From(err)
-	return errorMessage{Type: "error", Code: e.Code, Message: e.Message, Params: e.Params}
+	return message.Error{Type: message.TypeError, Code: e.Code, Message: e.Message, Params: e.Params}
 }
 
 // Ping sends a ping frame.

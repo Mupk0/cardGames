@@ -3,9 +3,9 @@
 import { decodeServerWebSocketFrame } from "@wsproto";
 import { apiUrl, gameWebSocketUrl } from "../env";
 import { t } from "../i18n/i18n";
+import type { ServerMessage } from "../wsproto/messages.gen";
 import { handleError, ErrorCategory, ErrorSeverity } from "./errorHandler";
 import { logout } from "./logout";
-import type { ServerMessage } from "./messages";
 import { isConnected, sendMessage } from "./socket";
 import { setState, state } from "./state";
 import { refreshSession, setTokenRenewalHandler } from "./tokens";
@@ -226,7 +226,7 @@ export async function connectWebSocket(): Promise<void> {
       );
       return;
     }
-    handlers.onMessage(parsed.data as ServerMessage);
+    handlers.onMessage(parsed.data as unknown as ServerMessage);
   };
 
   socket.onerror = (error: Event) => {

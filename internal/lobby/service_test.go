@@ -14,6 +14,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/store/storetest"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 )
@@ -54,14 +55,14 @@ func (r *recorder) Send(_ context.Context, playerID string, msg any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch m := msg.(type) {
-	case update:
+	case message.LobbyUpdate:
 		r.updates = append(r.updates, fmt.Sprintf("%s %d/%d", playerID, m.Online, m.Searching))
-	case inviteMessage:
+	case message.Invite:
 		r.invites = append(r.invites, fmt.Sprintf("%s host=%t", playerID, m.Host))
 		r.code = m.Code
-	case rematchMessage:
+	case message.Rematch:
 		r.invites = append(r.invites, playerID+" rematch "+m.Status)
-	case inviteClosed:
+	case message.InviteClosed:
 		r.invites = append(r.invites, playerID+" closed")
 	}
 }
