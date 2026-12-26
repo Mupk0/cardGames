@@ -128,16 +128,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait server
+      # On 8443, because 443 can be taken on the runner
       - name: nginx with a self-signed certificate
         run: |
           mkdir -p "$RUNNER_TEMP/tls"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
             -keyout "$RUNNER_TEMP/tls/privkey.pem" -out "$RUNNER_TEMP/tls/fullchain.pem"
-          sed 's/game\.example\.com/localhost/g' deploy/nginx/cardsgo.conf > "$RUNNER_TEMP/cardsgo.conf"
+          sed -e 's/game\.example\.com/localhost/g' -e 's/443 ssl/8443 ssl/' deploy/nginx/cardsgo.conf > "$RUNNER_TEMP/cardsgo.conf"
           docker run -d --name nginx --network host \
             -v "$RUNNER_TEMP/cardsgo.conf:/etc/nginx/conf.d/default.conf:ro" \
             -v "$RUNNER_TEMP/tls:/etc/letsencrypt/live/localhost:ro" nginx:stable-alpine
-      - run: curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors https://localhost/ready
+      - run: curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors https://localhost:8443/ready
       - run: ./deploy/backup.sh
       - if: failure()
         run: docker compose logs; docker logs nginx
