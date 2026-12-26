@@ -62,7 +62,8 @@ func (a *Accounts) GetAuthSessionID(ctx context.Context, userID string) (int64, 
 // It is called for every WebSocket message, so the id is cached.
 func (a *Accounts) ValidateAccessSession(ctx context.Context, userID string, claimSessionID int64) error {
 	current, found := a.cache.getSession(userID)
-	if !found {
+	// Ids only grow: a newer one in the token means a login in another process, not yet known here
+	if !found || current < claimSessionID {
 		var err error
 		if current, err = a.GetAuthSessionID(ctx, userID); err != nil {
 			return err

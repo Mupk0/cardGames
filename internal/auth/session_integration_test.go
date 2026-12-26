@@ -52,6 +52,24 @@ func TestLoginReplacesCachedSessionAtOnce(t *testing.T) {
 	}
 }
 
+// The token of a login in another process can arrive before the notification about it.
+func TestNewerSessionThanCachedIsReadAgain(t *testing.T) {
+	s := register(t)
+	if err := accessError(s.Token); err != nil { // fills the cache
+		t.Fatal(err)
+	}
+	old, _ := testAccounts.cache.getSession(s.UserID)
+	_, _, renewed := login(t, s.Username, testPassword)
+	testAccounts.cache.removeSession(s.UserID)
+	testAccounts.cache.setSession(s.UserID, old) // as if the login were not known here
+	if err := accessError(renewed.Token); err != nil {
+		t.Errorf("the new session is rejected: %v", err)
+	}
+	if accessError(s.Token) == nil {
+		t.Error("the replaced session is still accepted")
+	}
+}
+
 func TestDeleteExpiredRefreshTokens(t *testing.T) {
 	expired, valid := register(t), register(t)
 	if _, err := testAccounts.conn.Exec(`UPDATE refresh_tokens SET expires_at = $2 WHERE user_id = $1`,
