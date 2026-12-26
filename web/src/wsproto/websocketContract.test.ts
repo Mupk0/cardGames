@@ -63,13 +63,15 @@ describe("websocket_messages.md — client → server", () => {
     expect(o).toEqual({ type: "accept_invite", code: "ABC" });
   });
 
-  it("end_turn, give_up, pickup, create_invite, cancel_invite, leave_lobby, get_user_info, get_active_game: only type", () => {
+  it("end_turn, give_up, pickup, create_invite, cancel_invite, offer_rematch, decline_rematch, leave_lobby, get_user_info, get_active_game: only type", () => {
     const onlyType: ClientJSONMessage[] = [
       { type: CLIENT_MESSAGE_TYPES.END_TURN },
       { type: CLIENT_MESSAGE_TYPES.GIVE_UP },
       { type: CLIENT_MESSAGE_TYPES.PICKUP },
       { type: CLIENT_MESSAGE_TYPES.CREATE_INVITE },
       { type: CLIENT_MESSAGE_TYPES.CANCEL_INVITE },
+      { type: CLIENT_MESSAGE_TYPES.OFFER_REMATCH },
+      { type: CLIENT_MESSAGE_TYPES.DECLINE_REMATCH },
       { type: CLIENT_MESSAGE_TYPES.LEAVE_LOBBY },
       { type: CLIENT_MESSAGE_TYPES.GET_USER_INFO },
       { type: CLIENT_MESSAGE_TYPES.GET_ACTIVE_GAME },

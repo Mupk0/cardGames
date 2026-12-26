@@ -1,0 +1,128 @@
+package lobby
+
+import (
+	"testing"
+	"time"
+
+	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/db"
+)
+
+// play lets two players finish a game and return to the lobby.
+func (t *inviteTest) play(winner, loser string, rated bool) {
+	t.Helper()
+	ctx := t.Context()
+	if err := t.repo.LobbyUpsert(ctx, winner, false); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Millisecond) // another ID
+	id, err := t.s.startTwoPlayerGame(ctx, winner, loser, rated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.finish(id, loser)
+}
+
+func (t *inviteTest) finish(gameID, loser string) {
+	t.Helper()
+	g := t.load(gameID)
+	g.Finished, g.WinnerID = true, loser
+	if err := t.repo.FinishGame(t.Context(), g, loser); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range g.Players {
+		t.s.Join(t.Context(), p.ID)
+	}
+}
+
+func (t *inviteTest) load(gameID string) *db.GameModel {
+	t.Helper()
+	g, err := t.repo.LoadGame(t.Context(), gameID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func TestRematchStartsWhenBothWant(t *testing.T) {
+	for _, rated := range []bool{true, false} {
+		testInvites(t, func(t *inviteTest) {
+			ctx := t.Context()
+			t.play(t.host, t.guest, rated)
+			t.s.OfferRematch(ctx, t.host)
+			t.s.OfferRematch(ctx, t.host) // repeated
+			t.wantInvites("offer", t.host+" rematch offered", t.guest+" rematch received", t.host+" rematch offered")
+			t.wantGames("one player wants", 0)
+			t.s.OfferRematch(ctx, t.guest)
+			t.wantGames("both want", 1)
+			if g := t.load(t.r.games()[0]); g.Unrated == rated {
+				t.Errorf("unrated = %t, although the last game was rated: %t", g.Unrated, rated)
+			}
+			t.s.OfferRematch(ctx, t.host)
+			t.wantCodes(apperr.AlreadyInGame)
+		})
+	}
+}
+
+func TestRematchNeedsLastOpponent(t *testing.T) {
+	for name, prepare := range map[string]func(*inviteTest){
+		"no games":                    func(*inviteTest) {},
+		"long ago":                    func(t *inviteTest) { t.play(t.host, t.guest, true); time.Sleep(rematchTime) },
+		"the opponent has left":       func(t *inviteTest) { t.play(t.host, t.guest, true); t.s.Drop(t.Context(), t.guest) },
+		"the opponent played another": func(t *inviteTest) { t.play(t.host, t.guest, true); t.play(t.guest, t.other, true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			testInvites(t, func(t *inviteTest) {
+				prepare(t)
+				t.s.OfferRematch(t.Context(), t.host)
+				t.wantCodes(apperr.RematchUnavailable)
+				t.wantInvites("nobody is asked")
+			})
+		})
+	}
+}
+
+func TestRematchOfferEnds(t *testing.T) {
+	for name, end := range map[string]func(*inviteTest, string){
+		"declined":       func(t *inviteTest, id string) { t.s.DeclineRematch(t.Context(), id) },
+		"disconnected":   func(t *inviteTest, id string) { t.s.Drop(t.Context(), id) },
+		"reconnected":    func(t *inviteTest, id string) { t.s.Join(t.Context(), id) },
+		"logged out":     func(t *inviteTest, id string) { t.s.Leave(t.Context(), id) },
+		"searches":       func(t *inviteTest, id string) { t.s.SetReady(t.Context(), id, true) },
+		"invites others": func(t *inviteTest, id string) { t.s.CreateInvite(t.Context(), id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			testInvites(t, func(t *inviteTest) {
+				t.play(t.host, t.guest, true)
+				for _, pair := range [][2]string{{t.host, t.guest}, {t.guest, t.host}} {
+					t.s.OfferRematch(t.Context(), t.host)
+					t.r.newInvites()
+					end(t, pair[0])
+					got := t.r.newInvites()
+					if len(got) == 0 || got[0] != pair[1]+" rematch closed" {
+						t.Errorf("sent %q, the other player is not told", got)
+					}
+					t.s.Join(t.Context(), pair[0])
+					t.s.CancelInvite(t.Context(), pair[0])
+				}
+				t.wantGames("nobody has agreed", 0)
+			})
+		})
+	}
+}
+
+func TestRematchOfferEndsWhenOpponentIsMatched(t *testing.T) {
+	testInvites(t, func(t *inviteTest) {
+		ctx := t.Context()
+		t.play(t.host, t.guest, true)
+		t.s.SetReady(ctx, t.guest, true)
+		t.s.OfferRematch(ctx, t.host)
+		t.r.newInvites()
+		time.Sleep(time.Millisecond)
+		if _, err := t.s.startTwoPlayerGame(ctx, t.guest, t.other, true); err != nil {
+			t.Fatal(err)
+		}
+		t.s.closeStaleRematches(ctx)
+		t.wantInvites("the opponent plays", t.host+" rematch closed")
+	})
+}

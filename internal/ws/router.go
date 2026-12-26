@@ -26,6 +26,10 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 		s.lobby.AcceptInvite(ctx, playerID, m.String("code"))
 	case "cancel_invite":
 		s.lobby.CancelInvite(ctx, playerID)
+	case "offer_rematch":
+		s.lobby.OfferRematch(ctx, playerID)
+	case "decline_rematch":
+		s.lobby.DeclineRematch(ctx, playerID)
 	case "leave_lobby":
 		s.lobby.Leave(ctx, playerID)
 	case "play_card":

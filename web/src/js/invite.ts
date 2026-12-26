@@ -62,7 +62,7 @@ export function handleInvite(data: { code?: string; host?: boolean }): void {
   batch(() => {
     forgetLink();
     dismissGameResult();
-    setState({ invite: { code, host }, isSearchingForGame: false });
+    setState({ invite: { code, host }, isSearchingForGame: false, rematch: null });
   });
   if (requested) document.getElementById("copyInviteBtn")?.focus(); // the pressed button has disappeared
 }

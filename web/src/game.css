@@ -712,8 +712,14 @@
 }
 .game-result__actions {
     display: flex;
+    flex-wrap: wrap;
+    margin-top: var(--spacing-sm);
     justify-content: center;
     gap: var(--spacing-sm);
+}
+.game-result__actions .btn:disabled {
+    opacity: 0.5;
+    cursor: default;
 }
 .game-result__actions .btn {
     margin: 0;

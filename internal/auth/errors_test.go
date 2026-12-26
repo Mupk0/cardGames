@@ -273,7 +273,7 @@ func TestGetUserIDFromPlayerID(t *testing.T) {
 }
 
 func TestApplyMatchResultErrors(t *testing.T) {
-	const query, history, update = `SELECT p.id, u.id, u.rating`, `UPDATE game_players`, `UPDATE users`
+	const query, wins, history, update = `SELECT p.id, u.id, u.rating`, `SELECT count`, `UPDATE game_players`, `UPDATE users`
 	columns := []string{"player", "user", "rating", "games"}
 	for name, expect := range map[string]func(m sqlmock.Sqlmock){
 		"query": func(m sqlmock.Sqlmock) { m.ExpectQuery(query).WillReturnError(errDB) },
@@ -283,8 +283,13 @@ func TestApplyMatchResultErrors(t *testing.T) {
 		"rows": func(m sqlmock.Sqlmock) {
 			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0).AddRow("b", "b", 1500, 0).RowError(1, errDB))
 		},
+		"earlier wins": func(m sqlmock.Sqlmock) {
+			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0).AddRow("b", "b", 1500, 0))
+			m.ExpectQuery(wins).WillReturnError(errDB)
+		},
 		"second update": func(m sqlmock.Sqlmock) {
 			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0).AddRow("b", "b", 1500, 0))
+			m.ExpectQuery(wins).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 			m.ExpectExec(history).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectExec(update).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectExec(history).WillReturnResult(sqlmock.NewResult(0, 1))
@@ -292,6 +297,7 @@ func TestApplyMatchResultErrors(t *testing.T) {
 		},
 		"history": func(m sqlmock.Sqlmock) {
 			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0).AddRow("b", "b", 1500, 0))
+			m.ExpectQuery(wins).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 			m.ExpectExec(history).WillReturnError(errDB)
 		},
 	} {

@@ -24,8 +24,14 @@ type Memory struct {
 	games    map[string]*db.GameModel
 	lobby    map[string]db.LobbyEntry
 	invites  map[string]db.Invite // by host
+	results  []result             // finished games, the latest last
 	blocked  map[string]chan struct{}
 	queries  chan struct{} // not nil while FilterFinishedGames is blocked
+}
+
+type result struct {
+	game *db.GameModel
+	at   time.Time
 }
 
 // NewMemory returns an empty repository.
@@ -154,6 +160,7 @@ func (m *Memory) SaveGame(ctx context.Context, game *db.GameModel) error {
 // FinishGame implements play.GameRepository.
 func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
 	return m.save(ctx, game, func() {
+		defer func() { m.results = append(m.results, result{clone(game), time.Now()}) }()
 		if game.Unrated || loserID == "" || len(game.Players) != 2 {
 			return
 		}
@@ -161,7 +168,13 @@ func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, loserID str
 		if winner.ID == loserID {
 			winner, loser = loser, winner
 		}
-		dw, dl := rating.DeltasAfterMatch(winner.Rating, loser.Rating, winner.Wins+winner.Losses, loser.Wins+loser.Losses)
+		winsBefore := 0
+		for _, r := range m.results {
+			if !r.game.Unrated && r.game.WinnerID == loser.ID && plays(r.game, winner.ID) && time.Since(r.at) < rating.RepeatWindow {
+				winsBefore++
+			}
+		}
+		dw, dl := rating.DeltasAfterMatch(winner.Rating, loser.Rating, winner.Wins+winner.Losses, loser.Wins+loser.Losses, winsBefore)
 		winner.Wins++
 		loser.Losses++
 		winner.Rating = max(rating.Floor, winner.Rating+dw)
@@ -271,6 +284,27 @@ func (m *Memory) ListInvites(context.Context) ([]db.Invite, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return slices.Collect(maps.Values(m.invites)), nil
+}
+
+func plays(g *db.GameModel, playerID string) bool {
+	return slices.ContainsFunc(g.Players, func(p *db.PlayerModel) bool { return p.ID == playerID })
+}
+
+// LastOpponent implements lobby.LobbyRepository.
+func (m *Memory) LastOpponent(_ context.Context, playerID string, since time.Time) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range slices.Backward(m.results) {
+		if !plays(r.game, playerID) || !r.at.After(since) {
+			continue
+		}
+		for _, p := range r.game.Players {
+			if p.ID != playerID {
+				return p.ID, !r.game.Unrated, nil
+			}
+		}
+	}
+	return "", false, nil
 }
 
 // SaveInvite implements lobby.LobbyRepository.

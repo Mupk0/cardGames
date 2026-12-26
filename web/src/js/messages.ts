@@ -6,6 +6,7 @@ import { updateGameState } from "./game";
 import { handleTurnMissed, type TurnMissedMessage } from "./gameUi/missedTurns";
 import { handleInvite, handleInviteClosed } from "./invite";
 import { handleActiveGame, handleError, handleNewGame, handleUserInfo } from "./lobby";
+import { handleRematch } from "./rematch";
 import { setState } from "./state";
 
 export interface ServerMessage {
@@ -26,6 +27,9 @@ export function handleMessage(data: ServerMessage): void {
       break;
     case SERVER_MESSAGE_TYPES.INVITE_CLOSED:
       handleInviteClosed();
+      break;
+    case SERVER_MESSAGE_TYPES.REMATCH:
+      handleRematch(data as { status?: string });
       break;
     case SERVER_MESSAGE_TYPES.NEW_GAME:
       handleNewGame(data.game_id as string);

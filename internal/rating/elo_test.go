@@ -10,14 +10,14 @@ func TestExpectedScore_symmetric(t *testing.T) {
 }
 
 func TestDeltasAfterMatch_equalRatings(t *testing.T) {
-	dw, dl := DeltasAfterMatch(1500, 1500, 100, 100)
+	dw, dl := DeltasAfterMatch(1500, 1500, 100, 100, 0)
 	if dw != 16 || dl != -16 {
 		t.Fatalf("symmetric K=32: want +16/-16, got %d %d", dw, dl)
 	}
 }
 
 func TestDeltasAfterMatch_underdogWins(t *testing.T) {
-	dw, dl := DeltasAfterMatch(1300, 1700, 100, 100)
+	dw, dl := DeltasAfterMatch(1300, 1700, 100, 100, 0)
 	if dw <= 16 {
 		t.Fatalf("upset win should gain more than even match; got winner delta %d", dw)
 	}
@@ -35,5 +35,19 @@ func TestKForPlayer_provisional(t *testing.T) {
 	}
 	if KForPlayer(20) != KMain {
 		t.Fatal()
+	}
+}
+
+func TestDeltasAfterMatch_repeatedWins(t *testing.T) {
+	total := 0
+	for wins, want := range []int{24, 12, 6, 3, 2, 1, 0, 0} {
+		dw, dl := DeltasAfterMatch(1500, 1500, 0, 0, wins)
+		if dw != want || dl != -want {
+			t.Errorf("after %d wins: %+d/%+d, want %+d/%+d", wins, dw, dl, want, -want)
+		}
+		total += dw
+	}
+	if total > 48 {
+		t.Errorf("all the wins brought %d, more than two first ones", total)
 	}
 }

@@ -10,6 +10,7 @@ import { continueInvite, endInvite } from "./invite";
 import { hideLoadingOverlay, preventDoubleSubmission, showLoadingOverlay } from "./loading";
 import { logout } from "./logout";
 import { showError, showInfo, showWarning } from "./notifications";
+import { forgetOldRematch } from "./rematch";
 import { serverErrorText, type ServerError } from "./serverError";
 import { isConnected, sendMessage } from "./socket";
 import { batch, emptyGameState, setGame, setState, state } from "./state";
@@ -39,6 +40,7 @@ export function handleNewGame(gameId: string) {
         // Nothing of the previous game may stay: the cards come with the next message
         setState({
             isSearchingForGame: false,
+            rematch: null,
             lobby: null,
             gameState: { ...emptyGameState(), open: true, gameId, gameStartTime: Date.now() },
         });
@@ -76,6 +78,7 @@ export function handleActiveGame(data: ActiveGameMessage) {
     }
     // The server stops the search when the connection is lost, so a new one has to start it again
     if (state.isSearchingForGame && searchSocket !== state.socket) doStartSearch();
+    forgetOldRematch();
     continueInvite();
 }
 
@@ -109,6 +112,10 @@ export function handleError(data: ServerError) {
     const text = serverErrorText(data);
     log(t("journal.error", { message: text }));
 
+    if (data.code === "rematch_unavailable") {
+        setState({ rematch: "closed" }); // shown in the result of the game
+        return;
+    }
     if (data.code === "session_expired") {
         // The server now closes the connection with code 4001, and the client renews the session.
         return;
@@ -144,7 +151,7 @@ export function toggleSearch() {
 /** Starts the search. Without a connection it begins as soon as there is one, see handleActiveGame. */
 function doStartSearch() {
     dismissGameResult();
-    setState({ isSearchingForGame: true });
+    setState({ isSearchingForGame: true, rematch: null });
     if (sendMessage({ type: "set_ready", ready: true })) {
         searchSocket = state.socket;
         log(t("journal.searchStarted"));

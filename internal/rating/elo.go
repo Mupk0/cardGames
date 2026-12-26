@@ -1,7 +1,10 @@
 // Package rating implements Elo rating updates for 1v1 matches.
 package rating
 
-import "math"
+import (
+	"math"
+	"time"
+)
 
 const (
 	// DefaultRating is the starting rating for new accounts (matches DB default).
@@ -14,6 +17,8 @@ const (
 	KProvisional = 48
 	// ProvisionalGames is how many completed games before K drops to KMain.
 	ProvisionalGames = 20
+	// RepeatWindow is how long a win over the same opponent makes the next ones cheaper.
+	RepeatWindow = 3 * 24 * time.Hour
 	// Floor is the minimum stored rating after an update.
 	Floor = 100
 )
@@ -31,8 +36,15 @@ func KForPlayer(gamesPlayedBefore int) int {
 	return KMain
 }
 
+// RepeatFactor halves the change for every earlier win over the same opponent within RepeatWindow. All of them
+// together bring less than two first wins, so rating cannot be passed from one account to another by losing.
+func RepeatFactor(winsBefore int) float64 {
+	return math.Pow(0.5, float64(winsBefore))
+}
+
 // DeltasAfterMatch returns integer rating changes for winner and loser (winner first, loser second).
-func DeltasAfterMatch(ratingWinner, ratingLoser int, gamesWinnerBefore, gamesLoserBefore int) (deltaWinner, deltaLoser int) {
+// winsBefore is how many times the winner has beaten this loser within RepeatWindow.
+func DeltasAfterMatch(ratingWinner, ratingLoser int, gamesWinnerBefore, gamesLoserBefore, winsBefore int) (deltaWinner, deltaLoser int) {
 	rw := float64(ratingWinner)
 	rl := float64(ratingLoser)
 	ew := ExpectedScore(rw, rl) // expected for winner vs loser
@@ -41,8 +53,9 @@ func DeltasAfterMatch(ratingWinner, ratingLoser int, gamesWinnerBefore, gamesLos
 	kw := float64(KForPlayer(gamesWinnerBefore))
 	kl := float64(KForPlayer(gamesLoserBefore))
 
-	dw := kw * (1.0 - ew)
-	dl := kl * (0.0 - el)
+	factor := RepeatFactor(winsBefore)
+	dw := kw * (1.0 - ew) * factor
+	dl := kl * (0.0 - el) * factor
 
 	return int(math.Round(dw)), int(math.Round(dl))
 }

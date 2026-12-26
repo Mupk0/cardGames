@@ -23,6 +23,8 @@
 | `create_invite` | только `type` | Создать ссылку для друга; в ответ `invite` |
 | `accept_invite` | `type`, `code` | `code` из ссылки, до 64 символов |
 | `cancel_invite` | только `type` | |
+| `offer_rematch` | только `type` | Предложить реванш последнему сопернику или принять его предложение |
+| `decline_rematch` | только `type` | |
 | `leave_lobby` | только `type` | |
 | `get_user_info` | только `type` | |
 | `get_active_game` | только `type` | |
@@ -40,6 +42,7 @@
 | `lobby_update` | `online` и `searching`: сколько игроков подключено, включая тех, кто в партии, и сколько ищут соперника. Только для тех, кто в лобби |
 | `invite` | Игрок ждёт друга: `code` и `host` (`true` у того, кто создал ссылку) |
 | `invite_closed` | Приглашение отменено или истекло |
+| `rematch` | Реванш: `status` — `offered`, `received` или `closed` |
 | `new_game` | Назначен `game_id` |
 | `error` | Код `code`, пояснение `message` на английском, опционально `params` |
 | `user_info` | Профиль в поле `data` |

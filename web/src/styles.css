@@ -1424,6 +1424,16 @@ button:disabled {
 .invite .btn {
     margin: 0;
 }
+.rematch-notice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    align-items: center;
+    justify-content: center;
+}
+.rematch-notice .btn {
+    margin: 0;
+}
 .invite-notice {
     margin: 0 0 var(--spacing-md);
     font-weight: bold;
@@ -1618,6 +1628,21 @@ button:disabled {
     }
     .lobby__actions {
         flex-direction: row;
+    }
+    /* The offer takes the place of the cards */
+    .lobby:has(#rematchNotice:not(.hidden)) :is(.lobby-fan, .lobby-backs) {
+        display: none;
+    }
+    /* The text is beside the button in the corner, the buttons are below it */
+    .rematch-notice {
+        row-gap: 6px;
+    }
+    .rematch-notice strong {
+        flex-basis: 100%;
+        text-align: center;
+    }
+    .rematch-notice .btn {
+        padding-block: 6px;
     }
     .invite {
         gap: 8px;

@@ -6,6 +6,7 @@ import { setDialogOpen, setText, setVisible } from "./dom";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
 import { showInvite, showSearching } from "./lobbyView";
+import { renderRematch } from "./rematch";
 import { renderGame } from "./render";
 import { currentScreen, state } from "./state";
 import { updateTurnSignal } from "./turnSignal";
@@ -43,6 +44,7 @@ function showScreen(): void {
   }
   setVisible("inviteBtn", screen === "lobby");
   showInvite(screen === "inviting" ? state.invite : null);
+  renderRematch(screen === "lobby" || screen === "searching");
   setVisible("inviteNotice", !!state.openedInvite);
   setText("searchBtn", t(searching ? "connection.cancelSearch" : "connection.searchGame"));
   showSearching(searching);

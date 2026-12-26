@@ -44,6 +44,8 @@ var allowedKeys = map[string][]string{
 	"create_invite":   {"type"},
 	"accept_invite":   {"type", "code"},
 	"cancel_invite":   {"type"},
+	"offer_rematch":   {"type"},
+	"decline_rematch": {"type"},
 	"leave_lobby":     {"type"},
 	"get_user_info":   {"type"},
 	"get_active_game": {"type"},
@@ -231,13 +233,15 @@ func validateType(msg Message) error {
 		"create_invite":   true,
 		"accept_invite":   true,
 		"cancel_invite":   true,
+		"offer_rematch":   true,
+		"decline_rematch": true,
 		"leave_lobby":     true,
 		"get_user_info":   true,
 		"get_active_game": true,
 	}
 
 	if !validTypes[msgType] {
-		return fmt.Errorf("unknown command %q. Allowed: set_ready, play_card, unselect_card, end_turn, get_game_state, give_up, pickup, create_invite, accept_invite, cancel_invite, leave_lobby, get_user_info, get_active_game", msgType)
+		return fmt.Errorf("unknown command %q. Allowed: set_ready, play_card, unselect_card, end_turn, get_game_state, give_up, pickup, create_invite, accept_invite, cancel_invite, offer_rematch, decline_rematch, leave_lobby, get_user_info, get_active_game", msgType)
 	}
 
 	return nil
@@ -293,7 +297,7 @@ func Validate(msg Message) error {
 		return validateGetGameState(msg)
 	case "accept_invite":
 		return validateAcceptInvite(msg)
-	case "end_turn", "give_up", "pickup", "create_invite", "cancel_invite", "leave_lobby", "get_user_info", "get_active_game":
+	case "end_turn", "give_up", "pickup", "create_invite", "cancel_invite", "offer_rematch", "decline_rematch", "leave_lobby", "get_user_info", "get_active_game":
 		return validateTypeOnlyMessage(msg, msgType)
 	default:
 		return fmt.Errorf("unknown command %q", msgType)

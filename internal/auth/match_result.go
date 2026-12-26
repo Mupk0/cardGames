@@ -4,13 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/rating"
 	"github.com/lib/pq"
 )
 
 // ApplyMatchResultTx records one loss for loserID and one win for every other player, inside the
-// caller's transaction. For exactly two players it also applies Elo deltas. An empty loserID means a draw,
+// caller's transaction. For exactly two players it also applies Elo deltas,
+// which are smaller for repeated wins over the same opponent. An empty loserID means a draw,
 // which changes nothing. The rating of every player before and after the game is saved for the history.
 // It returns the IDs of the updated users: the caller must pass them to Accounts.InvalidateUserCache once the
 // transaction has committed.
@@ -51,8 +53,19 @@ func ApplyMatchResultTx(ctx context.Context, tx *sql.Tx, gameID string, playerID
 		if winner.playerID == loserID {
 			winner, loser = loser, winner
 		}
+		// Finishing games of the same players wait for each other because of the locks above, so none is missed
+		var winsBefore int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT count(*)
+			FROM games g
+			INNER JOIN game_players w ON w.game_id = g.id AND w.player_id = $1
+			INNER JOIN game_players l ON l.game_id = g.id AND l.player_id = $2
+			WHERE g.finished AND g.rated AND g.winner = $2 AND g.id <> $3 AND g.finished_at > $4`,
+			winner.playerID, loser.playerID, gameID, time.Now().Add(-rating.RepeatWindow).UTC()).Scan(&winsBefore); err != nil {
+			return nil, fmt.Errorf("apply match result: count earlier wins (gameID=%s): %w", gameID, err)
+		}
 		deltas[winner.playerID], deltas[loser.playerID] = rating.DeltasAfterMatch(
-			winner.rating, loser.rating, winner.games, loser.games)
+			winner.rating, loser.rating, winner.games, loser.games, winsBefore)
 	}
 
 	userIDs := make([]string, 0, len(found))

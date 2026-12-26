@@ -72,8 +72,10 @@
                     <strong id="resultRating"></strong>
                     <span id="resultChange" class="rating-change"></span>
                 </p>
+                <p id="rematchStatus" class="game-result__text" role="status"></p>
                 <div class="game-result__actions">
-                    <button type="button" id="playAgainBtn" class="btn btn--primary" data-i18n="game.result.playAgain">Play again</button>
+                    <button type="button" id="rematchBtn" class="btn btn--primary">Rematch</button>
+                    <button type="button" id="playAgainBtn" class="btn btn--outline" data-i18n="game.result.playAgain">New opponent</button>
                     <button type="button" id="closeResultBtn" class="btn btn--outline" data-i18n="game.result.close">Close</button>
                 </div>
             </div>
@@ -252,6 +254,11 @@
                 </div>
                 <button type="button" id="cancelInviteBtn" class="btn btn--outline" data-i18n="invite.cancel">Cancel</button>
             </div>
+            <div id="rematchNotice" class="rematch-notice hidden">
+                <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
+                <button type="button" id="acceptRematchBtn" class="btn btn--primary" data-i18n="rematch.accept">Accept the rematch</button>
+                <button type="button" id="declineRematchBtn" class="btn btn--outline" data-i18n="rematch.decline">Decline</button>
+            </div>
             <div class="lobby__actions">
                 <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">Search Game</button>
                 <button type="button" id="inviteBtn" class="btn btn--outline" data-i18n="invite.create">Play with a friend</button>
@@ -287,6 +294,8 @@
                 <p data-i18n="rules.draw.text">After every round the hands are refilled to 6 cards from the deck, the attacker first.</p>
                 <h4 data-i18n="rules.time.title">Time</h4>
                 <p data-i18n="rules.time.text">The ring around the avatar shows the time left. When it runs out, the game moves for you: it plays the cards you have chosen or the lowest one, picks up the cards, or says “Done”. Three missed turns in a row lose the game.</p>
+                <h4 data-i18n="rules.rating.title">Rating</h4>
+                <p data-i18n="rules.rating.text">It grows when you win and falls when you lose. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link do not change it.</p>
                 <h4 data-i18n="rules.controls.title">How to play a card</h4>
                 <p data-i18n="rules.controls.text">Tap it or drag it to the table. To take a chosen card back before the turn ends, tap it on the table.</p>
                 <div class="dialog__actions">

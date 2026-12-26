@@ -59,6 +59,8 @@ func (r *recorder) Send(_ context.Context, playerID string, msg any) {
 	case inviteMessage:
 		r.invites = append(r.invites, fmt.Sprintf("%s host=%t", playerID, m.Host))
 		r.code = m.Code
+	case rematchMessage:
+		r.invites = append(r.invites, playerID+" rematch "+m.Status)
 	case inviteClosed:
 		r.invites = append(r.invites, playerID+" closed")
 	}

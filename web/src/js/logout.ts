@@ -32,6 +32,7 @@ export function logout(isExpired = false) {
             gameState: emptyGameState(),
             isSearchingForGame: false,
             invite: null,
+            rematch: null,
             lobby: null,
         });
     });

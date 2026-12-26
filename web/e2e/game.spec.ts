@@ -241,6 +241,35 @@ test("a guest waits for a host who is away, and sees that the invite is cancelle
   for (const page of [host, guest]) await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
 });
 
+test("a rematch starts when both want it, and the second win brings less", async ({ browser }) => {
+  const [loser, winner] = await startGame(browser);
+  await giveUp(loser);
+  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 +24");
+  await loser.locator("#rematchBtn").click();
+  await expect(loser.locator("#rematchStatus")).toHaveText("Waiting for your opponent…");
+  await expect(loser.locator("#rematchBtn")).toBeDisabled();
+  await expect(winner.locator("#rematchStatus")).toContainText("offers a rematch");
+
+  // The offer can also be accepted in the lobby
+  await winner.locator("#closeResultBtn").click();
+  await winner.locator("#acceptRematchBtn").click();
+  for (const page of [loser, winner]) {
+    await expect(page.locator("#gameResult")).toBeHidden();
+    await expect(page.locator("#rematchNotice")).toBeHidden();
+    await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  }
+  await giveUp(loser);
+  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1534 +10");
+  await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1466 −10");
+
+  // The opponent chooses somebody else
+  await winner.locator("#rematchBtn").click();
+  await expect(loser.locator("#rematchBtn")).toHaveText("Accept the rematch");
+  await loser.locator("#playAgainBtn").click();
+  await expect(winner.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
+  await expect(winner.locator("#rematchBtn")).toBeDisabled();
+});
+
 test("attack, defend by dragging and give up", async ({ browser }) => {
   const pages = await startGame(browser);
 

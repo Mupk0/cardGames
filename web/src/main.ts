@@ -14,7 +14,7 @@ import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
 import { focusHand } from "./js/gameUi/cardKeyboard";
-import { dismissGameResult, renderGameResult } from "./js/gameUi/gameResult";
+import { renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
 import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
@@ -23,6 +23,7 @@ import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
 import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { handleMessage } from "./js/messages";
+import { closeResult, declineRematch, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
 import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
@@ -97,6 +98,9 @@ bindClick("rejoinGameBtn", () => {
 bindClick("searchBtn", () => {
   void toggleSearch();
 });
+bindClick("rematchBtn", offerRematch);
+bindClick("acceptRematchBtn", offerRematch);
+bindClick("declineRematchBtn", declineRematch);
 bindClick("inviteBtn", createInvite);
 bindClick("cancelInviteBtn", cancelInvite);
 bindClick("copyInviteBtn", () => {
@@ -149,7 +153,7 @@ bindClick("playAgainBtn", () => {
   playAgain();
 });
 bindClick("closeResultBtn", () => {
-  dismissGameResult();
+  closeResult();
   document.getElementById("searchBtn")?.focus();
 });
 

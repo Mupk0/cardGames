@@ -96,6 +96,11 @@ func (p *Postgres) ListInvites(ctx context.Context) ([]db.Invite, error) {
 	return p.db.ListInvites(ctx)
 }
 
+// LastOpponent implements lobby.LobbyRepository.
+func (p *Postgres) LastOpponent(ctx context.Context, playerID string, since time.Time) (string, bool, error) {
+	return p.db.LastOpponent(ctx, playerID, since)
+}
+
 // SaveInvite implements lobby.LobbyRepository.
 func (p *Postgres) SaveInvite(ctx context.Context, in db.Invite) error {
 	return p.db.SaveInvite(ctx, in)

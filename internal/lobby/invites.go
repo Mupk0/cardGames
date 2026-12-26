@@ -40,6 +40,7 @@ func (s *Service) CreateInvite(ctx context.Context, playerID string) {
 		s.conns.SendError(ctx, playerID, err)
 		return
 	}
+	s.closeRematch(ctx, playerID)
 	in := s.inviteOf(playerID)
 	if in == nil || in.HostID != playerID {
 		s.leaveInvite(ctx, playerID)
@@ -85,6 +86,7 @@ func (s *Service) AcceptInvite(ctx context.Context, playerID, code string) {
 		s.conns.SendError(ctx, playerID, err)
 		return
 	}
+	s.closeRematch(ctx, playerID)
 	if in.GuestID != playerID {
 		s.leaveInvite(ctx, playerID)
 		s.setGuest(ctx, in, playerID)
@@ -202,44 +204,49 @@ func (s *Service) stopSearch(ctx context.Context, playerID string) error {
 		return err
 	}
 	if err := s.repo.LobbyUpsert(ctx, playerID, false); err != nil {
-		util.LogErrorContext(ctx, "Error stopping the search for an invite", err, "player_id", playerID)
-		return apperr.New(apperr.ServerError, "Could not use the invite; try again")
+		util.LogErrorContext(ctx, "Error stopping the search", err, "player_id", playerID)
+		return apperr.New(apperr.ServerError, "Could not stop the search; try again")
 	}
 	return nil
 }
 
-// startInvited starts the game if both players are in the lobby, and reports whether it has done so.
+// startInvited starts the game if both players are in the lobby, and reports whether it has done so. Otherwise
+// both keep the invite: the matchmaker tries again.
 func (s *Service) startInvited(ctx context.Context, in *db.Invite) bool {
-	if in.GuestID == "" {
+	if in.GuestID == "" || !s.startPair(ctx, in.HostID, in.GuestID, false) {
 		return false
 	}
-	gameID, err := s.startInvitedGame(in)
+	s.removeInvite(ctx, in)
+	return true
+}
+
+// startPair starts a game of two players who have agreed on it, if both are in the lobby.
+func (s *Service) startPair(ctx context.Context, playerA, playerB string, rated bool) bool {
+	gameID, err := s.createPairGame(playerA, playerB, rated)
 	if err != nil {
-		// Both keep the invite: the matchmaker tries again
-		util.LogErrorContext(ctx, "Error starting an invited game", err, "host", in.HostID, "guest", in.GuestID)
+		util.LogErrorContext(ctx, "Error starting an agreed game", err, "player_a", playerA, "player_b", playerB)
 	}
 	if gameID == "" {
 		return false
 	}
-	s.removeInvite(ctx, in)
 	s.tasks.Go(func() { s.games.AnnounceNewGame(s.tasks.Context(), gameID) })
 	s.scheduleUpdate()
 	return true
 }
 
-func (s *Service) startInvitedGame(in *db.Invite) (string, error) {
+func (s *Service) createPairGame(playerA, playerB string, rated bool) (string, error) {
 	s.startGameMutex.Lock()
 	defer s.startGameMutex.Unlock()
 	ctx := context.Background() // games are started completely even during shutdown
-	for _, id := range []string{in.HostID, in.GuestID} {
+	for _, id := range []string{playerA, playerB} {
 		if waiting, err := s.inLobby(ctx, id); err != nil || !waiting {
 			return "", err
 		}
 	}
-	if busy, err := s.eitherPlayerHasActiveGame(ctx, in.HostID, in.GuestID); err != nil || busy {
+	if busy, err := s.eitherPlayerHasActiveGame(ctx, playerA, playerB); err != nil || busy {
 		return "", err
 	}
-	return s.startTwoPlayerGame(ctx, in.HostID, in.GuestID, false)
+	return s.startTwoPlayerGame(ctx, playerA, playerB, rated)
 }
 
 // inLobby reports whether the player is connected and not playing.

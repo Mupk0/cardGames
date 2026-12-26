@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
@@ -120,6 +121,35 @@ func TestGameHistory(t *testing.T) {
 	if rest := history(me, won, 10); len(rest) != 0 {
 		t.Errorf("after the last game: %+v", rest)
 	}
+
+	// The opponent of a rematch, and what repeated wins bring
+	since := time.Now().Add(-time.Minute)
+	if id, rated, err := repo.LastOpponent(ctx, me, since); id != bob || !rated || err != nil {
+		t.Errorf("last opponent = %q, %t, %v", id, rated, err)
+	}
+	if id, _, err := repo.LastOpponent(ctx, me, time.Now().Add(time.Minute)); id != "" || err != nil {
+		t.Errorf("long ago: %q, %v", id, err)
+	}
+	change := func(id string) int64 {
+		t.Helper()
+		var diff int64
+		if err := database.Conn().QueryRow(`SELECT rating_after - rating_before FROM game_players WHERE game_id = $1 AND player_id = $2`, id, me).Scan(&diff); err != nil {
+			t.Fatal(err)
+		}
+		return diff
+	}
+	// The first win brought 24. Then the ratings are 1524 and 1476: a win is worth 21 before halving
+	if got := change(finish(bob, "cards")); got != 10 {
+		t.Errorf("the second win changed the rating by %d, want 10", got)
+	}
+	if got := change(finish(me, "cards")); got != -29 {
+		t.Errorf("the first win of the opponent changed the rating by %d, want -29", got)
+	}
+	exec(`UPDATE games SET finished_at = now() - interval '4 days' WHERE id IN (SELECT game_id FROM game_players WHERE player_id = $1)`, me)
+	if got := change(finish(bob, "cards")); got < 20 {
+		t.Errorf("a win after four days changed the rating by %d, want a full change", got)
+	}
+	exec(`DELETE FROM games WHERE id <> $2 AND id IN (SELECT game_id FROM game_players WHERE player_id = $1)`, me, draw)
 
 	// Columns that may be empty, and an opponent that no longer exists
 	exec(`UPDATE games SET finish_reason = NULL WHERE id = $1`, draw)

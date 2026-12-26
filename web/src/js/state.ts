@@ -52,6 +52,8 @@ export interface AppStateShape {
   invite: { code: string; host: boolean } | null;
   /** The code of a link that the server has not been asked about or has not answered yet */
   openedInvite: string;
+  /** Another game with the last opponent: offered by the player or by the opponent, or impossible */
+  rematch: "offered" | "received" | "closed" | null;
   /** Players in the lobby, as the server last reported; null if it has not yet */
   lobby: { online: number; searching: number } | null;
 }
@@ -102,6 +104,7 @@ function emptyState(): AppStateShape {
     isSearchingForGame: false,
     invite: null,
     openedInvite: "",
+    rematch: null,
     lobby: null,
   };
 }

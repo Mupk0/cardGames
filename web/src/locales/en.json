@@ -120,7 +120,7 @@
   "game.result.ratingChange": "Rating: {{rating}} ({{change}})",
   "game.result.ratingSame": "no change",
   "game.result.versus": "vs",
-  "game.result.playAgain": "Play again",
+  "game.result.playAgain": "New opponent",
   "game.result.close": "Close",
   "hand.chooseTarget": "Choose the card to beat",
   "card.name": "{{rank}} of {{suit}}",
@@ -153,6 +153,12 @@
   "invite.linkChanged": "The old link no longer works. Send your friend the new one.",
   "invite.offline": "No connection to the server. Try again in a few seconds.",
   "invite.notice": "A friend invites you to play. Sign in or register, and the game will begin.",
+  "rematch.offer": "Rematch",
+  "rematch.accept": "Accept the rematch",
+  "rematch.decline": "Decline",
+  "rematch.offered": "Waiting for your opponent…",
+  "rematch.received": "Your last opponent offers a rematch",
+  "rematch.closed": "Your opponent cannot play a rematch now",
   "lobby.loginFirst": "Please login first",
   "lobby.noActiveGame": "No active game found. The game may have finished.",
 
@@ -234,6 +240,7 @@
   "serverError.no_active_game": "You have no active game.",
   "serverError.invite_not_found": "This invite is no longer valid. Ask your friend for a new link.",
   "serverError.invite_taken": "Somebody else has already accepted this invite.",
+  "serverError.rematch_unavailable": "Your opponent cannot play a rematch now.",
   "serverError.search_failed": "Could not start the search. Please try again.",
   "serverError.attack_card_invalid": "This card is no longer on the table.",
   "serverError.attack_card_required": "Choose the card you want to beat.",
@@ -332,6 +339,8 @@
   "rules.draw.text": "After every round the hands are refilled to 6 cards from the deck, the attacker first.",
   "rules.time.title": "Time",
   "rules.time.text": "The ring around the avatar shows the time left. When it runs out, the game moves for you: it plays the cards you have chosen or the lowest one, picks up the cards, or says “Done”. Three missed turns in a row lose the game.",
+  "rules.rating.title": "Rating",
+  "rules.rating.text": "It grows when you win and falls when you lose. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link do not change it.",
   "rules.controls.title": "How to play a card",
   "rules.controls.text": "Tap it or drag it to the table. To take a chosen card back before the turn ends, tap it on the table."
 }
