@@ -92,6 +92,7 @@ clean-db: ## Clean database (drops all tables) - WARNING: This will delete all d
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS refresh_tokens CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS game_players CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS lobby CASCADE;" 2>/dev/null || true
+	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS invites CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS games CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS players CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS users CASCADE;" 2>/dev/null || true

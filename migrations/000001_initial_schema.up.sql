@@ -41,8 +41,19 @@ CREATE TABLE lobby (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Links for a game with a friend. A row is deleted when the game starts, or the invite is cancelled or expires.
+CREATE TABLE invites (
+    code TEXT PRIMARY KEY,
+    host_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    -- Who has opened the link and waits for the host
+    guest_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
 CREATE TABLE games (
     id TEXT PRIMARY KEY,
+    -- Games with a friend do not change the rating, wins and losses: a second account would raise them easily
+    rated BOOLEAN NOT NULL DEFAULT true,
     current_round INTEGER NOT NULL DEFAULT 0,
     current_player TEXT NOT NULL,
     attacker_id TEXT NOT NULL,

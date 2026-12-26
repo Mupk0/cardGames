@@ -1,2 +1,0 @@
-ALTER TABLE games DROP COLUMN rated;
-DROP TABLE invites;
