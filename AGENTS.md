@@ -22,7 +22,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 
 - The database is the source of truth. Save moves only with `saveMove`, end games only with `finishGame`.
 - Hold the lock of the game from loading until the state is saved and sent. It is not reentrant. Under it call `sendState`, elsewhere `SendState`.
-- `internal/game` knows nothing about the database or network.
+- `internal/game` knows nothing about the database or network, and `internal/play` nothing about the rules: `internal/games` connects them.
 - The server checks every move. Never send a player or a watcher the hands of others, the cards selected for an attack, or that the defender has nothing to beat with.
 - `games.winner` holds the id of the **loser**.
 - Only one server instance is supported.
@@ -34,7 +34,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - Error code: `internal/apperr/codes.go` and `serverError.<code>` in both files of `web/src/locales`. Do not rename existing codes.
 - Interface text: `en.json` and `ru.json`, with the same keys and parameters.
 - HTTP handler: its swagger comments, `make swagger`, `docs/API.md`.
-- Game state field used by the rules: `rulesState` and `applyRulesState`.
+- Field of `durak.State`: its JSON name is a storage format, so never rename one; `checkDurak` if it holds cards, and `savedDurak` in the test.
 - Environment variable: `docs/CONFIGURATION.md`, and `.env.example` if it is a main one.
 - Schema: a new pair of files in `migrations/`; do not edit released ones.
 

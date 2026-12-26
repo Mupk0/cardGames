@@ -1,4 +1,4 @@
-package game
+package durak
 
 import (
 	"errors"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/game/cards"
 )
 
 // position returns a game of a (attacker) and b (defender); hearts are trumps.
@@ -275,7 +276,7 @@ func TestFirstAttacker(t *testing.T) {
 		{"6S", "7S", "a"}, // no trumps
 	} {
 		players := []Player{{"a", strings.Fields(tt.a)}, {"b", strings.Fields(tt.b)}}
-		if got := FirstAttacker(players, "6H"); got != tt.want {
+		if got := firstAttacker(players, "6H"); got != tt.want {
 			t.Errorf("%s against %s: %s begins, want %s", tt.a, tt.b, got, tt.want)
 		}
 	}
@@ -375,7 +376,7 @@ func TestRandomGames(t *testing.T) {
 	const maxMoves = 5000
 	for seed := range uint64(300) {
 		rnd := rand.New(rand.NewPCG(seed, 1))
-		deck := GenerateDeck()
+		deck := cards.NewDeck("6", "7", "8", "9", "10", "J", "Q", "K", "A")
 		slices.Sort(deck)
 		all := slices.Clone(deck)
 		rnd.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
@@ -386,14 +387,14 @@ func TestRandomGames(t *testing.T) {
 		moves, over := 0, false
 		for ; !over && moves < maxMoves; moves++ {
 			randomMove(t, rnd, s)
-			cards := slices.Concat(s.Deck, s.Discarded, s.Players[0].Hand, s.Players[1].Hand)
+			present := slices.Concat(s.Deck, s.Discarded, s.Players[0].Hand, s.Players[1].Hand)
 			for attackCard, defence := range s.Table {
-				cards = append(cards, attackCard)
+				present = append(present, attackCard)
 				if defence != "" {
-					cards = append(cards, defence)
+					present = append(present, defence)
 				}
 			}
-			if slices.Sort(cards); !slices.Equal(cards, all) {
+			if slices.Sort(present); !slices.Equal(present, all) {
 				t.Fatalf("seed %d, move %d: cards lost or duplicated: %+v", seed, moves, s)
 			}
 			_, over = s.Result()

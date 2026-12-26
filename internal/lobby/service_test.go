@@ -13,7 +13,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/store/storetest"
 	"github.com/Mupk0/cardsGo/internal/tasks"
@@ -96,7 +96,7 @@ func newService(t *testing.T, repo LobbyRepository) (*Service, *recorder) {
 	group := tasks.NewGroup(ctx)
 	t.Cleanup(func() { stop(); <-group.Close() })
 	r := &recorder{}
-	return New(Config{Repo: repo, Connections: r, Games: r, Tasks: group}), r
+	return New(Config{Repo: repo, Engines: games.All(), Connections: r, Games: r, Tasks: group}), r
 }
 
 func TestReadyPlayersAreMatched(t *testing.T) {
@@ -122,12 +122,12 @@ func TestReadyPlayersAreMatched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Players) != 2 || len(g.Players[0].Hand) != InitialCardsPerPlayer || len(g.Deck) != 24 {
-		t.Errorf("game = %+v", g)
+	position, err := games.All().Decode(g.Kind, g.Position)
+	if err != nil {
+		t.Fatal(err)
 	}
-	hands := []game.Player{{ID: g.Players[0].ID, Hand: g.Players[0].Hand}, {ID: g.Players[1].ID, Hand: g.Players[1].Hand}}
-	if first := game.FirstAttacker(hands, g.TrumpCard); g.AttackerID != first || g.CurrentPlayerID != first || g.DefenderID == first {
-		t.Errorf("attacker=%s defender=%s, want %s to begin", g.AttackerID, g.DefenderID, first)
+	if g.Kind != games.Durak || len(g.PlayerIDs) != 2 || g.CurrentPlayerID == "" || g.CurrentPlayerID != position.CurrentPlayer() {
+		t.Errorf("game = %+v", g)
 	}
 	if left, _ := repo.LobbyList(ctx); len(left) != 0 {
 		t.Errorf("players left in the lobby: %v", left)
@@ -314,7 +314,7 @@ func TestMatchmakerRunsPeriodically(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		repo := storetest.NewMemory()
 		r := &recorder{}
-		s := New(Config{Repo: repo, Connections: r, Games: r, Tasks: tasks.NewGroup(ctx)})
+		s := New(Config{Repo: repo, Engines: games.All(), Connections: r, Games: r, Tasks: tasks.NewGroup(ctx)})
 		for _, rating := range []int{1500, 1700} {
 			if err := repo.LobbyUpsert(ctx, repo.AddUser(rating), true); err != nil {
 				t.Fatal(err)

@@ -174,7 +174,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | Types made from it by `make messages` | `internal/message/messages.gen.go`, `web/src/wsproto/messages.gen.ts` |
 | Connections, close codes, tickets | `internal/ws` |
 | Checks of client messages | `internal/message/message.go` |
-| `game_state` | `internal/play/state_message.go` |
+| `game_state` | `internal/games/durak.go` |
 | Codec of the web client | `web/src/wsproto/index.ts` |
 
 To change the messages, edit the schema, run `make messages` and update this file. `make test` fails if the generated files are out of date, or if a message or a field is missing here.

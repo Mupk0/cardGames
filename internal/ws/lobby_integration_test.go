@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/lobby"
+	"github.com/Mupk0/cardsGo/internal/game/durak"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
@@ -119,7 +119,7 @@ func TestReadyPlayersGetGame(t *testing.T) {
 			t.Fatalf("players got different games: %s and %s", gameID, msg.GameID)
 		}
 		gameID = msg.GameID
-		if state := readState(t, c); state.GameID != gameID || len(state.Hand) != lobby.InitialCardsPerPlayer || state.DeckSize != 24 {
+		if state := readState(t, c); state.GameID != gameID || len(state.Hand) != durak.MinHandSize || state.DeckSize != 24 {
 			t.Errorf("unexpected initial state: %+v", state)
 		}
 		if _, ok := lobbyEntry(t, ids[i]); ok {
@@ -127,9 +127,9 @@ func TestReadyPlayersGetGame(t *testing.T) {
 		}
 	}
 
-	g := loadGame(t, gameID)
-	if !slices.Contains(ids, g.AttackerID) || !slices.Contains(ids, g.DefenderID) || g.AttackerID == g.DefenderID || g.CurrentPlayerID != g.AttackerID {
-		t.Errorf("attacker=%s defender=%s current=%s", g.AttackerID, g.DefenderID, g.CurrentPlayerID)
+	g := loadPosition(t, gameID)
+	if !slices.Contains(ids, g.AttackerID) || !slices.Contains(ids, g.DefenderID) || g.AttackerID == g.DefenderID || loadGame(t, gameID).CurrentPlayerID != g.AttackerID {
+		t.Errorf("attacker=%s defender=%s", g.AttackerID, g.DefenderID)
 	}
 	cards := slices.Concat(g.Deck, g.Players[0].Hand, g.Players[1].Hand)
 	slices.Sort(cards)

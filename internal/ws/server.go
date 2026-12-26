@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/auth"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/hub"
 	"github.com/Mupk0/cardsGo/internal/lobby"
 	"github.com/Mupk0/cardsGo/internal/play"
@@ -81,13 +82,14 @@ func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repos
 		tickets:  newTicketStore(),
 		upgrader: newUpgrader(cfg.AllowedOrigins, cfg.Compression),
 	}
+	engines := games.All()
 	s.games = play.New(play.Config{
-		Repo: repo, Players: repo, Connections: s.hub, Tasks: s.tasks, TurnTimeout: cfg.TurnTimeout,
+		Repo: repo, Engines: engines, Players: repo, Connections: s.hub, Tasks: s.tasks, TurnTimeout: cfg.TurnTimeout,
 		// The players are back in the lobby and see its numbers again
 		OnFinished: func(ctx context.Context, playerID string) { s.lobby.Join(ctx, playerID) },
 	})
 	s.lobby = lobby.New(lobby.Config{
-		Repo: repo, Connections: s.hub, Games: s.games, Tasks: s.tasks,
+		Repo: repo, Engines: engines, Connections: s.hub, Games: s.games, Tasks: s.tasks,
 	})
 	return s
 }

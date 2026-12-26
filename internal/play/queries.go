@@ -2,10 +2,10 @@ package play
 
 import (
 	"context"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/db"
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -41,20 +41,11 @@ func (s *Service) SendActiveGame(ctx context.Context, playerID string) {
 	s.conns.Send(ctx, playerID, message.ActiveGame{Type: message.TypeActiveGame, Data: message.ActiveGameData{GameID: gameID}})
 }
 
-func findPlayerInGame(gm *db.GameModel, playerID string) *db.PlayerModel {
-	for _, p := range gm.Players {
-		if p.ID == playerID {
-			return p
-		}
-	}
-	return nil
-}
-
 // SendState loads the game and sends it to a player. The caller must not hold the game lock.
 func (s *Service) SendState(ctx context.Context, playerID, gameID string) {
 	unlock := s.lockGame(gameID)
 	defer unlock()
-	gameState, err := s.repo.LoadGame(ctx, gameID)
+	gameState, err := s.loadGame(ctx, gameID)
 	if err != nil {
 		util.LogErrorContext(ctx, "Error loading game for broadcast", err, "player_id", playerID, "game_id", gameID)
 		return
@@ -62,21 +53,12 @@ func (s *Service) SendState(ctx context.Context, playerID, gameID string) {
 	s.sendState(ctx, playerID, gameState)
 }
 
-// visiblePhase returns the phase as the player may see it. That the defender has nothing to beat with says
-// something about their hand, so only they learn it.
-func visiblePhase(gameState *db.GameModel, playerID string) gameLogic.GamePhase {
-	if gameState.Phase == gameLogic.PhasePickup && playerID != gameState.DefenderID {
-		return gameLogic.PhaseDefend
-	}
-	return gameState.Phase
-}
-
 // sendState sends the current game state to a specific player.
 // gameState must be exactly what is stored in the database: just loaded, or just saved with
 // saveMove or finishGame and not changed since.
 //
 // The caller must hold the game lock, otherwise an older state may arrive after a newer one.
-func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.GameModel) {
+func (s *Service) sendState(ctx context.Context, playerID string, gameState *game) {
 	// Check for context cancellation
 	select {
 	case <-ctx.Done():
@@ -85,46 +67,35 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.
 	default:
 	}
 
-	// Get current player's hand
-	player := findPlayerInGame(gameState, playerID)
-	if player == nil {
+	if !gameState.has(playerID) || gameState.position == nil {
 		return
 	}
-
-	msg := s.stateMessage(ctx, gameState, playerID, player.Hand)
+	table := s.table(ctx, gameState)
 	if !gameState.Finished { // the in-memory state of a finished game is gone
-		msg.MissedTurns = s.inMemory(gameState.ID).missedTurnCount(playerID)
+		table.MissedTurns = s.inMemory(gameState.ID).missedTurnCount(playerID)
 	}
-	s.conns.Send(ctx, playerID, msg)
+	s.conns.Send(ctx, playerID, gameState.position.View(playerID, table))
 }
 
-// stateMessage describes the game as the player may see it; playerID is "" for those who only watch.
-func (s *Service) stateMessage(ctx context.Context, gameState *db.GameModel, playerID string, hand []string) *message.GameState {
-	tableCards := gameState.TableCards
-	if gameState.Finished || tableCards == nil {
-		tableCards = map[string]string{}
+// table describes what all games have in common.
+func (s *Service) table(ctx context.Context, g *game) games.Table {
+	table := games.Table{
+		GameID: g.ID, CurrentPlayer: g.CurrentPlayerID, Finished: g.Finished, LoserID: g.WinnerID, FinishReason: g.FinishReason,
+		ElapsedTime: secondsSince(g.StartTime), TurnTimeout: int(s.turnTimeout.Seconds()), MaxMissedTurns: maxMissedTurns,
 	}
-
-	// The opponent must not see the selected cards until the attacker ends the turn, only their number.
-	pendingAttacks := gameState.PendingAttacks
-	if pendingAttacks == nil || playerID != gameState.AttackerID {
-		pendingAttacks = []string{}
+	if g.CurrentPlayerID != "" {
+		table.TurnElapsedTime = secondsSince(g.TurnStartTime)
 	}
-
-	// Build players list with usernames and hand sizes (using optimized structure)
-	players := make([]message.Player, 0, len(gameState.Players))
-	for _, p := range gameState.Players {
-		players = append(players, message.Player{
-			ID:       p.ID,
-			Username: s.players.Username(ctx, p.ID),
-			HandSize: len(p.Hand), // Include hand size for displaying face-down cards
-		})
+	for _, id := range g.PlayerIDs {
+		table.Players = append(table.Players, message.Player{ID: id, Username: s.players.Username(ctx, id)})
 	}
+	return table
+}
 
-	msg := buildGameStateMessage(gameState.ID, hand, gameState, tableCards, pendingAttacks, players)
-	msg.Phase = visiblePhase(gameState, playerID).String()
-	msg.PendingAttacksCount = len(gameState.PendingAttacks)
-	msg.TurnTimeout = int(s.turnTimeout.Seconds())
-	msg.MaxMissedTurns = maxMissedTurns
-	return msg
+// secondsSince returns 0 if the time is not set or in the future.
+func secondsSince(start time.Time) int {
+	if start.IsZero() {
+		return 0
+	}
+	return max(0, int(time.Since(start).Seconds()))
 }

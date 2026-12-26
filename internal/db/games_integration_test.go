@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/google/uuid"
 )
 
@@ -32,13 +31,10 @@ func storedGame(t *testing.T) *GameModel {
 	a, b := uuid.NewString(), uuid.NewString()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	g := &GameModel{
-		ID: "db-test-" + a, CurrentRound: 2, CurrentPlayerID: b, AttackerID: a, DefenderID: b,
-		Phase: gameLogic.PhaseDefend, TrumpCard: "AS", Deck: []string{"KD", "AS"},
-		PendingAttacks: []string{"5C"}, DiscardedCards: []string{"6C", "7C"},
-		TableCards: map[string]string{"2H": "3H", "2D": ""}, LastDefendAttack: "2H", LastDefendCard: "3H",
+		ID: "db-test-" + a, Kind: "durak", PlayerIDs: []string{a, b}, Position: []byte(`{"deck": ["KD", "AS"], "round": 2}`), CurrentPlayerID: b,
 		StartTime: now, TurnStartTime: now.Add(1000 * time.Hour), // far away: no other test sees it as expired
-		Players: []*PlayerModel{{ID: a, Hand: []string{"10C"}}, {ID: b, Hand: []string{}}},
 	}
+	slices.Sort(g.PlayerIDs) // as they are loaded
 	for _, id := range []string{a, b} {
 		if _, err := testDB.conn.Exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, "db_"+id[:20]); err != nil {
 			t.Fatal(err)
@@ -63,7 +59,6 @@ func load(t *testing.T, id string) *GameModel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slices.SortFunc(g.Players, func(x, y *PlayerModel) int { return len(y.Hand) - len(x.Hand) })
 	return g
 }
 
@@ -72,27 +67,35 @@ func TestSavedGameIsLoadedUnchanged(t *testing.T) {
 	if got := load(t, want.ID); !reflect.DeepEqual(got, want) {
 		t.Errorf("loaded %+v\nsaved  %+v", got, want)
 	}
+	want.Position = []byte(`{"round": 3}`)
+	if err := testDB.SaveGame(t.Context(), want); err != nil {
+		t.Fatal(err)
+	}
+	if got := load(t, want.ID); !reflect.DeepEqual(got, want) {
+		t.Errorf("after a move: loaded %+v\nsaved  %+v", got, want)
+	}
 	d := New(testDB.conn, 0) // without prepared statements
-	if got, err := d.LoadGame(t.Context(), want.ID); err != nil || len(got.Players) != 2 {
+	if got, err := d.LoadGame(t.Context(), want.ID); err != nil || len(got.PlayerIDs) != 2 {
 		t.Errorf("not prepared: %+v, %v", got, err)
 	}
 }
 
 func TestFinishedGameCannotBeChanged(t *testing.T) {
 	g := storedGame(t)
-	loser := g.Players[0].ID
+	loser := g.PlayerIDs[0]
+	want := g.Position
 	if id, err := testDB.GetActiveGameForPlayer(t.Context(), loser); err != nil || id != g.ID {
 		t.Errorf("active game = %q, %v", id, err)
 	}
-	g.Finished, g.WinnerID, g.Phase = true, loser, gameLogic.PhaseFinished
+	g.Finished, g.WinnerID = true, loser
 	if err := testDB.SaveGame(t.Context(), g); err != nil {
 		t.Fatal(err)
 	}
-	g.Finished, g.WinnerID, g.Players[0].Hand = false, "", nil
+	g.Finished, g.WinnerID, g.Position = false, "", []byte(`{}`)
 	if err := testDB.SaveGame(t.Context(), g); !errors.Is(err, ErrGameFinished) {
 		t.Errorf("error = %v, want ErrGameFinished", err)
 	}
-	if got := load(t, g.ID); !got.Finished || got.WinnerID != loser || len(got.Players[0].Hand) != 1 {
+	if got := load(t, g.ID); !got.Finished || got.WinnerID != loser || string(got.Position) != string(want) {
 		t.Errorf("the finished game was changed: %+v", got)
 	}
 	if id, err := testDB.GetActiveGameForPlayer(t.Context(), loser); err != nil || id != "" {
@@ -144,7 +147,7 @@ func TestListRatedGames(t *testing.T) {
 		}
 		if listed.ID == g.ID {
 			found = true
-			if len(listed.Players) != 2 || listed.Players[0].Username == "" || listed.Players[0].Rating == 0 || listed.DeckSize != len(g.Deck) {
+			if len(listed.Players) != 2 || listed.Players[0].Username == "" || listed.Players[0].Rating == 0 || listed.DeckSize != 2 {
 				t.Errorf("game = %+v", listed)
 			}
 		}

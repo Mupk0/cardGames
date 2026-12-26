@@ -30,8 +30,8 @@ func (t *inviteTest) finish(gameID, loser string) {
 	if err := t.repo.FinishGame(t.Context(), g, loser); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range g.Players {
-		t.s.Join(t.Context(), p.ID)
+	for _, id := range g.PlayerIDs {
+		t.s.Join(t.Context(), id)
 	}
 }
 

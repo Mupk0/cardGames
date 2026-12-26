@@ -44,12 +44,8 @@ func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, loserID s
 	}
 	var userIDs []string
 	err := p.db.SaveGameWith(ctx, game, func(tx *sql.Tx) error {
-		playerIDs := make([]string, 0, len(game.Players))
-		for _, player := range game.Players {
-			playerIDs = append(playerIDs, player.ID)
-		}
 		var err error
-		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, game.ID, playerIDs, loserID)
+		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, game.ID, game.PlayerIDs, loserID)
 		return err
 	})
 	if err != nil {

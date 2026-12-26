@@ -32,14 +32,8 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 		s.lobby.DeclineRematch(ctx, playerID)
 	case message.TypeLeaveLobby:
 		s.lobby.Leave(ctx, playerID)
-	case message.TypePlayCard:
-		s.games.PlayCard(ctx, playerID, m.String("card"), m.String("attack_card"))
-	case message.TypeUnselectCard:
-		s.games.UnselectCard(ctx, playerID, m.String("card"))
-	case message.TypeEndTurn:
-		s.games.EndTurn(ctx, playerID)
-	case message.TypePickup:
-		s.games.Pickup(ctx, playerID)
+	case message.TypePlayCard, message.TypeUnselectCard, message.TypeEndTurn, message.TypePickup:
+		s.games.Move(ctx, playerID, m)
 	case message.TypeGiveUp:
 		s.games.GiveUp(ctx, playerID)
 	case message.TypeGetGameState:

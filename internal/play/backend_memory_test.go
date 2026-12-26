@@ -42,7 +42,5 @@ func makeUnrated(t *testing.T, gameID string) {
 	t.Helper()
 	g := loadGame(t, gameID)
 	g.Unrated = true
-	if err := repo.SaveGame(t.Context(), g); err != nil {
-		t.Fatal(err)
-	}
+	saveGame(t, g)
 }

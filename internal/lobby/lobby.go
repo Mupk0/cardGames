@@ -5,21 +5,18 @@ package lobby
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
-	gm "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
-const (
-	// MinPlayersToStart is the minimum number of ready players required to start a game
-	MinPlayersToStart = 2
-	// InitialCardsPerPlayer is the number of cards each player gets at the start
-	InitialCardsPerPlayer = gm.MinHandSize
-)
+// MinPlayersToStart is the minimum number of ready players required to start a game
+const MinPlayersToStart = 2
 
 // TryStartGames pairs ready players by rating and wait time (1v1), starts one or more games,
 // and returns all new game IDs (empty slice if no match was possible).
@@ -93,55 +90,28 @@ func (s *Service) eitherPlayerHasActiveGame(ctx context.Context, playerA, player
 }
 
 func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB string, rated bool) (string, error) {
-	gameID := fmt.Sprintf("%d", time.Now().UnixNano())
-
-	deck := gm.GenerateDeck()
-	trumpCard, deck := gm.SelectTrumpCard(deck)
-
-	nowUTC := time.Now().UTC()
+	players := []string{playerA, playerB}
+	position, err := s.engines.New(games.Durak, players)
+	if err != nil {
+		return "", fmt.Errorf("start a game: %w", err)
+	}
+	data, err := json.Marshal(position)
+	if err != nil {
+		return "", fmt.Errorf("start a game: %w", err)
+	}
+	now := time.Now().UTC()
+	gameID := fmt.Sprintf("%d", now.UnixNano())
 	gameState := &db.GameModel{
-		ID:             gameID,
-		CurrentRound:   0,
-		TrumpCard:      trumpCard,
-		Phase:          gm.PhaseAttack,
-		Deck:           []string{},
-		DiscardedCards: []string{},
-		StartTime:      nowUTC,
-		TurnStartTime:  nowUTC,
-		Unrated:        !rated,
+		ID: gameID, Kind: games.Durak, PlayerIDs: players, Position: data, CurrentPlayerID: position.CurrentPlayer(),
+		StartTime: now, TurnStartTime: now, Unrated: !rated,
 	}
-
-	readyOrder := []string{playerA, playerB}
-	deckIndex := 0
-	for _, pid := range readyOrder {
-		p := &db.PlayerModel{
-			ID:   pid,
-			Hand: make([]string, 0, InitialCardsPerPlayer),
-		}
-		for j := 0; j < InitialCardsPerPlayer && deckIndex < len(deck); j++ {
-			p.Hand = append(p.Hand, deck[deckIndex])
-			deckIndex++
-		}
-		gameState.Players = append(gameState.Players, p)
-	}
-	gameState.Deck = deck[deckIndex:]
-
-	hands := make([]gm.Player, len(gameState.Players))
-	for i, p := range gameState.Players {
-		hands[i] = gm.Player{ID: p.ID, Hand: p.Hand}
-	}
-	gameState.AttackerID, gameState.DefenderID = playerA, playerB
-	if gm.FirstAttacker(hands, trumpCard) == playerB {
-		gameState.AttackerID, gameState.DefenderID = playerB, playerA
-	}
-	gameState.CurrentPlayerID = gameState.AttackerID
 
 	if err := s.repo.CreateGame(ctx, gameState); err != nil {
 		return "", fmt.Errorf("failed to save game: %w", err)
 	}
 	telemetry.GamesStarted.Inc()
 
-	for _, pid := range readyOrder {
+	for _, pid := range players {
 		if err := s.repo.LobbyRemove(ctx, pid); err != nil {
 			util.LogError("Failed to remove a matched player from lobby", err, "player_id", pid)
 		}

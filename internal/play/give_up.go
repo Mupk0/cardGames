@@ -36,14 +36,6 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) {
 		return
 	}
 
-	// Find player in game
-	givingUpPlayer := findPlayerInGame(gameState, playerID)
-	if givingUpPlayer == nil {
-		util.LogWarnContext(ctx, "Player not found in game", "player_id", playerID, "game_id", gameID)
-		s.conns.SendError(ctx, playerID, apperr.New(apperr.NoActiveGame, "Player not found in game"))
-		return
-	}
-
 	// Process give up
 	loserID := playerID
 	if err := s.finishGame(ctx, gameState, loserID, message.FinishReasonGiveUp); err != nil {
@@ -54,7 +46,7 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) {
 
 	s.sendToWatchers(ctx, gameState)
 	// Broadcast to all players with delay to ensure message delivery
-	for _, p := range gameState.Players {
+	for _, id := range gameState.PlayerIDs {
 		// Check for context cancellation
 		select {
 		case <-ctx.Done():
@@ -67,8 +59,8 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) {
 			return
 		case <-time.After(50 * time.Millisecond):
 		}
-		s.sendState(ctx, p.ID, gameState)
-		util.LogDebugContext(ctx, "Broadcasting final state", "game_id", gameID, "player_id", p.ID)
+		s.sendState(ctx, id, gameState)
+		util.LogDebugContext(ctx, "Broadcasting final state", "game_id", gameID, "player_id", id)
 	}
 	util.LogInfoContext(ctx, "Give up processed", "player_id", playerID, "game_id", gameID)
 }

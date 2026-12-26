@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/google/uuid"
 )
@@ -69,7 +70,7 @@ func (r *failingRepo) FilterFinishedGames(ctx context.Context, ids []string) ([]
 
 func newService(ctx context.Context, r *failingRepo) *Service {
 	r.GameRepository = repo
-	return New(Config{Repo: r, Players: repo, Connections: conns, Tasks: tasks.NewGroup(ctx), TurnTimeout: 30 * time.Second})
+	return New(Config{Repo: r, Engines: games.All(), Players: repo, Connections: conns, Tasks: tasks.NewGroup(ctx), TurnTimeout: 30 * time.Second})
 }
 
 // panickingRepo has a bug in one operation until it is fixed.
@@ -96,7 +97,7 @@ func TestPanicDoesNotStopTheGame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		r := &panickingRepo{GameRepository: repo}
-		s := New(Config{Repo: r, Players: repo, Connections: conns, Tasks: tasks.NewGroup(ctx), TurnTimeout: 30 * time.Second})
+		s := New(Config{Repo: r, Engines: games.All(), Players: repo, Connections: conns, Tasks: tasks.NewGroup(ctx), TurnTimeout: 30 * time.Second})
 		tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
 
 		r.load.Store(true)
@@ -106,7 +107,7 @@ func TestPanicDoesNotStopTheGame(t *testing.T) {
 					t.Error("no panic")
 				}
 			}()
-			s.PlayCard(ctx, tb.attacker, "6S", "")
+			playCard(ctx, s, tb.attacker, "6S", "")
 		}()
 		r.load.Store(false)
 		if unlock, ok := s.tryLockGame(tb.id); !ok {
@@ -190,10 +191,10 @@ func TestDatabaseErrors(t *testing.T) {
 		act     func(*Service, *table)
 		wantErr string // sent to the defender; "" means nothing is sent
 	}{
-		{"search for the game", failingRepo{active: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "You are not in any active game"},
-		{"load", failingRepo{load: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "You are not in any active game"},
-		{"save a move", failingRepo{save: true}, defend, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "Error saving game state"},
-		{"finish by a move", failingRepo{finish: true}, lastCard, func(s *Service, tb *table) { s.Pickup(ctx, tb.defender) }, "Error saving game state"},
+		{"search for the game", failingRepo{active: true}, defend, func(s *Service, tb *table) { pickUp(ctx, s, tb.defender) }, "You are not in any active game"},
+		{"load", failingRepo{load: true}, defend, func(s *Service, tb *table) { pickUp(ctx, s, tb.defender) }, "You are not in any active game"},
+		{"save a move", failingRepo{save: true}, defend, func(s *Service, tb *table) { pickUp(ctx, s, tb.defender) }, "Error saving game state"},
+		{"finish by a move", failingRepo{finish: true}, lastCard, func(s *Service, tb *table) { pickUp(ctx, s, tb.defender) }, "Error saving game state"},
 		{"give up", failingRepo{finish: true}, attack, func(s *Service, tb *table) { s.GiveUp(ctx, tb.defender) }, "Error processing give up"},
 		{"active game request", failingRepo{active: true}, attack, func(s *Service, tb *table) { s.SendActiveGame(ctx, tb.defender) }, "Something went wrong; please try again"},
 		{"state request", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.RequestState(ctx, tb.defender, tb.id) }, "Game not found"},
@@ -206,7 +207,7 @@ func TestDatabaseErrors(t *testing.T) {
 		{"announce", failingRepo{load: true}, attack, func(s *Service, tb *table) { s.AnnounceNewGame(ctx, tb.id) }, ""},
 		{"timeout: load", failingRepo{load: true}, defend, func(s *Service, tb *table) { s.checkGameTimeout(ctx, tb.id) }, ""},
 		{"timeout: save", failingRepo{save: true}, defend, func(s *Service, tb *table) {
-			g := tb.load()
+			g := loadForPlay(t, tb.id)
 			g.TurnStartTime = time.Now().Add(-time.Hour)
 			s.handleTurnTimeout(ctx, tb.id, g)
 			if n := s.inMemory(tb.id).missedTurnCount(tb.defender); n != 0 {
@@ -214,7 +215,7 @@ func TestDatabaseErrors(t *testing.T) {
 			}
 		}, ""},
 		{"timeout: finish", failingRepo{finish: true}, lastCard, func(s *Service, tb *table) {
-			s.handleTurnTimeout(ctx, tb.id, tb.load())
+			s.handleTurnTimeout(ctx, tb.id, loadForPlay(t, tb.id))
 		}, ""},
 		{"metrics and cleanup", failingRepo{filter: true}, attack, func(s *Service, tb *table) {
 			s.inMemory(tb.id)

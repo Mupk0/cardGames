@@ -79,7 +79,8 @@ cmd/server        entry point and HTTP routes
 cmd/loadtest      load test
 cmd/wsgen         generator of the message types
 schema            the WebSocket messages, the source of their types
-internal/game     the rules, without a database or network
+internal/game     cards and the rules of Durak, without a database or network
+internal/games    engines: connect the rules of a game with commands and messages
 internal/play     games: moves, timeouts, giving up, watching
 internal/lobby    matchmaking, invites, rematches
 internal/ws       WebSocket connections and message routing

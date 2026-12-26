@@ -23,7 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/game/cards"
+	"github.com/Mupk0/cardsGo/internal/game/durak"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/gorilla/websocket"
 )
@@ -245,10 +246,10 @@ func (p *player) play(ctx context.Context, think time.Duration, s *stats) {
 
 // chooseMove attacks with the lowest card and beats with the lowest suitable one, trumps last.
 func chooseMove(msg *reply) map[string]any {
-	trump := game.GetCardSuit(msg.TrumpCard)
+	trump := cards.Suit(msg.TrumpCard)
 	weight := func(card string) int {
-		w := game.CardValueOrder[game.GetCardValue(card)]
-		if game.IsTrump(card, trump) {
+		w := durak.RankOrder[cards.Rank(card)]
+		if durak.IsTrump(card, trump) {
 			w += 100
 		}
 		return w
@@ -266,7 +267,7 @@ func chooseMove(msg *reply) map[string]any {
 			continue
 		}
 		for _, card := range msg.Hand {
-			if game.CanBeat(attackCard, card, trump) {
+			if durak.CanBeat(attackCard, card, trump) {
 				return map[string]any{"type": message.TypePlayCard, "card": card, "attack_card": attackCard}
 			}
 		}

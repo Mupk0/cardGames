@@ -1,5 +1,5 @@
-// Package play runs Durak games: moves, turn timeouts, surrender and sending the state to the players.
-// It knows nothing about WebSocket and PostgreSQL: see Connections and GameRepository.
+// Package play runs games: moves, turn timeouts, surrender and sending the state to the players.
+// It knows nothing about WebSocket, PostgreSQL and the rules: see Connections, GameRepository and games.Engine.
 package play
 
 import (
@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -47,6 +48,7 @@ type Connections interface {
 // Config lists what a Service needs.
 type Config struct {
 	Repo        GameRepository
+	Engines     games.Engines
 	Players     Players
 	Connections Connections
 	Tasks       *tasks.Group
@@ -59,6 +61,7 @@ type Config struct {
 // Service executes players' actions. All actions of one game run strictly one after another.
 type Service struct {
 	repo        GameRepository
+	engines     games.Engines
 	players     Players
 	conns       Connections
 	tasks       *tasks.Group
@@ -94,6 +97,7 @@ type Service struct {
 func New(cfg Config) *Service {
 	s := &Service{
 		repo:         cfg.Repo,
+		engines:      cfg.Engines,
 		players:      cfg.Players,
 		conns:        cfg.Connections,
 		tasks:        cfg.Tasks,
@@ -140,23 +144,23 @@ func (s *Service) AnnounceNewGame(ctx context.Context, gameID string) {
 	if gameState.Finished {
 		return
 	}
-	for _, p := range gameState.Players {
+	for _, playerID := range gameState.PlayerIDs {
 		if ctx.Err() != nil {
 			return
 		}
-		s.StopWatching(p.ID)
-		if !s.conns.IsConnected(p.ID) {
-			util.LogDebugContext(ctx, "Player not connected, skipping notification", "player_id", p.ID, "game_id", gameID)
+		s.StopWatching(playerID)
+		if !s.conns.IsConnected(playerID) {
+			util.LogDebugContext(ctx, "Player not connected, skipping notification", "player_id", playerID, "game_id", gameID)
 			continue
 		}
-		util.LogDebugContext(ctx, "Notifying player about new game", "player_id", p.ID, "game_id", gameID)
-		s.conns.Send(ctx, p.ID, message.NewGame{Type: message.TypeNewGame, GameID: gameID})
+		util.LogDebugContext(ctx, "Notifying player about new game", "player_id", playerID, "game_id", gameID)
+		s.conns.Send(ctx, playerID, message.NewGame{Type: message.TypeNewGame, GameID: gameID})
 		// Small delay between messages to avoid overwhelming the connection
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(100 * time.Millisecond):
 		}
-		s.SendState(ctx, p.ID, gameID)
+		s.SendState(ctx, playerID, gameID)
 	}
 }

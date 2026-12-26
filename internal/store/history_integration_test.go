@@ -12,7 +12,6 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/google/uuid"
 )
 
@@ -45,8 +44,7 @@ func TestGameHistory(t *testing.T) {
 	bob, bobName := newUser(1500)
 	newGame := func() *db.GameModel {
 		g := &db.GameModel{
-			ID: "it-" + uuid.NewString(), TrumpCard: "2H", Phase: gameLogic.PhaseAttack, CurrentPlayerID: me, AttackerID: me, DefenderID: bob,
-			Players: []*db.PlayerModel{{ID: me, Hand: []string{"6S"}}, {ID: bob, Hand: []string{"7S"}}},
+			ID: "it-" + uuid.NewString(), Kind: "durak", CurrentPlayerID: me, PlayerIDs: []string{me, bob}, Position: []byte(`{}`),
 		}
 		if err := repo.CreateGame(ctx, g); err != nil {
 			t.Fatal(err)
@@ -56,7 +54,7 @@ func TestGameHistory(t *testing.T) {
 	}
 	finish := func(loser, reason string) string {
 		g := newGame()
-		g.Finished, g.WinnerID, g.FinishReason, g.Phase = true, loser, reason, gameLogic.PhaseFinished
+		g.Finished, g.WinnerID, g.FinishReason = true, loser, reason
 		if err := repo.FinishGame(ctx, g, loser); err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +89,7 @@ func TestGameHistory(t *testing.T) {
 	if err != nil || !friendly.Unrated {
 		t.Fatalf("game = %+v, %v", friendly, err)
 	}
-	friendly.Finished, friendly.WinnerID, friendly.Phase = true, bob, gameLogic.PhaseFinished
+	friendly.Finished, friendly.WinnerID = true, bob
 	if err := repo.FinishGame(ctx, friendly, bob); err != nil {
 		t.Fatal(err)
 	}

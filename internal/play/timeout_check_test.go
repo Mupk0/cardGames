@@ -13,9 +13,7 @@ func expiredTable(t *testing.T) *table {
 	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
 	g := tb.load()
 	g.TurnStartTime = time.Now().UTC().Add(-2 * svc.turnTimeout)
-	if err := repo.SaveGame(context.Background(), g); err != nil {
-		t.Fatal(err)
-	}
+	saveGame(t, g)
 	return tb
 }
 

@@ -8,22 +8,25 @@ import (
 
 const (
 	sqlLoadGame = `
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, COALESCE(finish_reason, ''), created_at, turn_start_time, rated,
-			(SELECT COALESCE(json_agg(json_build_object('id', gp.player_id, 'hand', gp.hand)), '[]')
-			FROM game_players gp
-			WHERE gp.game_id = games.id)
+		SELECT kind, position, current_player, winner, finished, COALESCE(finish_reason, ''), created_at, turn_start_time, rated,
+			ARRAY(SELECT gp.player_id FROM game_players gp WHERE gp.game_id = games.id ORDER BY gp.player_id COLLATE "C")
 		FROM games WHERE id = $1`
+
 	sqlInsertGame = `
-		INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, turn_start_time, created_at, rated)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`
+		INSERT INTO games (id, position, current_player, winner, finished, turn_start_time, kind, created_at, rated)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+
+	sqlInsertPlayers = `INSERT INTO players (id, user_id) SELECT id, id FROM unnest($1::text[]) AS id ON CONFLICT (id) DO NOTHING`
+
+	sqlInsertGamePlayers = `INSERT INTO game_players (game_id, player_id) SELECT $1, unnest($2::text[])`
+
 	sqlUpdateGame = `
 		UPDATE games SET
-			current_round = $2, current_player = $3, attacker_id = $4, defender_id = $5, phase = $6, trump_card = $7,
-			deck = $8, pending_attacks = $9, discarded_cards = $10, table_cards = $11,
-			last_defend_attack = $12, last_defend_card = $13, winner = $14, finished = $15, turn_start_time = $16,
-			finish_reason = NULLIF($17, ''), finished_at = CASE WHEN $15 THEN now() END,
+			position = $2, current_player = $3, winner = $4, finished = $5, turn_start_time = $6,
+			finish_reason = NULLIF($7, ''), finished_at = CASE WHEN $5 THEN now() END,
 			updated_at = now()
 		WHERE id = $1 AND NOT finished`
+
 	sqlGetActiveGameForPlayer = `
 		SELECT gp.game_id
 		FROM game_players gp

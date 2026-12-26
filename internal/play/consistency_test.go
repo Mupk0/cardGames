@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/game/durak"
 )
 
 func waitDone(t *testing.T, done <-chan struct{}, what string) {
@@ -43,15 +43,13 @@ func TestConcurrentActionsKeepAllCards(t *testing.T) {
 	for i := range 15 {
 		tb := newTable(t, setup{
 			attacker: []string{"7H", "10D"}, defender: []string{"7S", "7C", "7D", "KC"}, deck: []string{"3C", "4C", "5C", "2H"},
-			phase: gameLogic.PhaseDefend, table: map[string]string{"6S": "", "6C": "", "6D": ""},
+			phase: durak.PhaseDefend, table: map[string]string{"6S": "", "6C": "", "6D": ""},
 		})
 		before := tb.load()
 		all := slices.Concat(before.Deck, before.Players[0].Hand, before.Players[1].Hand, []string{"6S", "6C", "6D"})
 		before.TurnStartTime = time.Now().UTC().Add(-2 * svc.turnTimeout)
 		if i%3 == 0 { // the turn expires at the same moment
-			if err := repo.SaveGame(ctx, before); err != nil {
-				t.Fatal(err)
-			}
+			saveGame(t, before)
 		}
 
 		var wg sync.WaitGroup
@@ -63,7 +61,7 @@ func TestConcurrentActionsKeepAllCards(t *testing.T) {
 			func() { svc.checkGameTimeout(ctx, tb.id) },
 			func() {
 				if i%3 == 1 {
-					svc.Pickup(ctx, tb.defender)
+					pickUp(ctx, svc, tb.defender)
 				}
 			},
 		} {
@@ -74,7 +72,7 @@ func TestConcurrentActionsKeepAllCards(t *testing.T) {
 
 		after := tb.load()
 		checkAllCardsPresent(t, after, all)
-		if table := after.TableCards; i%3 == 2 && (table["6S"] != "7S" || table["6C"] != "7C" || table["6D"] != "7D") {
+		if table := after.Table; i%3 == 2 && (table["6S"] != "7S" || table["6C"] != "7C" || table["6D"] != "7D") {
 			t.Errorf("three defences: table %v", table)
 		}
 		if t.Failed() {
@@ -87,9 +85,7 @@ func TestActionsWaitForEachOther(t *testing.T) {
 	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
 	expired := tb.load()
 	expired.TurnStartTime = time.Now().UTC().Add(-2 * svc.turnTimeout)
-	if err := repo.SaveGame(context.Background(), expired); err != nil {
-		t.Fatal(err)
-	}
+	saveGame(t, expired)
 
 	unlock := svc.lockGame(tb.id)
 	played := start(func() { tb.play(tb.attacker, "6S", "") })
@@ -98,46 +94,46 @@ func TestActionsWaitForEachOther(t *testing.T) {
 	if isDone(played) {
 		t.Error("the move did not wait for the action in progress")
 	}
-	if g := tb.load(); len(g.PendingAttacks) != 0 || g.AttackerID != tb.attacker {
+	if g := tb.load(); len(g.Pending) != 0 || g.AttackerID != tb.attacker {
 		t.Errorf("the game changed while it was locked: %+v", g)
 	}
 	unlock()
 	waitDone(t, played, "the move")
-	if g := tb.load(); len(g.PendingAttacks) != 1 {
-		t.Errorf("pending = %v, want the played card", g.PendingAttacks)
+	if g := tb.load(); len(g.Pending) != 1 {
+		t.Errorf("pending = %v, want the played card", g.Pending)
 	}
 }
 
 func TestFailedSaveIsRolledBack(t *testing.T) {
 	tb := newTable(t, setup{
 		attacker: []string{"9D", "10D"}, defender: []string{"7S", "8D"},
-		phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""},
+		phase: durak.PhaseDefend, table: map[string]string{"6S": ""},
 	})
 	release := blockSaves(t, tb.id)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	svc.PlayCard(ctx, tb.defender, "7S", "6S")
+	playCard(ctx, svc, tb.defender, "7S", "6S")
 	release()
 	if got := readError(t, tb.defenderConn); got != "Error saving game state" {
 		t.Errorf("error = %q", got)
 	}
-	tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
+	tb.wantTurn(durak.PhaseDefend, tb.defender, tb.attacker)
 
 	// The same move must be possible again.
-	svc.PlayCard(context.Background(), tb.defender, "7S", "6S")
-	tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
-	if g := tb.load(); g.TableCards["6S"] != "7S" {
-		t.Errorf("table = %v, want the card beaten", g.TableCards)
+	playCard(context.Background(), svc, tb.defender, "7S", "6S")
+	tb.wantTurn(durak.PhaseAttack, tb.attacker, tb.attacker)
+	if g := tb.load(); g.Table["6S"] != "7S" {
+		t.Errorf("table = %v, want the card beaten", g.Table)
 	}
 }
 
 func TestPickupAfterRestart(t *testing.T) {
 	tb := newTable(t, setup{
 		attacker: []string{"9D"}, defender: []string{"8D"},
-		phase: gameLogic.PhasePickup, table: map[string]string{"6S": ""},
+		phase: durak.PhasePickup, table: map[string]string{"6S": ""},
 	})
 	svc.clearGameState(tb.id)
-	svc.Pickup(context.Background(), tb.defender)
+	pickUp(context.Background(), svc, tb.defender)
 	tb.wantHand(tb.defender, "8D", "6S")
 }
 

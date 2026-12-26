@@ -18,11 +18,15 @@ main() {
 	git pull --ff-only
 	# Before the backup: the longest step, and a failed build changes nothing
 	docker compose build --pull server
+	# Stopped before the backup and the migrations: a move saved by the old version in between could be lost
+	trap 'echo "The update failed and the server is stopped. Fix the error above and run this script again." >&2' EXIT
+	docker compose stop server
 	if [ -n "$(docker compose ps --quiet --all postgres)" ]; then
 		docker compose up -d --wait postgres
 		./deploy/backup.sh
 	fi
 	docker compose up -d --wait server
+	trap - EXIT
 	docker image prune --force --filter label=com.docker.compose.project=cardsgo
 	docker compose ps
 }

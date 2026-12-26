@@ -40,9 +40,9 @@ The server listens only on `127.0.0.1:8080`; PostgreSQL and the metrics are not 
 
 ### Updates
 
-Run `./deploy/deploy.sh` again. It pulls the current branch, builds the image, backs up the database, applies the migrations and restarts the server.
+Run `./deploy/deploy.sh` again. It pulls the current branch, builds the image, stops the server, backs up the database, applies the migrations and starts the new version. If something fails after the stop, the script says so and the server stays stopped: fix the error and run the script again.
 
-A stopping server saves the moves in progress (up to 10 seconds) and closes WebSocket connections with the code 1012; clients reconnect by themselves. Players get the full time for their turns again. nginx answers `502` for a few seconds.
+A stopping server saves the moves in progress (up to 10 seconds) and closes WebSocket connections with the code 1012; clients reconnect by themselves. Players get the full time for their turns again. nginx answers `502` during the backup and the migrations.
 
 Do not change the major version of PostgreSQL in `compose.yaml` just by editing the number: the new version does not start on the files of the old one. Move the data through a backup.
 

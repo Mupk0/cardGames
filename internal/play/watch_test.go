@@ -41,7 +41,7 @@ func TestWatcherSeesNoHiddenCards(t *testing.T) {
 	if len(first.Hand) != 0 || len(first.Players) != 2 || first.Players[0].HandSize != 3 || first.Players[0].ID > first.Players[1].ID {
 		t.Errorf("state = %+v", first)
 	}
-	svc.PlayCard(ctx, attacker, "9S", "")
+	playCard(ctx, svc, attacker, "9S", "")
 	selected, more := readWatched(t, in)
 	raw += more
 	if len(selected.PendingAttacks) != 0 || selected.PendingAttacksCount != 1 {
@@ -53,7 +53,7 @@ func TestWatcherSeesNoHiddenCards(t *testing.T) {
 		}
 	}
 
-	svc.EndTurn(ctx, attacker)
+	endTurn(ctx, svc, attacker)
 	if attacked, _ := readWatched(t, in); attacked.Phase != "defend" || len(attacked.TableCards) != 1 {
 		t.Errorf("phase = %s, table = %v; that there is nothing to beat with is a secret", attacked.Phase, attacked.TableCards)
 	}
@@ -62,7 +62,7 @@ func TestWatcherSeesNoHiddenCards(t *testing.T) {
 	}
 
 	svc.StopWatching(watcher)
-	svc.Pickup(ctx, defender)
+	pickUp(ctx, svc, defender)
 	nothingMore(t, in)
 }
 
@@ -150,7 +150,7 @@ func TestNewGameEndsWatching(t *testing.T) {
 	svc.watchers.Unlock()
 	svc.AnnounceNewGame(ctx, own)
 	inA := attachConn(t, a)
-	svc.PlayCard(ctx, attacker, "9S", "")
+	playCard(ctx, svc, attacker, "9S", "")
 	readWatched(t, in)
 	nothingMore(t, inA)
 	svc.StopWatching(watcher)

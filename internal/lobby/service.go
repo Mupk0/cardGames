@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -48,6 +49,7 @@ type Games interface {
 // Config lists what a Service needs.
 type Config struct {
 	Repo        LobbyRepository
+	Engines     games.Engines
 	Connections Connections
 	Games       Games
 	Tasks       *tasks.Group
@@ -55,10 +57,11 @@ type Config struct {
 
 // Service manages waiting players and starts games for them.
 type Service struct {
-	repo  LobbyRepository
-	conns Connections
-	games Games
-	tasks *tasks.Group
+	repo    LobbyRepository
+	engines games.Engines
+	conns   Connections
+	games   Games
+	tasks   *tasks.Group
 
 	startGameMutex sync.Mutex // prevents concurrent game starts
 	matchmakerOnce sync.Once
@@ -75,7 +78,7 @@ type Service struct {
 
 // New creates a service. The periodic matchmaking is started separately.
 func New(cfg Config) *Service {
-	return &Service{repo: cfg.Repo, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks}
+	return &Service{repo: cfg.Repo, engines: cfg.Engines, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks}
 }
 
 // Join adds a connected player to the lobby. Players join not ready.

@@ -1,13 +1,10 @@
 package play
 
 import (
-	"cmp"
 	"context"
-	"slices"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -50,7 +47,7 @@ func (s *Service) Watch(ctx context.Context, playerID, gameID string) {
 
 	unlock := s.lockGame(gameID)
 	defer unlock()
-	gameState, err := s.repo.LoadGame(ctx, gameID)
+	gameState, err := s.loadGame(ctx, gameID)
 	if err != nil || gameState.Unrated {
 		s.conns.SendError(ctx, playerID, apperr.New(apperr.GameNotFound, "Game not found"))
 		return
@@ -63,7 +60,7 @@ func (s *Service) Watch(ctx context.Context, playerID, gameID string) {
 	s.watchers.gameOf[playerID] = gameID
 	s.watchers.Unlock()
 	util.LogInfoContext(ctx, "Player watches a game", "player_id", playerID, "game_id", gameID)
-	s.conns.Send(ctx, playerID, s.watchMessage(ctx, gameState))
+	s.conns.Send(ctx, playerID, gameState.position.View("", s.table(ctx, gameState)))
 }
 
 // StopWatching does nothing if the player does not watch a game.
@@ -75,7 +72,7 @@ func (s *Service) StopWatching(playerID string) {
 
 // sendToWatchers sends the state after a move. After the last one nobody watches the game any more. The
 // caller must hold the game lock.
-func (s *Service) sendToWatchers(ctx context.Context, gameState *db.GameModel) {
+func (s *Service) sendToWatchers(ctx context.Context, gameState *game) {
 	var watchers []string
 	s.watchers.Lock()
 	for playerID, gameID := range s.watchers.gameOf {
@@ -91,18 +88,8 @@ func (s *Service) sendToWatchers(ctx context.Context, gameState *db.GameModel) {
 	if len(watchers) == 0 {
 		return
 	}
-	msg := s.watchMessage(ctx, gameState)
+	msg := gameState.position.View("", s.table(ctx, gameState))
 	for _, playerID := range watchers {
 		s.conns.Send(ctx, playerID, msg)
 	}
-}
-
-// watchMessage is the state without anything that only one of the players knows: a watcher could tell it to
-// the opponent.
-func (s *Service) watchMessage(ctx context.Context, gameState *db.GameModel) *message.GameState {
-	msg := s.stateMessage(ctx, gameState, "", []string{})
-	msg.Type = message.TypeWatchState
-	// The stored order may change, and the players must keep their places on the screen
-	slices.SortFunc(msg.Players, func(a, b message.Player) int { return cmp.Compare(a.ID, b.ID) })
-	return msg
 }

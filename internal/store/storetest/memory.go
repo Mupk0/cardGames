@@ -3,6 +3,7 @@ package storetest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -114,17 +115,15 @@ func wait(ctx context.Context, ch <-chan struct{}) error {
 
 func clone(g *db.GameModel) *db.GameModel {
 	c := *g
-	c.Deck = slices.Clone(g.Deck)
-	c.PendingAttacks = slices.Clone(g.PendingAttacks)
-	c.DiscardedCards = slices.Clone(g.DiscardedCards)
-	c.TableCards = maps.Clone(g.TableCards)
-	c.Players = make([]*db.PlayerModel, len(g.Players))
-	for i, p := range g.Players {
-		player := *p
-		player.Hand = slices.Clone(p.Hand)
-		c.Players[i] = &player
-	}
+	c.PlayerIDs, c.Position = slices.Sorted(slices.Values(g.PlayerIDs)), slices.Clone(g.Position)
 	return &c
+}
+
+// deckSize does the same as the query of db.ListRatedGames.
+func deckSize(g *db.GameModel) int {
+	var position struct{ Deck []string }
+	_ = json.Unmarshal(g.Position, &position)
+	return len(position.Deck)
 }
 
 // LoadGame implements play.GameRepository.
@@ -161,10 +160,10 @@ func (m *Memory) SaveGame(ctx context.Context, game *db.GameModel) error {
 func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
 	return m.save(ctx, game, func() {
 		defer func() { m.results = append(m.results, result{clone(game), time.Now()}) }()
-		if game.Unrated || loserID == "" || len(game.Players) != 2 {
+		if game.Unrated || loserID == "" || len(game.PlayerIDs) != 2 {
 			return
 		}
-		winner, loser := m.users[game.Players[0].ID], m.users[game.Players[1].ID]
+		winner, loser := m.users[game.PlayerIDs[0]], m.users[game.PlayerIDs[1]]
 		if winner.ID == loserID {
 			winner, loser = loser, winner
 		}
@@ -208,7 +207,7 @@ func (m *Memory) GetActiveGameForPlayer(ctx context.Context, playerID string) (s
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, g := range m.games {
-		if !g.Finished && slices.ContainsFunc(g.Players, func(p *db.PlayerModel) bool { return p.ID == playerID }) {
+		if !g.Finished && slices.Contains(g.PlayerIDs, playerID) {
 			return id, nil
 		}
 	}
@@ -243,9 +242,9 @@ func (m *Memory) ListRatedGames(_ context.Context, limit int) ([]db.ActiveGame, 
 		if g.Finished || g.Unrated {
 			continue
 		}
-		active := db.ActiveGame{ID: id, StartTime: g.StartTime, DeckSize: len(g.Deck)}
-		for _, p := range g.Players {
-			active.Players = append(active.Players, db.ActivePlayer{Username: m.users[p.ID].Username, Rating: m.users[p.ID].Rating})
+		active := db.ActiveGame{ID: id, StartTime: g.StartTime, DeckSize: deckSize(g)}
+		for _, id := range g.PlayerIDs {
+			active.Players = append(active.Players, db.ActivePlayer{Username: m.users[id].Username, Rating: m.users[id].Rating})
 		}
 		games = append(games, active)
 	}
@@ -312,7 +311,7 @@ func (m *Memory) ListInvites(context.Context) ([]db.Invite, error) {
 }
 
 func plays(g *db.GameModel, playerID string) bool {
-	return slices.ContainsFunc(g.Players, func(p *db.PlayerModel) bool { return p.ID == playerID })
+	return slices.Contains(g.PlayerIDs, playerID)
 }
 
 // LastOpponent implements lobby.LobbyRepository.
@@ -323,9 +322,9 @@ func (m *Memory) LastOpponent(_ context.Context, playerID string, since time.Tim
 		if !plays(r.game, playerID) || !r.at.After(since) {
 			continue
 		}
-		for _, p := range r.game.Players {
-			if p.ID != playerID {
-				return p.ID, !r.game.Unrated, nil
+		for _, id := range r.game.PlayerIDs {
+			if id != playerID {
+				return id, !r.game.Unrated, nil
 			}
 		}
 	}

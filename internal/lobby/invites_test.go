@@ -90,7 +90,7 @@ func TestInviteStartsGame(t *testing.T) {
 			t.Error("the game would change the ratings")
 		}
 		for _, id := range []string{t.host, t.guest} {
-			if g.Players[0].ID != id && g.Players[1].ID != id {
+			if !slices.Contains(g.PlayerIDs, id) {
 				t.Errorf("%s does not play", id)
 			}
 		}

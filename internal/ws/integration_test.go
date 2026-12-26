@@ -4,6 +4,7 @@ package ws
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -15,7 +16,9 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/game/durak"
+	"github.com/Mupk0/cardsGo/internal/games"
+	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/store"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -59,11 +62,16 @@ func createGame(t *testing.T, attackerHand, defenderHand, deck []string) (gameID
 	attacker, defender = createUser(t), createUser(t)
 	gameID = "it-" + uuid.NewString()
 	now := time.Now().UTC()
-	err := testDB.CreateGame(context.Background(), &db.GameModel{
-		ID: gameID, TrumpCard: "2H", Phase: gameLogic.PhaseAttack, Deck: deck,
-		CurrentPlayerID: attacker, AttackerID: attacker, DefenderID: defender,
+	position, err := json.Marshal(durak.State{
+		Players:    []durak.Player{{ID: attacker, Hand: attackerHand}, {ID: defender, Hand: defenderHand}},
+		AttackerID: attacker, DefenderID: defender, Phase: durak.PhaseAttack, TrumpCard: "2H", Deck: deck,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = testDB.CreateGame(context.Background(), &db.GameModel{
+		ID: gameID, Kind: games.Durak, PlayerIDs: []string{attacker, defender}, Position: position, CurrentPlayerID: attacker,
 		StartTime: now, TurnStartTime: now,
-		Players: []*db.PlayerModel{{ID: attacker, Hand: attackerHand}, {ID: defender, Hand: defenderHand}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +89,14 @@ func loadGame(t *testing.T, gameID string) *db.GameModel {
 		t.Fatal(err)
 	}
 	return g
+}
+
+func loadPosition(t *testing.T, gameID string) (st durak.State) {
+	t.Helper()
+	if err := json.Unmarshal(loadGame(t, gameID).Position, &st); err != nil {
+		t.Fatal(err)
+	}
+	return st
 }
 
 type stats struct{ wins, losses, rating int }
@@ -135,7 +151,7 @@ func TestSimultaneousGiveUpCountsOnce(t *testing.T) {
 func TestReconnectReceivesGameState(t *testing.T) {
 	gameID, attacker, _ := createGame(t, []string{"6S", "6C"}, []string{"7S", "9D"}, nil)
 	before, _ := newServer(t)
-	before.games.PlayCard(context.Background(), attacker, "6S", "")
+	before.games.Move(context.Background(), attacker, message.Message{"type": message.TypePlayCard, "card": "6S"})
 	_, url := newServer(t) // as after a restart: nothing is kept in memory
 
 	for _, name := range []string{"first connection", "reconnection"} {
@@ -194,7 +210,7 @@ func TestShutdownCompletesActions(t *testing.T) {
 	if err := srv.Shutdown(long); err != nil {
 		t.Fatal(err)
 	}
-	if g := loadGame(t, gameID); !slices.Equal(g.PendingAttacks, []string{"6S"}) {
-		t.Errorf("pending = %v: the move was lost", g.PendingAttacks)
+	if g := loadPosition(t, gameID); !slices.Equal(g.Pending, []string{"6S"}) {
+		t.Errorf("pending = %v: the move was lost", g.Pending)
 	}
 }

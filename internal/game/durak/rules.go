@@ -1,4 +1,4 @@
-package game
+package durak
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/game/cards"
 )
 
 // MinHandSize is the number of cards dealt at the start, and up to which hands are refilled after a turn.
@@ -16,26 +17,29 @@ const MaxAttackCards = 6
 
 // Player is a participant with the cards in their hand.
 type Player struct {
-	ID   string
-	Hand []string
+	ID   string   `json:"id"`
+	Hand []string `json:"hand,omitempty"`
 }
 
 // State is everything the rules of Durak depend on. Its methods are the moves: they need neither a
 // database nor a connection. A rejected move returns an *apperr.Error and changes nothing.
+//
+// It is stored as JSON. Fields may be added, but the present names must stay: games in progress have them.
 type State struct {
-	Players    []Player
-	AttackerID string
-	DefenderID string
-	Phase      GamePhase
-	Round      int
-	TrumpCard  string
-	Deck       []string          // dealt from the beginning; the trump card is the last one
-	Pending    []string          // selected by the attacker; they stay in hand until EndTurn
-	Table      map[string]string // attack card -> card that beats it, "" if not beaten yet
-	Discarded  []string
+	Players    []Player          `json:"players"` // in the order of their turns
+	AttackerID string            `json:"attacker_id"`
+	DefenderID string            `json:"defender_id"`
+	Phase      GamePhase         `json:"phase"`
+	Round      int               `json:"round"`
+	TrumpCard  string            `json:"trump_card"`
+	Deck       []string          `json:"deck,omitempty"`            // dealt from the beginning; the trump card is the last one
+	Pending    []string          `json:"pending_attacks,omitempty"` // selected by the attacker; they stay in hand until EndTurn
+	Table      map[string]string `json:"table_cards,omitempty"`     // attack card -> card that beats it, "" if not beaten yet
+	Discarded  []string          `json:"discarded_cards,omitempty"`
 
 	// The pair of cards that beat the last of the attack, shown to the players
-	LastAttack, LastDefence string
+	LastAttack  string `json:"last_attack,omitempty"`
+	LastDefence string `json:"last_defence,omitempty"`
 }
 
 // hand returns the player's cards, or nil if there is no such player.
@@ -130,7 +134,7 @@ func (s *State) checkAttackCard(card string) error {
 			unbeaten++
 		}
 	}
-	sameRank := func(c string) bool { return GetCardValue(c) == GetCardValue(card) }
+	sameRank := func(c string) bool { return cards.Rank(c) == cards.Rank(card) }
 	if len(ranks) > 0 && !slices.ContainsFunc(ranks, sameRank) {
 		return apperr.New(apperr.CardRankMismatch, "You can only select cards with the same value (rank) as the cards on the table")
 	}
@@ -174,7 +178,7 @@ func (s *State) beat(playerID, card, attackCard string) (turnOver bool, err erro
 	if defence != "" {
 		return false, apperr.New(apperr.CardAlreadyBeaten, "This attack card is already defended")
 	}
-	if !CanBeat(attackCard, card, GetCardSuit(s.TrumpCard)) {
+	if !CanBeat(attackCard, card, cards.Suit(s.TrumpCard)) {
 		return false, apperr.With(apperr.CardCannotBeat, apperr.Params{"card": card, "attack_card": attackCard},
 			fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
 	}
@@ -258,7 +262,7 @@ func (s *State) defenderCanBeat() bool {
 	if hand == nil {
 		return false
 	}
-	trump := GetCardSuit(s.TrumpCard)
+	trump := cards.Suit(s.TrumpCard)
 	for attackCard, defence := range s.Table {
 		if defence == "" && slices.ContainsFunc(*hand, func(card string) bool { return CanBeat(attackCard, card, trump) }) {
 			return true
@@ -295,7 +299,7 @@ func (s *State) AttackOnTimeout() error {
 		return apperr.New(apperr.WrongPhase, "Only an attack can be played on timeout")
 	}
 	if hand := s.hand(s.AttackerID); len(s.Pending) == 0 && len(s.Table) == 0 && hand != nil && len(*hand) > 0 {
-		s.Pending = []string{lowestCard(*hand, GetCardSuit(s.TrumpCard))}
+		s.Pending = []string{lowestCard(*hand, cards.Suit(s.TrumpCard))}
 	}
 	return s.EndTurn(s.AttackerID)
 }
@@ -309,7 +313,7 @@ func lowestCard(hand []string, trumpSuit string) string {
 			}
 			return -1
 		}
-		return CardValueOrder[GetCardValue(a)] - CardValueOrder[GetCardValue(b)]
+		return RankOrder[cards.Rank(a)] - RankOrder[cards.Rank(b)]
 	})
 }
 
@@ -367,16 +371,16 @@ func (s *State) deal(firstID string) {
 	}
 }
 
-// FirstAttacker returns who begins the game: the player with the lowest trump, or the first player if
+// firstAttacker returns who begins the game: the player with the lowest trump, or the first player if
 // nobody has one.
-func FirstAttacker(players []Player, trumpCard string) string {
+func firstAttacker(players []Player, trumpCard string) string {
 	first, lowest := "", ""
 	for _, p := range players {
 		if first == "" {
 			first = p.ID
 		}
 		for _, card := range p.Hand {
-			if IsTrump(card, GetCardSuit(trumpCard)) && (lowest == "" || CanBeat(card, lowest, GetCardSuit(trumpCard))) {
+			if IsTrump(card, cards.Suit(trumpCard)) && (lowest == "" || CanBeat(card, lowest, cards.Suit(trumpCard))) {
 				first, lowest = p.ID, card
 			}
 		}

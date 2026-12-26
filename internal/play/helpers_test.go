@@ -9,7 +9,8 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/game/durak"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/google/uuid"
@@ -22,7 +23,7 @@ var (
 
 func newTestService() *Service {
 	return New(Config{
-		Repo: repo, Players: repo, Connections: conns,
+		Repo: repo, Engines: games.All(), Players: repo, Connections: conns,
 		Tasks: tasks.NewGroup(context.Background()), TurnTimeout: 30 * time.Second,
 	})
 }
@@ -125,15 +126,21 @@ type stats struct{ wins, losses, rating int }
 func createGame(t *testing.T, attackerHand, defenderHand, deck []string) (gameID, attacker, defender string) {
 	t.Helper()
 	attacker, defender = createUser(t), createUser(t)
+	if attacker > defender { // the players are sent in the order of their ids: the same one in every run
+		attacker, defender = defender, attacker
+	}
 	gameID = "it-" + uuid.NewString()
 	now := time.Now().UTC()
-	err := repo.CreateGame(context.Background(), &db.GameModel{
-		ID: gameID, TrumpCard: "2H", Phase: gameLogic.PhaseAttack, Deck: deck,
-		CurrentPlayerID: attacker, AttackerID: attacker, DefenderID: defender,
-		StartTime: now, TurnStartTime: now,
-		Players: []*db.PlayerModel{{ID: attacker, Hand: attackerHand}, {ID: defender, Hand: defenderHand}},
-	})
-	if err != nil {
+	g := &durakGame{
+		GameModel: &db.GameModel{
+			ID: gameID, Kind: games.Durak, PlayerIDs: []string{attacker, defender}, CurrentPlayerID: attacker, StartTime: now, TurnStartTime: now,
+		},
+		durakState: durakState{durak.State{
+			Players:    []durak.Player{{ID: attacker, Hand: attackerHand}, {ID: defender, Hand: defenderHand}},
+			AttackerID: attacker, DefenderID: defender, Phase: durak.PhaseAttack, TrumpCard: "2H", Deck: deck,
+		}},
+	}
+	if err := repo.CreateGame(context.Background(), g.model(t)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -143,11 +150,84 @@ func createGame(t *testing.T, attackerHand, defenderHand, deck []string) (gameID
 	return gameID, attacker, defender
 }
 
-func loadGame(t *testing.T, gameID string) *db.GameModel {
+// durakGame is a stored game of Durak with its position.
+type durakGame struct {
+	*db.GameModel
+	durakState
+}
+
+// durakState hides State.CurrentPlayerID behind the stored field with the same name.
+type durakState struct{ durak.State }
+
+// model returns the game as it is stored.
+func (g *durakGame) model(t *testing.T) *db.GameModel {
 	t.Helper()
-	g, err := repo.LoadGame(context.Background(), gameID)
+	position, err := json.Marshal(g.State)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := *g.GameModel
+	stored.Position = position
+	return &stored
+}
+
+func (g *durakGame) handOf(playerID string) []string {
+	for _, p := range g.Players {
+		if p.ID == playerID {
+			return p.Hand
+		}
+	}
+	return nil
+}
+
+func loadGame(t *testing.T, gameID string) *durakGame {
+	t.Helper()
+	stored, err := repo.LoadGame(context.Background(), gameID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &durakGame{GameModel: stored}
+	if err := json.Unmarshal(stored.Position, &g.State); err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+// loadForPlay loads a game as the service does.
+func loadForPlay(t *testing.T, gameID string) *game {
+	t.Helper()
+	g, err := svc.loadGame(context.Background(), gameID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return g
+}
+
+func saveGame(t *testing.T, g *durakGame) {
+	t.Helper()
+	if err := repo.SaveGame(context.Background(), g.model(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The commands of Durak.
+
+func playCard(ctx context.Context, s *Service, playerID, card, attackCard string) {
+	command := message.Message{"type": message.TypePlayCard, "card": card}
+	if attackCard != "" {
+		command["attack_card"] = attackCard
+	}
+	s.Move(ctx, playerID, command)
+}
+
+func unselectCard(ctx context.Context, s *Service, playerID, card string) {
+	s.Move(ctx, playerID, message.Message{"type": message.TypeUnselectCard, "card": card})
+}
+
+func endTurn(ctx context.Context, s *Service, playerID string) {
+	s.Move(ctx, playerID, message.Message{"type": message.TypeEndTurn})
+}
+
+func pickUp(ctx context.Context, s *Service, playerID string) {
+	s.Move(ctx, playerID, message.Message{"type": message.TypePickup})
 }

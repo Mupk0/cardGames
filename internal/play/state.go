@@ -2,13 +2,15 @@ package play
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
 
 	"github.com/Mupk0/cardsGo/internal/db"
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -70,36 +72,44 @@ func (s *Service) forgetGame(gameID string) {
 	maps.DeleteFunc(s.states.gameOf, func(_, id string) bool { return id == gameID })
 }
 
-// rulesState returns the position of a stored game. It shares no hands and no table with the model, so
-// a rejected move cannot change the model.
-func rulesState(gm *db.GameModel) *gameLogic.State {
-	st := &gameLogic.State{
-		AttackerID: gm.AttackerID, DefenderID: gm.DefenderID, Phase: gm.Phase, Round: gm.CurrentRound,
-		TrumpCard: gm.TrumpCard, Deck: gm.Deck, Pending: slices.Clone(gm.PendingAttacks),
-		Table: maps.Clone(gm.TableCards), Discarded: gm.DiscardedCards,
-		LastAttack: gm.LastDefendAttack, LastDefence: gm.LastDefendCard,
-	}
-	for _, p := range gm.Players {
-		st.Players = append(st.Players, gameLogic.Player{ID: p.ID, Hand: slices.Clone(p.Hand)})
-	}
-	return st
+// game is a stored game together with its position. The rules of its kind change only the position: storePosition
+// copies the change into the stored part.
+type game struct {
+	*db.GameModel
+	position games.Position // nil in games that ended before the position was stored as a whole
 }
 
-// applyRulesState is the reverse of rulesState.
-func applyRulesState(gm *db.GameModel, st *gameLogic.State) {
-	gm.AttackerID, gm.DefenderID, gm.CurrentPlayerID = st.AttackerID, st.DefenderID, st.CurrentPlayerID()
-	gm.Phase, gm.CurrentRound = st.Phase, st.Round
-	gm.Deck, gm.PendingAttacks, gm.TableCards, gm.DiscardedCards = st.Deck, st.Pending, st.Table, st.Discarded
-	gm.LastDefendAttack, gm.LastDefendCard = st.LastAttack, st.LastDefence
-	for i, p := range st.Players {
-		gm.Players[i].Hand = p.Hand
+// loadGame returns a game that the caller may change.
+func (s *Service) loadGame(ctx context.Context, gameID string) (*game, error) {
+	stored, err := s.repo.LoadGame(ctx, gameID)
+	if err != nil {
+		return nil, err
 	}
+	g := &game{GameModel: stored}
+	if stored.Finished && len(stored.Position) == 0 {
+		return g, nil
+	}
+	if g.position, err = s.engines.Decode(stored.Kind, stored.Position); err != nil {
+		return nil, fmt.Errorf("load game %s: %w", gameID, err)
+	}
+	return g, nil
 }
+
+func (g *game) storePosition() error {
+	data, err := json.Marshal(g.position)
+	if err != nil {
+		return fmt.Errorf("encode the position of game %s: %w", g.ID, err)
+	}
+	g.Position, g.CurrentPlayerID = data, g.position.CurrentPlayer()
+	return nil
+}
+
+func (g *game) has(playerID string) bool { return slices.Contains(g.PlayerIDs, playerID) }
 
 // lockPlayerGame finds the player's active game, locks it (see lockGame) and loads it. If there is no
 // active game, it returns nil and there is nothing to unlock. The game may have finished while the lock
 // was awaited, so check Finished.
-func (s *Service) lockPlayerGame(ctx context.Context, playerID string) (gameState *db.GameModel, gameID string, unlock func()) {
+func (s *Service) lockPlayerGame(ctx context.Context, playerID string) (gameState *game, gameID string, unlock func()) {
 	s.states.Lock()
 	known := s.states.gameOf[playerID]
 	s.states.Unlock()
@@ -122,7 +132,7 @@ func (s *Service) lockPlayerGame(ctx context.Context, playerID string) (gameStat
 
 // lockAndLoad locks and loads a game of the player and remembers it until it is finished. If loading
 // fails, it returns nil and the game is not locked.
-func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*db.GameModel, func()) {
+func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*game, func()) {
 	unlock := s.lockGame(gameID)
 	loaded := false
 	defer func() {
@@ -130,7 +140,7 @@ func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*db
 			unlock()
 		}
 	}()
-	gameState, err := s.repo.LoadGame(ctx, gameID)
+	gameState, err := s.loadGame(ctx, gameID)
 	if err != nil {
 		util.LogErrorContext(ctx, "Error loading the player's game", err, "player_id", playerID, "game_id", gameID)
 		return nil, nil
@@ -152,28 +162,24 @@ func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*db
 //
 // When several handlers finish the same game at once, only the first one succeeds; the others get
 // db.ErrGameFinished and must not broadcast a result.
-func (s *Service) finishGame(ctx context.Context, gm *db.GameModel, loserID, reason string) error {
-	gm.Finished = true
-	gm.FinishReason = reason
-	gm.WinnerID = loserID // In Durak, "winner" is actually the loser (durak)
-	gm.CurrentPlayerID = ""
-	gm.AttackerID = ""
-	gm.DefenderID = ""
-	gm.Phase = gameLogic.PhaseFinished
-	gm.PendingAttacks = nil
+func (s *Service) finishGame(ctx context.Context, g *game, loserID, reason string) error {
+	g.Finished = true
+	g.FinishReason = reason
+	g.WinnerID = loserID // the column is called so, but holds the loser
+	g.CurrentPlayerID = ""
 
-	err := s.repo.FinishGame(ctx, gm, loserID)
+	err := s.repo.FinishGame(ctx, g.GameModel, loserID)
 	if err == nil {
 		telemetry.GamesFinished.Inc()
-		util.LogInfoContext(ctx, "Game finished", "game_id", gm.ID, "loser_id", loserID, "reason", reason)
-		for _, p := range gm.Players {
-			if s.onFinished != nil && s.conns.IsConnected(p.ID) {
-				s.onFinished(ctx, p.ID)
+		util.LogInfoContext(ctx, "Game finished", "game_id", g.ID, "loser_id", loserID, "reason", reason)
+		for _, id := range g.PlayerIDs {
+			if s.onFinished != nil && s.conns.IsConnected(id) {
+				s.onFinished(ctx, id)
 			}
 		}
 	}
 	if err == nil || errors.Is(err, db.ErrGameFinished) {
-		s.clearGameState(gm.ID)
+		s.clearGameState(g.ID)
 	}
 	return err
 }

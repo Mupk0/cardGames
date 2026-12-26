@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
+	"github.com/Mupk0/cardsGo/internal/game/cards"
+	"github.com/Mupk0/cardsGo/internal/game/durak"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/google/uuid"
 )
@@ -30,7 +32,7 @@ type table struct {
 // setup describes the initial position; zero values mean the attack phase and an empty table.
 type setup struct {
 	attacker, defender, deck, pending []string
-	phase                             gameLogic.GamePhase
+	phase                             durak.GamePhase
 	table                             map[string]string
 }
 
@@ -38,31 +40,29 @@ func newTable(t *testing.T, s setup) *table {
 	t.Helper()
 	id, attacker, defender := createGame(t, s.attacker, s.defender, s.deck)
 	g := loadGame(t, id)
-	g.PendingAttacks = s.pending
-	g.TableCards = s.table
-	if s.phase != "" && s.phase != gameLogic.PhaseAttack {
+	g.Pending = s.pending
+	g.Table = s.table
+	if s.phase != "" && s.phase != durak.PhaseAttack {
 		g.Phase = s.phase
 		g.CurrentPlayerID = defender
 	}
-	if err := repo.SaveGame(context.Background(), g); err != nil {
-		t.Fatal(err)
-	}
+	saveGame(t, g)
 	svc.inMemory(id)
 	return &table{t, id, attacker, defender, attachConn(t, attacker), attachConn(t, defender)}
 }
 
 func (tb *table) play(playerID, card, attackCard string) {
-	svc.PlayCard(context.Background(), playerID, card, attackCard)
+	playCard(context.Background(), svc, playerID, card, attackCard)
 }
 
-func (tb *table) load() *db.GameModel {
+func (tb *table) load() *durakGame {
 	tb.t.Helper()
 	return loadGame(tb.t, tb.id)
 }
 
 func (tb *table) wantHand(playerID string, want ...string) {
 	tb.t.Helper()
-	got := append([]string{}, findPlayerInGame(tb.load(), playerID).Hand...)
+	got := append([]string{}, tb.load().handOf(playerID)...)
 	sort.Strings(got)
 	sort.Strings(want)
 	if strings.Join(got, " ") != strings.Join(want, " ") {
@@ -70,7 +70,7 @@ func (tb *table) wantHand(playerID string, want ...string) {
 	}
 }
 
-func (tb *table) wantTurn(phase gameLogic.GamePhase, current, attacker string) {
+func (tb *table) wantTurn(phase durak.GamePhase, current, attacker string) {
 	tb.t.Helper()
 	g := tb.load()
 	if g.Phase != phase || g.CurrentPlayerID != current || g.AttackerID != attacker {
@@ -80,8 +80,8 @@ func (tb *table) wantTurn(phase gameLogic.GamePhase, current, attacker string) {
 
 func (tb *table) wantFinished(loserID string) {
 	tb.t.Helper()
-	if g := tb.load(); !g.Finished || g.Phase != gameLogic.PhaseFinished || g.WinnerID != loserID {
-		tb.t.Errorf("finished=%v phase=%s loser=%q, want loser %q", g.Finished, g.Phase, g.WinnerID, loserID)
+	if g := tb.load(); !g.Finished || g.CurrentPlayerID != "" || g.WinnerID != loserID {
+		tb.t.Errorf("finished=%v current=%q loser=%q, want loser %q", g.Finished, g.CurrentPlayerID, g.WinnerID, loserID)
 	}
 }
 
@@ -90,9 +90,7 @@ func (tb *table) expireTurn(elapsed time.Duration) {
 	tb.t.Helper()
 	g := tb.load()
 	g.TurnStartTime = time.Now().UTC().Add(-elapsed)
-	if err := repo.SaveGame(context.Background(), g); err != nil {
-		tb.t.Fatal(err)
-	}
+	saveGame(tb.t, g)
 	svc.checkGameTimeout(context.Background(), tb.id)
 }
 
@@ -102,18 +100,18 @@ func TestIllegalActionsAreRejected(t *testing.T) {
 	emptyTable := setup{attacker: []string{"6S"}, defender: []string{"7S", "8D"}}
 	fullAttack := setup{attacker: []string{"6S", "6C", "6D"}, defender: []string{"7S", "8D"}, pending: []string{"6S", "6C"}}
 	defend := setup{
-		attacker: []string{"9D"}, defender: []string{"7S", "5C", "8D"}, phase: gameLogic.PhaseDefend,
+		attacker: []string{"9D"}, defender: []string{"7S", "5C", "8D"}, phase: durak.PhaseDefend,
 		table: map[string]string{"6S": "", "6C": "7C"},
 	}
 	pickup := defend
-	pickup.phase = gameLogic.PhasePickup
+	pickup.phase = durak.PhasePickup
 
 	const attacker, defender = true, false
 	play := func(card, attackCard string) func(*table, string) {
 		return func(tb *table, id string) { tb.play(id, card, attackCard) }
 	}
-	endTurn := func(_ *table, id string) { svc.EndTurn(ctx, id) }
-	takeCards := func(_ *table, id string) { svc.Pickup(ctx, id) }
+	endTurn := func(_ *table, id string) { endTurn(ctx, svc, id) }
+	takeCards := func(_ *table, id string) { pickUp(ctx, svc, id) }
 
 	tests := []struct {
 		name       string
@@ -168,10 +166,10 @@ func TestActionsOutsideOfGameAreRejected(t *testing.T) {
 	id := createUser(t)
 	conn := attachConn(t, id)
 	actions := map[string]func(){
-		"play_card": func() { svc.PlayCard(ctx, id, "6S", "") },
-		"unselect":  func() { svc.UnselectCard(ctx, id, "6S") },
-		"end_turn":  func() { svc.EndTurn(ctx, id) },
-		"pickup":    func() { svc.Pickup(ctx, id) },
+		"play_card": func() { playCard(ctx, svc, id, "6S", "") },
+		"unselect":  func() { unselectCard(ctx, svc, id, "6S") },
+		"end_turn":  func() { endTurn(ctx, svc, id) },
+		"pickup":    func() { pickUp(ctx, svc, id) },
 		"give_up":   func() { svc.GiveUp(ctx, id) },
 	}
 	for name, act := range actions {
@@ -188,25 +186,25 @@ func TestAttackSelectsThenCommitsCards(t *testing.T) {
 	tb.play(tb.attacker, "6S", "")
 	tb.play(tb.attacker, "6C", "")
 	g := tb.load()
-	if !reflect.DeepEqual(g.PendingAttacks, []string{"6S", "6C"}) || len(g.TableCards) != 0 {
-		t.Fatalf("pending=%v table=%v, want two selected cards and an empty table", g.PendingAttacks, g.TableCards)
+	if !reflect.DeepEqual(g.Pending, []string{"6S", "6C"}) || len(g.Table) != 0 {
+		t.Fatalf("pending=%v table=%v, want two selected cards and an empty table", g.Pending, g.Table)
 	}
 	tb.wantHand(tb.attacker, "6S", "6C", "9D") // selected cards stay in hand
-	tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
+	tb.wantTurn(durak.PhaseAttack, tb.attacker, tb.attacker)
 
-	svc.EndTurn(context.Background(), tb.attacker)
+	endTurn(context.Background(), svc, tb.attacker)
 	g = tb.load()
-	if len(g.PendingAttacks) != 0 || !reflect.DeepEqual(g.TableCards, map[string]string{"6S": "", "6C": ""}) {
-		t.Fatalf("pending=%v table=%v, want both cards on the table", g.PendingAttacks, g.TableCards)
+	if len(g.Pending) != 0 || !reflect.DeepEqual(g.Table, map[string]string{"6S": "", "6C": ""}) {
+		t.Fatalf("pending=%v table=%v, want both cards on the table", g.Pending, g.Table)
 	}
 	tb.wantHand(tb.attacker, "9D")
-	tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
+	tb.wantTurn(durak.PhaseDefend, tb.defender, tb.attacker)
 }
 
 func TestSelectedCardCanBeTakenBack(t *testing.T) {
 	tb := newTable(t, setup{attacker: []string{"6S", "6C"}, defender: []string{"7S", "8D"}, pending: []string{"6S", "6C"}})
 	before := tb.load().TurnStartTime
-	svc.UnselectCard(context.Background(), tb.attacker, "6S")
+	unselectCard(context.Background(), svc, tb.attacker, "6S")
 	if got := readState(t, tb.attackerConn); !reflect.DeepEqual(got.PendingAttacks, []string{"6C"}) || got.TurnTimeout != 30 {
 		t.Errorf("state of the attacker = %+v", got)
 	}
@@ -222,8 +220,8 @@ func TestSelectedCardCanBeTakenBack(t *testing.T) {
 func TestEndTurnWhenDefenderCannotBeat(t *testing.T) {
 	t.Run("the defender must pick up", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"KS", "9D"}, defender: []string{"7S", "8D"}, pending: []string{"KS"}})
-		svc.EndTurn(context.Background(), tb.attacker)
-		tb.wantTurn(gameLogic.PhasePickup, tb.defender, tb.attacker)
+		endTurn(context.Background(), svc, tb.attacker)
+		tb.wantTurn(durak.PhasePickup, tb.defender, tb.attacker)
 		// The attacker must not learn that before the defender has decided.
 		if got := readState(t, tb.defenderConn).Phase; got != "pickup" {
 			t.Errorf("the defender sees the phase %q", got)
@@ -234,41 +232,39 @@ func TestEndTurnWhenDefenderCannotBeat(t *testing.T) {
 	})
 	t.Run("the attacker wins with the last card", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"KS"}, defender: []string{"7S", "8D"}, pending: []string{"KS"}})
-		svc.EndTurn(context.Background(), tb.attacker)
+		endTurn(context.Background(), svc, tb.attacker)
 		tb.wantFinished(tb.defender)
 	})
 }
 
 func TestPartialDefenceKeepsTheTurn(t *testing.T) {
 	tb := newTable(t, setup{
-		attacker: []string{"9D"}, defender: []string{"7S", "2H", "8D"}, phase: gameLogic.PhaseDefend,
+		attacker: []string{"9D"}, defender: []string{"7S", "2H", "8D"}, phase: durak.PhaseDefend,
 		table: map[string]string{"6S": "", "AC": ""},
 	})
 	tb.play(tb.defender, "2H", "AC") // the lowest trump beats an ace
 
-	if g := tb.load(); !reflect.DeepEqual(g.TableCards, map[string]string{"6S": "", "AC": "2H"}) || len(g.DiscardedCards) != 0 {
-		t.Errorf("table=%v discarded=%v", g.TableCards, g.DiscardedCards)
+	if g := tb.load(); !reflect.DeepEqual(g.Table, map[string]string{"6S": "", "AC": "2H"}) || len(g.Discarded) != 0 {
+		t.Errorf("table=%v discarded=%v", g.Table, g.Discarded)
 	}
 	tb.wantHand(tb.defender, "7S", "8D")
-	tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
+	tb.wantTurn(durak.PhaseDefend, tb.defender, tb.attacker)
 }
 
 func TestThrowingInDuringDefence(t *testing.T) {
 	tb := newTable(t, setup{
 		attacker: []string{"6C", "7D", "9D"}, defender: []string{"7S", "8D", "8C"},
-		phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""},
+		phase: durak.PhaseDefend, table: map[string]string{"6S": ""},
 	})
 	g := tb.load()
 	g.TurnStartTime = time.Now().UTC().Add(-svc.turnTimeout / 2)
-	if err := repo.SaveGame(context.Background(), g); err != nil {
-		t.Fatal(err)
-	}
+	saveGame(t, g)
 	tb.play(tb.attacker, "6C", "")
 	tb.wantHand(tb.attacker, "7D", "9D")
-	tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
+	tb.wantTurn(durak.PhaseDefend, tb.defender, tb.attacker)
 	g = tb.load()
-	if !reflect.DeepEqual(g.TableCards, map[string]string{"6S": "", "6C": ""}) || len(g.PendingAttacks) != 0 {
-		t.Errorf("table=%v pending=%v", g.TableCards, g.PendingAttacks)
+	if !reflect.DeepEqual(g.Table, map[string]string{"6S": "", "6C": ""}) || len(g.Pending) != 0 {
+		t.Errorf("table=%v pending=%v", g.Table, g.Pending)
 	}
 	if time.Since(g.TurnStartTime) > svc.turnTimeout/4 {
 		t.Error("the defender must get a full turn for the new card")
@@ -277,66 +273,66 @@ func TestThrowingInDuringDefence(t *testing.T) {
 	// The same after the defence, where nobody has to throw in
 	tb.play(tb.defender, "7S", "6S")
 	tb.play(tb.defender, "8C", "6C")
-	tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
+	tb.wantTurn(durak.PhaseAttack, tb.attacker, tb.attacker)
 	tb.expireTurn(svc.turnTimeout + time.Second)
-	tb.wantTurn(gameLogic.PhaseAttack, tb.defender, tb.defender)
+	tb.wantTurn(durak.PhaseAttack, tb.defender, tb.defender)
 	tb.wantHand(tb.attacker, "7D", "9D")
 }
 
 func TestSuccessfulDefencePassesTheAttack(t *testing.T) {
 	tb := newTable(t, setup{
 		attacker: []string{"9D", "10D", "JD", "QD"}, defender: []string{"7S", "8D", "8C", "8S", "KC"},
-		deck: []string{"3C", "4C", "5C", "6C", "QC", "2H"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""},
+		deck: []string{"3C", "4C", "5C", "6C", "QC", "2H"}, phase: durak.PhaseDefend, table: map[string]string{"6S": ""},
 	})
 	tb.play(tb.defender, "7S", "6S")
-	tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker) // who may throw in more
-	svc.EndTurn(context.Background(), tb.attacker)
+	tb.wantTurn(durak.PhaseAttack, tb.attacker, tb.attacker) // who may throw in more
+	endTurn(context.Background(), svc, tb.attacker)
 
 	g := tb.load()
-	discarded := append([]string{}, g.DiscardedCards...)
+	discarded := append([]string{}, g.Discarded...)
 	sort.Strings(discarded)
-	if len(g.TableCards) != 0 || !reflect.DeepEqual(discarded, []string{"6S", "7S"}) {
-		t.Errorf("table=%v discarded=%v", g.TableCards, discarded)
+	if len(g.Table) != 0 || !reflect.DeepEqual(discarded, []string{"6S", "7S"}) {
+		t.Errorf("table=%v discarded=%v", g.Table, discarded)
 	}
-	if g.LastDefendAttack != "6S" || g.LastDefendCard != "7S" {
-		t.Errorf("last defended pair = %s/%s", g.LastDefendAttack, g.LastDefendCard)
+	if g.LastAttack != "6S" || g.LastDefence != "7S" {
+		t.Errorf("last defended pair = %s/%s", g.LastAttack, g.LastDefence)
 	}
-	if g.CurrentRound != 1 || g.DefenderID != tb.attacker {
-		t.Errorf("round=%d defender=%s", g.CurrentRound, g.DefenderID)
+	if g.Round != 1 || g.DefenderID != tb.attacker {
+		t.Errorf("round=%d defender=%s", g.Round, g.DefenderID)
 	}
 	for _, p := range g.Players {
-		if len(p.Hand) != gameLogic.MinHandSize {
-			t.Errorf("hand size = %d, want %d", len(p.Hand), gameLogic.MinHandSize)
+		if len(p.Hand) != durak.MinHandSize {
+			t.Errorf("hand size = %d, want %d", len(p.Hand), durak.MinHandSize)
 		}
 	}
 	if !reflect.DeepEqual(g.Deck, []string{"QC", "2H"}) {
 		t.Errorf("deck = %v", g.Deck)
 	}
-	tb.wantTurn(gameLogic.PhaseAttack, tb.defender, tb.defender)
+	tb.wantTurn(durak.PhaseAttack, tb.defender, tb.defender)
 }
 
 func TestPickup(t *testing.T) {
 	ctx := context.Background()
 	// The defender takes the attack cards and their own; the roles stay the same.
-	for _, phase := range []gameLogic.GamePhase{gameLogic.PhaseDefend, gameLogic.PhasePickup} {
+	for _, phase := range []durak.GamePhase{durak.PhaseDefend, durak.PhasePickup} {
 		t.Run("from the "+phase.String()+" phase", func(t *testing.T) {
 			tb := newTable(t, setup{
 				attacker: []string{"9D", "10D", "JD"}, defender: []string{"8D"}, deck: []string{"3C", "4C", "5C", "2H"},
 				phase: phase, table: map[string]string{"6S": "7S", "6C": "", "6D": ""},
 			})
-			svc.Pickup(ctx, tb.defender)
+			pickUp(ctx, svc, tb.defender)
 
 			tb.wantHand(tb.defender, "8D", "6S", "7S", "6C", "6D", "2H")
 			tb.wantHand(tb.attacker, "9D", "10D", "JD", "3C", "4C", "5C")
-			tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
-			if g := tb.load(); len(g.TableCards) != 0 || len(g.DiscardedCards) != 0 || g.CurrentRound != 1 {
-				t.Errorf("table=%v discarded=%v round=%d", g.TableCards, g.DiscardedCards, g.CurrentRound)
+			tb.wantTurn(durak.PhaseAttack, tb.attacker, tb.attacker)
+			if g := tb.load(); len(g.Table) != 0 || len(g.Discarded) != 0 || g.Round != 1 {
+				t.Errorf("table=%v discarded=%v round=%d", g.Table, g.Discarded, g.Round)
 			}
 		})
 	}
 	t.Run("ends the game when the attacker has no cards", func(t *testing.T) {
-		tb := newTable(t, setup{defender: []string{"8D"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""}})
-		svc.Pickup(ctx, tb.defender)
+		tb := newTable(t, setup{defender: []string{"8D"}, phase: durak.PhaseDefend, table: map[string]string{"6S": ""}})
+		pickUp(ctx, svc, tb.defender)
 		tb.wantFinished(tb.defender)
 	})
 }
@@ -348,19 +344,19 @@ func TestTurnTimeout(t *testing.T) {
 	t.Run("nothing happens before the limit", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}, pending: []string{"6S"}})
 		tb.expireTurn(limit - 5*time.Second)
-		if g := tb.load(); len(g.PendingAttacks) != 1 || g.CurrentRound != 0 {
-			t.Errorf("pending=%v round=%d", g.PendingAttacks, g.CurrentRound)
+		if g := tb.load(); len(g.Pending) != 1 || g.Round != 0 {
+			t.Errorf("pending=%v round=%d", g.Pending, g.Round)
 		}
-		tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
+		tb.wantTurn(durak.PhaseAttack, tb.attacker, tb.attacker)
 	})
 	t.Run("the attacker plays the lowest card", func(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"9D", "3H", "6S"}, defender: []string{"7S", "8D"}})
 		tb.expireTurn(limit + time.Second)
 		tb.wantHand(tb.attacker, "9D", "3H")
-		tb.wantTurn(gameLogic.PhaseDefend, tb.defender, tb.attacker)
+		tb.wantTurn(durak.PhaseDefend, tb.defender, tb.attacker)
 		g := tb.load()
-		if !reflect.DeepEqual(g.TableCards, map[string]string{"6S": ""}) {
-			t.Errorf("table = %v", g.TableCards)
+		if !reflect.DeepEqual(g.Table, map[string]string{"6S": ""}) {
+			t.Errorf("table = %v", g.Table)
 		}
 		if time.Since(g.TurnStartTime) > limit/2 {
 			t.Error("the next player must get a full turn")
@@ -370,11 +366,11 @@ func TestTurnTimeout(t *testing.T) {
 		tb := newTable(t, setup{attacker: []string{"6S", "9D", "9C"}, defender: []string{"10D", "8D"}, pending: []string{"9D", "9C"}})
 		tb.expireTurn(limit + time.Second)
 		tb.wantHand(tb.attacker, "6S")
-		if g := tb.load(); !reflect.DeepEqual(g.TableCards, map[string]string{"9D": "", "9C": ""}) || len(g.PendingAttacks) != 0 {
-			t.Errorf("table=%v pending=%v", g.TableCards, g.PendingAttacks)
+		if g := tb.load(); !reflect.DeepEqual(g.Table, map[string]string{"9D": "", "9C": ""}) || len(g.Pending) != 0 {
+			t.Errorf("table=%v pending=%v", g.Table, g.Pending)
 		}
 	})
-	for _, phase := range []gameLogic.GamePhase{gameLogic.PhaseDefend, gameLogic.PhasePickup} {
+	for _, phase := range []durak.GamePhase{durak.PhaseDefend, durak.PhasePickup} {
 		t.Run("the defender picks up in the "+phase.String()+" phase", func(t *testing.T) {
 			tb := newTable(t, setup{
 				attacker: []string{"9D"}, defender: []string{"8D"}, phase: phase,
@@ -382,14 +378,14 @@ func TestTurnTimeout(t *testing.T) {
 			})
 			tb.expireTurn(limit + time.Second)
 			tb.wantHand(tb.defender, "8D", "6S", "7S", "6C")
-			tb.wantTurn(gameLogic.PhaseAttack, tb.attacker, tb.attacker)
-			if g := tb.load(); len(g.TableCards) != 0 {
-				t.Errorf("table = %v", g.TableCards)
+			tb.wantTurn(durak.PhaseAttack, tb.attacker, tb.attacker)
+			if g := tb.load(); len(g.Table) != 0 {
+				t.Errorf("table = %v", g.Table)
 			}
 		})
 	}
 	t.Run("the table is restored after a restart", func(t *testing.T) {
-		tb := newTable(t, setup{attacker: []string{"9D"}, defender: []string{"8D"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""}})
+		tb := newTable(t, setup{attacker: []string{"9D"}, defender: []string{"8D"}, phase: durak.PhaseDefend, table: map[string]string{"6S": ""}})
 		svc.clearGameState(tb.id)
 		tb.expireTurn(limit + time.Second)
 		tb.wantHand(tb.defender, "8D", "6S")
@@ -443,17 +439,17 @@ func TestMissedTurnIsReported(t *testing.T) {
 	readState(t, tb.defenderConn) // and nothing about the attacker's missed turn
 
 	tb.play(tb.defender, "8D", "")
-	svc.EndTurn(context.Background(), tb.defender)
+	endTurn(context.Background(), svc, tb.defender)
 	for range 2 {
 		readState(t, tb.attackerConn)
 		readState(t, tb.defenderConn)
 	}
-	svc.Pickup(context.Background(), tb.attacker)
+	pickUp(context.Background(), svc, tb.attacker)
 	if got := readState(t, tb.attackerConn); got.MissedTurns != 0 {
 		t.Errorf("missed turns after a move = %d, want 0", got.MissedTurns)
 	}
 
-	tb = newTable(t, setup{attacker: []string{"9D"}, defender: []string{"8D"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""}})
+	tb = newTable(t, setup{attacker: []string{"9D"}, defender: []string{"8D"}, phase: durak.PhaseDefend, table: map[string]string{"6S": ""}})
 	tb.expireTurn(timeout)
 	st, m = next(t, tb.defenderConn)
 	want(t, st, m, 1, message.MissedActionPickup)
@@ -475,7 +471,7 @@ func TestAbandonedGame(t *testing.T) {
 			t.Fatal("finished too early")
 		}
 		tb.play(tb.defender, "8D", "")
-		svc.EndTurn(ctx, tb.defender)
+		endTurn(ctx, svc, tb.defender)
 		tb.expireTurn(timeout) // has to pick up
 		tb.wantFinished(tb.attacker)
 		wantFinishReason(t, tb.attackerConn, message.FinishReasonMissedTurns)
@@ -509,9 +505,9 @@ func TestAbandonedGame(t *testing.T) {
 		tb.play(tb.defender, "7S", "6S")
 		tb.expireTurn(timeout) // and another one: the round is over
 		tb.play(tb.defender, "8D", "")
-		svc.EndTurn(ctx, tb.defender)
-		svc.Pickup(ctx, tb.attacker) // but then returns
-		tb.expireTurn(timeout)       // the defender misses one
+		endTurn(ctx, svc, tb.defender)
+		pickUp(ctx, svc, tb.attacker) // but then returns
+		tb.expireTurn(timeout)        // the defender misses one
 		tb.expireTurn(timeout)
 		if tb.load().Finished {
 			t.Error("the game must go on: the attacker did not miss three turns in a row")
@@ -526,7 +522,7 @@ func TestAbandonedGame(t *testing.T) {
 		if got := gs.missedTurnCount(tb.attacker); got != 1 {
 			t.Errorf("after selecting: missed turns = %d, want 1", got)
 		}
-		svc.EndTurn(ctx, tb.attacker)
+		endTurn(ctx, svc, tb.attacker)
 		if got := gs.missedTurnCount(tb.attacker); got != 0 {
 			t.Errorf("after ending the turn: missed turns = %d, want 0", got)
 		}
@@ -545,7 +541,7 @@ func TestSelectedCardsAreHiddenFromOpponent(t *testing.T) {
 		t.Errorf("defender receives %s", s)
 	}
 
-	svc.EndTurn(context.Background(), tb.attacker)
+	endTurn(context.Background(), svc, tb.attacker)
 	if msg := readState(t, tb.defenderConn); len(msg.TableCards) != 1 || msg.PendingAttacksCount != 0 {
 		t.Errorf("after the turn: table %v, pending %d", msg.TableCards, msg.PendingAttacksCount)
 	}
@@ -580,7 +576,7 @@ func TestFinishReasonOfPlayedGame(t *testing.T) {
 	if raw := string(tb.attackerConn.next(t)); strings.Contains(raw, "finish_reason") {
 		t.Errorf("a reason in an unfinished game: %s", raw)
 	}
-	svc.EndTurn(ctx, tb.attacker)
+	endTurn(ctx, svc, tb.attacker)
 	tb.play(tb.defender, "7S", "6S")
 	tb.wantFinished(tb.defender)
 	if svc.snapshotGameStates()[tb.id] != nil {
@@ -625,15 +621,13 @@ func TestFullGames(t *testing.T) {
 	const maxActions = 1000
 	ctx := context.Background()
 	for seed := int64(1); seed <= 5; seed++ {
-		deck := gameLogic.GenerateDeck()
+		deck := cards.NewDeck("6", "7", "8", "9", "10", "J", "Q", "K", "A")
 		sort.Strings(deck)
 		rand.New(rand.NewSource(seed)).Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
 		id, a, b := createGame(t, deck[:6:6], deck[6:12:12], deck[12:])
 		g := loadGame(t, id)
 		g.TrumpCard = deck[len(deck)-1]
-		if err := repo.SaveGame(ctx, g); err != nil {
-			t.Fatal(err)
-		}
+		saveGame(t, g)
 		tb := &table{t: t, id: id, attacker: a, defender: b}
 
 		actions := 0
@@ -663,58 +657,58 @@ func TestFullGames(t *testing.T) {
 }
 
 // botMove attacks with the lowest card and beats with the lowest suitable one, trumps last.
-func botMove(ctx context.Context, tb *table, g *db.GameModel) {
-	trump := gameLogic.GetCardSuit(g.TrumpCard)
+func botMove(ctx context.Context, tb *table, g *durakGame) {
+	trump := cards.Suit(g.TrumpCard)
 	sorted := func(hand []string) []string {
-		cards := append([]string{}, hand...)
+		hand = append([]string{}, hand...)
 		weight := func(c string) int {
-			w := gameLogic.CardValueOrder[gameLogic.GetCardValue(c)]
-			if gameLogic.IsTrump(c, trump) {
+			w := durak.RankOrder[cards.Rank(c)]
+			if durak.IsTrump(c, trump) {
 				w += 100
 			}
 			return w
 		}
-		sort.Slice(cards, func(i, j int) bool {
-			if weight(cards[i]) != weight(cards[j]) {
-				return weight(cards[i]) < weight(cards[j])
+		sort.Slice(hand, func(i, j int) bool {
+			if weight(hand[i]) != weight(hand[j]) {
+				return weight(hand[i]) < weight(hand[j])
 			}
-			return cards[i] < cards[j]
+			return hand[i] < hand[j]
 		})
-		return cards
+		return hand
 	}
 
 	switch g.Phase {
-	case gameLogic.PhaseAttack:
-		if len(g.PendingAttacks) > 0 || len(g.TableCards) > 0 { // selected, or all are beaten
-			svc.EndTurn(ctx, g.AttackerID)
+	case durak.PhaseAttack:
+		if len(g.Pending) > 0 || len(g.Table) > 0 { // selected, or all are beaten
+			endTurn(ctx, svc, g.AttackerID)
 			return
 		}
-		tb.play(g.AttackerID, sorted(findPlayerInGame(g, g.AttackerID).Hand)[0], "")
-	case gameLogic.PhaseDefend:
-		for attackCard, defendCard := range g.TableCards {
+		tb.play(g.AttackerID, sorted(g.handOf(g.AttackerID))[0], "")
+	case durak.PhaseDefend:
+		for attackCard, defendCard := range g.Table {
 			if defendCard != "" {
 				continue
 			}
-			for _, card := range sorted(findPlayerInGame(g, g.DefenderID).Hand) {
-				if gameLogic.CanBeat(attackCard, card, trump) {
+			for _, card := range sorted(g.handOf(g.DefenderID)) {
+				if durak.CanBeat(attackCard, card, trump) {
 					tb.play(g.DefenderID, card, attackCard)
 					return
 				}
 			}
 		}
-		svc.Pickup(ctx, g.DefenderID)
-	case gameLogic.PhasePickup:
-		svc.Pickup(ctx, g.DefenderID)
+		pickUp(ctx, svc, g.DefenderID)
+	case durak.PhasePickup:
+		pickUp(ctx, svc, g.DefenderID)
 	}
 }
 
-func checkAllCardsPresent(t *testing.T, g *db.GameModel, deck []string) {
+func checkAllCardsPresent(t *testing.T, g *durakGame, deck []string) {
 	t.Helper()
-	cards := append(append([]string{}, g.Deck...), g.DiscardedCards...)
+	cards := append(append([]string{}, g.Deck...), g.Discarded...)
 	for _, p := range g.Players {
 		cards = append(cards, p.Hand...)
 	}
-	for attackCard, defendCard := range g.TableCards {
+	for attackCard, defendCard := range g.Table {
 		cards = append(cards, attackCard)
 		if defendCard != "" {
 			cards = append(cards, defendCard)
@@ -732,15 +726,15 @@ func TestGameEndsWhenAttackerRunsOutOfCards(t *testing.T) {
 	ctx := context.Background()
 	gameID, attacker, defender := createGame(t, []string{"6S", "6C"}, []string{"7S", "7C", "9D"}, nil)
 
-	svc.PlayCard(ctx, attacker, "6S", "")
-	svc.PlayCard(ctx, attacker, "6C", "")
-	svc.EndTurn(ctx, attacker)
-	svc.PlayCard(ctx, defender, "7S", "6S")
+	playCard(ctx, svc, attacker, "6S", "")
+	playCard(ctx, svc, attacker, "6C", "")
+	endTurn(ctx, svc, attacker)
+	playCard(ctx, svc, defender, "7S", "6S")
 	if loadGame(t, gameID).Finished {
 		t.Fatal("game must go on while an attack card is not beaten")
 	}
 
-	svc.PlayCard(ctx, defender, "7C", "6C")
+	playCard(ctx, svc, defender, "7C", "6C")
 	g := loadGame(t, gameID)
 	if !g.Finished || g.WinnerID != defender {
 		t.Fatalf("finished=%v loser=%q, want finished with loser %q", g.Finished, g.WinnerID, defender)
@@ -758,9 +752,9 @@ func TestGameContinuesWhenHandsAreRefilled(t *testing.T) {
 	ctx := context.Background()
 	gameID, attacker, defender := createGame(t, []string{"6S"}, []string{"7S", "9D"}, []string{"3C", "2H"})
 
-	svc.PlayCard(ctx, attacker, "6S", "")
-	svc.EndTurn(ctx, attacker)
-	svc.PlayCard(ctx, defender, "7S", "6S")
+	playCard(ctx, svc, attacker, "6S", "")
+	endTurn(ctx, svc, attacker)
+	playCard(ctx, svc, defender, "7S", "6S")
 
 	g := loadGame(t, gameID)
 	if g.Finished || g.AttackerID != defender {
@@ -772,9 +766,9 @@ func TestDrawLeavesStatsUnchanged(t *testing.T) {
 	ctx := context.Background()
 	gameID, attacker, defender := createGame(t, []string{"6S"}, []string{"7S"}, nil)
 
-	svc.PlayCard(ctx, attacker, "6S", "")
-	svc.EndTurn(ctx, attacker)
-	svc.PlayCard(ctx, defender, "7S", "6S")
+	playCard(ctx, svc, attacker, "6S", "")
+	endTurn(ctx, svc, attacker)
+	playCard(ctx, svc, defender, "7S", "6S")
 
 	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != "" {
 		t.Fatalf("finished=%v loser=%q, want a draw", g.Finished, g.WinnerID)
@@ -789,11 +783,11 @@ func TestDrawLeavesStatsUnchanged(t *testing.T) {
 func TestFinishedGameCannotBeOverwritten(t *testing.T) {
 	ctx := context.Background()
 	gameID, attacker, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
-	stale := loadGame(t, gameID)
-	if err := svc.finishGame(ctx, loadGame(t, gameID), attacker, message.FinishReasonGiveUp); err != nil {
+	stale := loadForPlay(t, gameID)
+	if err := svc.finishGame(ctx, loadForPlay(t, gameID), attacker, message.FinishReasonGiveUp); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.saveMove(ctx, stale, rulesState(stale)); !errors.Is(err, db.ErrGameFinished) {
+	if _, err := svc.saveMove(ctx, stale, games.Effect{}); !errors.Is(err, db.ErrGameFinished) {
 		t.Fatalf("err = %v, want ErrGameFinished", err)
 	}
 	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != attacker {
@@ -807,26 +801,21 @@ func TestGameEndedElsewhere(t *testing.T) {
 	old := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
 	old.play(old.attacker, "6S", "")
 	g := old.load()
-	if len(g.PendingAttacks) != 1 {
+	if len(g.Pending) != 1 {
 		t.Fatalf("the move was not made: %+v", g)
 	}
 	g.Finished = true
-	if err := repo.SaveGame(ctx, g); err != nil {
-		t.Fatal(err)
-	}
+	saveGame(t, g)
 	next := *g
-	next.ID, next.Finished, next.PendingAttacks = "it-"+uuid.NewString(), false, nil
-	next.Players = []*db.PlayerModel{{ID: old.attacker, Hand: []string{"6C", "9C"}}, {ID: old.defender, Hand: []string{"7C"}}}
-	if err := repo.CreateGame(ctx, &next); err != nil {
+	next.ID, next.Finished, next.Pending = "it-"+uuid.NewString(), false, nil
+	next.Players = []durak.Player{{ID: old.attacker, Hand: []string{"6C", "9C"}}, {ID: old.defender, Hand: []string{"7C"}}}
+	if err := repo.CreateGame(ctx, next.model(t)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { deleteGame(next.ID) })
 	old.play(old.attacker, "6C", "")
-	got, err := repo.LoadGame(ctx, next.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.PendingAttacks) != 1 {
+	got := loadGame(t, next.ID)
+	if len(got.Pending) != 1 {
 		t.Errorf("the move in the new game was not made: %+v", got)
 	}
 }

@@ -9,10 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/XSAM/otelsql"
 	"github.com/lib/pq"
@@ -91,98 +89,35 @@ func (d *DB) WithTimeout(ctx context.Context) (context.Context, context.CancelFu
 	return context.WithTimeout(ctx, d.queryTimeout)
 }
 
-// PlayerModel represents a player in a game with their hand.
-// This model is used for game state persistence and is separate from the users table.
-type PlayerModel struct {
-	ID   string   // Player ID (same as user ID for authenticated users)
-	Hand []string // Cards currently in player's hand (e.g., ["AS", "10H", "KD"])
-}
-
-// GameModel represents the complete state of a Durak game.
-// It includes all players, current round, and game status.
+// GameModel is a stored game of any kind. The rules of its kind understand the position, see package games.
 type GameModel struct {
-	ID               string              // Unique game identifier
-	Players          []*PlayerModel      // All players participating in the game
-	CurrentRound     int                 // Current round number (0-indexed)
-	CurrentPlayerID  string              // ID of player whose turn it is (attacker)
-	AttackerID       string              // ID of current attacker
-	DefenderID       string              // ID of current defender
-	Phase            gameLogic.GamePhase // Game phase: attack, defend, pickup, or finished
-	TrumpCard        string              // Trump card (the last card in the deck, e.g., "AS") - suit can be derived from this
-	Deck             []string            // Remaining cards in the deck (includes trump card as last card)
-	PendingAttacks   []string            // Cards selected by attacker but not yet committed to the board
-	DiscardedCards   []string            // Cards that have been successfully defended and removed from play
-	TableCards       map[string]string   // Committed table cards: attacker card -> defender card ("" if not yet defended)
-	LastDefendAttack string              // Last attack card that was defended (empty after pile cleared)
-	LastDefendCard   string              // Last card used to defend (empty after pile cleared)
-	WinnerID         string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
-	Finished         bool                // Whether the game has ended
-	Unrated          bool                // A game with a friend: it does not change the statistics of the players
-	FinishReason     string              // Why the game has ended (empty if it is not finished or the reason is unknown)
-	StartTime        time.Time           // When the game started (from created_at)
-	TurnStartTime    time.Time           // When the current player's turn started (UTC)
+	ID              string
+	Kind            string          // which game is played, for example "durak"; it does not change
+	PlayerIDs       []string        // sorted when loaded; the order of the turns is a part of the position
+	Position        json.RawMessage // everything the rules depend on; empty in games that ended before it was stored
+	CurrentPlayerID string          // whose turn it is; empty in a finished game
+	WinnerID        string          // the id of the LOSER; empty for a draw and in an unfinished game
+	Finished        bool
+	Unrated         bool      // a game with a friend: it does not change the statistics of the players
+	FinishReason    string    // why the game has ended; empty if it is not finished or the reason is unknown
+	StartTime       time.Time // UTC
+	TurnStartTime   time.Time // when the current player's turn started, UTC
 }
 
-// validateGameModelForPersistence checks game ID, player UUIDs, and card strings before save/load.
-func validateGameModelForPersistence(g *GameModel) error {
-	if g == nil {
-		return fmt.Errorf("game is nil")
-	}
+// validateIDs checks the ids of a game and its players before saving and after loading.
+func validateIDs(g *GameModel) error {
 	if err := util.ValidateGameID(g.ID); err != nil {
 		return fmt.Errorf("game id: %w", err)
 	}
 	if err := util.ValidateOptionalPlayerID(g.CurrentPlayerID); err != nil {
 		return fmt.Errorf("current player id: %w", err)
 	}
-	if err := util.ValidateOptionalPlayerID(g.AttackerID); err != nil {
-		return fmt.Errorf("attacker id: %w", err)
-	}
-	if err := util.ValidateOptionalPlayerID(g.DefenderID); err != nil {
-		return fmt.Errorf("defender id: %w", err)
-	}
 	if err := util.ValidateOptionalPlayerID(g.WinnerID); err != nil {
 		return fmt.Errorf("winner id: %w", err)
 	}
-	if g.TrumpCard != "" {
-		if err := util.ValidateCard(g.TrumpCard); err != nil {
-			return fmt.Errorf("trump card: %w", err)
-		}
-	}
-	if err := util.ValidateCards(g.Deck); err != nil {
-		return fmt.Errorf("deck: %w", err)
-	}
-	if err := util.ValidateCards(g.PendingAttacks); err != nil {
-		return fmt.Errorf("pending attacks: %w", err)
-	}
-	if err := util.ValidateCards(g.DiscardedCards); err != nil {
-		return fmt.Errorf("discarded cards: %w", err)
-	}
-	for attack, defend := range g.TableCards {
-		if err := util.ValidateCard(attack); err != nil {
-			return fmt.Errorf("table cards: attack key: %w", err)
-		}
-		if defend != "" {
-			if err := util.ValidateCard(defend); err != nil {
-				return fmt.Errorf("table cards: defend value for %s: %w", attack, err)
-			}
-		}
-	}
-	if g.LastDefendAttack != "" {
-		if err := util.ValidateCard(g.LastDefendAttack); err != nil {
-			return fmt.Errorf("last defend attack: %w", err)
-		}
-	}
-	if g.LastDefendCard != "" {
-		if err := util.ValidateCard(g.LastDefendCard); err != nil {
-			return fmt.Errorf("last defend card: %w", err)
-		}
-	}
-	for i, p := range g.Players {
-		if err := util.ValidatePlayerID(p.ID); err != nil {
+	for i, id := range g.PlayerIDs {
+		if err := util.ValidatePlayerID(id); err != nil {
 			return fmt.Errorf("player #%d id: %w", i+1, err)
-		}
-		if err := util.ValidateCards(p.Hand); err != nil {
-			return fmt.Errorf("player #%d hand: %w", i+1, err)
 		}
 	}
 	return nil
@@ -196,7 +131,7 @@ func (d *DB) CreateGame(ctx context.Context, game *GameModel) error {
 	return d.saveGame(ctx, game, true, nil)
 }
 
-// SaveGame updates the complete state of a game, including all players' hands, in one transaction.
+// SaveGame updates the state of a game: everything but its kind, players and start.
 // A finished game is immutable: saving over it returns ErrGameFinished and changes nothing. The same
 // error is returned for a game that does not exist.
 func (d *DB) SaveGame(ctx context.Context, game *GameModel) error {
@@ -213,8 +148,11 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
 
-	if err := validateGameModelForPersistence(game); err != nil {
+	if err := validateIDs(game); err != nil {
 		return fmt.Errorf("cannot save game: %w", err)
+	}
+	if game.Kind == "" || len(game.Position) == 0 {
+		return fmt.Errorf("cannot save game (gameID=%s): no kind or position", game.ID)
 	}
 
 	tx, err := d.conn.BeginTx(ctx, nil)
@@ -223,71 +161,16 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 	}
 	defer tx.Rollback()
 
-	// Trump suit is no longer stored - only trump_card is stored
-	phase := game.Phase
-	if phase == "" {
-		phase = gameLogic.PhaseAttack
-	}
-	phaseStr := phase.String()
-	attackerID := game.AttackerID
-	if attackerID == "" {
-		attackerID = game.CurrentPlayerID
-	}
-
-	// Marshal game arrays to JSON using optimized serialization
-	deckJSON, pendingAttacksJSON, discardedCardsJSON, err := marshalGameArrays(
-		game.Deck,
-		game.PendingAttacks,
-		game.DiscardedCards,
-	)
-	if err != nil {
-		return fmt.Errorf("save game: marshal game arrays (gameID=%s): %w", game.ID, err)
-	}
-
-	tableCardsJSON, err := marshalTableCards(game.TableCards)
-	if err != nil {
-		return fmt.Errorf("save game: marshal table cards (gameID=%s): %w", game.ID, err)
-	}
-
-	var lastDefendAttack, lastDefendCard sql.NullString
-	if game.LastDefendAttack != "" {
-		lastDefendAttack = sql.NullString{String: game.LastDefendAttack, Valid: true}
-	}
-	if game.LastDefendCard != "" {
-		lastDefendCard = sql.NullString{String: game.LastDefendCard, Valid: true}
-	}
-
-	// Use StartTime if set, otherwise use current UTC time for created_at
-	var createdAtTime time.Time
-	if !game.StartTime.IsZero() {
-		createdAtTime = game.StartTime.UTC()
-	} else {
-		createdAtTime = time.Now().UTC()
-	}
-
-	// Handle turn_start_time (can be zero time)
-	// Use sql.NullTime for proper NULL handling in database
-	var turnStartTime sql.NullTime
-	if !game.TurnStartTime.IsZero() {
-		turnStartTime = sql.NullTime{
-			Time:  game.TurnStartTime.UTC(),
-			Valid: true,
-		}
-	} else {
-		turnStartTime = sql.NullTime{Valid: false}
-	}
-
-	trumpCard := game.TrumpCard
-	if trumpCard == "" && len(game.Deck) > 0 {
-		// If trump card is not set but deck exists, use last card as trump
-		trumpCard = game.Deck[len(game.Deck)-1]
-	}
-
+	turnStartTime := sql.NullTime{Time: game.TurnStartTime.UTC(), Valid: !game.TurnStartTime.IsZero()}
 	query := sqlUpdateGame
-	args := []any{game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpCard, deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, lastDefendAttack, lastDefendCard, game.WinnerID, game.Finished, turnStartTime}
+	args := []any{game.ID, []byte(game.Position), game.CurrentPlayerID, game.WinnerID, game.Finished, turnStartTime}
 	if create {
+		startTime := game.StartTime
+		if startTime.IsZero() {
+			startTime = time.Now()
+		}
 		query = sqlInsertGame
-		args = append(args, createdAtTime, !game.Unrated)
+		args = append(args, game.Kind, startTime.UTC(), !game.Unrated)
 	} else {
 		args = append(args, game.FinishReason)
 	}
@@ -302,31 +185,13 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 		return fmt.Errorf("save game (gameID=%s): %w", game.ID, ErrGameFinished)
 	}
 
-	var players, hands []string
-	var playerArgs, handArgs []any
-	for i, p := range game.Players {
-		handJSON, err := marshalHand(p.Hand)
-		if err != nil {
-			return fmt.Errorf("save game: marshal hand (gameID=%s, playerID=%s): %w", game.ID, p.ID, err)
-		}
-		n := i * 3
-		players = append(players, fmt.Sprintf("($%d, $%d)", i*2+1, i*2+2))
-		playerArgs = append(playerArgs, p.ID, p.ID)
-		hands = append(hands, fmt.Sprintf("($%d, $%d, $%d)", n+1, n+2, n+3))
-		handArgs = append(handArgs, game.ID, p.ID, handJSON)
-	}
-	if create && len(players) > 0 {
-		_, err = tx.ExecContext(ctx, `INSERT INTO players (id, user_id) VALUES `+strings.Join(players, ", ")+
-			` ON CONFLICT (id) DO NOTHING`, playerArgs...)
-		if err != nil {
+	if create {
+		ids := pq.Array(game.PlayerIDs)
+		if _, err := tx.ExecContext(ctx, sqlInsertPlayers, ids); err != nil {
 			return fmt.Errorf("save game: insert players (gameID=%s): %w", game.ID, err)
 		}
-	}
-	if len(hands) > 0 {
-		_, err = tx.ExecContext(ctx, `INSERT INTO game_players (game_id, player_id, hand) VALUES `+strings.Join(hands, ", ")+
-			` ON CONFLICT (game_id, player_id) DO UPDATE SET hand = EXCLUDED.hand`, handArgs...)
-		if err != nil {
-			return fmt.Errorf("save game: write hands (gameID=%s): %w", game.ID, err)
+		if _, err := tx.ExecContext(ctx, sqlInsertGamePlayers, game.ID, ids); err != nil {
+			return fmt.Errorf("save game: insert players of the game (gameID=%s): %w", game.ID, err)
 		}
 	}
 
@@ -342,9 +207,7 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 	return nil
 }
 
-// LoadGame retrieves a complete game state from the database by game ID.
-// It loads the game metadata, all players, and their hands.
-// Returns an error if the game is not found or if there's a database error.
+// LoadGame returns a game by its id, or an error if there is no such game.
 func (d *DB) LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
@@ -354,110 +217,22 @@ func (d *DB) LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	}
 
 	gm := &GameModel{ID: gameID}
-	row := d.queryRow(ctx, sqlLoadGame, gameID)
-
-	var attackerID, defenderID, phase, trumpCard, lastDefendAttack, lastDefendCard sql.NullString
-	var deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, playersJSON []byte
-	var startTime, turnStartTime sql.NullTime
+	var position []byte
+	var turnStartTime sql.NullTime
 	var rated bool
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &tableCardsJSON, &lastDefendAttack, &lastDefendCard, &gm.WinnerID, &gm.Finished, &gm.FinishReason, &startTime, &turnStartTime, &rated, &playersJSON); err != nil {
+	if err := d.queryRow(ctx, sqlLoadGame, gameID).Scan(&gm.Kind, &position, &gm.CurrentPlayerID, &gm.WinnerID, &gm.Finished,
+		&gm.FinishReason, &gm.StartTime, &turnStartTime, &rated, pq.Array(&gm.PlayerIDs)); err != nil {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
+	gm.Position = position
 	gm.Unrated = !rated
-
-	// Set start time from created_at (ensure UTC timezone)
-	if startTime.Valid {
-		gm.StartTime = startTime.Time.UTC()
-	} else {
-		// Fallback to current UTC time if created_at is not available (shouldn't happen)
-		gm.StartTime = time.Now().UTC()
-	}
-
-	// Set turn start time from turn_start_time (ensure UTC timezone)
+	gm.StartTime = gm.StartTime.UTC()
 	if turnStartTime.Valid {
 		gm.TurnStartTime = turnStartTime.Time.UTC()
-	} else {
-		gm.TurnStartTime = time.Time{} // Zero time if not set
 	}
-
-	// Unmarshal deck
-	if len(deckJSON) > 0 {
-		if err := json.Unmarshal(deckJSON, &gm.Deck); err != nil {
-			return nil, fmt.Errorf("load game: unmarshal deck (gameID=%s): %w", gameID, err)
-		}
-	} else {
-		gm.Deck = []string{} // Default to empty deck
-	}
-
-	// Unmarshal pending attacks
-	if len(pendingAttacksJSON) > 0 {
-		if err := json.Unmarshal(pendingAttacksJSON, &gm.PendingAttacks); err != nil {
-			return nil, fmt.Errorf("load game: unmarshal pending attacks (gameID=%s): %w", gameID, err)
-		}
-	} else {
-		gm.PendingAttacks = []string{} // Default to empty pending attacks
-	}
-
-	// Unmarshal discarded cards
-	if len(discardedCardsJSON) > 0 {
-		if err := json.Unmarshal(discardedCardsJSON, &gm.DiscardedCards); err != nil {
-			return nil, fmt.Errorf("load game: unmarshal discarded cards (gameID=%s): %w", gameID, err)
-		}
-	} else {
-		gm.DiscardedCards = []string{} // Default to empty discarded cards
-	}
-
-	// Unmarshal table cards (committed attacker -> defender pairs)
-	gm.TableCards = make(map[string]string)
-	if len(tableCardsJSON) > 0 {
-		if err := json.Unmarshal(tableCardsJSON, &gm.TableCards); err != nil {
-			return nil, fmt.Errorf("load game: unmarshal table cards (gameID=%s): %w", gameID, err)
-		}
-	}
-
-	if lastDefendAttack.Valid {
-		gm.LastDefendAttack = lastDefendAttack.String
-	}
-	if lastDefendCard.Valid {
-		gm.LastDefendCard = lastDefendCard.String
-	}
-
-	if attackerID.Valid {
-		gm.AttackerID = attackerID.String
-	} else {
-		gm.AttackerID = gm.CurrentPlayerID
-	}
-	if defenderID.Valid {
-		gm.DefenderID = defenderID.String
-	}
-	if phase.Valid {
-		gm.Phase = gameLogic.ParseGamePhase(phase.String)
-	} else {
-		gm.Phase = gameLogic.PhaseAttack
-	}
-	if trumpCard.Valid {
-		gm.TrumpCard = trumpCard.String
-	} else if len(gm.Deck) > 0 {
-		// Fallback: use last card in deck as trump card if not set in database
-		gm.TrumpCard = gm.Deck[len(gm.Deck)-1]
-	}
-	// TrumpSuit is no longer stored - derive from TrumpCard when needed
-
-	var players []struct {
-		ID   string   `json:"id"`
-		Hand []string `json:"hand"`
-	}
-	if err := json.Unmarshal(playersJSON, &players); err != nil {
-		return nil, fmt.Errorf("load game: unmarshal players (gameID=%s): %w", gameID, err)
-	}
-	for _, p := range players {
-		gm.Players = append(gm.Players, &PlayerModel{ID: p.ID, Hand: p.Hand})
-	}
-
-	if err := validateGameModelForPersistence(gm); err != nil {
+	if err := validateIDs(gm); err != nil {
 		return nil, fmt.Errorf("saved game data is inconsistent (game %s): %w", gameID, err)
 	}
-
 	return gm, nil
 }
 

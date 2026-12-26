@@ -1,6 +1,11 @@
-package game
+package durak
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/Mupk0/cardsGo/internal/game/cards"
+)
 
 func TestCanBeat(t *testing.T) {
 	tests := []struct {
@@ -158,48 +163,29 @@ func TestCanBeat(t *testing.T) {
 	}
 }
 
-func TestGenerateDeck_sizeAndUniques(t *testing.T) {
-	deck := GenerateDeck()
-	if len(deck) != 36 {
-		t.Fatalf("len = %d", len(deck))
-	}
-	seen := make(map[string]struct{}, 36)
-	for _, c := range deck {
-		if CardValueOrder[GetCardValue(c)] < 6 {
-			t.Fatalf("bad card %q", c)
+func TestNew(t *testing.T) {
+	for range 20 {
+		s, err := New([]string{"a", "b"})
+		if err != nil {
+			t.Fatal(err)
 		}
-		seen[c] = struct{}{}
-	}
-	if len(seen) != 36 {
-		t.Fatal("duplicate cards in deck")
-	}
-}
-
-func TestGetCardSuit(t *testing.T) {
-	tests := []struct{ card, want string }{
-		{"AS", "S"},
-		{"10H", "H"},
-		{"", ""},
-		{"A", ""},
-	}
-	for _, tt := range tests {
-		if got := GetCardSuit(tt.card); got != tt.want {
-			t.Fatalf("GetCardSuit(%q) = %q want %q", tt.card, got, tt.want)
+		if len(s.Players) != 2 || len(s.Players[0].Hand) != MinHandSize || len(s.Players[1].Hand) != MinHandSize || len(s.Deck) != 24 {
+			t.Fatalf("dealt %+v", s)
+		}
+		seen := make(map[string]bool)
+		for _, c := range slices.Concat(s.Deck, s.Players[0].Hand, s.Players[1].Hand) {
+			if RankOrder[cards.Rank(c)] < 6 || seen[c] {
+				t.Errorf("a wrong or repeated card %q", c)
+			}
+			seen[c] = true
+		}
+		first := firstAttacker(s.Players, s.TrumpCard)
+		if s.TrumpCard != s.Deck[23] || s.AttackerID != first || s.DefenderID == first || s.CurrentPlayerID() != first || s.Phase != PhaseAttack {
+			t.Errorf("start %+v, want %s to begin", s, first)
 		}
 	}
-}
-
-func TestGetCardValue(t *testing.T) {
-	tests := []struct{ card, want string }{
-		{"AS", "A"},
-		{"10H", "10"},
-		{"KD", "K"},
-		{"", ""},
-	}
-	for _, tt := range tests {
-		if got := GetCardValue(tt.card); got != tt.want {
-			t.Fatalf("GetCardValue(%q) = %q want %q", tt.card, got, tt.want)
-		}
+	if _, err := New([]string{"a"}); err == nil {
+		t.Error("a game of one player")
 	}
 }
 
@@ -209,17 +195,5 @@ func TestIsTrump(t *testing.T) {
 	}
 	if IsTrump("2H", "S") {
 		t.Fatal("2H is not trump when trump is S")
-	}
-}
-
-func TestSelectTrumpCard(t *testing.T) {
-	trump, d := SelectTrumpCard(nil)
-	if trump != "" || d != nil {
-		t.Fatalf("empty deck: trump=%q", trump)
-	}
-	deck := []string{"AS", "KD", "2C"}
-	trump, out := SelectTrumpCard(deck)
-	if trump != "2C" || len(out) != 3 {
-		t.Fatalf("trump=%q len=%d", trump, len(out))
 	}
 }

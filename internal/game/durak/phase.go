@@ -1,5 +1,4 @@
-// Package game provides game logic and type definitions for the card game.
-package game
+package durak
 
 // GamePhase represents the current phase of a Durak game.
 type GamePhase string
@@ -23,13 +22,4 @@ func (p GamePhase) String() string {
 // IsValid checks if the game phase is a valid value.
 func (p GamePhase) IsValid() bool {
 	return p == PhaseAttack || p == PhaseDefend || p == PhasePickup || p == PhaseFinished
-}
-
-// ParseGamePhase parses a string into a GamePhase, returning PhaseAttack as default if invalid.
-func ParseGamePhase(s string) GamePhase {
-	phase := GamePhase(s)
-	if phase.IsValid() {
-		return phase
-	}
-	return PhaseAttack // Default to attack phase
 }

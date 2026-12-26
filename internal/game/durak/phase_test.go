@@ -1,4 +1,4 @@
-package game
+package durak
 
 import "testing"
 
@@ -14,14 +14,5 @@ func TestGamePhase_IsValid(t *testing.T) {
 	}
 	if GamePhase("nope").IsValid() {
 		t.Fatal()
-	}
-}
-
-func TestParseGamePhase(t *testing.T) {
-	if ParseGamePhase("defend") != PhaseDefend {
-		t.Fatal()
-	}
-	if ParseGamePhase("unknown") != PhaseAttack {
-		t.Fatal("default should be attack")
 	}
 }

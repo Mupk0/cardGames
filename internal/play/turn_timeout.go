@@ -2,12 +2,8 @@ package play
 
 import (
 	"context"
-	"maps"
-	"slices"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -76,7 +72,7 @@ func (s *Service) checkGameTimeout(ctx context.Context, gameID string) {
 	defer unlock()
 
 	// The player may have moved before the lock was taken.
-	gameState, err := s.repo.LoadGame(ctx, gameID)
+	gameState, err := s.loadGame(ctx, gameID)
 	if err != nil {
 		util.LogErrorContext(ctx, "Error loading game for timeout handling", err, "game_id", gameID)
 		return
@@ -88,17 +84,16 @@ func (s *Service) checkGameTimeout(ctx context.Context, gameID string) {
 	s.handleTurnTimeout(ctx, gameID, gameState)
 }
 
-func (s *Service) turnExpired(gameState *db.GameModel) bool {
+func (s *Service) turnExpired(gameState *game) bool {
 	if gameState.Finished || gameState.CurrentPlayerID == "" || gameState.TurnStartTime.IsZero() {
 		return false
 	}
 	return time.Since(gameState.TurnStartTime) >= s.turnTimeout
 }
 
-// handleTurnTimeout ends the turn of an absent player: the defender picks up the cards, for the attacker
-// the lowest card is played, or the selected ones, and after a defence
-// the round ends. The caller must hold the game lock.
-func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameState *db.GameModel) {
+// handleTurnTimeout ends the turn of an absent player, for whom the engine of the game moves. The caller must
+// hold the game lock.
+func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameState *game) {
 	absentID := gameState.CurrentPlayerID
 	gs := s.inMemory(gameID)
 	if gs.missedTurnCount(absentID)+1 >= maxMissedTurns {
@@ -106,27 +101,13 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 		return
 	}
 
-	st := rulesState(gameState)
-	missed := message.TurnMissed{Type: message.TypeTurnMissed, GameID: gameID, Action: message.MissedActionPickup, Cards: []string{}}
-	var err error
-	if st.Phase == gameLogic.PhaseAttack {
-		err = st.AttackOnTimeout()
-		missed.Action = message.MissedActionEndRound
-		for _, card := range slices.Sorted(maps.Keys(st.Table)) {
-			if _, before := gameState.TableCards[card]; !before {
-				missed.Action = message.MissedActionAttack
-				missed.Cards = append(missed.Cards, card)
-			}
-		}
-	} else {
-		err = st.Pickup(absentID)
-	}
 	var finished bool
+	effect, missed, err := gameState.position.Timeout()
 	if err == nil {
-		finished, err = s.saveMove(ctx, gameState, st)
+		finished, err = s.saveMove(ctx, gameState, effect)
 	}
 	if err != nil {
-		util.LogErrorContext(ctx, "Error ending an expired turn", err, "game_id", gameID, "phase", gameState.Phase)
+		util.LogErrorContext(ctx, "Error ending an expired turn", err, "game_id", gameID)
 		return
 	}
 	if !finished {
@@ -134,17 +115,18 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 	}
 	s.broadcastState(ctx, gameState)
 	if !finished {
+		missed.Type, missed.GameID = message.TypeTurnMissed, gameID
 		s.conns.Send(ctx, absentID, missed)
 	}
 }
 
 // finishAbandonedGame ends the game when the current player has missed too many turns in a row.
 // The absent player loses. If the opponent has been away for as long, nobody has won: it is a draw.
-func (s *Service) finishAbandonedGame(ctx context.Context, gameState *db.GameModel, gs *GameState) {
+func (s *Service) finishAbandonedGame(ctx context.Context, gameState *game, gs *GameState) {
 	absentID := gameState.CurrentPlayerID
 	bothAbsent := true
-	for _, p := range gameState.Players {
-		if p.ID != absentID && gs.missedTurnCount(p.ID) < maxMissedTurns-1 {
+	for _, id := range gameState.PlayerIDs {
+		if id != absentID && gs.missedTurnCount(id) < maxMissedTurns-1 {
 			bothAbsent = false
 		}
 	}

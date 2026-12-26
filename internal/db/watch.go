@@ -11,7 +11,7 @@ import (
 type ActiveGame struct {
 	ID        string
 	StartTime time.Time
-	DeckSize  int
+	DeckSize  int // 0 if the game has no deck
 	Players   []ActivePlayer
 }
 
@@ -26,7 +26,7 @@ func (d *DB) ListRatedGames(ctx context.Context, limit int) ([]ActiveGame, error
 	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
 	rows, err := d.conn.QueryContext(ctx, `
-		SELECT g.id, g.created_at, jsonb_array_length(g.deck),
+		SELECT g.id, g.created_at, COALESCE(jsonb_array_length(g.position->'deck'), 0),
 			json_agg(json_build_object('username', u.username, 'rating', u.rating) ORDER BY u.id)
 		FROM games g
 		INNER JOIN game_players gp ON gp.game_id = g.id

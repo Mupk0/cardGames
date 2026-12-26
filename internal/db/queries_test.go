@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	gameLogic "github.com/Mupk0/cardsGo/internal/game"
 )
 
 // The tests in this file replace the connection, so they need no database.
@@ -26,7 +26,7 @@ const (
 	reInsGame    = `INSERT INTO games`
 	reUpdGame    = `UPDATE games SET`
 	reInsHands   = `INSERT INTO game_players`
-	reLoadGame   = `SELECT current_round`
+	reLoadGame   = `SELECT kind, position`
 )
 
 var (
@@ -177,29 +177,37 @@ func TestInvalidIDsDoNotReachTheDatabase(t *testing.T) {
 }
 
 func testGame() *GameModel {
-	return &GameModel{
-		ID: "game-1", CurrentPlayerID: uidA, AttackerID: uidA, DefenderID: uidB,
-		Phase: gameLogic.PhaseAttack, TrumpCard: "AS", Deck: []string{"AS"},
-		Players: []*PlayerModel{{ID: uidA, Hand: []string{"2H"}}, {ID: uidB, Hand: []string{"3H"}}},
+	return &GameModel{ID: "game-1", Kind: "durak", PlayerIDs: []string{uidA, uidB}, Position: []byte(`{"round":1}`), CurrentPlayerID: uidA}
+}
+
+func TestIncompleteGameIsNotSaved(t *testing.T) {
+	d, _ := mockDB(t) // any query fails the test
+	for name, change := range map[string]func(*GameModel){
+		"id":             func(g *GameModel) { g.ID = "bad id" },
+		"player":         func(g *GameModel) { g.PlayerIDs[1] = "bad" },
+		"current player": func(g *GameModel) { g.CurrentPlayerID = "bad" },
+		"loser":          func(g *GameModel) { g.WinnerID = "bad" },
+		"kind":           func(g *GameModel) { g.Kind = "" },
+		"position":       func(g *GameModel) { g.Position = nil },
+	} {
+		g := testGame()
+		change(g)
+		if d.SaveGame(t.Context(), g) == nil {
+			t.Errorf("%s: want an error", name)
+		}
 	}
 }
 
 func TestSaveGameRollsBackOnError(t *testing.T) {
-	steps := []string{reUpdGame, reInsHands}
-	for failing := range steps {
-		t.Run(steps[failing], func(t *testing.T) {
-			d, mock := mockDB(t)
-			mock.ExpectBegin()
-			for _, step := range steps[:failing] {
-				mock.ExpectExec(step).WillReturnResult(done)
-			}
-			mock.ExpectExec(steps[failing]).WillReturnError(errDB)
-			mock.ExpectRollback()
-			if err := d.SaveGame(t.Context(), testGame()); !errors.Is(err, errDB) {
-				t.Errorf("error = %v", err)
-			}
-		})
-	}
+	t.Run("update", func(t *testing.T) {
+		d, mock := mockDB(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(reUpdGame).WillReturnError(errDB)
+		mock.ExpectRollback()
+		if err := d.SaveGame(t.Context(), testGame()); !errors.Is(err, errDB) {
+			t.Errorf("error = %v", err)
+		}
+	})
 
 	t.Run("begin", func(t *testing.T) {
 		d, mock := mockDB(t)
@@ -220,9 +228,7 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 	t.Run("extra step", func(t *testing.T) {
 		d, mock := mockDB(t)
 		mock.ExpectBegin()
-		for _, step := range steps {
-			mock.ExpectExec(step).WillReturnResult(done)
-		}
+		mock.ExpectExec(reUpdGame).WillReturnResult(done)
 		mock.ExpectRollback()
 		if err := d.SaveGameWith(t.Context(), testGame(), func(*sql.Tx) error { return errDB }); !errors.Is(err, errDB) {
 			t.Errorf("error = %v", err)
@@ -231,9 +237,7 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 	t.Run("commit", func(t *testing.T) {
 		d, mock := mockDB(t)
 		mock.ExpectBegin()
-		for _, step := range steps {
-			mock.ExpectExec(step).WillReturnResult(done)
-		}
+		mock.ExpectExec(reUpdGame).WillReturnResult(done)
 		mock.ExpectCommit().WillReturnError(errDB)
 		if err := d.SaveGame(t.Context(), testGame()); !errors.Is(err, errDB) {
 			t.Errorf("error = %v", err)
@@ -243,12 +247,10 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 
 // gameRow returns a stored game; columns can be replaced by name.
 func gameRow(change map[string]any) *sqlmock.Rows {
-	columns := []string{"round", "current", "attacker", "defender", "phase", "trump", "deck", "pending", "discarded", "table", "last_attack", "last_defend", "winner", "finished", "reason", "created", "turn", "rated", "players"}
+	columns := []string{"kind", "position", "current", "winner", "finished", "reason", "created", "turn", "rated", "players"}
 	values := map[string]any{
-		"round": 1, "current": uidA, "attacker": uidA, "defender": uidB, "phase": "attack", "trump": "AS",
-		"deck": []byte(`["KD","AS"]`), "pending": []byte(`[]`), "discarded": []byte(`[]`), "table": []byte(`{}`),
-		"winner": "", "finished": false, "reason": "", "created": time.Now(), "turn": time.Now(), "rated": true,
-		"players": []byte(`[{"id":"` + uidA + `","hand":["2H"]},{"id":"` + uidB + `","hand":[]}]`),
+		"kind": "durak", "position": []byte(`{"round":1}`), "current": uidA, "winner": "", "finished": false, "reason": "",
+		"created": time.Now(), "turn": time.Now(), "rated": true, "players": "{" + uidA + "," + uidB + "}",
 	}
 	row := make([]driver.Value, len(columns))
 	for i, c := range columns {
@@ -260,26 +262,22 @@ func gameRow(change map[string]any) *sqlmock.Rows {
 	return sqlmock.NewRows(columns).AddRow(row...)
 }
 
-func TestLoadGameFillsMissingValues(t *testing.T) {
+// A game that ended before the position was stored as a whole has none.
+func TestLoadGameWithoutPosition(t *testing.T) {
 	d, mock := mockDB(t)
-	mock.ExpectQuery(reLoadGame).WillReturnRows(gameRow(map[string]any{
-		"attacker": nil, "defender": nil, "phase": nil, "trump": nil, "pending": nil, "discarded": nil, "table": nil, "created": nil, "turn": nil,
-	}))
+	mock.ExpectQuery(reLoadGame).WillReturnRows(gameRow(map[string]any{"position": nil, "turn": nil, "finished": true}))
 	g, err := d.LoadGame(t.Context(), "game-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.AttackerID != uidA || g.Phase != gameLogic.PhaseAttack || g.TrumpCard != "AS" || g.TableCards == nil ||
-		g.StartTime.IsZero() || !g.TurnStartTime.IsZero() || len(g.Players) != 2 || g.Players[0].Hand[0] != "2H" {
+	if g.Kind != "durak" || len(g.Position) != 0 || g.StartTime.IsZero() || !g.TurnStartTime.IsZero() || !slices.Equal(g.PlayerIDs, []string{uidA, uidB}) {
 		t.Errorf("game = %+v", g)
 	}
 }
 
 func TestLoadGameErrors(t *testing.T) {
-	bad := []byte(`{broken`)
 	for name, change := range map[string]map[string]any{
-		"deck": {"deck": bad}, "pending": {"pending": bad}, "discarded": {"discarded": bad}, "table": {"table": bad}, "players": {"players": bad},
-		"impossible card": {"players": []byte(`[{"id":"` + uidA + `","hand":["99X"]}]`)},
+		"players": {"players": "broken"}, "player": {"players": "{bad}"}, "current player": {"current": "bad"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d, mock := mockDB(t)
