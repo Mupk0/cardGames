@@ -36,7 +36,7 @@ To use another database, create it, set `DATABASE_URL` and run `make migrate` in
 export DATABASE_URL='postgres://user:password@localhost:5432/cardgame?sslmode=disable'
 ```
 
-Nothing else has to be configured for local use. The server reads environment variables and does not load `.env` itself; [.env.example](.env.example) shows the main ones and how to load them, and [docs/API.md](docs/API.md#переменные-окружения) lists all.
+Nothing else has to be configured for local use. The server reads environment variables and does not load `.env` itself; [.env.example](.env.example) shows the main ones and how to load them, and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) lists all.
 
 For production with Docker Compose, nginx, backups and metrics, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -99,16 +99,14 @@ The goal is to get rid of your cards: the player left with cards is the *durak*,
 
 ## Documentation
 
-These documents are in Russian.
-
 | Document | About |
 |----------|-------|
-| [API.md](docs/API.md) | REST, WebSocket, environment variables |
-| [websocket_messages.md](docs/websocket_messages.md) | Fields of the WebSocket messages |
+| [API.md](docs/API.md) | HTTP API: accounts, sessions, history, leaderboard |
+| [websocket_messages.md](docs/websocket_messages.md) | WebSocket: connection, commands, the state of a game |
+| [CONFIGURATION.md](docs/CONFIGURATION.md) | Environment variables |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production, backups, logs, metrics, tracing |
 | [STATE_CONTRACT.md](docs/STATE_CONTRACT.md) | What is in the database and what is in memory |
-| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production, metrics, tracing |
 | [SECURITY_FIXES.md](docs/SECURITY_FIXES.md) | Security measures |
-| [STRUCTURED_LOGGING.md](docs/STRUCTURED_LOGGING.md) | Logs |
 | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | How the pictures are taken |
 | [IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | Known limits and plans |
 | [TELEGRAM_MINI_APP.md](docs/TELEGRAM_MINI_APP.md) | Plan of a Telegram Mini App |

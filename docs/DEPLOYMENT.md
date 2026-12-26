@@ -1,148 +1,160 @@
-# Развёртывание и наблюдение
+# Deployment
 
-Описан запуск **одного** экземпляра сервера: состояние соединений, блокировки партий и лимиты живут в памяти процесса, а при старте очищается лобби. Второй экземпляр на той же БД запускать нельзя.
+Run **one** instance of the server. Connections, game locks and limits live in its memory, and at startup it clears the lobby, so a second instance on the same database would break the first.
 
-## Сервер с Docker Compose
+## Docker Compose
 
-`compose.yaml` поднимает PostgreSQL, применяет миграции и запускает сервер вместе с собранным клиентом. `compose.prod.yaml` добавляет настройки production и ротацию логов. HTTPS принимает nginx, установленный на той же машине, и передаёт запросы на `127.0.0.1:8080`.
+### First start
 
-### Первый запуск
+You need Linux with Docker and Compose, about 2 GB of memory for the build, nginx and a certificate for the domain.
 
-Нужны Linux с Docker и Compose, около 2 ГБ памяти для сборки, nginx и сертификат для домена.
-
-1. Склонируйте репозиторий на сервер и создайте `.env`:
+1. Clone the repository on the server and create `.env`:
 
    ```bash
    cp -n deploy/env.production.example .env && chmod 600 .env
    ```
 
-2. Заполните в нём `DOMAIN`, `POSTGRES_PASSWORD` и `JWT_SECRET`; команды для секретов указаны в самом файле. Пароль БД задаётся при первом запуске и сам потом не меняется. Он должен состоять из букв и цифр: он подставляется в адрес подключения.
+2. Fill in `DOMAIN`, `POSTGRES_PASSWORD` and `JWT_SECRET`; the file has commands that generate the secrets. The database password must consist of letters and digits, because it becomes a part of a URL. It is set at the first start, and changing it in the file later does not change it in the database.
 
-3. Запустите игру и проверьте, что `curl http://127.0.0.1:8080/ready` отвечает `ok`:
+3. Start the game and check that `curl http://127.0.0.1:8080/ready` answers `ok`:
 
    ```bash
    ./deploy/deploy.sh
    ```
 
-4. Подключите nginx, указав свой домен:
+4. Set up nginx with your domain:
 
    ```bash
-   sed 's/game\.example\.com/ВАШ_ДОМЕН/g' deploy/nginx/cardsgo.conf | sudo tee /etc/nginx/conf.d/cardsgo.conf
+   sed 's/game\.example\.com/YOUR_DOMAIN/g' deploy/nginx/cardsgo.conf | sudo tee /etc/nginx/conf.d/cardsgo.conf
    ```
 
-   Проверьте в этом файле `ssl_certificate` и `ssl_certificate_key`: указаны пути Let's Encrypt. Если для домена уже есть блок `server` (его покажет `sudo nginx -T | grep -n server_name`), не оставляйте два: перенесите `location /` и `gzip` в существующий, а `map` положите рядом с ним, вне `server`. Затем:
+   Check `ssl_certificate` and `ssl_certificate_key` in this file: the paths are those of Let's Encrypt. If the domain already has a `server` block (`sudo nginx -T | grep -n server_name` shows it), do not keep two: move `location /` and `gzip` into the existing one, and put `map` next to it, outside `server`. Then:
 
    ```bash
    sudo nginx -t && sudo systemctl reload nginx
    ```
 
-5. Проверьте `https://<домен>/ready`: ответ `ok`. Если сертификат от certbot, проверьте и его продление с новым конфигом: `sudo certbot renew --dry-run`.
+5. Check that `https://<domain>/ready` answers `ok`. With certbot, also check that the certificate can be renewed: `sudo certbot renew --dry-run`.
 
-Сам сервер слушает только `127.0.0.1:8080`, PostgreSQL и метрики наружу не опубликованы.
+The server listens only on `127.0.0.1:8080`; PostgreSQL and the metrics are not published.
 
-### Обновление
+### Updates
 
-Та же команда `./deploy/deploy.sh`: она получает код текущей ветки, собирает образ, сохраняет копию БД, применяет миграции и перезапускает сервер. При остановке сервер закрывает WebSocket с кодом 1012, дожидается сохранения начатых ходов (до 10 секунд), а клиенты переподключаются сами. Ходы, начатые до перезапуска, получают полное время заново. На несколько секунд перезапуска nginx отвечает `502`.
+Run `./deploy/deploy.sh` again. It pulls the current branch, builds the image, backs up the database, applies the migrations and restarts the server.
 
-Версия PostgreSQL задана в `compose.yaml` (17). Не меняйте старшую версию простой заменой числа: новый PostgreSQL не запустится на файлах прежнего, данные нужно переносить через резервную копию.
+A stopping server saves the moves in progress (up to 10 seconds) and closes WebSocket connections with the code 1012; clients reconnect by themselves. Players get the full time for their turns again. nginx answers `502` for a few seconds.
 
-### Резервные копии
+Do not change the major version of PostgreSQL in `compose.yaml` just by editing the number: the new version does not start on the files of the old one. Move the data through a backup.
 
-`./deploy/backup.sh` сохраняет БД в `backups/` и удаляет копии старше 14 дней (`BACKUP_DAYS`). Для ежедневных копий добавьте в `crontab -e`, указав свой путь:
+### Backups
+
+`./deploy/backup.sh` saves the database to `backups/` and deletes copies older than 14 days (`BACKUP_DAYS`). For daily copies add it to `crontab -e` with your path:
 
 ```
 0 4 * * * /opt/cardsgo/deploy/backup.sh
 ```
 
-Копии лежат на том же диске: регулярно забирайте их на другую машину. Восстановление **заменяет текущие данные**:
+The copies are on the same disk, so take them to another machine regularly. Restoring **replaces the current data**:
 
 ```bash
 docker compose stop server
-docker compose exec -T postgres pg_restore -U postgres -d cardgame --clean --if-exists --single-transaction < backups/cardgame-ДАТА.dump
+docker compose exec -T postgres pg_restore -U postgres -d cardgame --clean --if-exists --single-transaction < backups/cardgame-DATE.dump
 docker compose up -d --wait server
 ```
 
-### Что должен делать прокси
+### Another proxy
 
-Другой прокси вместо nginx должен передавать WebSocket (`/ws`), добавлять адрес клиента в `X-Forwarded-For` и сжимать ответы: сам сервер этого не делает. Если перед nginx стоит ещё один прокси, например Cloudflare, настройте в nginx `real_ip`, иначе лимиты на адрес станут общими для многих игроков. Кэшированием сервер управляет сам: файлы из `/assets/` браузер хранит год, а страницу каждый раз запрашивает заново.
+A proxy used instead of nginx must pass WebSocket (`/ws`), add the client's address to `X-Forwarded-For` and compress responses: the server does not compress HTTP itself. If there is one more proxy in front of nginx, such as Cloudflare, set up `real_ip` in nginx; otherwise many players share one address and its limits.
 
-`compose.prod.yaml` включает `TRUST_PROXY`. Не включайте его, если прокси нет: тогда клиент сможет подделать свой IP и обойти лимиты.
+Leave caching to the server: browsers keep `/assets/` for a year and ask for the page every time.
 
-## Без Docker
+## Without Docker
 
-Соберите `make build`, примените `make migrate` и запускайте `./server` из каталога, где лежит `web/dist`. Обязательные в production переменные — в [API.md](API.md#переменные-окружения).
+Build with `make build`, apply the migrations with `make migrate` and start `./server` from the directory that contains `web/dist`. The required variables are in [CONFIGURATION.md](CONFIGURATION.md#required-in-production).
 
-## Клиент и API на разных хостах
+## Client and API on different hosts
 
-Если API и WebSocket живут не там, где страница, задайте при сборке клиента (в `web/.env.production` или окружении) переменные Vite:
+Build the client with `VITE_API_ORIGIN` and `VITE_WS_ORIGIN` ([CONFIGURATION.md](CONFIGURATION.md#web-client)) and add the address of the page to `ALLOWED_ORIGINS`.
 
-- `VITE_API_ORIGIN` — адрес API без завершающего слэша, например `https://api.example.com`. Пустое значение — тот же адрес, что у страницы.
-- `VITE_WS_ORIGIN` — адрес WebSocket без пути, например `wss://api.example.com`. По умолчанию берётся хост страницы.
+- **Same site**, such as `game.example.com` and `api.example.com`: this is enough.
+- **Different sites**: the refresh cookie needs [more settings](API.md#refresh-token-in-a-cookie).
+- **The page is served by this server**, and only the API is elsewhere: add the API to the Content Security Policy in `internal/util/middleware.go`, which allows connections only to the server itself.
 
-Если хосты на одном сайте (например, `game.example.com` и `api.example.com`), достаточно добавить адрес страницы в `ALLOWED_ORIGINS`. Для разных сайтов нужны настройки cookie из [API.md](API.md#post-apirefresh). CSP сервера разрешает соединения только с ним самим: если страницу отдаёт он же, а API находится на другом хосте, дополните политику в `internal/util/middleware.go`.
+## Database connections
 
-## Соединения с БД
+The server uses up to `DB_MAX_OPEN_CONNS` (25) connections and one more for notifications about sessions. Keep the total of everything that uses the database below `max_connections` of PostgreSQL (100 by default). If `db_client_operation_duration_seconds_count{db_operation_name="sql.conn.prepare"}` grows under load, connections are being reopened: raise `DB_MAX_IDLE_CONNS`.
 
-Сервер держит до `DB_MAX_OPEN_CONNS` (25) соединений и ещё одно для уведомлений о сессиях. Сумма по всем серверам должна быть меньше `max_connections` PostgreSQL (по умолчанию 100). Если под нагрузкой растёт `db_client_operation_duration_seconds_count{db_operation_name="sql.conn.prepare"}`, соединения открываются заново: увеличьте `DB_MAX_IDLE_CONNS`.
+Behind PgBouncer in the `transaction` mode the notifications do not work.
 
-## Проверки состояния
+## Health checks
 
-| Адрес | Что значит `200` | Для чего |
-|-------|------------------|----------|
-| `/live` | Процесс отвечает. БД не проверяется. | Перезапуск зависшего процесса (liveness) |
-| `/ready` | БД отвечает быстрее 2 секунд, иначе `503`. | Направлять ли запросы на сервер (readiness) |
-| `/health` | То же, что `/ready`; прежнее имя. | Совместимость |
+| Endpoint | `200` means | Use it for |
+|----------|-------------|------------|
+| `/live` | The process responds; the database is not checked | Restarting a stuck process (liveness) |
+| `/ready` | The database responds within 2 seconds, otherwise `503` | Deciding whether to send requests here (readiness) |
 
-Не перезапускайте сервер по `/ready`: недоступную БД это не исправит, а партии прервёт.
+Do not restart the server because of `/ready`: that does not bring the database back, but it interrupts the games.
 
-## Логи
+## Logs
 
-`LOG_LEVEL`: `debug`, `info` (по умолчанию), `warn` или `error`. При `ENV=production` логи пишутся в stdout в JSON. Подробнее — [STRUCTURED_LOGGING.md](STRUCTURED_LOGGING.md).
+The server writes to stdout: text when `ENV` is empty or `development`, otherwise JSON. `LOG_LEVEL` sets the lowest level; `debug` adds received messages and rejected moves.
 
-### Ошибки веб-клиента
+Records of one HTTP request or WebSocket connection share a `request_id`. For a connection, `action` is the number of the message in it. Records that belong to a saved trace have a `trace_id`.
 
-Непредвиденные ошибки в браузере игроков попадают в лог сервера с текстом `Client error`: `category`, `client_message`, `stack`, `browser`. Сторонние сервисы не используются. Место ошибки в `stack` указано по собранному файлу, например `/assets/index-a1b2.js:1:2345`; карта кода не публикуется, чтобы не раскрывать исходники. Чтобы найти исходную строку, соберите тот же коммит с картой в отдельную папку: `cd web && npx vite build --sourcemap --outDir /tmp/cardsgo-map`. Отключается через `CLIENT_ERROR_REPORTS=false`.
+In the code use the functions of `internal/util/logger.go`; those with `Context` in the name add these ids:
 
-## Метрики
+```go
+util.LogInfoContext(ctx, "Player joined lobby", "player_id", playerID)
+```
 
-Выключены, пока не задан `METRICS_ADDR`, например `127.0.0.1:9090`. Метрики в формате Prometheus отдаются по `/metrics` на этом **отдельном** адресе: не открывайте его наружу. В `compose.yaml` он доступен только контейнерам той же сети (`server:9090`).
+### Errors of the web client
 
-| Метрика | Что показывает |
-|---------|----------------|
-| `cardsgo_websocket_connections` | Открытые соединения |
-| `cardsgo_websocket_refused_total{reason}` | Отказы в соединении: `auth` — вход не подтверждён, `ip_limit` — лимит на адрес |
-| `cardsgo_websocket_slow_clients_total` | Соединения, закрытые из-за того, что клиент не успевал читать сообщения |
-| `cardsgo_games_active` | Незавершённые партии в БД. Пропадает, если БД не отвечает |
-| `cardsgo_games_started_total`, `cardsgo_games_finished_total` | Начатые и завершённые партии |
-| `cardsgo_panics_total` | Перехваченные паники в сообщениях игроков и фоновых задачах. Каждая — ошибка в коде, стек записан в лог (`Panic recovered`) |
-| `cardsgo_client_errors_total{category}` | Ошибки, о которых сообщил веб-клиент. Адрес открыт всем, поэтому число можно накрутить |
-| `cardsgo_action_duration_seconds{action}` | Время обработки сообщения игрока вместе с сохранением. `give_up` включает намеренную паузу около 0,1 с |
-| `http_server_request_duration_seconds{http_route,http_request_method,http_response_status_code}` | Запросы к `/api/`: число и время |
-| `db_client_operation_duration_seconds{db_operation_name}` | Время операций с БД |
-| `go_*`, `process_*` | Память, горутины, процессор |
+Unexpected errors in players' browsers appear in the log as `Client error` with `category`, `client_message`, `stack` and `browser`. No third-party service is involved.
 
-Полезные запросы:
+The `stack` points to the built file, for example `/assets/index-a1b2.js:1:2345`. Source maps are not published. To find the source line, build the same commit with a map into another directory:
+
+```bash
+cd web && npx vite build --sourcemap --outDir /tmp/cardsgo-map
+```
+
+## Metrics
+
+Set `METRICS_ADDR`, for example `127.0.0.1:9090`, to serve Prometheus metrics at `/metrics` on this separate address. Do not make it public. In `compose.yaml` it is available to containers of the same network as `server:9090`.
+
+| Metric | Shows |
+|--------|-------|
+| `cardsgo_websocket_connections` | Open connections |
+| `cardsgo_websocket_refused_total{reason}` | Refused connections: `auth` — not signed in, `ip_limit` — too many from one address |
+| `cardsgo_websocket_slow_clients_total` | Connections closed because the client did not read its messages in time |
+| `cardsgo_games_active` | Unfinished games in the database. Absent while the database does not respond |
+| `cardsgo_games_started_total`, `cardsgo_games_finished_total` | Started and finished games |
+| `cardsgo_action_duration_seconds{action}` | Time to handle a player's message, including saving. `give_up` includes a short deliberate pause |
+| `cardsgo_panics_total` | Recovered panics. Each one is a bug; the stack is in the log (`Panic recovered`) |
+| `cardsgo_client_errors_total{category}` | Errors reported by web clients. Anybody can send them, so the number can be inflated |
+| `http_server_request_duration_seconds{http_route,http_request_method,http_response_status_code}` | Requests to `/api/` |
+| `db_client_operation_duration_seconds{db_operation_name}` | Database operations |
+| `go_*`, `process_*` | Memory, goroutines, CPU |
+
+Useful queries:
 
 ```promql
-# 95 % ходов обрабатываются быстрее
+# 95% of moves are handled faster than this
 histogram_quantile(0.95, sum by (le) (rate(cardsgo_action_duration_seconds_bucket{action=~"play_card|end_turn|pickup"}[5m])))
 
-# неудачные входы в секунду
+# failed logins per second
 sum(rate(http_server_request_duration_seconds_count{http_route="/api/login",http_response_status_code="401"}[5m]))
 
-# ошибки сервера в секунду
+# server errors per second
 sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
 ```
 
-## Трассировка
+## Tracing
 
-Выключена, пока не задан `OTEL_EXPORTER_OTLP_ENDPOINT` — адрес коллектора OpenTelemetry (OTLP по HTTP), например `http://localhost:4318`. Работают и остальные стандартные переменные: `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER`, `OTEL_EXPORTER_OTLP_HEADERS`.
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the address of an OpenTelemetry collector (OTLP over HTTP), for example `http://localhost:4318`. The other standard variables work too: `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_HEADERS` and so on.
 
-Трасса создаётся на каждый запрос к `/api/`, сообщение игрока и истёкший ход, внутри неё видны операции с БД. Значения параметров запросов в трассы не попадают. Заголовки трассировки от клиентов не учитываются. Под нагрузкой ограничьте долю трасс:
+There is a trace for every request to `/api/`, every player's message and every expired turn, with the database operations inside. It contains no values of query parameters, and trace headers of clients are ignored. Under load keep only a part of the traces:
 
 ```
 OTEL_TRACES_SAMPLER=parentbased_traceidratio
 OTEL_TRACES_SAMPLER_ARG=0.1
 ```
-
-В записи логов, относящиеся к сохранённой трассе, добавляется `trace_id`.

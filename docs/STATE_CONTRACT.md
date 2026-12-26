@@ -1,70 +1,39 @@
-# Контракт согласованности состояния игры
+# Where the state of a game lives
 
-База данных — единственный источник правды для игровых данных. После сбоя процесса состояние раздачи **полностью** восстанавливается из БД при следующем `LoadGame` (например, на реконнекте игрока). Этот документ перечисляет, какие поля гарантированно актуальны в БД, и какие живут только в памяти процесса.
+The database is the only source of truth. Every action loads the game from it, checks the move and saves the result, so after a crash the game continues from the last saved move. A reconnected player gets the same table, selected cards and last beaten pair as before.
 
-## Поля, которые ВСЕГДА актуальны в БД
+## In the database
 
-После каждого сохранённого хода (`saveMove`, `internal/play/moves.go`) в `games` и `game_players` гарантированно записаны следующие поля:
+`games` and `game_players` hold the whole position: the round, the players' roles, the phase, the trump, the deck, the table, the selected and discarded cards, the hands and the start of the turn. The columns are in `migrations/`, the model is `db.GameModel`. The less obvious ones:
 
-### Таблица `games`
+| Column | Meaning |
+|--------|---------|
+| `games.table_cards` | Attacking card → the card that has beaten it; `""` means not beaten yet |
+| `games.pending_attacks` | Cards that the attacker has selected but not yet put on the table |
+| `games.last_defend_attack`, `last_defend_card` | The last beaten pair, which clients show |
+| `games.winner` | The id of the **loser**. Empty in an unfinished game; empty with `finished = true` is a draw |
+| `games.finish_reason` | `cards`, `give_up` or `missed_turns` |
+| `games.turn_start_time` | When the turn began, for the time limit |
+| `games.rated` | `false` for a game with a friend |
+| `game_players.rating_before`, `rating_after` | Written together with the result, for the history |
 
-| Колонка | Что это | Поле `GameModel` |
-|---|---|---|
-| `current_round` | Номер текущей раздачи | `GameModel.CurrentRound` |
-| `current_player` | ID игрока, чей сейчас ход | `GameModel.CurrentPlayerID` |
-| `attacker_id` | ID атакующего | `GameModel.AttackerID` |
-| `defender_id` | ID защитника | `GameModel.DefenderID` |
-| `phase` | Фаза раздачи (attack / defend / pickup / finished) | `GameModel.Phase` |
-| `trump_card` | Козырная карта | `GameModel.TrumpCard` |
-| `deck` | Оставшаяся колода (JSONB-массив) | `GameModel.Deck` |
-| `pending_attacks` | Карты, выбранные атакующим, но ещё не положенные на стол (JSONB-массив) | `GameModel.PendingAttacks` |
-| `discarded_cards` | Биткa | `GameModel.DiscardedCards` |
-| `table_cards` | Стол: пары «атака → защита». Пустая защита (`""`) означает «карта на столе, но ещё не отбита» (JSONB-объект) | `GameModel.TableCards` |
-| `last_defend_attack` | Атакующая карта, побитая последней в защите: клиенты показывают эту пару | `GameModel.LastDefendAttack` |
-| `last_defend_card` | Карта, которой отбили `last_defend_attack` | `GameModel.LastDefendCard` |
-| `winner` | ID проигравшего (Дурак); пусто, если игра идёт; пусто и `finished=true` — ничья | `GameModel.WinnerID` |
-| `finished` | Флаг завершения игры | `GameModel.Finished` |
-| `finish_reason` | Почему партия окончена: `cards`, `give_up`, `missed_turns` | `GameModel.FinishReason` |
-| `finished_at` | Когда партия окончена (для истории) | — |
-| `turn_start_time` | UTC-момент начала текущего хода (для таймаута) | `GameModel.TurnStartTime` |
-| `created_at` | UTC-момент создания игры | `GameModel.StartTime` |
+Invites are stored too and survive a restart. The lobby is stored, but cleared at startup.
 
-### Таблица `game_players`
+## Only in memory
 
-| Колонка | Что это |
-|---|---|
-| `hand` | Текущая рука каждого игрока (JSONB-массив карт) |
-| `rating_before`, `rating_after` | Рейтинг игрока до и после партии, пишутся вместе с итогом (для истории) |
+Losing this in a restart does not harm a game:
 
-## Поля, живущие только в памяти процесса
+- WebSocket connections (`internal/hub`), limits per IP address and rematch offers.
+- Caches of users and sessions, which fill up again.
+- Which game a player is in (`states.gameOf`): a hint that saves a query; the loaded game is checked anyway.
+- The number of turns missed in a row (`GameState.missedTurns`). After a restart it is zero, and current turns start again (`db.RestartTurns`), so that players have time to come back.
 
-Эти данные не персистятся и допустимо теряются при рестарте — они не затрагивают игровую механику или восстанавливаются автоматически:
+## Rules for the code
 
-- `Hub` (`internal/hub/hub.go`) — открытые WebSocket-соединения.
-- Лимиты по IP, токен-бакеты, тикеры таймаутов, `appCtx`.
-- Read-через TTL-кэши (`internal/db/read_cache.go`, `internal/auth/cache.go`) — наполняются по обращениям после рестарта.
-- Соответствие «игрок → его партия» (`states.gameOf` в `internal/play`) — подсказка вместо поиска в БД; загруженная партия всё равно проверяется.
-- `GameState.missedTurns` — счётчик пропущенных подряд ходов. После рестарта обнуляется: у игроков снова есть время вернуться. По той же причине при старте сервер отсчитывает текущие ходы заново (`db.RestartTurns`).
-
-## Правила, которые делают контракт работоспособным
-
-1. **Стол, руки и колода не хранятся в памяти между действиями.** Каждое действие загружает партию из БД, проверяет ход и сохраняет результат. В памяти остаётся только счётчик пропущенных ходов.
-
-2. **Правила игры — чистый код без БД и рассылки: `internal/game/rules.go`.** `rulesState` переводит `GameModel` в `game.State`, `applyRulesState` — обратно. Новое поле раздачи нужно добавить в обе функции; за этим следит `TestRulesStateRoundTrip`.
-
-3. **Ходы сохраняются только через `saveMove`** (`internal/play/moves.go`), до рассылки состояния. Она же перезапускает таймер, если сменился игрок или раунд. Если ход решил исход партии, `saveMove` вызывает `finishGame`, и последний ход записывается одной транзакцией с итогом.
-
-4. **Партия завершается только через `finishGame`** (`internal/play/state.go`): финальное состояние, победы, поражения и рейтинг пишутся одной транзакцией. Завершённая партия неизменяема: повторное сохранение возвращает `db.ErrGameFinished`, поэтому при одновременном завершении результат засчитывается один раз.
-
-5. **Каждое действие выполняется под блокировкой партии** (`internal/play/game_lock.go`). Блокировка берётся до загрузки партии из БД (`lockPlayerGame`, для таймаута — `tryLockGame`) и держится, пока результат не сохранён и не разослан. `sendState` вызывают только под ней и передают ей партию ровно в том виде, в каком она загружена или только что сохранена (повторно из БД она не читается), в остальных местах — `SendState`. Блокировка не реентерабельна и действует внутри одного процесса.
-
-6. **Если сохранить не удалось, действует то, что записано в БД**: изменённая копия партии отбрасывается, и ход можно повторить.
-
-7. **Новую партию сохраняет лобби** (`internal/lobby`) — `CreateGame`. `SaveGame` только обновляет существующую партию и не создаёт строки в `players`.
-
-## Что можно потерять при сбое процесса
-
-- Действие игрока в момент `T`, отправленное по WS, но ещё не сохранённое в БД. Это покрывается транзакционностью `SaveGame`: либо изменение полностью записано, либо его нет — частичных применений нет.
-- Промежуточная запись в логах / метриках процесса.
-
-Восстановление выглядит для клиента так: после реконнекта он получает `game_state` с тем самым столом, теми же `pending_attacks` (карты — только у атакующего, у защитника их количество) и тем же `last_defended_pair`, что были видны до обрыва.
+1. **The rules of the game do not know about the database** (`internal/game/rules.go`). `rulesState` turns `GameModel` into `game.State`, and `applyRulesState` does the opposite. Add a new field to both; `TestRulesStateRoundTrip` checks this.
+2. **Save moves only with `saveMove`** (`internal/play/moves.go`), before sending the state. It also restarts the turn timer when needed. If the move decides the game, it calls `finishGame`, so the move and the result are one transaction.
+3. **End games only with `finishGame`** (`internal/play/state.go`): it saves the final state, wins, losses and ratings in one transaction. A finished game cannot be changed: saving it again returns `db.ErrGameFinished`, so the result counts once.
+4. **Hold the lock of the game during the whole action** (`internal/play/game_lock.go`), from loading until the state is saved and sent: `lockPlayerGame` for moves, `tryLockGame` for timeouts. The lock is not reentrant and works within one process.
+5. **Call `sendState` only under this lock** and with the game exactly as it was loaded or saved. Elsewhere use `SendState`, which takes the lock itself.
+6. **If saving fails, drop the changed copy.** What is in the database is still valid, and the player can repeat the move.
+7. **New games are created by the lobby** with `CreateGame`. `SaveGame` only updates an existing one.

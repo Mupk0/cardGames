@@ -1,113 +1,98 @@
-# План: Telegram Mini App
+# Plan: Telegram Mini App
 
-**Состояние на 26 декабря 2026:** это план. Из него готовы только приглашения для сайта.
+**This is a plan.** Only the invites on the website are ready.
 
-Тот же веб-клиент открывается внутри Telegram по отдельному адресу `/tg`. Вход идёт по подписи Telegram, без пароля и без cookie. Для первой версии хватает настроек в BotFather и токена бота на сервере: обрабатывать сообщения бота не нужно.
+The same web client opens inside Telegram at a separate address, `/tg`. Players sign in by Telegram's signature, without a password or cookies. The first version needs only settings in BotFather and the bot token on the server; it does not have to handle messages to the bot.
 
-## Порядок работ
+| Step | What | Depends on |
+|------|------|------------|
+| 1 | Sign-in on the server and a migration | — |
+| 2 | The page `/tg`, its CSP and the client | 1 |
+| 3 | Invites on the website (done) | — |
+| 4 | Invites in Telegram | 2, 3 |
 
-| PR | Содержание | Зависит от |
-|---|---|---|
-| 1 | Вход на сервере и миграция | — |
-| 2 | Страница `/tg`, её CSP и клиент | 1 |
-| 3 | Приглашения для сайта (готово) | — |
-| 4 | Приглашения в Telegram | 2, 3 |
+**Decisions**
 
-## Решения по умолчанию
+- Players confirm their name at the first sign-in.
+- Games with a friend do not change ratings, wins and losses.
+- Linking Telegram to an existing account is postponed. Until then a player of the website has a separate account in Telegram, with its own rating.
 
-- Имя при первом входе подтверждает сам игрок.
-- Партии с другом не меняют рейтинг и счёт побед.
-- Привязка Telegram к существующему аккаунту откладывается. До неё у игрока сайта в Telegram будет отдельный аккаунт со своим рейтингом.
+**Needed from the owner of the project**
 
-## Что нужно от владельца проекта
+- A bot and a Mini App created in BotFather.
+- A public domain with HTTPS.
+- The bot token, set only in the server environment. It must not get into the repository, chats or the client.
 
-- Бот и Mini App, созданные в BotFather.
-- Домен с HTTPS, доступный из интернета.
-- Токен бота, заданный только в окружении сервера. Ему не место в репозитории, переписке и клиенте.
+## 1. Sign-in
 
-## 1. Вход через Telegram
+### Server
 
-### Сервер
+- A new route `POST /api/telegram-login` takes the `initData` string. The bot token is in `TELEGRAM_BOT_TOKEN`; without it the route is off.
+- The signature is checked as the [Telegram documentation](https://core.telegram.org/bots/webapps) says:
+  - the secret key is HMAC-SHA-256 of the bot token with the key `WebAppData`;
+  - the checked string is all fields except `hash`, in alphabetical order, as `key=value`, joined by line feeds;
+  - `hash` is compared with HMAC-SHA-256 of this string in constant time.
+- `initData` older than 24 hours is refused. The limit is our choice: Telegram advises checking `auth_date` but names no limit.
+- A migration adds `users.telegram_id BIGINT UNIQUE`. `password_hash` stays `NOT NULL` and is empty for players from Telegram: the previous version of the server, which still works during the migration, cannot read `NULL`.
+- The password login must replace an empty hash with `dummyHash`. Otherwise a quick answer reveals that the account exists.
+- The route needs its own limit, about 60 requests a minute per IP address. The limit of the usual login (5 a minute) would stop players who share the address of a mobile operator.
+- Like the usual login, it ends the previous session of the account.
 
-- Новый маршрут `POST /api/telegram-login` принимает строку `initData`. Токен бота берётся из `TELEGRAM_BOT_TOKEN`; если он не задан, маршрут выключен.
-- Проверка подписи по [документации Telegram](https://core.telegram.org/bots/webapps):
-  - секретный ключ — HMAC-SHA-256 от токена бота с ключом `WebAppData`;
-  - проверяемая строка — все поля, кроме `hash`, по алфавиту, в виде `ключ=значение`, через перевод строки;
-  - `hash` сравнивается с HMAC-SHA-256 этой строки за постоянное время.
-- `initData` старше 24 часов отклоняется. Срок выбран нами: Telegram советует проверять `auth_date`, но срока не называет.
-- Миграция добавляет `users.telegram_id BIGINT UNIQUE`. Колонка `password_hash` остаётся `NOT NULL`, у игроков из Telegram она пустая: прежняя версия сервера, которая ещё работает во время миграции, не умеет читать `NULL`.
-- При входе по паролю пустой хеш нужно заменять на `dummyHash`. Иначе быстрый ответ выдаст, что такой аккаунт существует.
-- Маршруту нужен отдельный лимит, около 60 запросов в минуту на IP. Лимит регистрации и входа (5 в минуту) мешал бы игрокам за общим адресом мобильного оператора.
-- Как и обычный вход, вход через Telegram завершает прежнюю сессию аккаунта.
+### Name
 
-### Имя игрока
+A name in the game is 3–20 Latin letters, digits, `_` and `-`. A Telegram username is optional and may not fit. So the first sign-in shows one field, filled in from Telegram if possible, and players decide whether opponents and the leaderboard see their username.
 
-Имя в игре — 3–20 латинских букв, цифр, `_` и `-`, а username в Telegram необязателен и может не подойти. Поэтому при первом входе показывается экран с одним полем, где имя уже подставлено, если его можно взять из Telegram. Так игрок сам решает, показывать ли свой username соперникам и в таблице лидеров.
+For a new player the server answers that a name is needed, and the client repeats the request with `initData` and the name. If it is taken, the player chooses another. Two simultaneous first sign-ins of one person must not create two accounts.
 
-Для нового игрока сервер отвечает, что нужно имя; клиент повторяет запрос с `initData` и выбранным именем. Если имя занято, игрок выбирает другое. Одновременные первые входы одного человека не должны создать два аккаунта.
+### Client
 
-### Клиент
+- On `/tg` the client signs in with `initData` instead of `restoreSession()`.
+- The refresh token stays in memory and is sent in the body. Third-party cookies are not needed, and `COOKIE_SAMESITE` stays `strict`.
+- If the refresh is refused, the client signs in with `initData` again, once. It must not do so after the close code 4003: two devices would end each other's sessions forever.
 
-- На `/tg` вместо `restoreSession()` выполняется вход по `initData`.
-- Refresh-токен хранится только в памяти и передаётся в теле запроса. Сторонние cookie не нужны, `COOKIE_SAMESITE` остаётся `strict`.
-- Если refresh отклонён, клиент один раз входит заново по `initData`. После закрытия сокета с кодом 4003 этого делать нельзя: два устройства будут бесконечно завершать сессии друг друга.
+## 2. The page `/tg`
 
-## 2. Страница `/tg` и CSP
+The server returns the same `index.html` with other headers. The rest of the site stays as protected as before.
 
-По `/tg` сервер отдаёт тот же `index.html` с другими заголовками. Для остального сайта защита не меняется.
-
-| Заголовок | Сайт | `/tg` |
-|---|---|---|
-| CSP `script-src` | `'self'` (из `default-src`) | `'self' https://telegram.org` |
+| Header | Site | `/tg` |
+|--------|------|-------|
+| CSP `script-src` | `'self'` (from `default-src`) | `'self' https://telegram.org` |
 | CSP `frame-ancestors` | `'none'` | `https://web.telegram.org` |
-| `X-Frame-Options` | `DENY` | не отправляется |
+| `X-Frame-Options` | `DENY` | not sent |
 
-`telegram-web-app.js` загружается только на `/tg` и до запуска клиента.
+`telegram-web-app.js` is loaded only on `/tg`, before the client starts.
 
-Интерфейс внутри Telegram:
+Inside Telegram the interface should:
 
-- отключить вертикальные свайпы: иначе перетаскивание карты может свернуть окно (Bot API 7.7 и новее);
-- учесть безопасные отступы и кнопку «Назад»;
-- просить подтверждение при закрытии во время партии;
-- брать язык из Telegram;
-- скрыть форму входа и кнопку выхода.
+- turn off vertical swipes, otherwise dragging a card may minimize the window (Bot API 7.7 and later);
+- respect safe areas and the "Back" button;
+- ask for confirmation when closed during a game;
+- take the language from Telegram;
+- hide the sign-in form and the logout button.
 
-Методы, которых нет в старой версии Telegram, не должны ломать запуск.
+Methods missing in an old version of Telegram must not break the start.
 
-## 3. Приглашения
+## 3. Invites
 
-На сайте уже работают, формат сообщений — в [API.md](API.md). Осталась часть для Telegram.
+They work on the website: see [the messages](websocket_messages.md#game-with-a-friend). For Telegram:
 
-Ссылка работает на сайте (`/?invite=КОД`) и в Telegram (`https://t.me/<бот>/<приложение>?startapp=КОД`, код приходит в `start_param`).
+- The link is `https://t.me/<bot>/<app>?startapp=CODE`; the code arrives in `start_param`.
+- "Play with a friend" opens `https://t.me/share/url` with the link, and the player chooses a chat.
+- Telegram may minimize the app and break the connection meanwhile. Invites already survive this.
 
-1. Игрок нажимает «Играть с другом». Сервер создаёт случайный одноразовый код на 10 минут и хранит его в БД.
-2. На сайте игрок копирует ссылку. В Telegram клиент открывает `https://t.me/share/url` с готовой ссылкой, и игрок выбирает чат.
-3. Друг входит и принимает приглашение.
-4. Партия начинается, когда оба на связи.
+## 4. Testing
 
-**Обрыв связи.** Пока игрок выбирает чат, Telegram может свернуть приложение и оборвать соединение. Поэтому приглашение, в отличие от места в лобби, переживает обрыв, а второй игрок видит «Ждём соперника».
+- **Go**: signatures (valid, changed, expired), simultaneous first sign-ins, headers of `/tg` and of other pages.
+- **Playwright**: sign-in with a fake Telegram, a game of two players by a link.
+- **By hand, with a test bot**: iOS, Android, Desktop and the web version of Telegram.
 
-**Сообщения WebSocket:** `create_invite`, `accept_invite`, `cancel_invite`.
+Not verified yet:
 
-**Старт партии:** через `startTwoPlayerGame`, под той же блокировкой, что и подбор, и с проверкой активных партий.
+- `https://web.telegram.org` in `frame-ancestors`: the documentation does not say directly which address the web version embeds the app from;
+- in the Telegram clients: dragging cards, safe areas, the connection when minimized, a repeated sign-in after the page is reloaded.
 
-**Особые случаи:** своё приглашение, истёкшее, отменённое, уже принятое; у одного из игроков идёт другая партия.
+## Later
 
-**Рейтинг:** нужен признак `games.rated`. Без него рейтинг легко накрутить вторым аккаунтом.
-
-## 4. Проверка
-
-- **Go:** подпись (верная, изменённая, просроченная), одновременный первый вход, заголовки `/tg` и остальных страниц, гонки при принятии приглашения, партия без рейтинга.
-- **Playwright:** вход с подменённым Telegram, партия по ссылке между двумя игроками.
-- **Вручную, с тестовым ботом:** iOS, Android, Desktop и веб-версия Telegram.
-
-### Ещё не проверено
-
-- **`https://web.telegram.org` в `frame-ancestors`.** Документация не говорит прямо, с какого адреса веб-версия встраивает приложение.
-- **Поведение в клиентах Telegram:** перетаскивание карт, отступы, обрыв соединения при сворачивании, повторный вход после перезагрузки страницы.
-
-## 5. Отложено
-
-- Сообщения бота «друг ждёт» и «ваш ход», с разрешения игрока.
-- Карточка-приглашение через `shareMessage` (Bot API 8.0).
-- Привязка Telegram к существующему аккаунту.
+- Messages from the bot, "your friend is waiting" and "your turn", with the player's permission.
+- An invite card with `shareMessage` (Bot API 8.0).
+- Linking Telegram to an existing account.

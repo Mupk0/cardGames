@@ -1,22 +1,26 @@
-# Скриншоты
+# Screenshots
 
-`make screenshots` снимает все экраны и состояния игры на десктопе (1280×720) и телефоне (390×844) в папку `screenshots/`. Папка не хранится в git: кадры устаревают с каждой правкой интерфейса, а карты в партиях случайны.
+`make screenshots` takes pictures of all the screens and states of the game on a desktop (1280×720) and a phone (390×844) and puts them in `screenshots/`:
 
 ```bash
-make screenshots                  # оба варианта, около 5 минут
-make screenshots DEVICES=mobile   # только телефон
+make screenshots                  # both, about 5 minutes
+make screenshots DEVICES=mobile   # only the phone
 ```
 
-Картинки для README снимает отдельная команда: она играет на английском, складывает кадры в `screenshots/en/`, а сжатые копии четырёх из них — в `docs/images/`. Эти копии хранятся в git.
+The directory is not kept in git: the pictures become outdated with every change of the interface, and the cards are random.
+
+The pictures in the README are taken by another command. It plays in English, puts the pictures in `screenshots/en/` and smaller copies of four of them in `docs/images/`, which is in git:
 
 ```bash
 make readme-images
 ```
 
-Нужны запущенный PostgreSQL с правом создавать базы (`DATABASE_URL`), `psql` и Chromium (один раз: `cd web && npx playwright install chromium`).
+Both need a running PostgreSQL where `DATABASE_URL` may create databases, `psql` and Chromium (once: `cd web && npx playwright install chromium`).
 
-- Скрипт `web/scripts/screenshots.mjs` собирает клиент и сервер, запускает их со временными базами и играет настоящие партии. В конце, а также при ошибке и Ctrl+C, базы удаляются. База из `DATABASE_URL` не меняется.
-- Номера и имена файлов заданы списком `SHOTS`. Новый экран нужно добавить туда и снять вызовом `shot`.
-- `overview-*.png` — все кадры вместе.
-- Ничья слишком редка, поэтому её состояние подставлено. Так же снимается соперник без карт, если в партии такого момента не было. Обрыв связи вызван искусственно.
-- Если в партии не встретилось какое-то положение, скрипт назовёт недостающие кадры: запустите его ещё раз.
+## How it works
+
+- `web/scripts/screenshots.mjs` builds the client and the server, starts them with temporary databases and plays real games. The databases are deleted at the end, also after an error or Ctrl+C. The database in `DATABASE_URL` is not changed.
+- The list `SHOTS` sets the numbers and names of the files. Add a new screen there and take it with `shot`.
+- `overview-*.png` show all the pictures together.
+- A draw is too rare, so its state is made up; so is an opponent without cards if the games had no such moment. The lost connection is simulated.
+- If some state did not occur, the script names the missing pictures. Run it again.

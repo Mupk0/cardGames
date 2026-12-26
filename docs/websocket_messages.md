@@ -1,58 +1,178 @@
-# Форматы сообщений WebSocket
+# WebSocket messages
 
-Подключение: **`GET /ws`** с одноразовым тикетом `?ticket=<тикет>` (`POST /api/ws-ticket`, для браузера) или с **access** JWT в заголовке `Authorization: Bearer <JWT>`.
+Matchmaking and the game go over one long-lived connection to `/ws`. Messages are text frames with a JSON object that has a `type`.
 
-- Кадры: **текстовый** JSON в UTF-8. Максимальный размер одного входящего сообщения задаётся конфигом (**`WS_MAX_MESSAGE_SIZE`**, по умолчанию 512 байт).
-- **Частота входящих сообщений** (token bucket на соединение): **`WS_MAX_MESSAGES_PER_SEC`** и **`WS_MESSAGE_BURST`** (по умолчанию 20 сообщений/с и burst 40; при **`WS_MAX_MESSAGES_PER_SEC=0`** лимит отключён). При злоупотреблении соединение могут закрыть с **кодом 4002**.
-- **Число одновременных WebSocket с одного IP:** **`WS_MAX_CONN_PER_IP`** (по умолчанию 50; **`0`** — без ограничения). Превышение — **HTTP 429** до апгрейда соединения.
-- Каждое сообщение **клиент → сервер** — JSON-**объект** с обязательным строковым полем **`type`**.
+The server also sends messages on its own, and one command may cause several of them: a move, for example, sends `game_state` to both players.
 
-## Клиент → сервер
+## Connection
 
-Разрешены только перечисленные для типа поля; лишние ключи отклоняются.
+Authenticate in one of two ways:
 
-| `type` | Допустимые ключи JSON | Примечания |
-|--------|-------------------------|------------|
-| `set_ready` | `type`, `ready` | `ready`: логическое значение или строки `"true"` / `"false"` |
-| `play_card` | `type`, `card`, `attack_card`, `card_index`, `defending_card` | `card`: ранг+масть, например `AS`, `10H`. При защите обязателен `attack_card` — какую карту бьёте. `card_index` и `defending_card` допускаются, но не используются. Атакующий в фазе `defend` так подкидывает карту |
-| `unselect_card` | `type`, `card` | Вернуть в руку карту, выбранную для атаки, до `end_turn` |
-| `end_turn` | только `type` | После защиты без выбранных карт — «бито» |
-| `get_game_state` | `type`, при необходимости `game_id` | Непустой `game_id` должен соответствовать формату идентификатора игры на сервере |
-| `give_up` | только `type` | |
-| `pickup` | только `type` | |
-| `create_invite` | только `type` | Создать ссылку для друга; в ответ `invite` |
-| `accept_invite` | `type`, `code` | `code` из ссылки, до 64 символов |
-| `cancel_invite` | только `type` | |
-| `offer_rematch` | только `type` | Предложить реванш последнему сопернику или принять его предложение |
-| `decline_rematch` | только `type` | |
-| `list_games` | только `type` | Партии, которые можно посмотреть; в ответ `games` |
-| `watch_game` | `type`, `game_id` | Смотреть партию; в ответ `watch_state`, затем он же после каждого хода |
-| `stop_watching` | только `type` | |
-| `leave_lobby` | только `type` | |
-| `get_user_info` | только `type` | |
-| `get_active_game` | только `type` | |
+- `/ws?ticket=<ticket>` with a one-time ticket from [`POST /api/ws-ticket`](API.md#post-apiws-ticket), for browsers;
+- the header `Authorization: Bearer <access token>`, for other clients.
 
-### Формат карты
+An access token in the URL is not accepted, because URLs end up in logs. If the request has an `Origin`, it must be the server's own host or one from `ALLOWED_ORIGINS`.
 
-Ранг: `2`–`9`, `10`, `J`, `Q`, `K`, `A` и масть `S`, `H`, `D`, `C` без пробела. Примеры: `AS`, `10H`, `KD`.
+Refusals before the connection is open: `401` — the ticket or the token is not valid, `429` — too many connections from one IP address, `503` — the server is stopping.
 
-## Сервер → клиент (типы)
+What comes first:
 
-| `type` | Назначение |
-|--------|------------|
-| `game_state` | Полное состояние партии; массив `hand` только у получателя |
-| `games` | Список партий для просмотра |
-| `watch_state` | Чужая партия: поля как у `game_state`, но без карт в руках |
-| `turn_missed` | Время вышло: что сервер сделал за игрока (`action`, `cards`) |
-| `lobby_update` | `online` и `searching`: сколько игроков подключено, включая тех, кто в партии, и сколько ищут соперника. Только для тех, кто в лобби |
-| `invite` | Игрок ждёт друга: `code` и `host` (`true` у того, кто создал ссылку) |
-| `invite_closed` | Приглашение отменено или истекло |
-| `rematch` | Реванш: `status` — `offered`, `received` (`seconds` — сколько секунд на ответ), `closed` или `expired` |
-| `new_game` | Назначен `game_id` |
-| `error` | Код `code`, пояснение `message` на английском, опционально `params` |
-| `user_info` | Профиль в поле `data` |
-| `active_game` | В `data.game_id` — незавершённая партия или пустая строка |
+- **An unfinished game exists**: `game_state`. There is no `new_game`, because the game is not new.
+- **Otherwise** the player enters the lobby, not searching, and gets `lobby_update`. If they wait for a friend, `invite` comes too.
 
-**Ping / Pong:** сервер шлёт кадры **Ping**; клиент должен отвечать **Pong** (в браузерах обычно по умолчанию).
+A player has one connection; a newer one replaces it. After a game both players are in the lobby again. A lost connection stops the search: send `set_ready` again after reconnecting.
 
-Полный контракт, поля `game_state` и сценарии — в **`docs/API.md`**.
+### Limits
+
+| Limit | Default | Variable |
+|-------|---------|----------|
+| Size of a client message, also after unpacking | 512 bytes | `WS_MAX_MESSAGE_SIZE` |
+| Messages per second, with a burst | 20, burst 40 | `WS_MAX_MESSAGES_PER_SEC`, `WS_MESSAGE_BURST` |
+| Connections from one IP address (IPv6: `/64` subnet) | 50 | `WS_MAX_CONN_PER_IP` |
+| Messages waiting for a slow client | 64 | — |
+
+The server sends pings and expects pongs; browsers answer them by themselves. Messages from 512 bytes are compressed if the client supports `permessage-deflate`.
+
+### Close codes
+
+| Code | Reason | What to do |
+|------|--------|------------|
+| 1009 | The message is too big | Fix the client |
+| 1011 | Internal error; the last saved state is kept | Reconnect |
+| 1012 | The server restarts; the move in progress is saved | Reconnect |
+| 4001 | The access token has expired | Refresh the session, then reconnect |
+| 4002 | Too many messages. Warnings with the code `rate_limited` come first | Slow down |
+| 4003 | The session has ended: a new login or a logout | Do not reconnect; ask to sign in |
+
+A client that does not read its messages in time is disconnected without a code. After any reconnection the server sends the current state. A browser needs a new ticket each time.
+
+## Client → server
+
+Only the listed fields are allowed; an unknown or missing one gets `error` with the code `invalid_request`.
+
+### Lobby
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `set_ready` | `ready`: boolean, or `"true"` / `"false"` | Start or stop looking for an opponent. If the search could not start, `search_failed` comes, and the request can be repeated |
+| `leave_lobby` | — | Leave the lobby |
+| `get_user_info` | — | Ask for `user_info` |
+
+Players are paired by rating every 2 seconds and whenever the lobby changes. The allowed difference starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
+
+### Game with a friend
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `create_invite` | — | Get `invite` with a code for the link `/?invite=CODE`. A repeated request returns the same code |
+| `accept_invite` | `code`, up to 64 characters | Accept an invite. The game starts at once, or when its creator is back in the lobby |
+| `cancel_invite` | — | The creator closes the invite; a guest only leaves it |
+
+- An invite is good for one game and 10 minutes. It survives a lost connection and a restart of the server.
+- Creating or accepting one stops the search. `set_ready` with `true` and `leave_lobby` cancel it.
+- The game does not change ratings, wins and losses.
+- Errors: `invite_not_found` (expired, cancelled or used), `invite_taken` (another guest is waiting), `already_in_game`.
+
+### Rematch
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `offer_rematch` | — | Offer the last opponent another game, or accept their offer. The game starts when both have asked |
+| `decline_rematch` | — | Refuse the offer or take one's own back |
+
+- An offer can be made within 10 minutes after the game, while the opponent is in the lobby and neither has played with somebody else. Otherwise the error is `rematch_unavailable`.
+- The opponent has 5 seconds to answer.
+- Starting a search, an invite, leaving the lobby and a lost connection also end the offer.
+- The game is rated if the previous one was.
+
+### Moves
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `play_card` | `card`; `attack_card` is required in defence | **Attack:** select a card. **Defence:** beat `attack_card` with `card`. The attacker may also send it in the phase `defend` to throw a card in: it goes to the table at once |
+| `unselect_card` | `card` | Take a selected card back before `end_turn`. The time of the turn is not extended |
+| `end_turn` | — | Put the selected cards on the table. After a defence, with nothing selected, it means "Done": the defender attacks next |
+| `pickup` | — | The defender takes the cards |
+| `give_up` | — | Lose the game |
+
+`play_card` also accepts `card_index` and `defending_card`, which are not used.
+
+**A card** is a rank (`2`–`10`, `J`, `Q`, `K`, `A`) and a suit (`S`, `H`, `D`, `C`): `AS`, `10H`. The game has no cards below `6`.
+
+A successful move sends `game_state` to both players. Otherwise the player gets an error:
+
+```json
+{ "type": "error", "code": "card_cannot_beat", "message": "Card 7S cannot beat 8S", "params": { "card": "7S", "attack_card": "8S" } }
+```
+
+### State and watching
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `get_active_game` | — | Ask for `active_game` |
+| `get_game_state` | `game_id` | Ask for `game_state` of one's own unfinished game. **Without a `game_id` nothing is sent** |
+| `list_games` | — | Ask for `games`, which can be watched |
+| `watch_game` | `game_id` | Get `watch_state` now and after every move |
+| `stop_watching` | — | Stop it |
+
+Only rated games can be watched, and only by those who do not play. Watching ends with the connection and when the watcher's own game starts. Errors: `game_not_found`, `game_finished`, `already_in_game`.
+
+## Server → client
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `lobby_update` | `online`, `searching` | How many players are connected, including those who play, and how many look for an opponent. Only for players in the lobby; changes within 150 ms are sent together |
+| `new_game` | `game_id` | A game has started; `game_state` follows |
+| `game_state` | [see below](#game_state) | The game as this player may see it |
+| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `end_round` — said "Done", `pickup` — took the cards. Follows the `game_state` with the result; not sent if the game has ended |
+| `invite` | `code`, `host` | The player waits for a friend. `host` is `true` for the creator of the link |
+| `invite_closed` | — | The creator has cancelled the invite, or it has expired |
+| `rematch` | `status`, `seconds` | `offered` — the offer is sent; `received` — the opponent offers a rematch and waits for `seconds`; `closed` — the opponent has refused or cannot play; `expired` — the player has not answered in time |
+| `games` | `games`: `game_id`, `players` (`username`, `rating`), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
+| `watch_state` | as in `game_state` | Somebody else's game. `hand` and `pending_attacks` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
+| `active_game` | `data.game_id` | The unfinished game of the player, or an empty string |
+| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating` | The profile |
+| `error` | `code`, `message`, `params` | As in [HTTP answers](API.md#response-format) |
+
+### `game_state`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `game_id` | string | |
+| `players` | array | `id`, `username`, `hand_size` |
+| `hand` | string[] | The cards of the receiver |
+| `round` | number | |
+| `current_player`, `attacker_id`, `defender_id` | string | Ids of players |
+| `phase` | string | `attack`, `defend`, `pickup` or `finished`, [see below](#phases) |
+| `trump_card` | string | |
+| `deck_size` | number | |
+| `table_cards` | object | Attacking card → the card that has beaten it, or an empty string |
+| `pending_attacks` | string[] | The cards selected by the attacker. Always empty for the defender |
+| `pending_attacks_count` | number | Their number, for both players |
+| `last_defended_pair` | object? | `attack_card` and `defend_card` of the last successful defence |
+| `elapsed_time`, `turn_elapsed_time` | number | Seconds since the start of the game and of the turn |
+| `turn_timeout` | number | Seconds for a turn |
+| `missed_turns` | number | How many turns in a row the receiver has missed. The opponent's number is not sent |
+| `max_missed_turns` | number | After so many the game is lost |
+| `finished` | boolean | |
+| `winner` | string | **The id of the loser**; the name is historical. Empty during the game and for a draw |
+| `finish_reason` | string? | `cards` — somebody has run out of cards, `give_up`, or `missed_turns`. Only in the last message of the game |
+
+### Phases
+
+- `attack` with an empty table: the attacker starts the round.
+- `attack` with cards on the table: all of them are beaten, and the attacker may throw in more or say "Done".
+- `defend`: the defender beats the cards or takes them.
+- `pickup`: the defender has nothing to beat with. Only the defender sees it; the attacker gets `defend`, because this would reveal something about the hand.
+- `finished`: the game is over.
+
+## In the code
+
+| What | Where |
+|------|-------|
+| Connections, close codes, tickets | `internal/ws` |
+| Checks of client messages | `internal/message/message.go` |
+| `game_state` | `internal/play/state_message.go` |
+| Types and codec of the web client | `web/src/wsConstants.ts`, `web/src/wsproto` |
+
+After a change of the messages update this file and `web/src/wsproto/websocketContract.test.ts`.

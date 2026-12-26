@@ -1,6 +1,6 @@
 /**
  * Contract tests aligned with docs/websocket_messages.md (client ↔ server JSON WS).
- * Full game_state field set lives in docs/API.md; here we only assert wire shape + decode.
+ * The full game_state field set is there too; here we only assert wire shape + decode.
  */
 
 import { describe, expect, it } from "vitest";

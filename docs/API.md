@@ -1,174 +1,123 @@
-# API бэкенда cardgame
+# HTTP API
 
-Документация для внешних приложений: HTTP REST, WebSocket и окружение.
+Accounts, sessions, game history and the leaderboard are available over HTTP. Matchmaking and the game itself use only WebSocket: see [websocket_messages.md](websocket_messages.md).
 
----
+Outside production the server also shows the OpenAPI description at `/swagger/`. It is generated from the code with `make swagger`.
 
-## Обзор
+## Typical flow
 
-Публичный контракт состоит из:
+1. `POST /api/register` or `POST /api/login` returns an access token and a refresh token.
+2. Connect to `/ws` with the access token in the `Authorization` header. A browser cannot set it, so it gets a one-time ticket from `POST /api/ws-ticket` and connects to `/ws?ticket=...`.
+3. Before the access token expires (15 minutes), exchange the refresh token for a new pair with `POST /api/refresh`.
 
-1. **HTTP REST** — регистрация, вход, обновление пары токенов (`/api/refresh`), выход, тикет для WebSocket, проверка здоровья.
-2. **OpenAPI / Swagger UI** — `GET /swagger/`, кроме `ENV=production` (сгенерированная спецификация в каталоге `swagger/`; перегенерация: `make swagger`).
-3. **WebSocket** — лобби, матчмейкинг, игровая логика и рассылка состояния.
-4. **Статика** — каталог `./web/dist` отдаётся с корня `/` (встроенный веб-клиент; для стороннего API не обязателен). Без сборки (`make web-build`) корень отвечает `503`.
+## Common rules
 
-Базовый адрес сервера задаётся переменной **`HTTP_ADDR`** (по умолчанию `0.0.0.0:8080`).
+- **Bodies** are JSON of up to 1 MB (`MAX_REQUEST_BODY_SIZE`). A larger one gets `400`.
+- **Authorization.** `/api/ws-ticket`, `/api/games` and `/api/leaderboard` need `Authorization: Bearer <access token>` and answer `401` if it is not valid.
+- **Wrong method**: `405`.
+- **Rate limits** are counted per IP address; for IPv6, per `/64` subnet. Above the limit the answer is `429` with the code `rate_limited`. Behind a proxy set `TRUST_PROXY`, otherwise all players share one address.
+- **CORS** allows the origins from `ALLOWED_ORIGINS`, with credentials.
+- **`X-Request-ID`** is in every response and in the server log. A client may send its own: up to 64 characters `[A-Za-z0-9._-]`.
 
-Отдельного REST для игры (кроме auth и health) **нет**: игровое взаимодействие полностью идёт через **WebSocket**.
+| Endpoint | Requests per minute |
+|----------|---------------------|
+| `/api/register` and `/api/login` together | 5 |
+| `/api/refresh` and `/api/logout` together | 60 |
+| `/api/ws-ticket`, `/api/games`, `/api/leaderboard` | 60 each |
+| `/api/client-errors` | 10 |
 
----
+### Response format
 
-## Общие свойства HTTP
+Success: `{"status": "ok", "data": {...}}`. Error:
 
-- **CORS**: разрешённые источники из **`ALLOWED_ORIGINS`** (список через запятую); по умолчанию `http://localhost:8080`, `http://127.0.0.1:8080`. Разрешены методы `GET, POST, OPTIONS`, заголовки `Content-Type, Authorization`, `Access-Control-Allow-Credentials: true`.
-- **Префлайт**: запрос `OPTIONS` обрабатывается как `200` без прохождения к обработчикам маршрутов.
-- **Размер тела**: ограничен **`MAX_REQUEST_BODY_SIZE`** (по умолчанию 1 МБ); при превышении срабатывает стандартная ошибка от ограничителя тела запроса.
-- **Идентификация запроса**: в ответ добавляется заголовок **`X-Request-ID`**; если клиент передал свой `X-Request-ID` (до 64 символов `[A-Za-z0-9._-]`), он сохраняется.
-- **Аутентификация REST**: короткоживущий access JWT и opaque **refresh_token** выдаются при регистрации и логине; `/api/register` и `/api/login` заголовок `Authorization` не требуют. Эндпоинт `/api/refresh` принимает refresh-токен (в JSON или cookie), не access JWT.
+```json
+{
+  "status": "error",
+  "code": "password_too_short",
+  "message": "password must be at least 8 characters long",
+  "params": { "min": 8 }
+}
+```
 
----
+- `code` never changes; clients choose the text for the user by it. All codes are in `internal/apperr/codes.go`.
+- `message` is an explanation for developers and may change.
+- `params` are values for the text; not every error has them.
 
-## REST API
-
-### `GET /live`, `GET /ready`, `GET /health`
-
-| | |
-|---|---|
-| **`/live`** | `200`, текст `ok`, пока сервер работает. БД не проверяется. |
-| **`/ready`** | `200`, текст `ok`, если БД отвечает; иначе (или дольше 2 секунд) `503`, текст `unhealthy: database connection failed`. |
-| **`/health`** | Прежнее имя `/ready`. |
-
-Как их использовать, а также метрики и трассировка — в [DEPLOYMENT.md](DEPLOYMENT.md).
-
----|---|
-| **Назначение** | Проверка живости сервиса и соединения с БД. |
-| **Успех** | `200`, тело: текст `ok`. |
-| **Ошибка** | `503`, текст: `unhealthy: database connection failed`, если проверка БД не прошла. |
-
----
+## Accounts and sessions
 
 ### `POST /api/register`
 
-| | |
-|---|---|
-| **Rate limit** | 5 запросов в минуту с одного IP (по `RemoteAddr`, а при `TRUST_PROXY=true` — по адресу в `X-Forwarded-For`, который добавил доверенный прокси). При превышении: `429`, текст `Rate limit exceeded. Please try again later.` |
-| **Content-Type** | `application/json` |
+| Field | Required | Description |
+|-------|----------|-------------|
+| `username` | yes | 3–20 characters `[a-zA-Z0-9_-]` |
+| `password` | yes | 8–72 characters |
+| `email` | no | The web client does not ask for it |
+| `use_cookie` | no | `true` puts the refresh token in a [cookie](#refresh-token-in-a-cookie) |
 
-**Тело запроса:**
-
-| Поле | Тип | Обязательно | Описание |
-|------|-----|-------------|----------|
-| `username` | string | да | 3–20 символов, только `[a-zA-Z0-9_-]` |
-| `password` | string | да | 8–72 символа |
-| `email` | string | нет | опционально; клиент его не запрашивает |
-| `use_cookie` | boolean | нет | `true` — refresh-токен придёт в cookie, а не в теле (см. ниже) |
-
-**Успех (`201`):**
+Answer `201`:
 
 ```json
 {
   "status": "ok",
   "data": {
-    "token": "<access JWT>",
-    "refresh_token": "<opaque refresh>",
+    "token": "<access token>",
+    "refresh_token": "<refresh token>",
     "user_id": "<UUID>",
-    "username": "..."
+    "username": "alice"
   }
 }
 ```
 
-Кроме `ENV=production`, в `data` есть и `"test_environment": true`: клиент показывает в меню игрока состояние подключения.
+Outside production `data` also has `"test_environment": true`, and the web client shows the connection status in the player menu.
 
-**Ошибки:**
-
-- `405` — не POST.
-- `400` — невалидный JSON или неверные данные, `code` называет причину: `username_taken`, `password_too_short` и т. д.
-- `500` — ошибка сервера: не удалось создать пользователя или сессию.
-
----
+Errors: `400` with a code such as `username_taken` or `password_too_short`.
 
 ### `POST /api/login`
 
-| | |
-|---|---|
-| **Rate limit** | Как у `/api/register` (5 запросов в минуту с IP). |
-| **Content-Type** | `application/json` |
+Takes `username`, `password` and optional `use_cookie`; answers `200` with the same `data`. Wrong credentials: `401`, `invalid_credentials`.
 
-**Тело запроса:**
-
-| Поле | Тип | Обязательно |
-|------|-----|-------------|
-| `username` | string | да |
-| `password` | string | да |
-| `use_cookie` | boolean | нет |
-
-**Успех (`200`):** тот же формат `data`, что при регистрации (`token`, `refresh_token`, `user_id`, `username`).
-
-**Ошибки:**
-
-- `405`, `400` — как у регистрации.
-- `401` — `code`: `invalid_credentials`.
-- `500` — ошибка сервера.
-
----
+A login ends the previous session of the account: its tokens stop working, and its WebSocket is closed with the code 4003.
 
 ### `POST /api/refresh`
 
-| | |
-|---|---|
-| **Назначение** | Обмен действующего **refresh_token** на новую пару access JWT + refresh (ротация refresh в БД). |
-| **Rate limit** | 60 запросов в минуту с одного IP. |
-| **Content-Type** | `application/json` |
+Exchanges a refresh token for a new pair; `data` is the same as after a login.
 
-**Тело запроса:**
+| Field | Description |
+|-------|-------------|
+| `refresh_token` | Required if the token is not in the cookie |
+| `use_cookie` | `true` moves the token from the body to the cookie |
 
-| Поле | Тип | Обязательно |
-|------|-----|-------------|
-| `refresh_token` | string | если токен не в cookie |
-| `use_cookie` | boolean | нет; `true` переносит токен из тела в cookie |
+The replaced token works for one more minute. If the answer was lost, repeat the request with the same token.
 
-**Успех (`200`):** в `data` — `token` (access JWT), `refresh_token`, `user_id`, `username` (как при логине).
-
-**Ошибки:**
-
-- `405` — не POST.
-- `400` — неверный JSON или нет токена ни в теле, ни в cookie.
-- `415` — запрос с cookie без `Content-Type: application/json`.
-- `401` — невалидный или истёкший refresh.
-- `500` — сбой загрузки пользователя или сессии, ошибка выдачи access.
-
-**Повтор запроса:** заменённый токен действует ещё минуту после первого обмена. Если ответ не дошёл, повторите запрос с тем же токеном: придёт новая пара.
-
----
-
-**Refresh-токен в cookie (для браузера):** при `use_cookie: true` поля `refresh_token` в ответе нет, токен лежит в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api`). Дальше `/api/refresh` вызывается с телом `{}` и `credentials: "include"`, новый токен снова приходит в cookie. Если клиент и API на разных сайтах, задайте `COOKIE_SAMESITE=none` и `HTTPS_ONLY=true` и добавьте адрес клиента в `ALLOWED_ORIGINS`, а клиент соберите с `VITE_API_ORIGIN` и `VITE_WS_ORIGIN`. Cookie тогда получает и атрибут `Partitioned`: без него браузеры с запретом сторонних cookie её не сохранят. Другой вариант — передавать токен в теле.
-
----
+Errors: `400` — no token, `401` — the token is unknown or expired, `415` — a request with the cookie is not `application/json`.
 
 ### `POST /api/logout`
 
-Завершает сессию, которой принадлежит refresh-токен (из тела, как у `/api/refresh`, или из cookie), и удаляет cookie. Вместе с ним перестают действовать все refresh-токены и access JWT этой сессии, а её открытые WebSocket закрываются с кодом 4003 при следующем сообщении или проверке связи. Ответ `200` приходит и тогда, когда токена нет или он уже недействителен: тогда access JWT действует до конца своего срока. Лимит общий с `/api/refresh`.
+Takes the refresh token the same way as `/api/refresh`, ends its session and removes the cookie. All tokens of the session stop working. An open WebSocket is closed with the code 4003 at the next message or ping.
 
----
+The answer is `200` even without a valid token. Then the access token works until it expires.
 
 ### `POST /api/ws-ticket`
 
-Выдаёт одноразовый тикет для подключения к WebSocket из браузера. Нужен заголовок `Authorization: Bearer <access JWT>`, тело не требуется. Лимит: 60 запросов в минуту с IP.
+Returns `{"ticket": "..."}` in `data`. The ticket works once and for 30 seconds. No body is needed.
 
-**Успех (`200`):** `{"status":"ok","data":{"ticket":"..."}}`. Тикет действует 30 секунд и только один раз.
+### Access token
 
-**Ошибки:** `401` — access JWT недействителен, `405` — не POST.
+A JWT signed with HS256 that lives for 15 minutes (`ACCESS_TOKEN_TTL`). Its claims are `user_id`, `username` and `auth_sid`, the number of the session: when the session ends, the token is refused before it expires. `user_id` is also the id of the player in games.
 
----
+To change the key without signing players out, move the old one to `JWT_SECRET_PREVIOUS`. The `kid` header tells which key has signed the token.
+
+### Refresh token in a cookie
+
+With `use_cookie: true` the answer has no `refresh_token`. The token is in the cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/api`), where scripts of the page cannot read it. Then call `/api/refresh` with the body `{}` and `credentials: "include"`.
+
+If the client and the API are on **different sites**, set `COOKIE_SAMESITE=none`, `HTTPS_ONLY=true` and `ALLOWED_ORIGINS`. The cookie also becomes `Partitioned`, so browsers that block third-party cookies accept it. Or keep the token in the body.
+
+## Games and players
 
 ### `GET /api/games`
 
-Сыгранные партии игрока, сначала последние, по 20 штук. Нужен заголовок `Authorization: Bearer <access JWT>`. Лимит: 60 запросов в минуту с IP.
-
-**Параметр `before`** (необязательный): `game_id` последней полученной партии, чтобы получить следующие 20.
-
-**Успех (`200`):**
+The finished games of the player, the latest first, 20 at a time. For the next page pass the last `game_id` as `?before=`.
 
 ```json
 {
@@ -190,17 +139,15 @@
 }
 ```
 
-`outcome` — `won`, `lost` или `draw` с точки зрения игрока. `finish_reason` — как в `game_state`. Поля `opponent` нет, если аккаунта соперника больше нет.
+- `outcome`: `won`, `lost` or `draw` for this player.
+- `finish_reason`: as in [`game_state`](websocket_messages.md#game_state).
+- `opponent` is absent if that account no longer exists.
 
-**Ошибки:** `400` — неверный `before`, `401` — access JWT недействителен, `405` — не GET, `429` — превышен лимит.
-
----
+An invalid `before` gets `400`.
 
 ### `GET /api/leaderboard`
 
-20 игроков с самым высоким рейтингом. Нужен заголовок `Authorization: Bearer <access JWT>`. Лимит: 60 запросов в минуту с IP.
-
-**Успех (`200`):**
+The 20 players with the highest rating among those with at least one win or loss.
 
 ```json
 {
@@ -214,330 +161,17 @@
 }
 ```
 
-- В таблицу попадают игроки, у которых есть хотя бы одна победа или поражение.
-- При равном рейтинге место одинаковое, а первым идёт тот, у кого больше побед.
-- `me: true` отмечает самого игрока. Если он не вошёл в первые 20, его строка добавляется последней.
+- Players with the same rating share a place; the one with more wins is listed first.
+- `me: true` marks the player who asks. If they are not among the first 20, their row is added at the end.
 
-**Ошибки:** `401` — access JWT недействителен, `405` — не GET, `429` — превышен лимит.
+## Service endpoints
 
----
+### `GET /live`, `GET /ready`
+
+`/live` answers `200` while the process works. `/ready` also checks the database and answers `503` if it does not respond within 2 seconds. `/health` is the old name of `/ready`. How to use them: [DEPLOYMENT.md](DEPLOYMENT.md#health-checks).
 
 ### `POST /api/client-errors`
 
-| | |
-|---|---|
-| **Назначение** | Веб-клиент сообщает о своей непредвиденной ошибке. Она попадает в лог сервера и в метрику `cardsgo_client_errors_total`. |
-| **Rate limit** | 10 запросов в минуту с одного IP. |
-| **Content-Type** | `application/json`, до 16 КБ |
+The web client reports its unexpected errors here, without signing in. They go to the server log and the metric `cardsgo_client_errors_total`.
 
-**Тело запроса:** `message` (обязательно), `category` (`game_logic`, `rendering` или `unknown`), `stack`, `browser`. **Успех:** `204` без тела.
-
-Какие данные отправляются и чего в них нет — в [SECURITY_FIXES.md](SECURITY_FIXES.md). При `CLIENT_ERROR_REPORTS=false` адрес отвечает `404`, и клиент перестаёт отправлять отчёты.
-
----
-
-### Формат JSON-ответов
-
-Успех: `{"status": "ok", "data": { }}`. Ошибка:
-
-```json
-{
-  "status": "error",
-  "code": "password_too_short",
-  "message": "password must be at least 8 characters long",
-  "params": { "min": 8 }
-}
-```
-
-- **`code`** — постоянный код ошибки, по нему клиент выбирает текст на языке пользователя. Все коды: `internal/apperr/codes.go`.
-- **`message`** — пояснение на английском для разработчиков. Текст может измениться, не проверяйте его в коде.
-- **`params`** — значения для подстановки в текст; есть не у всех ошибок.
-
-Так же отвечает и лимит запросов: `429`, `code`: `rate_limited`.
-
-**Access JWT:**
-
-- Алгоритм: **HS256**, в заголовке токена поле **`kid`** (`current` / `previous` при ротации секрета).
-- Срок жизни по умолчанию: **15 минут** (`ACCESS_TOKEN_TTL` в секундах).
-- Claims: `user_id`, `username`, **`auth_sid`** (должен совпадать с `users.auth_session_id` — иначе токен отклоняется, например после нового логина с тем же аккаунтом), стандартные `exp`, `iat`, `nbf`.
-- Секрет: **`JWT_SECRET`** (в production обязателен, длина не менее 32 символов). Опционально **`JWT_SECRET_PREVIOUS`** — предыдущий ключ той же длины для поэтапной ротации (проверка по `kid` и запасной ветке в валидаторе).
-- **Refresh:** opaque строка в ответах register/login/refresh; время жизни по умолчанию **7 суток** (`REFRESH_TOKEN_TTL` в секундах), хранение и ротация в БД.
-
-**Связь с игрой:** идентификатор игрока в лобби и в партии совпадает с **`user_id`** из access JWT (подключение к WebSocket и записи в БД идут по этому id).
-
----
-
-## WebSocket: `GET /ws`
-
-### Установка соединения
-
-- **URL:** `ws://<хост>:<порт>/ws` или `wss://...` за TLS-прокси.
-- **Аутентификация (обязательна):** одним из способов:
-  - заголовок `Authorization: Bearer <access JWT>` — для клиентов, которые умеют его задавать;
-  - одноразовый тикет `?ticket=<тикет>` из `POST /api/ws-ticket` — для браузера.
-  - JWT в адресе (`?token=`) не принимается: адреса попадают в логи.
-- **Origin:** если заголовок `Origin` **не пустой**, его значение должно быть в списке **`ALLOWED_ORIGINS`**. Пустой `Origin` разрешён (удобно для нативных клиентов).
-- **До апгрейда:** при ошибке аутентификации — **HTTP 401**, тело — текст ошибки.
-
-### Транспорт и ограничения
-
-- Кадры: **текстовые** (`TextMessage`), полезная нагрузка — **JSON** в UTF-8.
-- **Максимальный размер одного входящего сообщения:** **`WS_MAX_MESSAGE_SIZE`** (по умолчанию **512 байт**). Более длинное сообщение закрывает соединение с кодом 1009; у сжатого учитывается размер после распаковки.
-- **Сжатие:** сервер поддерживает `permessage-deflate` и сжимает исходящие сообщения от 512 байт, если его запросил клиент (браузеры делают это сами). Отключается через **`WS_COMPRESSION=false`**.
-- **Лимит частоты сообщений** (на соединение): token bucket **`WS_MAX_MESSAGES_PER_SEC`** (по умолчанию **20**/с) и **`WS_MESSAGE_BURST`** (по умолчанию **40**). Значение **0** для `WS_MAX_MESSAGES_PER_SEC` отключает лимит.
-- **Что считается одним IP:** для IPv6 все лимиты, включая REST, считаются на подсеть `/64`.
-- **Лимит одновременных WebSocket с одного IP:** **`WS_MAX_CONN_PER_IP`** (по умолчанию **50**; **0** — без лимита). IP берётся из `RemoteAddr` или из **`X-Forwarded-For`** по правилу **`TRUST_PROXY`**.
-- Сервер периодически шлёт **WebSocket Ping**; клиент должен отвечать **Pong** (стандартное поведение клиентских библиотек).
-- **Истечение access JWT:** соединение закрывается с **кодом 4001**. Перед закрытием возможно сообщение `type: "error"` про истекшую сессию; клиент может получить новый access через **`POST /api/refresh`**, не открывая WS со старым JWT.
-- **Превышение лимита сообщений:** при многократном нарушении token bucket соединение закрывается с **кодом 4002** (`Rate limited`); до этого возможны сообщения `type: "error"` о снижении частоты.
-- **Медленный клиент:** если не прочитано больше 64 сообщений, сервер разрывает соединение без кода закрытия. После переподключения клиент получает текущее состояние.
-- **Внутренняя ошибка сервера:** соединение закрывается с **кодом 1011**, остальные игроки продолжают играть. После переподключения клиент получает последнее сохранённое состояние.
-- **Остановка сервера:** соединение закрывается с **кодом 1012**, начатый ход сохраняется. Клиенту нужно переподключиться (в браузере — с новым тикетом); новые соединения во время остановки получают HTTP 503.
-
-- **Новый вход с тем же аккаунтом (другой `auth_session_id`):** если открыто новое соединение с токеном после **нового логина** (инкремент `auth_session_id`), старое WebSocket закрывается с **кодом 4003** и текстом о завершении сессии. То же происходит после **`POST /api/logout`**. Старый access JWT с прежним `auth_sid` недействителен; refresh, выданный до этого логина, отозван при логине — нужна новая пара токенов с нового клиента.
-- **Слишком много WebSocket с одного IP:** до апгрейда — **HTTP 429**; в теле ответа — краткое сообщение об ограничении (в текущей реализации на английском).
-
----
-
-## Взаимодействие через WebSocket
-
-### Модель обмена
-
-1. Клиент открывает одно долгоживущее соединение на `/ws` с тикетом или валидным JWT.
-2. Сервер **сам** может прислать события (`new_game`, `lobby_update`, `game_state`, `turn_missed`, `error`, `user_info`, `active_game`) без предшествующего запроса на каждое из них (push).
-3. Клиент шлёт **команды** JSON-объектами с обязательным полем **`type`**.
-4. Ответы на команды не всегда симметричны «один запрос — одно сообщение»: часть действий приводит к рассылке `game_state` нескольким игрокам или к обновлению лобби у всех, кто в нём находится.
-
-### Типичные сценарии (последовательность сообщений)
-
-#### Сценарий A: первый вход, поиск игры
-
-1. Клиент: `POST /api/login` или `POST /api/register` → `token`, `user_id`.
-2. Клиент: `POST /api/ws-ticket` → `ticket`, затем WebSocket `/ws?ticket=...`.
-3. Если **нет** активной незавершённой партии:
-   - сервер добавляет игрока в лобби **неготовым**;
-   - игрокам в лобби уходит **`lobby_update`** с числом игроков (изменения за 150 мс объединяются в одно сообщение; если числа не изменились, его получает только вошедший);
-   - чтобы начать поиск соперника, клиент шлёт `{ "type": "set_ready", "ready": true }`;
-   - сервер подбирает пары по рейтингу каждые 2 секунды и при изменениях в лобби: допустимая разница начинается с 50 и растёт на 50 каждые 10 секунд ожидания, а через минуту подойдёт любой соперник, сначала ближайший по рейтингу.
-4. Если игра стартовала:
-   - каждому участнику: **`new_game`** с `game_id`;
-   - затем **`game_state`** (полное состояние, своё поле `hand` у каждого).
-
-#### Сценарий B: переподключение к активной партии
-
-1. Клиент снова открывает `/ws` с тем же пользователем.
-2. Если есть активная незавершённая игра:
-   - сервер сразу присылает **`game_state`**;
-   - **`new_game`** не отправляется: партия не новая.
-
-#### Сценарий C: явный запрос состояния и активной игры
-
-1. Клиент: `{ "type": "get_active_game" }` → сервер: `{ "type": "active_game", "data": { "game_id": "<id или пустая строка>" } }`.
-2. Клиент: `{ "type": "get_game_state", "game_id": "<id>" }` — сервер рассылает этому клиенту **`game_state`** для указанной игры (с проверками: игра существует, не завершена, и т.д.).
-
-**Важно:** если в `get_game_state` **не передать** `game_id` или передать пустую строку, текущая реализация **не выполняет действий и не отправляет ответ**. Для «текущей партии» сначала используйте `get_active_game`, затем `get_game_state` с полученным id.
-
-#### Сценарий D: лобби вручную
-
-- `{ "type": "set_ready", "ready": true|false }` — начать или остановить поиск соперника; в ответ **`lobby_update`**, остальным в лобби — если числа изменились. Во время активной партии `ready: true` отклоняется. Если поиск не начался из-за сбоя, приходит ошибка с кодом `search_failed`: соперника сервер не ищет, запрос можно повторить.
-- `{ "type": "create_invite" }` — партия с другом: в ответ **`invite`** с кодом для ссылки `/?invite=КОД`. Поиск при этом останавливается. Повторный запрос возвращает тот же код.
-- `{ "type": "accept_invite", "code": "..." }` — принять приглашение. Если создатель в лобби, оба сразу получают **`new_game`**; если нет, придёт **`invite`**, а партия начнётся, когда он вернётся. Ошибки: `invite_not_found` (истекло, отменено или уже сыграно), `invite_taken` (ждёт другой гость), `already_in_game`.
-- `{ "type": "cancel_invite" }` — создатель закрывает приглашение, гость только выходит из него. `set_ready: true` и `leave_lobby` делают то же.
-- Приглашение действует 10 минут и только на одну партию, переживает обрыв связи и перезапуск сервера: при подключении к лобби **`invite`** приходит снова. Такая партия не меняет рейтинг и счёт побед (`games.rated = false`).
-- `{ "type": "offer_rematch" }` — предложить последнему сопернику ещё одну партию или принять его предложение: когда попросили оба, приходит **`new_game`**. Предложить можно в течение 10 минут после партии, пока соперник в лобби и ни один из двоих не сыграл с кем-то ещё; иначе ошибка `rematch_unavailable`. На ответ есть 5 секунд, потом сервер отказывается за соперника: предложивший получает статус `closed`, соперник — `expired`. Партия меняет рейтинг, если его меняла предыдущая.
-- `{ "type": "decline_rematch" }` — отказаться или забрать своё предложение. То же делают `set_ready: true`, приглашение друга, `leave_lobby` и обрыв связи; второй игрок получает **`rematch`** со статусом `closed`.
-- `{ "type": "list_games" }` — какие партии можно посмотреть: в ответ **`games`**, до 20 рейтинговых партий, сначала с самыми сильными игроками. Партии по ссылке личные, их в списке нет.
-- `{ "type": "watch_game", "game_id": "..." }` — смотреть партию: **`watch_state`** приходит сразу и после каждого хода, последнее — с `finished: true`. Ошибки: `game_not_found` (нет такой или партия по ссылке), `game_finished`, `already_in_game` (игрок сам играет).
-- `{ "type": "stop_watching" }` — больше не смотреть. Просмотр также прекращают обрыв связи и начало своей партии; после переподключения `watch_game` нужно отправить снова.
-- `{ "type": "leave_lobby" }` — выход из лобби, обновление флагов в БД, **`lobby_update`** оставшимся в лобби.
-
-#### Сценарий E: ходы в партии
-
-- `{ "type": "play_card", "card": "AS", ... }` — см. поля ниже; при успехе сервер обновляет состояние и рассылает **`game_state`** участникам.
-- `{ "type": "unselect_card", "card": "AS" }` — вернуть в руку карту, выбранную для атаки, пока ход не закончен; затем **`game_state`**.
-- `{ "type": "end_turn" }` — выбранные карты ложатся на стол, а если после защиты ничего не выбрано, это «бито»: ход переходит защитнику.
-- `{ "type": "pickup" }` — защитник забирает карты (допустимые фазы: defend/pickup).
-- `{ "type": "give_up" }` — сдача; финальное состояние и статистика, затем **`game_state`** обоим.
-
-При нарушении правил или состояния игры клиент получает **`error`** с кодом причины, например `{ "type": "error", "code": "card_cannot_beat", "message": "Card 7S cannot beat 8S", "params": { "card": "7S", "attack_card": "8S" } }`.
-
-#### Сценарий F: профиль
-
-- `{ "type": "get_user_info" }` → `{ "type": "user_info", "data": { "user_id", "username", "wins", "losses", "rating" } }`.
-
-### Входящие сообщения (клиент → сервер)
-
-Все сообщения — JSON-объект с полем **`type`** (строка).
-
-| `type` | Поля | Описание |
-|--------|------|----------|
-| `set_ready` | `ready`: boolean **или** строка `"true"` / `"false"` | Начать или остановить поиск соперника. |
-| `play_card` | `card` (обязательно) — карта, которой ходят; `attack_card` — карта атаки, которую нужно побить (**обязательно при защите**); `card_index` и `defending_card` допускаются, но не используются | Выбор карты для атаки или защита, в зависимости от фазы. Атакующий может прислать её и в фазе `defend`: карта сразу ложится на стол (подкидывание). |
-| `unselect_card` | `card` (обязательно) | Вернуть выбранную для атаки карту в руку, до `end_turn`. Время хода при этом не продлевается. |
-| `end_turn` | — | Положить выбранные карты на стол. После защиты без выбранных карт — «бито». |
-| `get_game_state` | опционально `game_id` — непустая строка, `[a-zA-Z0-9_-]+`, длина ≤ 100 | Запросить отправку `game_state` для игры. Без непустого `game_id` обработчик не срабатывает. |
-| `give_up` | — | Сдаться. |
-| `pickup` | — | Забрать карты со стола (защитник). |
-| `create_invite` | — | Создать приглашение для друга. |
-| `accept_invite` | `code` (обязательно) — непустая строка, длина ≤ 64 | Принять приглашение. |
-| `cancel_invite` | — | Отменить своё приглашение или выйти из чужого. |
-| `offer_rematch` | — | Предложить или принять реванш. |
-| `decline_rematch` | — | Отказаться от реванша. |
-| `list_games` | — | Список партий для просмотра. |
-| `watch_game` | `game_id` (обязательно) | Смотреть чужую партию. |
-| `stop_watching` | — | Прекратить просмотр. |
-| `leave_lobby` | — | Покинуть лобби. |
-| `get_user_info` | — | Профиль текущего пользователя. |
-| `get_active_game` | — | Id активной незавершённой игры или пустая строка. |
-
-**Формат карты:** ранг `2`–`9`, `10`, `A`, `J`, `Q`, `K` + масть `S`, `H`, `D`, `C`. Примеры: `AS`, `10H`, `KD`.
-
-**Ошибки разбора/валидации:** ответ **`error`** с кодом `invalid_request`, подробности — в `message`.
-
-### Исходящие сообщения (сервер → клиент)
-
-| `type` | Поля | Описание |
-|--------|------|----------|
-| `new_game` | `game_id` | Назначена / нужно отобразить партию с этим id. |
-| `lobby_update` | `online`, `searching` — целые числа | Сколько игроков подключено, включая тех, кто в партии, и сколько ищут соперника. Приходит только тем, кто в лобби; после партии игрок снова в нём. |
-| `invite` | `code`, `host` — boolean | Игрок ждёт друга. `host: true` — он создал ссылку, `false` — открыл её и ждёт создателя. |
-| `invite_closed` | — | Приглашение отменил создатель, или истекли 10 минут. |
-| `rematch` | `status`, `seconds` | `"offered"` — предложение отправлено, `"received"` — реванш предлагает соперник и ждёт ответа `seconds` секунд, `"closed"` — соперник отказался или больше не может играть, `"expired"` — игрок не принял реванш вовремя. |
-| `game_state` | см. таблицу ниже | Персонализировано: массив `hand` только для получателя. |
-| `games` | `games`: `game_id`, `players` (`username`, `rating`), `deck_size`, `elapsed_time` | Ответ на `list_games`. |
-| `watch_state` | как у `game_state` | Чужая партия. `hand` и `pending_attacks` всегда пустые, а о том, что защитнику нечем бить, не сообщается. Порядок `players` постоянный. |
-| `turn_missed` | `game_id`, `action`, `cards` | Время игрока вышло, и сервер сходил за него. `action`: `"attack"` — сыграны карты `cards`, `"end_round"` — объявлено «бито», `"pickup"` — взяты карты. Приходит только этому игроку, сразу после `game_state` с результатом. Если партия на этом закончилась, не приходит. |
-| `error` | `code`, `message`, опционально `params` | Ошибка или отказ в операции. Поля — как в HTTP-ответах. |
-| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating` | Ответ на `get_user_info`. |
-| `active_game` | `data.game_id` | Ответ на `get_active_game`; может быть пустой строкой, если активной игры нет. |
-
-**Структура `game_state`:**
-
-| Поле | Тип | Описание |
-|------|-----|----------|
-| `type` | string | всегда `"game_state"` |
-| `game_id` | string | Идентификатор партии |
-| `hand` | string[] | Карты на руке **только у этого** клиента |
-| `round` | number | Номер раунда |
-| `current_player` | string | id игрока, чей сейчас ход |
-| `attacker_id` | string | Атакующий |
-| `defender_id` | string | Защищающийся |
-| `phase` | string | `"attack"` \| `"defend"` \| `"pickup"` \| `"finished"`. `"pickup"` (защитнику нечем бить) приходит только защитнику, атакующий видит `"defend"`. `"attack"` при непустом `table_cards` — всё побито, атакующий может подкинуть |
-| `trump_card` | string | Козырь |
-| `deck_size` | number | Размер колоды |
-| `table_cards` | object | Карта атаки → карта защиты (или пусто, если ещё не отбита) |
-| `pending_attacks` | string[] | Карты, выбранные атакующим до `end_turn`. Приходят только ему, защитнику — пустой массив |
-| `pending_attacks_count` | number | Количество выбранных карт, приходит обоим |
-| `players` | array | `{ "id", "username", "hand_size" }` |
-| `finished` | boolean | Партия окончена |
-| `winner` | string | id **проигравшего** (название поля историческое). Пустая строка, пока партия идёт, и при ничьей (`finished: true`) |
-| `finish_reason` | string? | Почему партия окончена: `"cards"` — у кого-то закончились карты, `"give_up"` — проигравший сдался, `"missed_turns"` — проигравший (при ничьей оба) пропустил три хода подряд. Приходит в последнем сообщении партии |
-| `elapsed_time` | number | Секунды с начала партии |
-| `turn_elapsed_time` | number | Секунды текущего хода |
-| `turn_timeout` | number | Сколько секунд даётся на ход (`TURN_TIMEOUT_DURATION`) |
-| `missed_turns` | number | Сколько ходов подряд пропустил получатель сообщения; о пропусках соперника не сообщается |
-| `max_missed_turns` | number | После скольких пропусков подряд партия проиграна |
-| `last_defended_pair` | object? | `{ "attack_card", "defend_card" }` — последняя успешная защита, в том числе завершившая партию |
-
-### Диаграмма: обзор потоков (Mermaid)
-
-```mermaid
-sequenceDiagram
-    participant C as Клиент
-    participant HTTP as HTTP API
-    participant WS as WebSocket /ws
-
-    C->>HTTP: POST /api/login
-    HTTP-->>C: token, user_id
-
-    C->>HTTP: POST /api/ws-ticket (Bearer JWT)
-    HTTP-->>C: ticket
-
-    C->>WS: Connect ?ticket=...
-    WS-->>C: lobby_update (или game_state активной партии)
-
-    alt Лобби
-        C->>WS: set_ready (ready: true)
-        WS-->>C: lobby_update
-        WS-->>C: new_game + game_state
-    end
-
-    alt Игра
-        C->>WS: play_card / end_turn / pickup / give_up
-        WS-->>C: game_state, error
-    end
-
-    C->>WS: get_active_game
-    WS-->>C: active_game
-```
-
----
-
-## Рекомендуемый поток интеграции
-
-1. Выполнить `POST /api/register` или `POST /api/login`, сохранить `token`, `refresh_token` и `user_id`. До истечения access JWT при необходимости вызывать `POST /api/refresh` с телом `{"refresh_token":"..."}`.
-2. Открыть WebSocket на `/ws` с access JWT в заголовке или с тикетом.
-3. Обрабатывать push-события: `lobby_update`, `new_game`, `game_state`, `error`.
-4. Для поиска соперника отправить `set_ready` с `ready: true`. Отправлять игровые команды в зависимости от `phase` в последнем `game_state`.
-5. Для синхронизации после сбоев: `get_active_game`, затем при необходимости `get_game_state` с **непустым** `game_id`.
-
----
-
-## Переменные окружения
-
-| Переменная | По умолчанию | Влияние на API |
-|------------|--------------|----------------|
-| `HTTP_ADDR` | `0.0.0.0:8080` | Адрес прослушивания |
-| `DATABASE_URL` | локальный Postgres | БД |
-| `LOG_LEVEL` | `info` | Уровень логов: `debug`, `info`, `warn`, `error` |
-| `METRICS_ADDR` | выкл. | Отдельный адрес для `/metrics` (Prometheus), не должен быть публичным |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | выкл. | Коллектор OpenTelemetry для трассировки; действуют и другие стандартные переменные `OTEL_*` |
-| `ALLOWED_ORIGINS` | localhost:8080, 127.0.0.1:8080 | CORS и Origin для WS |
-| `ENV` / `ENVIRONMENT` | — | Значение `production` требует заданный **`JWT_SECRET`** и шифрованное соединение с удалённой БД |
-| `JWT_SECRET` | случайный при каждом запуске | Подпись access JWT (≥ 32 символов); в production обязателен |
-| `JWT_SECRET_PREVIOUS` | — | Предыдущий HMAC-секрет для ротации (≥ 32 символов, если задан) |
-| `ACCESS_TOKEN_TTL` | 900 (секунд) | Срок жизни access JWT |
-| `REFRESH_TOKEN_TTL` | 604800 (секунд) | Срок жизни refresh (7 дней) |
-| `TRUST_PROXY` | выкл. | Число доверенных прокси перед сервером (`true`/`yes` = 1). IP для лимитов берётся из `X-Forwarded-For`: столько записей с конца, сколько прокси. Каждый прокси должен дописывать адрес в заголовок |
-| `HTTPS_ONLY` | выкл. | `true` — сайт доступен только по HTTPS: включает HSTS и `Secure` у cookie |
-| `COOKIE_SAMESITE` | `strict` | `SameSite` у refresh-cookie: `strict`, `lax` или `none` (клиент на другом сайте; нужен `HTTPS_ONLY=true`) |
-| `DB_ALLOW_PLAINTEXT` | выкл. | `true` — разрешить в production `sslmode=disable` для удалённой БД (только в доверенной сети) |
-| `MAX_REQUEST_BODY_SIZE` | 1 МБ | Лимит тела HTTP |
-| `DB_QUERY_TIMEOUT` | 10 с | Таймаут запросов к БД |
-| `DB_MAX_OPEN_CONNS` | 25 | Максимум соединений с БД. Ещё одно, вне этого числа, слушает изменения сессий |
-| `DB_MAX_IDLE_CONNS` | как `DB_MAX_OPEN_CONNS` | Сколько свободных соединений не закрывать сразу. Простаивающие 5 минут закрываются в любом случае |
-| `DB_CONN_MAX_LIFETIME` | 1800 (секунд) | Возраст, после которого соединение с БД заменяется (**0** — никогда) |
-| `WS_WRITE_WAIT` | 10 с | Дедлайн записи одного сообщения в сокет. Других игроков ожидание не задерживает |
-| `WS_PONG_WAIT` | 60 с | Таймаут ожидания активности чтения |
-| `WS_MAX_MESSAGE_SIZE` | 512 | Макс. размер входящего JSON по WS (байты) |
-| `WS_MAX_MESSAGES_PER_SEC` | 20 | Лимит входящих WS-сообщений/с на соединение (**0** — выкл.) |
-| `WS_MESSAGE_BURST` | 40 | Burst для token bucket WS |
-| `WS_COMPRESSION` | вкл. | `false` отключает сжатие исходящих сообщений |
-| `CLIENT_ERROR_REPORTS` | вкл. | `false` — не принимать отчёты об ошибках веб-клиента |
-| `WS_MAX_CONN_PER_IP` | 50 | Макс. одновременных WS с одного IP (**0** — без лимита) |
-| `TURN_TIMEOUT_DURATION` | 30 с | Таймаут хода в игре |
-
-Подробности загрузки конфигурации: `internal/util/config.go`.
-
----
-
-## Файлы исходников для справки
-
-| Область | Пакет / файл |
-|---------|----------------|
-| Маршруты HTTP | `cmd/server/main.go` |
-| Коды ошибок | `internal/apperr/codes.go`, тексты — `web/src/locales` |
-| Ошибки веб-клиента | `internal/clienterrors`, `web/src/js/errorReport.ts` |
-| Проверки состояния | `cmd/server/health.go` |
-| Метрики и трассировка | `internal/telemetry` |
-| Регистрация / логин / refresh / выход | `internal/auth/handlers.go` |
-| JWT, refresh, сессия | `internal/auth/jwt.go`, `internal/auth/refresh.go`, `internal/auth/session.go`, `internal/auth/session_listener.go` |
-| История партий | `internal/history`, `internal/db/history.go`, `web/src/js/history.ts` |
-| Таблица лидеров | `internal/leaderboard`, `internal/db/leaderboard.go`, `web/src/js/leaderboard.ts` |
-| Тикеты для WebSocket | `internal/ws/ticket.go` |
-| WebSocket, маршрутизация сообщений | `internal/ws/connection.go`, `internal/ws/router.go` |
-| Валидация WS-сообщений | `internal/message/message.go` |
-| Формат `game_state` | `internal/play/state_message.go` |
-| Лобби и старт игры | `internal/lobby/service.go`, `internal/lobby/lobby.go` |
-| CORS, rate limit, размер тела | `internal/util/middleware.go` |
-| Формат карт и id игры | `internal/util/validation.go` |
+The body is up to 16 KB: `message` (required), `category` (`game_logic`, `rendering` or `unknown`), `stack`, `browser`. The answer is `204`. With `CLIENT_ERROR_REPORTS=false` it is `404`, and the client stops sending reports. What the reports contain: [SECURITY_FIXES.md](SECURITY_FIXES.md#client-error-reports).
