@@ -16,6 +16,7 @@ function receive(tableCards: Record<string, string>, extra: Partial<ServerGameSt
 describe("beaten cards", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubGlobal("localStorage", { getItem: () => null });
     vi.stubGlobal("document", { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] });
     resetState();
     setState({ playerId: "me" });

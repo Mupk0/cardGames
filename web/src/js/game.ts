@@ -9,6 +9,7 @@ import { applyGameState } from "./gameMessage";
 import { hideBeatenCards, timeBeatenCards } from "./gameUi/beatenCards";
 import { chooseAttackCard, focusHand } from "./gameUi/cardKeyboard";
 import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
+import { reportNews } from "./gameUi/moveNews";
 import { attackContext, attackProblem, getPlayerTurnFlags } from "./gameUi/playerTurn";
 import { refreshHistory } from "./history";
 import { refreshLeaderboard } from "./leaderboard";
@@ -30,12 +31,14 @@ export function listUndefendedAttackCards(
 }
 
 const updateGameStateInternal = (data: ServerGameStatePayload) => {
+    const before = state.gameState;
     batch(() => {
         if (data.game_id && !data.finished) dismissGameResult(); // of the previous game
         setState({ gameState: applyGameState(state.gameState, data, Date.now()) });
         if (state.gameState.open) setState({ isSearchingForGame: false, lobby: null });
         timeBeatenCards();
     });
+    reportNews(before, state.gameState, state.playerId);
 
     if (!data.finished) {
         if (state.gameState.open) startGameTimer();

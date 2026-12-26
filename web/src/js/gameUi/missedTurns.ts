@@ -1,9 +1,11 @@
 // A player who runs out of time is told what the game has done for them, and how close the defeat is.
 
 import { t } from "../../i18n/i18n";
+import { speak } from "../accessibility";
 import { formatCardValue, getSuitSymbol, parseCard, TEXT_STYLE } from "../cards";
 import { showWarning } from "../notifications";
 import { state } from "../state";
+import { cardLabel } from "./cardKeyboard";
 
 /** Long enough to be read by a player who has just looked back at the game */
 const DURATION_MS = 8000;
@@ -19,15 +21,16 @@ export function missedTurnsText(missed: number, max: number): string {
   return missed >= max - 1 ? t("game.missed.last") : t("game.missed.count", { n: missed, max });
 }
 
+function shortName(card: string): string {
+  const { value, suit } = parseCard(card);
+  return formatCardValue(value) + getSuitSymbol(suit) + TEXT_STYLE;
+}
+
 /** What the server has done instead of the player. */
-export function missedMoveText({ action, cards = [] }: TurnMissedMessage): string {
+export function missedMoveText({ action, cards = [] }: TurnMissedMessage, cardName = shortName): string {
   switch (action) {
     case "attack": {
-      const names = cards.map((card) => {
-        const { value, suit } = parseCard(card);
-        return formatCardValue(value) + getSuitSymbol(suit) + TEXT_STYLE;
-      });
-      return t("game.missed.attack", { cards: names.join(", ") });
+      return t("game.missed.attack", { cards: cards.map((card) => cardName(card)).join(", ") });
     }
     case "pickup":
       return t("game.missed.pickup");
@@ -40,6 +43,8 @@ export function missedMoveText({ action, cards = [] }: TurnMissedMessage): strin
 
 /** The message follows the game_state with the number of missed turns. */
 export function handleTurnMissed(message: TurnMissedMessage): void {
-  const { missedTurns, maxMissedTurns } = state.gameState;
-  showWarning(`${missedMoveText(message)} ${missedTurnsText(missedTurns, maxMissedTurns)}`.trim(), DURATION_MS);
+  const { missedTurns, maxMissedTurns, trumpSuit } = state.gameState;
+  const warning = missedTurnsText(missedTurns, maxMissedTurns);
+  showWarning(`${missedMoveText(message)} ${warning}`.trim(), DURATION_MS);
+  speak(`${missedMoveText(message, (card) => cardLabel(card, trumpSuit))} ${warning}`);
 }

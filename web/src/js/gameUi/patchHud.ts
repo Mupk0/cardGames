@@ -102,6 +102,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
       const suitColor = getSuitColor(slice.trumpSuit);
       trumpSuitEl.textContent = suitSymbol;
       trumpSuitEl.className = `info-value trump-suit trump-suit--${suitColor}`;
+      trumpSuitEl.setAttribute("data-suit", slice.trumpSuit);
       trumpSuitEl.setAttribute("role", "img");
       trumpSuitEl.setAttribute("aria-label", t(`card.suit.${slice.trumpSuit}`));
     } else {

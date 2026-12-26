@@ -2,6 +2,7 @@
 // Handles UI state updates and DOM manipulation
 
 import { t } from "../i18n/i18n";
+import { announce } from "./accessibility";
 import { setText, setVisible } from "./dom";
 import { state } from "./state";
 import { initials } from "./timers";
@@ -27,7 +28,7 @@ export function revealPassword(button: HTMLElement, reveal: boolean): void {
 
 /** The header for a player or for a visitor. `changed` is false for the first call, when the page opens. */
 export function showPlayer(playerId: string, username: string, changed: boolean): void {
-    for (const id of ["connectionStatus", "userInfo", "turnSoundBtn", "logSection"]) setVisible(id, !!playerId);
+    for (const id of ["userInfo", "turnSoundBtn", "logSection"]) setVisible(id, !!playerId);
     showAuthForm("login"); // also hides a password that was shown
     if (changed) clearAuthForms();
     setText("currentUsername", username);
@@ -44,6 +45,9 @@ function clearAuthForms(): void {
     clearValidationErrors();
 }
 
+let wasConnected = false;
+
+/** The dot in the player's menu. The header offers to reconnect when the connection is lost. */
 export function syncConnectionBadge(): void {
     const statusEl = document.getElementById("connectionStatus");
     if (!statusEl) return;
@@ -51,8 +55,13 @@ export function syncConnectionBadge(): void {
     const text = !connected
         ? t("connection.statusDisconnected")
         : t(isSearchingForGame ? "connection.statusSearching" : "connection.statusConnected");
-    if (statusEl.textContent !== text) statusEl.textContent = text; // or a screen reader would repeat it
+    setText("connectionStatus", text);
+    statusEl.title = text;
     statusEl.classList.toggle("ready", connected);
+    statusEl.classList.toggle("searching", connected && isSearchingForGame);
+    document.querySelector(".app-header")?.classList.toggle("app-header--offline", !connected && !!state.playerId);
+    if (wasConnected !== connected && state.playerId) announce(text); // the menu is usually closed
+    wasConnected = connected;
     statusEl.classList.toggle("waiting", !connected);
 }
 

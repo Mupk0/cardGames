@@ -19,6 +19,7 @@ function createDeck(trumpCard: string | null, trumpSuit: string | null, deckSize
     if (trumpSuit) {
       const suit = document.createElement("div");
       suit.className = `deck-suit deck-suit--${getSuitColor(trumpSuit)}`;
+      suit.dataset.suit = trumpSuit;
       suit.innerHTML = suitIcon(trumpSuit);
       suit.title = t("game.trumpDealtTitle");
       suit.setAttribute("role", "img");

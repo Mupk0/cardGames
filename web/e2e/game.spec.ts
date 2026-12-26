@@ -283,7 +283,16 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   const inLobby = winner.locator("#acceptRematchBtn");
   await expect(inLobby).toBeVisible();
   expect(await inLobby.evaluate((e) => parseFloat(getComputedStyle(e).backgroundSize))).toBeLessThan(70);
+  // On a small phone on its side the button is below the text
+  await winner.setViewportSize({ width: 568, height: 270 });
+  const top = (selector: string) => winner.locator(selector).evaluate((e) => e.getBoundingClientRect().top);
+  const below = async () => (await top("#acceptRematchBtn")) - (await top("#rematchNotice strong"));
+  await expect.poll(below).toBeGreaterThan(10);
   await expect(winner.locator("#rematchNotice")).toBeHidden({ timeout: 6000 });
+  // There the result takes the whole height
+  await loser.setViewportSize({ width: 568, height: 270 });
+  const height = () => loser.locator("#gameResult").evaluate((e) => e.getBoundingClientRect().height);
+  await expect.poll(height).toBe(270);
   await expect(loser.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
 
   // The rest is in the menu
@@ -711,6 +720,8 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await fits("lobby");
   await page.locator("#userInfo summary").click();
   await fits("menu");
+  await page.setViewportSize({ width: 568, height: 270 });
+  await expect(page.locator("#logoutBtn")).toBeInViewport({ ratio: 1 });
   await page.locator("#userInfo summary").click();
   const search = page.locator("#searchBtn");
   await search.click();
@@ -1124,6 +1135,54 @@ test("the sign-in screen: the cards stay clear of the form, and the password can
   await page.locator("#openLoginBtn").click();
   await expect(page.locator("#loginForm")).toBeVisible();
   await expect(password).toHaveAttribute("type", "password"); // hidden again
+});
+
+test("moves are read aloud and the suits get their own colours if the player wants it", async ({ browser }) => {
+  const page = await openClient(browser);
+  await page.addInitScript(() => {
+    const spoken: string[] = [];
+    Object.assign(window, { spoken });
+    Object.defineProperty(window, "speechSynthesis", {
+      value: { speak: (u: SpeechSynthesisUtterance) => u.text && spoken.push(u.text), cancel() {} },
+    });
+  });
+  const spoken = () => page.evaluate(() => (window as unknown as { spoken: string[] }).spoken);
+  await register(page);
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+    ws.onMessage(() => {});
+  });
+  await page.reload();
+  await expect.poll(() => !!socket).toBe(true);
+  const send = (table: Record<string, string>, current: string) =>
+    socket?.send(
+      JSON.stringify({
+        type: "game_state", game_id: "g1", finished: false, hand: ["9D", "QC"], round: 0, deck_size: 10,
+        current_player: current, attacker_id: "other", defender_id: me, phase: current === me ? "defend" : "attack",
+        trump_card: "6S", table_cards: table, pending_attacks: [], pending_attacks_count: 0, winner: "",
+        elapsed_time: 1, turn_elapsed_time: 0,
+        players: [{ id: me, username: "me", hand_size: 2 }, { id: "other", username: "other", hand_size: 6 }],
+      })
+    );
+  send({}, "other");
+  await expect(page.locator("#announcer")).toHaveText("Trump Suit: spades");
+
+  const colour = (card: string) => page.locator(`#hand [data-card="${card}"]`).evaluate((e) => getComputedStyle(e).color);
+  expect([await colour("9D"), await colour("QC")]).toEqual(["rgb(200, 36, 47)", "rgb(28, 36, 48)"]);
+  await page.locator("#userInfo summary").click();
+  await page.locator("#fourColorsBtn").click();
+  await page.locator("#speechBtn").click();
+  await expect(page.locator("#speechBtn")).toHaveAttribute("aria-pressed", "true");
+  expect([await colour("9D"), await colour("QC")]).toEqual(["rgb(31, 95, 196)", "rgb(27, 122, 61)"]);
+
+  send({ "7D": "" }, me);
+  await expect(page.locator("#announcer")).toHaveText("Your opponent plays: 7 of diamonds");
+  expect(await spoken()).toEqual(["Moves will be read aloud", "Your opponent plays: 7 of diamonds. Your turn"]);
+  await page.reload();
+  await expect(page.locator("#fourColorsBtn")).toHaveAttribute("aria-pressed", "true"); // remembered
+  await expect(page.locator("#speechBtn")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a new player can read the rules and is warned about missed turns", async ({ browser }) => {

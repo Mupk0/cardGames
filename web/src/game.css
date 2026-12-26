@@ -48,6 +48,20 @@
 .card.black {
     color: #1c2430;
 }
+/* A setting for those who mix up the suits, see accessibility.ts */
+.four-colors .card[data-card$="D"] {
+    color: #1f5fc4;
+}
+.four-colors .card[data-card$="C"] {
+    color: #1b7a3d;
+}
+/* The same on the felt */
+.four-colors :is(.trump-call__suit, .deck-suit, .trump-suit)[data-suit="D"] {
+    color: #8fc0ff;
+}
+.four-colors :is(.trump-call__suit, .deck-suit, .trump-suit)[data-suit="C"] {
+    color: #7fe3a5;
+}
 .card.trump {
     border: 2px solid #d9a520;
 }
@@ -628,6 +642,9 @@
 .game-over .game-info {
     display: none;
 }
+.game-over .table-cards {
+    background: none;
+}
 .game-result {
     position: absolute;
     z-index: 25;
@@ -692,9 +709,17 @@
     margin: var(--spacing-md) 0 var(--spacing-lg);
     font-size: 28px;
 }
+.game-result__score {
+    position: relative;
+}
+/* At the upper right corner of the rating, which stays in the middle */
 .rating-change {
-    padding: 4px 12px;
-    font-size: var(--font-md);
+    position: absolute;
+    bottom: calc(100% - 13px);
+    left: calc(100% - 4px);
+    padding: 1px 7px;
+    font-size: var(--font-xs);
+    white-space: nowrap;
     font-weight: bold;
     background: rgba(255, 255, 255, 0.15);
     border-radius: 14px;
@@ -913,5 +938,16 @@
     .game-result__rating {
         margin: var(--spacing-sm) 0;
         font-size: var(--font-xl);
+    }
+}
+/* The smallest phones: the result takes the whole screen */
+@media (orientation: landscape) and (max-height: 330px) {
+    .game-result {
+        position: fixed;
+        display: grid;
+        align-content: center;
+        width: 100%;
+        height: 100%;
+        border-radius: 0;
     }
 }

@@ -550,23 +550,24 @@ button:disabled {
     justify-content: center;
 }
 
-/* Status Badge */
-.status-badge {
-    display: inline-block;
-    padding: var(--spacing-xs) var(--spacing-sm);
-    border-radius: var(--radius-sm);
-    font-size: var(--font-xs);
+/* The state of the connection: the text is for screen readers and the tooltip */
+.status-dot {
+    display: block;
+    width: 12px;
+    height: 12px;
+    overflow: hidden;
+    text-indent: 20px;
     white-space: nowrap;
+    border-radius: 50%;
 }
-
-.status-badge.waiting { 
-    color: #451a03;
-    background: var(--color-warning); 
+.status-dot.waiting {
+    background: var(--color-error);
 }
-
-.status-badge.ready { 
-    color: #04342c;
-    background: var(--color-success); 
+.status-dot.ready {
+    background: var(--color-success);
+}
+.status-dot.searching {
+    background: var(--color-warning);
 }
 
 /* Log Section */
@@ -1047,7 +1048,7 @@ button:disabled {
         visibility: hidden;
     }
 }
-:is(.status-badge.ready, .status-badge.hidden) + .reconnect-btn {
+.app-header:not(.app-header--offline) .reconnect-btn {
     display: none;
 }
 .icon {
@@ -1152,7 +1153,8 @@ button:disabled {
     white-space: nowrap;
 }
 .player-menu__title {
-    display: none; /* only on a phone, where the header has no room for the name */
+    display: grid;
+    gap: var(--spacing-xs);
     padding: var(--spacing-xs) var(--spacing-md) 0;
     overflow-wrap: anywhere;
 }
@@ -1164,6 +1166,24 @@ button:disabled {
     color: inherit;
     text-align: left;
     background: var(--color-bg-tertiary);
+}
+/* A switch at the right edge */
+.btn--switch {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
+    justify-content: space-between;
+}
+.btn--switch::after {
+    content: "";
+    flex: none;
+    width: 30px;
+    height: 16px;
+    background: radial-gradient(circle at 8px 50%, #fff 5px, transparent 6px) rgba(0, 0, 0, 0.35);
+    border-radius: 8px;
+}
+.btn--switch[aria-pressed="true"]::after {
+    background: radial-gradient(circle at 22px 50%, #04342c 5px, transparent 6px) var(--color-success);
 }
 .user-stats {
     display: grid;
@@ -1331,7 +1351,7 @@ button:disabled {
     margin: 5vh auto var(--spacing-xl);
     padding: 48px var(--spacing-lg) var(--spacing-2xl);
     text-align: center;
-    background: radial-gradient(closest-side, var(--felt-light) 98%, transparent) no-repeat 50% 40% / 88% 80% var(--felt);
+    background: var(--felt);
     border: 8px solid var(--felt-dark);
     border-radius: 28px;
 }
@@ -1474,38 +1494,28 @@ button:disabled {
     .app-header h1 {
         font-size: var(--font-md);
     }
-    /* Only the problem is worth the space: a green dot is enough otherwise */
-    .status-badge.ready {
-        width: 12px;
-        height: 12px;
-        padding: 0;
-        overflow: hidden;
-        text-indent: 20px;
-        border-radius: 50%;
-    }
-    .app-header:has(.status-badge.waiting:not(.hidden)) h1 {
-        position: absolute;
-        clip-path: inset(50%);
-    }
     /* Room for the button to reconnect */
     .reconnect-btn span,
-    .status-badge.waiting:not(.hidden) ~ #turnSoundBtn {
+    .app-header--offline #turnSoundBtn {
         display: none;
     }
-    .status-badge.waiting:not(.hidden) ~ .locale-switcher {
+    .app-header--offline .locale-switcher {
         margin-left: auto;
     }
     .player-menu summary {
         padding: 3px;
-    }
-    .player-menu__title {
-        display: block;
     }
     .app-header .player-menu__name {
         position: absolute;
         width: 1px;
         overflow: hidden;
         clip-path: inset(50%);
+    }
+}
+
+@media (max-width: 340px) {
+    .app-header h1::before {
+        display: none;
     }
 }
 
@@ -1597,11 +1607,15 @@ button:disabled {
         --card-height: clamp(40px, calc(100dvh - 268px), 100px);
     }
     .player-menu .menu__items {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(3, auto);
         gap: 6px;
-        width: min(380px, 100vw - 24px);
-        max-height: calc(100dvh - 52px);
+        width: min(560px, 100vw - 24px);
+        max-height: calc(100dvh - 48px);
+        padding: 6px;
         overflow-y: auto;
+    }
+    .player-menu .menu__items .btn {
+        padding: 7px 10px;
     }
     .player-menu__title,
     .user-stats {
@@ -1625,6 +1639,9 @@ button:disabled {
     /* The offer takes the place of the cards */
     .lobby:has(#rematchNotice:not(.hidden)) :is(.lobby-fan, .lobby-backs) {
         display: none;
+    }
+    .rematch-notice {
+        flex-direction: column;
     }
     .rematch-notice .btn {
         padding-block: 6px;

@@ -23,6 +23,7 @@ import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
 import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { handleMessage } from "./js/messages";
+import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessibility";
 import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
@@ -80,6 +81,8 @@ bindClick("leaderboardBtn", () => {
   closeMenu("userInfo");
   toggleLeaderboard();
 });
+bindClick("speechBtn", toggleSpeech);
+bindClick("fourColorsBtn", toggleFourColors);
 bindClick("historyCloseBtn", () => {
   closeHistory();
 });
@@ -177,6 +180,7 @@ document.querySelectorAll<HTMLElement>("[data-reveals]").forEach((button) => {
 window.addEventListener("load", () => {
   setupGlobalErrorHandlers();
   initTurnSignal();
+  initAccessibility();
   initMenus();
   renderLobbyCards();
   dealAuthFan();
@@ -199,6 +203,17 @@ window.addEventListener("load", () => {
 });
 
 
+
+// Safari keeps the styles of the old size, e.g. after a phone is turned, because of the container with the cards
+window.addEventListener("resize", () => {
+  const board = document.querySelector<HTMLElement>(".board");
+  if (!board) return;
+  const focused = document.activeElement;
+  board.style.display = "none";
+  void board.offsetHeight;
+  board.style.display = "";
+  if (focused instanceof HTMLElement && board.contains(focused)) focused.focus({ preventScroll: true });
+});
 
 window.addEventListener("online", reconnectAfterOffline);
 

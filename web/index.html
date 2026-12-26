@@ -16,10 +16,10 @@
 </head>
 <body>
     <a class="skip-link" href="#main" data-i18n="app.skipLink">Skip to main content</a>
+    <div id="announcer" class="visually-hidden" role="status"></div>
     <main class="container" id="main" aria-labelledby="app-title">
         <header class="app-header">
             <h1 id="app-title" data-i18n="app.pageTitle">Card Game</h1>
-            <span id="connectionStatus" class="status-badge waiting hidden" role="status" aria-live="polite" aria-atomic="true" data-i18n="connection.statusDisconnected">Disconnected</span>
             <button type="button" id="reconnectBtn" class="btn btn--icon reconnect-btn" data-i18n-aria-label="connection.reconnect" data-i18n-title="connection.reconnect">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>
                 <span data-i18n="connection.reconnect">Reconnect</span>
@@ -42,16 +42,22 @@
                     <span id="currentUsername" class="player-menu__name"></span>
                 </summary>
                 <div class="menu__items">
-                    <strong id="menuUsername" class="player-menu__title"></strong>
+                    <div class="player-menu__title">
+                        <span id="connectionStatus" class="status-dot waiting" data-i18n="connection.statusDisconnected">Disconnected</span>
+                        <strong id="menuUsername"></strong>
+                    </div>
                     <div id="userStats" class="user-stats">
                         <span><span data-i18n="auth.statRating"></span> <strong id="userRating" class="user-stats__rating">1500</strong></span>
                         <span><span data-i18n="auth.statWins"></span> <strong id="userWins" class="user-stats__wins">0</strong></span>
                         <span><span data-i18n="auth.statLosses"></span> <strong id="userLosses" class="user-stats__losses">0</strong></span>
+                        <span id="onlineStat" class="hidden"><span data-i18n="lobby.online"></span> <strong id="onlineCount"></strong></span>
                     </div>
                     <button type="button" id="inviteBtn" class="btn" data-i18n="invite.create">Play with a friend</button>
                     <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">Game history</button>
                     <button type="button" id="leaderboardBtn" class="btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">Leaderboard</button>
                     <button type="button" id="rulesBtn" class="btn" data-i18n="rules.open">Rules</button>
+                    <button type="button" id="speechBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.speech">Read moves aloud</button>
+                    <button type="button" id="fourColorsBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.fourColors">Four suit colours</button>
                     <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">Logout</button>
                 </div>
             </details>
@@ -71,8 +77,10 @@
                 <p id="gameResultReason" class="game-result__text"></p>
                 <p id="gameResultRating" class="game-result__rating" role="status">
                     <span class="visually-hidden" data-i18n="auth.statRating">Rating:</span>
-                    <strong id="resultRating"></strong>
-                    <span id="resultChange" class="rating-change"></span>
+                    <span class="game-result__score">
+                        <strong id="resultRating"></strong>
+                        <span id="resultChange" class="rating-change"></span>
+                    </span>
                 </p>
                 <p id="rematchStatus" class="game-result__text" role="status"></p>
                 <div class="game-result__actions">
