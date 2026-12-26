@@ -10,6 +10,8 @@ const FLIGHT_MS = 450;
 const STEP_MS = 80;
 const SLIDE_MS = 250;
 const EASING = "cubic-bezier(0.3, 0.7, 0.3, 1)";
+/** Marks the animations that move cards between places measured on the screen */
+const MOVE_ID = "card-move";
 
 interface Place { x: number; y: number; width: number }
 
@@ -174,6 +176,17 @@ function fly(key: string, el: HTMLElement, flight: Flight): void {
   if (flight.faceDown) turn(el, true, delay);
 }
 
+/**
+ * Puts all the cards in their places at once. Call when the size of the window changes: the flights start from
+ * places of the old layout, which may be outside of the new window and would make the page scroll.
+ */
+export function endCardMotion(): void {
+  flights.clear();
+  for (const animation of document.getAnimations()) {
+    if (animation.id === MOVE_ID) animation.finish();
+  }
+}
+
 /** Starts the card at another place. `translate` and `scale` leave the tilt in the fan as it is. */
 function arrive(el: HTMLElement, from: Place, delay: number): void {
   const to = placeOf(el);
@@ -184,7 +197,7 @@ function arrive(el: HTMLElement, from: Place, delay: number): void {
       scale: [String(from.width / to.width), "1"],
       zIndex: ["5", "5"], // above the cards that lie still
     },
-    { duration: FLIGHT_MS, delay, easing: EASING, fill: "backwards" }
+    { id: MOVE_ID, duration: FLIGHT_MS, delay, easing: EASING, fill: "backwards" }
   );
 }
 
@@ -193,7 +206,7 @@ function slide(el: HTMLElement, from: Place): void {
   const to = placeOf(el);
   const [x, y] = [from.x - to.x, from.y - to.y];
   if (Math.abs(x) < 1 && Math.abs(y) < 1) return;
-  el.animate({ translate: [`${x}px ${y}px`, "0 0"] }, { duration: SLIDE_MS, easing: EASING });
+  el.animate({ translate: [`${x}px ${y}px`, "0 0"] }, { id: MOVE_ID, duration: SLIDE_MS, easing: EASING });
 }
 
 /** Shows the back of the card and turns it up, or the other way round. */
@@ -229,7 +242,7 @@ function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: num
       opacity: [1, 1, 0],
       offset: [0, 0.8, 1],
     },
-    { duration: FLIGHT_MS, delay, easing: "ease-in-out", fill: "both" }
+    { id: MOVE_ID, duration: FLIGHT_MS, delay, easing: "ease-in-out", fill: "both" }
   ).onfinish = () => ghost.remove();
 }
 

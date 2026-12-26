@@ -14,6 +14,7 @@ import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
 import { focusHand } from "./js/gameUi/cardKeyboard";
+import { endCardMotion } from "./js/gameUi/cardMotion";
 import { renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
@@ -214,6 +215,8 @@ window.addEventListener("load", () => {
 });
 
 
+
+window.addEventListener("resize", endCardMotion);
 
 // Safari keeps the styles of the old size, e.g. after a phone is turned, because of the container with the cards
 window.addEventListener("resize", () => {

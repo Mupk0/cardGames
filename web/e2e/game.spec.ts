@@ -511,6 +511,18 @@ test("the whole game fits on the screen and can be played from the keyboard", as
   await expect(cards.nth(HAND_SIZE - 2)).toBeFocused();
 });
 
+test("a window that shrinks during the deal does not scroll", async ({ browser }) => {
+  const [page] = await startGame(browser);
+  // The last cards of the opponent are still waiting at the deck
+  const moving = () => page.evaluate(() => document.getAnimations().filter((a) => a.id === "card-move").length);
+  expect(await moving()).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(320);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done))); // the resize event comes before it
+  expect(await moving()).toBe(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(320);
+});
+
 test("a trump card that beats several cards asks which one", async ({ browser }) => {
   const page = await openClient(browser);
   const sent: { type: string; card?: string; attack_card?: string }[] = [];
