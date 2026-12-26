@@ -61,7 +61,7 @@ func (s *Service) TryStartGames() ([]string, error) {
 			continue
 		}
 
-		gameID, err := s.startTwoPlayerGame(ctx, pa.PlayerID, pb.PlayerID)
+		gameID, err := s.startTwoPlayerGame(ctx, pa.PlayerID, pb.PlayerID, true)
 		if err != nil {
 			return started, err
 		}
@@ -92,7 +92,7 @@ func (s *Service) eitherPlayerHasActiveGame(ctx context.Context, playerA, player
 	return removed, nil
 }
 
-func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB string) (string, error) {
+func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB string, rated bool) (string, error) {
 	gameID := fmt.Sprintf("%d", time.Now().UnixNano())
 
 	deck := gm.GenerateDeck()
@@ -108,6 +108,7 @@ func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB strin
 		DiscardedCards: []string{},
 		StartTime:      nowUTC,
 		TurnStartTime:  nowUTC,
+		Unrated:        !rated,
 	}
 
 	readyOrder := []string{playerA, playerB}

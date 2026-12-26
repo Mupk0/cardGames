@@ -25,11 +25,13 @@ const (
 	UsernameTooShort   = "username_too_short" // min
 
 	// Finding a game
-	AlreadyInGame = "already_in_game"
-	GameFinished  = "game_finished"
-	GameNotFound  = "game_not_found"
-	NoActiveGame  = "no_active_game"
-	SearchFailed  = "search_failed"
+	AlreadyInGame  = "already_in_game"
+	GameFinished   = "game_finished"
+	GameNotFound   = "game_not_found"
+	InviteNotFound = "invite_not_found"
+	InviteTaken    = "invite_taken"
+	NoActiveGame   = "no_active_game"
+	SearchFailed   = "search_failed"
 
 	// Moves
 	AttackCardInvalid   = "attack_card_invalid"

@@ -117,6 +117,7 @@ type GameModel struct {
 	LastDefendCard   string              // Last card used to defend (empty after pile cleared)
 	WinnerID         string              // ID of winner (empty if game not finished) - in Durak, this is the loser (durak)
 	Finished         bool                // Whether the game has ended
+	Unrated          bool                // A game with a friend: it does not change the statistics of the players
 	FinishReason     string              // Why the game has ended (empty if it is not finished or the reason is unknown)
 	StartTime        time.Time           // When the game started (from created_at)
 	TurnStartTime    time.Time           // When the current player's turn started (UTC)
@@ -286,7 +287,7 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 	args := []any{game.ID, game.CurrentRound, game.CurrentPlayerID, attackerID, game.DefenderID, phaseStr, trumpCard, deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, lastDefendAttack, lastDefendCard, game.WinnerID, game.Finished, turnStartTime}
 	if create {
 		query = sqlInsertGame
-		args = append(args, createdAtTime)
+		args = append(args, createdAtTime, !game.Unrated)
 	} else {
 		args = append(args, game.FinishReason)
 	}
@@ -358,9 +359,11 @@ func (d *DB) LoadGame(ctx context.Context, gameID string) (*GameModel, error) {
 	var attackerID, defenderID, phase, trumpCard, lastDefendAttack, lastDefendCard sql.NullString
 	var deckJSON, pendingAttacksJSON, discardedCardsJSON, tableCardsJSON, playersJSON []byte
 	var startTime, turnStartTime sql.NullTime
-	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &tableCardsJSON, &lastDefendAttack, &lastDefendCard, &gm.WinnerID, &gm.Finished, &gm.FinishReason, &startTime, &turnStartTime, &playersJSON); err != nil {
+	var rated bool
+	if err := row.Scan(&gm.CurrentRound, &gm.CurrentPlayerID, &attackerID, &defenderID, &phase, &trumpCard, &deckJSON, &pendingAttacksJSON, &discardedCardsJSON, &tableCardsJSON, &lastDefendAttack, &lastDefendCard, &gm.WinnerID, &gm.Finished, &gm.FinishReason, &startTime, &turnStartTime, &rated, &playersJSON); err != nil {
 		return nil, fmt.Errorf("load game: scan game row (gameID=%s): %w", gameID, err)
 	}
+	gm.Unrated = !rated
 
 	// Set start time from created_at (ensure UTC timezone)
 	if startTime.Valid {

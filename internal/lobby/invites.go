@@ -1,0 +1,266 @@
+package lobby
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/util"
+)
+
+const (
+	// inviteLifetime is how long a link can be used. The host may go away and come back meanwhile: phones
+	// close the connection while the link is being sent in another app.
+	inviteLifetime = 10 * time.Minute
+	// inviteCodeLength gives 60 random bits, 5 in every character.
+	inviteCodeLength = 12
+)
+
+// inviteMessage tells a player that they wait for a friend.
+type inviteMessage struct {
+	Type string `json:"type"`
+	Code string `json:"code"`
+	Host bool   `json:"host"` // the player has created the invite, and has not opened the link
+}
+
+// inviteClosed tells a player that their invite is over without a game.
+type inviteClosed struct {
+	Type string `json:"type"`
+}
+
+// CreateInvite sends the player the code for a friend: a new one, or the one they already have.
+func (s *Service) CreateInvite(ctx context.Context, playerID string) {
+	s.invitesMutex.Lock()
+	defer s.invitesMutex.Unlock()
+	if err := s.stopSearch(ctx, playerID); err != nil {
+		s.conns.SendError(ctx, playerID, err)
+		return
+	}
+	in := s.inviteOf(playerID)
+	if in == nil || in.HostID != playerID {
+		s.leaveInvite(ctx, playerID)
+		in = &db.Invite{Code: rand.Text()[:inviteCodeLength], HostID: playerID, ExpiresAt: time.Now().Add(inviteLifetime)}
+		if err := s.repo.SaveInvite(ctx, *in); err != nil {
+			util.LogErrorContext(ctx, "Error saving an invite", err, "player_id", playerID)
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Could not create the invite; try again"))
+			return
+		}
+		s.invites = append(s.invites, in)
+		util.LogInfoContext(ctx, "Invite created", "player_id", playerID)
+	}
+	s.sendInvite(ctx, playerID, in)
+	s.scheduleUpdate()
+}
+
+// AcceptInvite accepts an invite. The game starts at once if the host is in the lobby, or when they return to it.
+func (s *Service) AcceptInvite(ctx context.Context, playerID, code string) {
+	s.invitesMutex.Lock()
+	defer s.invitesMutex.Unlock()
+	i := slices.IndexFunc(s.invites, func(in *db.Invite) bool { return in.Code == code && time.Now().Before(in.ExpiresAt) })
+	if i < 0 {
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.InviteNotFound, "This invite is no longer valid"))
+		return
+	}
+	in := s.invites[i]
+	if in.HostID == playerID { // opened their own link
+		s.sendInvite(ctx, playerID, in)
+		return
+	}
+	if in.GuestID != "" && in.GuestID != playerID {
+		waiting, err := s.inLobby(ctx, in.GuestID)
+		if err != nil {
+			s.conns.SendError(ctx, playerID, err)
+			return
+		}
+		if waiting {
+			s.conns.SendError(ctx, playerID, apperr.New(apperr.InviteTaken, "Somebody else has already accepted this invite"))
+			return
+		}
+	}
+	if err := s.stopSearch(ctx, playerID); err != nil {
+		s.conns.SendError(ctx, playerID, err)
+		return
+	}
+	if in.GuestID != playerID {
+		s.leaveInvite(ctx, playerID)
+		s.setGuest(ctx, in, playerID)
+	}
+	if !s.startInvited(ctx, in) {
+		s.sendInvite(ctx, playerID, in)
+	}
+	s.scheduleUpdate()
+}
+
+// CancelInvite closes the invite of its host. A guest leaves it, and the link works again.
+func (s *Service) CancelInvite(ctx context.Context, playerID string) {
+	s.invitesMutex.Lock()
+	defer s.invitesMutex.Unlock()
+	s.leaveInvite(ctx, playerID)
+}
+
+// resumeInvite continues the invite of a player who has entered the lobby.
+func (s *Service) resumeInvite(ctx context.Context, playerID string) {
+	s.invitesMutex.Lock()
+	defer s.invitesMutex.Unlock()
+	if in := s.inviteOf(playerID); in != nil && !s.startInvited(ctx, in) {
+		s.sendInvite(ctx, playerID, in)
+	}
+}
+
+// loadInvites is called once, before anybody connects.
+func (s *Service) loadInvites(ctx context.Context) {
+	s.invitesMutex.Lock()
+	defer s.invitesMutex.Unlock()
+	invites, err := s.repo.ListInvites(ctx)
+	if err != nil {
+		util.LogErrorContext(ctx, "Error loading the invites", err)
+		return
+	}
+	for _, in := range invites {
+		s.invites = append(s.invites, &in)
+	}
+}
+
+// closeExpiredInvites also tells their players, who may be waiting.
+func (s *Service) closeExpiredInvites(ctx context.Context) {
+	s.invitesMutex.Lock()
+	defer s.invitesMutex.Unlock()
+	now := time.Now()
+	s.invites = slices.DeleteFunc(s.invites, func(in *db.Invite) bool {
+		if now.Before(in.ExpiresAt) {
+			return false
+		}
+		for _, id := range []string{in.HostID, in.GuestID} {
+			if id != "" {
+				s.conns.Send(ctx, id, inviteClosed{Type: "invite_closed"})
+			}
+		}
+		s.deleteInvite(ctx, in)
+		return true
+	})
+}
+
+// The functions below need invitesMutex.
+
+// inviteOf returns the invite that the player has created or accepted, or nil. There is one at most.
+func (s *Service) inviteOf(playerID string) *db.Invite {
+	for _, in := range s.invites {
+		if in.HostID == playerID || in.GuestID == playerID {
+			return in
+		}
+	}
+	return nil
+}
+
+func (s *Service) leaveInvite(ctx context.Context, playerID string) {
+	in := s.inviteOf(playerID)
+	if in == nil {
+		return
+	}
+	if in.GuestID == playerID {
+		s.setGuest(ctx, in, "")
+		return
+	}
+	s.removeInvite(ctx, in)
+	if in.GuestID != "" {
+		s.conns.Send(ctx, in.GuestID, inviteClosed{Type: "invite_closed"})
+	}
+}
+
+// setGuest goes on even if the change is not saved: it matters only after a restart.
+func (s *Service) setGuest(ctx context.Context, in *db.Invite, playerID string) {
+	in.GuestID = playerID
+	if err := s.repo.SaveInvite(ctx, *in); err != nil {
+		util.LogErrorContext(ctx, "Error saving the guest of an invite", err, "player_id", playerID)
+	}
+}
+
+func (s *Service) deleteInvite(ctx context.Context, in *db.Invite) {
+	if err := s.repo.DeleteInvite(ctx, in.Code); err != nil {
+		util.LogErrorContext(ctx, "Error deleting an invite", err, "player_id", in.HostID)
+	}
+}
+
+func (s *Service) removeInvite(ctx context.Context, in *db.Invite) {
+	s.deleteInvite(ctx, in)
+	s.invites = slices.DeleteFunc(s.invites, func(other *db.Invite) bool { return other == in })
+}
+
+func (s *Service) sendInvite(ctx context.Context, playerID string, in *db.Invite) {
+	s.conns.Send(ctx, playerID, inviteMessage{Type: "invite", Code: in.Code, Host: in.HostID == playerID})
+}
+
+// stopSearch makes sure that the player gets no other opponent. It fails if they are playing already.
+func (s *Service) stopSearch(ctx context.Context, playerID string) error {
+	s.startGameMutex.Lock() // otherwise a game could start in between
+	defer s.startGameMutex.Unlock()
+	if err := s.checkNoActiveGame(ctx, playerID); err != nil {
+		return err
+	}
+	if err := s.repo.LobbyUpsert(ctx, playerID, false); err != nil {
+		util.LogErrorContext(ctx, "Error stopping the search for an invite", err, "player_id", playerID)
+		return apperr.New(apperr.ServerError, "Could not use the invite; try again")
+	}
+	return nil
+}
+
+// startInvited starts the game if both players are in the lobby, and reports whether it has done so.
+func (s *Service) startInvited(ctx context.Context, in *db.Invite) bool {
+	if in.GuestID == "" {
+		return false
+	}
+	gameID, err := s.startInvitedGame(in)
+	if err != nil {
+		// Both keep the invite: the matchmaker tries again
+		util.LogErrorContext(ctx, "Error starting an invited game", err, "host", in.HostID, "guest", in.GuestID)
+	}
+	if gameID == "" {
+		return false
+	}
+	s.removeInvite(ctx, in)
+	s.tasks.Go(func() { s.games.AnnounceNewGame(s.tasks.Context(), gameID) })
+	s.scheduleUpdate()
+	return true
+}
+
+func (s *Service) startInvitedGame(in *db.Invite) (string, error) {
+	s.startGameMutex.Lock()
+	defer s.startGameMutex.Unlock()
+	ctx := context.Background() // games are started completely even during shutdown
+	for _, id := range []string{in.HostID, in.GuestID} {
+		if waiting, err := s.inLobby(ctx, id); err != nil || !waiting {
+			return "", err
+		}
+	}
+	if busy, err := s.eitherPlayerHasActiveGame(ctx, in.HostID, in.GuestID); err != nil || busy {
+		return "", err
+	}
+	return s.startTwoPlayerGame(ctx, in.HostID, in.GuestID, false)
+}
+
+// inLobby reports whether the player is connected and not playing.
+func (s *Service) inLobby(ctx context.Context, playerID string) (bool, error) {
+	entries, err := s.repo.LobbyList(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to get lobby list: %w", err)
+	}
+	for _, e := range entries {
+		if e.PlayerID == playerID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// retryInvites starts the games that could not be started before because of an error.
+func (s *Service) retryInvites(ctx context.Context) {
+	s.invitesMutex.Lock()
+	defer s.invitesMutex.Unlock()
+	for _, in := range slices.Clone(s.invites) {
+		s.startInvited(ctx, in)
+	}
+}

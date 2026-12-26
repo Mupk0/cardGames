@@ -170,6 +170,7 @@
                 <p class="auth-intro__text" data-i18n="auth.introText">One-on-one games against a live opponent</p>
             </div>
             <div>
+                <p id="inviteNotice" class="invite-notice hidden" role="status" data-i18n="invite.notice">A friend invites you to play. Sign in or register, and the game will begin.</p>
                 <div class="auth-tabs" role="group" data-i18n-aria-label="auth.heading">
                     <button type="button" id="openLoginBtn" aria-pressed="true" data-i18n="auth.loginHeading">Sign in</button>
                     <button type="button" id="openRegisterBtn" aria-pressed="false" data-i18n="auth.registerHeading">Register</button>
@@ -239,7 +240,22 @@
                     <button type="button" id="rejoinGameBtn" class="btn btn--primary" data-i18n="connection.rejoinBtn">Rejoin Game</button>
                 </div>
             </div>
-            <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">Search Game</button>
+            <div id="invitePanel" class="invite hidden">
+                <div role="status" aria-live="polite" aria-atomic="true">
+                    <div id="inviteTitle" class="lobby__title"></div>
+                    <p id="inviteText" class="invite__text"></p>
+                </div>
+                <div id="inviteLinkRow" class="invite__row">
+                    <input id="inviteLink" type="text" readonly data-i18n-aria-label="invite.linkLabel">
+                    <button type="button" id="copyInviteBtn" class="btn btn--primary" data-i18n="invite.copy">Copy</button>
+                    <button type="button" id="shareInviteBtn" class="btn btn--outline hidden" data-i18n="invite.share">Share</button>
+                </div>
+                <button type="button" id="cancelInviteBtn" class="btn btn--outline" data-i18n="invite.cancel">Cancel</button>
+            </div>
+            <div class="lobby__actions">
+                <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">Search Game</button>
+                <button type="button" id="inviteBtn" class="btn btn--outline" data-i18n="invite.create">Play with a friend</button>
+            </div>
             <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
             <dl class="lobby__stats">
                 <div><dt data-i18n="leaderboard.rating">Rating</dt><dd id="lobbyRating">1500</dd></div>

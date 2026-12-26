@@ -25,6 +25,8 @@ type recorder struct {
 	codes     []string
 	announced []string
 	updates   []string      // e.g. "id 2/1": 2 players online, 1 searching
+	invites   []string      // e.g. "id host=true", "id closed"
+	code      string        // of the last invite sent
 	delay     time.Duration // of an announcement
 	online    int
 }
@@ -51,8 +53,15 @@ func (r *recorder) SendError(_ context.Context, _ string, err error) {
 func (r *recorder) Send(_ context.Context, playerID string, msg any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	u := msg.(update)
-	r.updates = append(r.updates, fmt.Sprintf("%s %d/%d", playerID, u.Online, u.Searching))
+	switch m := msg.(type) {
+	case update:
+		r.updates = append(r.updates, fmt.Sprintf("%s %d/%d", playerID, m.Online, m.Searching))
+	case inviteMessage:
+		r.invites = append(r.invites, fmt.Sprintf("%s host=%t", playerID, m.Host))
+		r.code = m.Code
+	case inviteClosed:
+		r.invites = append(r.invites, playerID+" closed")
+	}
 }
 
 // newUpdates returns the sorted updates sent since the last call.
@@ -156,7 +165,7 @@ func TestMatchmakerWidensRatingWindow(t *testing.T) {
 // failingRepo fails the chosen operations as an unavailable database does.
 type failingRepo struct {
 	*storetest.Memory
-	list, upsert, remove, active, save bool
+	list, upsert, remove, active, save, invites bool
 }
 
 var errDatabase = errors.New("database is unavailable")
@@ -187,6 +196,13 @@ func (r *failingRepo) GetActiveGameForPlayer(ctx context.Context, id string) (st
 		return "", errDatabase
 	}
 	return r.Memory.GetActiveGameForPlayer(ctx, id)
+}
+
+func (r *failingRepo) SaveInvite(ctx context.Context, in db.Invite) error {
+	if r.invites {
+		return errDatabase
+	}
+	return r.Memory.SaveInvite(ctx, in)
 }
 
 func (r *failingRepo) CreateGame(ctx context.Context, g *db.GameModel) error {

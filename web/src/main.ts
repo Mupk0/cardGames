@@ -16,6 +16,7 @@ import { endTurn, giveUp, pickUp } from "./js/game";
 import { focusHand } from "./js/gameUi/cardKeyboard";
 import { dismissGameResult, renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
+import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
 import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
@@ -95,6 +96,14 @@ bindClick("rejoinGameBtn", () => {
 });
 bindClick("searchBtn", () => {
   void toggleSearch();
+});
+bindClick("inviteBtn", createInvite);
+bindClick("cancelInviteBtn", cancelInvite);
+bindClick("copyInviteBtn", () => {
+  void copyInvite();
+});
+bindClick("shareInviteBtn", () => {
+  void shareInvite();
 });
 bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
@@ -177,8 +186,12 @@ window.addEventListener("load", () => {
   renderView();
   initFormValidation();
   initDragAndDrop();
+  readInviteLink();
   restoreSession();
+  if (state.openedInvite && !state.playerId) chooseAuthForm("register"); // most friends are new here
 });
+
+
 
 window.addEventListener("online", reconnectAfterOffline);
 

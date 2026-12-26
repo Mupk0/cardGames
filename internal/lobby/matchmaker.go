@@ -13,8 +13,10 @@ import (
 const matchmakerInterval = 2 * time.Second
 
 // StartMatchmaker starts a background goroutine that periodically tries to match waiting players.
+// It also brings back the invites made before a restart.
 func (s *Service) StartMatchmaker() {
 	s.matchmakerOnce.Do(func() {
+		s.loadInvites(s.tasks.Context())
 		s.tasks.Go(func() { s.runMatchmaker(s.tasks.Context()) })
 		util.LogInfo("Matchmaker started")
 	})
@@ -30,7 +32,11 @@ func (s *Service) runMatchmaker(ctx context.Context) {
 			util.LogInfoContext(ctx, "Matchmaker stopped")
 			return
 		case <-ticker.C:
-			telemetry.Protect(ctx, "matchmaking", func() { s.startMatches(ctx) })
+			telemetry.Protect(ctx, "matchmaking", func() {
+				s.closeExpiredInvites(ctx)
+				s.retryInvites(ctx)
+				s.startMatches(ctx)
+			})
 		}
 	}
 }

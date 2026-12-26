@@ -1378,9 +1378,56 @@ button:disabled {
     font-size: var(--font-lg);
     font-variant-numeric: tabular-nums;
 }
-.lobby:not(.lobby--searching) :is(.lobby-backs, .lobby__waiting),
+.lobby:not(.lobby--searching, .lobby--inviting) .lobby-backs,
+.lobby:not(.lobby--searching) .lobby__waiting,
 .lobby--searching :is(.lobby-fan, .lobby__stats) {
     display: none;
+}
+.lobby--inviting :is(.lobby-fan, .lobby__stats, #searchStatus) {
+    display: none;
+}
+.lobby--inviting .lobby-backs {
+    display: flex;
+}
+.lobby__actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    align-items: center;
+}
+#inviteBtn {
+    margin: 0;
+}
+.invite {
+    display: grid;
+    gap: var(--spacing-md);
+    justify-items: center;
+    width: 100%;
+}
+.invite__text {
+    margin: var(--spacing-xs) 0 0;
+    color: var(--color-text-secondary);
+}
+.invite__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    justify-content: center;
+    width: min(100%, 520px);
+}
+.invite__row input {
+    flex: 1 1 220px;
+    min-width: 0;
+    margin: 0;
+    text-overflow: ellipsis;
+}
+.invite .btn {
+    margin: 0;
+}
+.invite-notice {
+    margin: 0 0 var(--spacing-md);
+    font-weight: bold;
+    text-align: center;
 }
 .lobby #searchBtn {
     min-width: 240px;
@@ -1423,7 +1470,7 @@ button:disabled {
     font-weight: bold;
 }
 /* Nothing to offer during a game; its result has a button of its own */
-.lobby:has(#searchBtn.hidden):has(#activeGameNotice.hidden),
+.lobby:has(#searchBtn.hidden):has(#activeGameNotice.hidden):has(#invitePanel.hidden),
 .container:has(:is(.game-over, .game-ending):not(.hidden)) .lobby {
     display: none;
 }
@@ -1569,6 +1616,23 @@ button:disabled {
     .lobby #searchBtn {
         padding-block: 10px;
     }
+    .lobby__actions {
+        flex-direction: row;
+    }
+    .invite {
+        gap: 8px;
+        padding-top: 12px; /* the text starts below the button in the corner */
+    }
+    .invite__row {
+        flex-wrap: nowrap;
+    }
+    .invite :is(.btn, input) {
+        padding-block: 7px;
+    }
+    .invite-notice {
+        margin-bottom: 4px;
+        font-size: var(--font-sm);
+    }
     /* In the corner: there is no room below */
     .lobby {
         position: relative;
@@ -1609,6 +1673,12 @@ button:disabled {
         line-height: 1.2;
     }
     .lobby:has(#activeGameNotice:not(.hidden)) :is(.lobby__stats, .lobby-fan) {
+        display: none;
+    }
+}
+@media (orientation: landscape) and (max-height: 330px) {
+    .lobby--inviting .lobby-backs,
+    .invite-notice {
         display: none;
     }
 }

@@ -1,6 +1,9 @@
 package message
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidate_nil(t *testing.T) {
 	if err := Validate(nil); err == nil {
@@ -23,6 +26,15 @@ func TestValidateSetReadyMessage(t *testing.T) {
 	}
 	if err := validateSetReady(Message{"ready": "maybe"}); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestValidateAcceptInvite(t *testing.T) {
+	for _, m := range []Message{{"code": "ABC"}, {"code": "ABC", "host": true}, {}, {"code": ""}, {"code": 5.0}, {"code": strings.Repeat("A", 65)}} {
+		m["type"] = "accept_invite"
+		if err, want := Validate(m), len(m) == 2 && m["code"] == "ABC"; (err == nil) != want {
+			t.Errorf("%v: %v", m, err)
+		}
 	}
 }
 

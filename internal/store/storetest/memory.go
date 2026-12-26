@@ -23,6 +23,7 @@ type Memory struct {
 	sessions map[string]int64
 	games    map[string]*db.GameModel
 	lobby    map[string]db.LobbyEntry
+	invites  map[string]db.Invite // by host
 	blocked  map[string]chan struct{}
 	queries  chan struct{} // not nil while FilterFinishedGames is blocked
 }
@@ -34,6 +35,7 @@ func NewMemory() *Memory {
 		sessions: make(map[string]int64),
 		games:    make(map[string]*db.GameModel),
 		lobby:    make(map[string]db.LobbyEntry),
+		invites:  make(map[string]db.Invite),
 		blocked:  make(map[string]chan struct{}),
 	}
 }
@@ -152,7 +154,7 @@ func (m *Memory) SaveGame(ctx context.Context, game *db.GameModel) error {
 // FinishGame implements play.GameRepository.
 func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
 	return m.save(ctx, game, func() {
-		if loserID == "" || len(game.Players) != 2 {
+		if game.Unrated || loserID == "" || len(game.Players) != 2 {
 			return
 		}
 		winner, loser := m.users[game.Players[0].ID], m.users[game.Players[1].ID]
@@ -261,6 +263,29 @@ func (m *Memory) LobbyRemove(_ context.Context, playerID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.lobby, playerID)
+	return nil
+}
+
+// ListInvites implements lobby.LobbyRepository.
+func (m *Memory) ListInvites(context.Context) ([]db.Invite, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Collect(maps.Values(m.invites)), nil
+}
+
+// SaveInvite implements lobby.LobbyRepository.
+func (m *Memory) SaveInvite(_ context.Context, in db.Invite) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.invites[in.HostID] = in
+	return nil
+}
+
+// DeleteInvite implements lobby.LobbyRepository.
+func (m *Memory) DeleteInvite(_ context.Context, code string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	maps.DeleteFunc(m.invites, func(_ string, in db.Invite) bool { return in.Code == code })
 	return nil
 }
 

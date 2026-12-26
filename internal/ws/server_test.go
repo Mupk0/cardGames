@@ -94,6 +94,7 @@ type lobbyMessage struct {
 	Type      string
 	Message   string
 	GameID    string `json:"game_id"`
+	Code      string
 	Online    int
 	Searching int
 }

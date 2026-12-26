@@ -20,6 +20,9 @@
 | `get_game_state` | `type`, при необходимости `game_id` | Непустой `game_id` должен соответствовать формату идентификатора игры на сервере |
 | `give_up` | только `type` | |
 | `pickup` | только `type` | |
+| `create_invite` | только `type` | Создать ссылку для друга; в ответ `invite` |
+| `accept_invite` | `type`, `code` | `code` из ссылки, до 64 символов |
+| `cancel_invite` | только `type` | |
 | `leave_lobby` | только `type` | |
 | `get_user_info` | только `type` | |
 | `get_active_game` | только `type` | |
@@ -35,6 +38,8 @@
 | `game_state` | Полное состояние партии; массив `hand` только у получателя |
 | `turn_missed` | Время вышло: что сервер сделал за игрока (`action`, `cards`) |
 | `lobby_update` | `online` и `searching`: сколько игроков подключено, включая тех, кто в партии, и сколько ищут соперника. Только для тех, кто в лобби |
+| `invite` | Игрок ждёт друга: `code` и `host` (`true` у того, кто создал ссылку) |
+| `invite_closed` | Приглашение отменено или истекло |
 | `new_game` | Назначен `game_id` |
 | `error` | Код `code`, пояснение `message` на английском, опционально `params` |
 | `user_info` | Профиль в поле `data` |

@@ -41,6 +41,9 @@ var allowedKeys = map[string][]string{
 	"end_turn":        {"type"},
 	"give_up":         {"type"},
 	"pickup":          {"type"},
+	"create_invite":   {"type"},
+	"accept_invite":   {"type", "code"},
+	"cancel_invite":   {"type"},
 	"leave_lobby":     {"type"},
 	"get_user_info":   {"type"},
 	"get_active_game": {"type"},
@@ -225,15 +228,31 @@ func validateType(msg Message) error {
 		"get_game_state":  true,
 		"give_up":         true,
 		"pickup":          true,
+		"create_invite":   true,
+		"accept_invite":   true,
+		"cancel_invite":   true,
 		"leave_lobby":     true,
 		"get_user_info":   true,
 		"get_active_game": true,
 	}
 
 	if !validTypes[msgType] {
-		return fmt.Errorf("unknown command %q. Allowed: set_ready, play_card, unselect_card, end_turn, get_game_state, give_up, pickup, leave_lobby, get_user_info, get_active_game", msgType)
+		return fmt.Errorf("unknown command %q. Allowed: set_ready, play_card, unselect_card, end_turn, get_game_state, give_up, pickup, create_invite, accept_invite, cancel_invite, leave_lobby, get_user_info, get_active_game", msgType)
 	}
 
+	return nil
+}
+
+// maxInviteCodeLength is more than any code has.
+const maxInviteCodeLength = 64
+
+func validateAcceptInvite(msg Message) error {
+	if err := rejectInvalidJSONValueKinds(msg); err != nil {
+		return err
+	}
+	if code := msg.String("code"); code == "" || len(code) > maxInviteCodeLength {
+		return fmt.Errorf("\"code\" must be the text from an invite link, up to %d characters", maxInviteCodeLength)
+	}
 	return nil
 }
 
@@ -272,7 +291,9 @@ func Validate(msg Message) error {
 		return validateUnselectCard(msg)
 	case "get_game_state":
 		return validateGetGameState(msg)
-	case "end_turn", "give_up", "pickup", "leave_lobby", "get_user_info", "get_active_game":
+	case "accept_invite":
+		return validateAcceptInvite(msg)
+	case "end_turn", "give_up", "pickup", "create_invite", "cancel_invite", "leave_lobby", "get_user_info", "get_active_game":
 		return validateTypeOnlyMessage(msg, msgType)
 	default:
 		return fmt.Errorf("unknown command %q", msgType)

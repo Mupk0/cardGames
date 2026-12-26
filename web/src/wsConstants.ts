@@ -12,6 +12,9 @@ export const CLIENT_MESSAGE_TYPES = {
   GET_GAME_STATE: "get_game_state",
   GIVE_UP: "give_up",
   PICKUP: "pickup",
+  CREATE_INVITE: "create_invite",
+  ACCEPT_INVITE: "accept_invite",
+  CANCEL_INVITE: "cancel_invite",
   LEAVE_LOBBY: "leave_lobby",
   GET_USER_INFO: "get_user_info",
   GET_ACTIVE_GAME: "get_active_game",
@@ -19,6 +22,8 @@ export const CLIENT_MESSAGE_TYPES = {
 
 export const SERVER_MESSAGE_TYPES = {
   LOBBY_UPDATE: "lobby_update",
+  INVITE: "invite",
+  INVITE_CLOSED: "invite_closed",
   NEW_GAME: "new_game",
   GAME_STATE: "game_state",
   TURN_MISSED: "turn_missed",
@@ -42,6 +47,9 @@ export type ClientJSONMessage =
   | { type: typeof CLIENT_MESSAGE_TYPES.GET_GAME_STATE; game_id?: string }
   | { type: typeof CLIENT_MESSAGE_TYPES.GIVE_UP }
   | { type: typeof CLIENT_MESSAGE_TYPES.PICKUP }
+  | { type: typeof CLIENT_MESSAGE_TYPES.CREATE_INVITE }
+  | { type: typeof CLIENT_MESSAGE_TYPES.ACCEPT_INVITE; code: string }
+  | { type: typeof CLIENT_MESSAGE_TYPES.CANCEL_INVITE }
   | { type: typeof CLIENT_MESSAGE_TYPES.LEAVE_LOBBY }
   | { type: typeof CLIENT_MESSAGE_TYPES.GET_USER_INFO }
   | { type: typeof CLIENT_MESSAGE_TYPES.GET_ACTIVE_GAME };

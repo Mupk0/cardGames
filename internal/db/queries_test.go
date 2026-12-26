@@ -243,11 +243,11 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 
 // gameRow returns a stored game; columns can be replaced by name.
 func gameRow(change map[string]any) *sqlmock.Rows {
-	columns := []string{"round", "current", "attacker", "defender", "phase", "trump", "deck", "pending", "discarded", "table", "last_attack", "last_defend", "winner", "finished", "reason", "created", "turn", "players"}
+	columns := []string{"round", "current", "attacker", "defender", "phase", "trump", "deck", "pending", "discarded", "table", "last_attack", "last_defend", "winner", "finished", "reason", "created", "turn", "rated", "players"}
 	values := map[string]any{
 		"round": 1, "current": uidA, "attacker": uidA, "defender": uidB, "phase": "attack", "trump": "AS",
 		"deck": []byte(`["KD","AS"]`), "pending": []byte(`[]`), "discarded": []byte(`[]`), "table": []byte(`{}`),
-		"winner": "", "finished": false, "reason": "", "created": time.Now(), "turn": time.Now(),
+		"winner": "", "finished": false, "reason": "", "created": time.Now(), "turn": time.Now(), "rated": true,
 		"players": []byte(`[{"id":"` + uidA + `","hand":["2H"]},{"id":"` + uidB + `","hand":[]}]`),
 	}
 	row := make([]driver.Value, len(columns))

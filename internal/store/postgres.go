@@ -37,7 +37,11 @@ func (p *Postgres) SaveGame(ctx context.Context, game *db.GameModel) error {
 }
 
 // FinishGame implements play.GameRepository: the game and the statistics are written in one transaction.
+// An unrated game has no effect on the statistics.
 func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
+	if game.Unrated {
+		return p.db.SaveGame(ctx, game)
+	}
 	var userIDs []string
 	err := p.db.SaveGameWith(ctx, game, func(tx *sql.Tx) error {
 		playerIDs := make([]string, 0, len(game.Players))
@@ -85,6 +89,21 @@ func (p *Postgres) LobbyList(ctx context.Context) ([]db.LobbyEntry, error) {
 // LobbyRemove implements lobby.LobbyRepository.
 func (p *Postgres) LobbyRemove(ctx context.Context, playerID string) error {
 	return p.db.LobbyRemove(ctx, playerID)
+}
+
+// ListInvites implements lobby.LobbyRepository.
+func (p *Postgres) ListInvites(ctx context.Context) ([]db.Invite, error) {
+	return p.db.ListInvites(ctx)
+}
+
+// SaveInvite implements lobby.LobbyRepository.
+func (p *Postgres) SaveInvite(ctx context.Context, in db.Invite) error {
+	return p.db.SaveInvite(ctx, in)
+}
+
+// DeleteInvite implements lobby.LobbyRepository.
+func (p *Postgres) DeleteInvite(ctx context.Context, code string) error {
+	return p.db.DeleteInvite(ctx, code)
 }
 
 func (p *Postgres) userOfPlayer(ctx context.Context, playerID string) (*auth.User, error) {

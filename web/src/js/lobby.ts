@@ -6,6 +6,7 @@ import { setText } from "./dom";
 import { hideBeatenCards } from "./gameUi/beatenCards";
 import { expectDeal } from "./gameUi/cardMotion";
 import { dismissGameResult, noteRating } from "./gameUi/gameResult";
+import { continueInvite, endInvite } from "./invite";
 import { hideLoadingOverlay, preventDoubleSubmission, showLoadingOverlay } from "./loading";
 import { logout } from "./logout";
 import { showError, showInfo, showWarning } from "./notifications";
@@ -32,6 +33,7 @@ export function handleNewGame(gameId: string) {
     log(t("journal.gameFound"));
     expectDeal();
     batch(() => {
+        endInvite();
         dismissGameResult();
         hideBeatenCards();
         // Nothing of the previous game may stay: the cards come with the next message
@@ -50,6 +52,8 @@ export function handleActiveGame(data: ActiveGameMessage) {
     if (gameId) {
         console.debug("🎮 Found active game: " + gameId);
         batch(() => {
+            if (state.openedInvite) showWarning(t("serverError.already_in_game"));
+            endInvite();
             setState({ isSearchingForGame: false });
             if (state.gameState.gameId === gameId) return;
             dismissGameResult();
@@ -72,6 +76,7 @@ export function handleActiveGame(data: ActiveGameMessage) {
     }
     // The server stops the search when the connection is lost, so a new one has to start it again
     if (state.isSearchingForGame && searchSocket !== state.socket) doStartSearch();
+    continueInvite();
 }
 
 export function handleUserInfo(data: UserInfoMessage) {
@@ -112,6 +117,7 @@ export function handleError(data: ServerError) {
         console.debug("🔒 User not found - logging out...");
         logout(true);
     }
+    if (["invite_not_found", "invite_taken", "already_in_game"].includes(data.code ?? "")) endInvite();
     if (data.code === "search_failed" && state.isSearchingForGame) {
         // The server is not looking for an opponent, so the player must not go on waiting
         resetSearch();

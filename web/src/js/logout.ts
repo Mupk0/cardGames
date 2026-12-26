@@ -31,6 +31,7 @@ export function logout(isExpired = false) {
             username: "",
             gameState: emptyGameState(),
             isSearchingForGame: false,
+            invite: null,
             lobby: null,
         });
     });

@@ -4,7 +4,7 @@ import { expect, type Browser, type BrowserContextOptions, type Page } from "@pl
 export const PASSWORD = "e2e-password-1";
 
 /** Opens the client as a new visitor with their own cookies, storage and IP address. */
-export async function openClient(browser: Browser, options: BrowserContextOptions = {}): Promise<Page> {
+export async function openClient(browser: Browser, options: BrowserContextOptions = {}, path = "/"): Promise<Page> {
   const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
   const context = await browser.newContext({
     extraHTTPHeaders: { "X-Forwarded-For": ip },
@@ -13,7 +13,7 @@ export async function openClient(browser: Browser, options: BrowserContextOption
     ...options,
   });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto(path);
   return page;
 }
 

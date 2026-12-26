@@ -20,6 +20,12 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 	case "set_ready":
 		// A player joins the lobby not ready; the search starts with this message
 		s.lobby.SetReady(ctx, playerID, m.Bool("ready"))
+	case "create_invite":
+		s.lobby.CreateInvite(ctx, playerID)
+	case "accept_invite":
+		s.lobby.AcceptInvite(ctx, playerID, m.String("code"))
+	case "cancel_invite":
+		s.lobby.CancelInvite(ctx, playerID)
 	case "leave_lobby":
 		s.lobby.Leave(ctx, playerID)
 	case "play_card":

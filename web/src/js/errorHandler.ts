@@ -63,7 +63,7 @@ function createErrorObject(error: unknown, category: string, severity: string, c
         severity,
         context,
         userAgent: navigator.userAgent,
-        url: window.location.href
+        url: location.origin + location.pathname // without the code of an invite
     };
 }
 

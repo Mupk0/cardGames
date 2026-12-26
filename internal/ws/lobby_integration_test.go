@@ -416,3 +416,21 @@ func TestMatchmakerPairsWaitingPlayers(t *testing.T) {
 		readUntil(t, c, "new_game", func(m lobbyMessage) bool { return m.Type == "new_game" })
 	}
 }
+
+func TestInvitedPlayersGetGame(t *testing.T) {
+	_, url := newServer(t)
+	host, guest := dial(t, url, createPlayer(t, 1500)), dial(t, url, createPlayer(t, 2500))
+	send(t, host, `{"type":"create_invite"}`)
+	invite := readUntil(t, host, "invite", func(m lobbyMessage) bool { return m.Type == "invite" })
+	send(t, guest, `{"type":"accept_invite","code":"`+invite.Code+`"}`)
+	var ids []string
+	for _, c := range []*websocket.Conn{host, guest} {
+		ids = append(ids, readUntil(t, c, "new_game", func(m lobbyMessage) bool { return m.Type == "new_game" }).GameID)
+	}
+	if ids[0] == "" || ids[0] != ids[1] {
+		t.Errorf("games = %q", ids)
+	}
+	if !loadGame(t, ids[0]).Unrated {
+		t.Error("the game would change the ratings")
+	}
+}

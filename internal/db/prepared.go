@@ -8,14 +8,14 @@ import (
 
 const (
 	sqlLoadGame = `
-		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, COALESCE(finish_reason, ''), created_at, turn_start_time,
+		SELECT current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, COALESCE(finish_reason, ''), created_at, turn_start_time, rated,
 			(SELECT COALESCE(json_agg(json_build_object('id', gp.player_id, 'hand', gp.hand)), '[]')
 			FROM game_players gp
 			WHERE gp.game_id = games.id)
 		FROM games WHERE id = $1`
 	sqlInsertGame = `
-		INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, turn_start_time, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`
+		INSERT INTO games (id, current_round, current_player, attacker_id, defender_id, phase, trump_card, deck, pending_attacks, discarded_cards, table_cards, last_defend_attack, last_defend_card, winner, finished, turn_start_time, created_at, rated)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`
 	sqlUpdateGame = `
 		UPDATE games SET
 			current_round = $2, current_player = $3, attacker_id = $4, defender_id = $5, phase = $6, trump_card = $7,

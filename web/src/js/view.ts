@@ -5,7 +5,7 @@ import { t } from "../i18n/i18n";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
-import { showSearching } from "./lobbyView";
+import { showInvite, showSearching } from "./lobbyView";
 import { renderGame } from "./render";
 import { currentScreen, state } from "./state";
 import { updateTurnSignal } from "./turnSignal";
@@ -39,8 +39,11 @@ function showScreen(): void {
   if (searchBtn) {
     searchBtn.classList.toggle("search-btn--cancel", searching);
     searchBtn.classList.toggle("search-btn--default", !searching);
-    searchBtn.classList.toggle("hidden", screen === "game" || screen === "rejoin");
+    searchBtn.classList.toggle("hidden", screen === "game" || screen === "rejoin" || screen === "inviting");
   }
+  setVisible("inviteBtn", screen === "lobby");
+  showInvite(screen === "inviting" ? state.invite : null);
+  setVisible("inviteNotice", !!state.openedInvite);
   setText("searchBtn", t(searching ? "connection.cancelSearch" : "connection.searchGame"));
   showSearching(searching);
   setText("searchStatus", lobbyText(state.lobby));

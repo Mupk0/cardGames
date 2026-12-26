@@ -186,6 +186,61 @@ test("the search can be cancelled", async ({ browser }) => {
   await expect(button).toHaveClass(/search-btn--default/);
 });
 
+async function inviteLink(host: Page): Promise<string> {
+  const field = host.locator("#inviteLink");
+  await expect(field).toHaveValue(/\/\?invite=[A-Z2-7]{12}$/);
+  return field.inputValue();
+}
+
+test("a friend opens a link, registers and gets into the game", async ({ browser }) => {
+  const host = await openClient(browser);
+  await register(host);
+  await host.locator("#inviteBtn").click();
+  const link = await inviteLink(host);
+  await expect(host.locator("#searchBtn")).toBeHidden();
+  // The link works after the host has reloaded the page
+  await host.reload();
+  await expect(host.locator("#inviteLink")).toHaveValue(link);
+
+  const guest = await openClient(browser, {}, link);
+  await expect(guest.locator("#inviteNotice")).toBeVisible();
+  await expect(guest.locator("#registerForm")).toBeVisible();
+  await register(guest);
+  for (const page of [host, guest]) {
+    await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+    await expect(page.locator("#invitePanel")).toBeHidden();
+  }
+  expect(await guest.locator("#gameId").textContent()).toBe(await host.locator("#gameId").textContent());
+  expect(new URL(guest.url()).search).toBe("");
+
+  // The link is good for one game
+  const late = await openClient(browser, {}, link);
+  await register(late);
+  await expect(late.locator("#toast-container")).toContainText("no longer valid");
+  await expect(late.locator("#searchBtn")).toBeVisible();
+});
+
+test("a guest waits for a host who is away, and sees that the invite is cancelled", async ({ browser }) => {
+  const host = await openClient(browser);
+  await register(host);
+  await host.locator("#inviteBtn").click();
+  const link = await inviteLink(host);
+  await host.goto("about:blank");
+
+  const guest = await openClient(browser);
+  await register(guest);
+  await guest.goto(link);
+  await expect(guest.locator("#inviteTitle")).toHaveText("Your friend is away");
+  await expect(guest.locator("#inviteLink")).toBeHidden();
+  await guest.locator("#cancelInviteBtn").click();
+  await expect(guest.locator("#searchBtn")).toBeVisible();
+
+  await guest.goto(link);
+  await expect(guest.locator("#inviteTitle")).toBeVisible();
+  await host.goto("/");
+  for (const page of [host, guest]) await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+});
+
 test("attack, defend by dragging and give up", async ({ browser }) => {
   const pages = await startGame(browser);
 
@@ -606,6 +661,10 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await expect(search).toHaveClass(/search-btn--cancel/);
   await fits("search");
   await search.click();
+  await page.locator("#inviteBtn").click();
+  await expect(page.locator("#inviteLink")).toBeVisible();
+  await fits("invite");
+  await page.locator("#cancelInviteBtn").click();
 });
 
 /** Moves a finger: real touches in Chromium; WebKit can only be sent the events that a finger causes. */

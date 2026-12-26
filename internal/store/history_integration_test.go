@@ -84,6 +84,22 @@ func TestGameHistory(t *testing.T) {
 		}
 	}
 
+	friendly := newGame()
+	exec(`UPDATE games SET rated = false WHERE id = $1`, friendly.ID)
+	friendly, err = repo.LoadGame(ctx, friendly.ID)
+	if err != nil || !friendly.Unrated {
+		t.Fatalf("game = %+v, %v", friendly, err)
+	}
+	friendly.Finished, friendly.WinnerID, friendly.Phase = true, bob, gameLogic.PhaseFinished
+	if err := repo.FinishGame(ctx, friendly, bob); err != nil {
+		t.Fatal(err)
+	}
+	if user, err := repo.User(ctx, me); err != nil || user.Rating != 1500 || user.Wins != 0 {
+		t.Errorf("a game with a friend has changed the statistics: %+v, %v", user, err)
+	}
+	check(history(me, "", 1)[0], db.HistoryEntry{GameID: friendly.ID, LoserID: bob, Opponent: bobName})
+	exec(`DELETE FROM games WHERE id = $1`, friendly.ID)
+
 	won, draw := finish(bob, "give_up"), finish("", "missed_turns")
 	newGame() // not finished: not in the history
 

@@ -48,6 +48,10 @@ export interface AppStateShape {
   username: string;
   authToken: string;
   isSearchingForGame: boolean;
+  /** The player waits for a friend: as the host, who sends the link, or as the one who has opened it */
+  invite: { code: string; host: boolean } | null;
+  /** The code of a link that the server has not been asked about or has not answered yet */
+  openedInvite: string;
   /** Players in the lobby, as the server last reported; null if it has not yet */
   lobby: { online: number; searching: number } | null;
 }
@@ -96,6 +100,8 @@ function emptyState(): AppStateShape {
     username: "",
     authToken: "",
     isSearchingForGame: false,
+    invite: null,
+    openedInvite: "",
     lobby: null,
   };
 }
@@ -146,13 +152,14 @@ export function resetState(): void {
   setState(emptyState());
 }
 
-export type Screen = "auth" | "lobby" | "searching" | "rejoin" | "game" | "result";
+export type Screen = "auth" | "lobby" | "searching" | "inviting" | "rejoin" | "game" | "result";
 
 /** What the player sees. Nothing else decides it. */
-export function currentScreen({ playerId, gameState, isSearchingForGame }: ReadonlyState): Screen {
+export function currentScreen({ playerId, gameState, isSearchingForGame, invite }: ReadonlyState): Screen {
   if (!playerId) return "auth";
   if (gameState.open) return gameState.finished ? "result" : "game";
   if (gameState.gameId) return "rejoin";
+  if (invite) return "inviting";
   return isSearchingForGame ? "searching" : "lobby";
 }
 

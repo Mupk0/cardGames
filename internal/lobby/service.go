@@ -20,6 +20,11 @@ type LobbyRepository interface {
 	LobbyRemove(ctx context.Context, playerID string) error
 	// GetActiveGameForPlayer returns "" if the player has no unfinished game.
 	GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error)
+	// ListInvites returns the invites that can still be used.
+	ListInvites(ctx context.Context) ([]db.Invite, error)
+	// SaveInvite adds an invite, instead of an older one of the host, or changes its guest.
+	SaveInvite(ctx context.Context, in db.Invite) error
+	DeleteInvite(ctx context.Context, code string) error
 	// CreateGame saves a new game.
 	CreateGame(ctx context.Context, game *db.GameModel) error
 }
@@ -55,6 +60,9 @@ type Service struct {
 	startGameMutex sync.Mutex // prevents concurrent game starts
 	matchmakerOnce sync.Once
 
+	invitesMutex sync.Mutex   // locked before startGameMutex
+	invites      []*db.Invite // the same as in the repository
+
 	updateScheduled atomic.Bool // a lobby_update is going to be sent
 	updateMutex     sync.Mutex  // keeps the updates in order: older numbers must not arrive last
 	// shown is what the players in the lobby have been told. Guarded by updateMutex.
@@ -82,23 +90,20 @@ func (s *Service) Join(ctx context.Context, playerID string) {
 	}
 	s.forgetShown(playerID) // the connection is new
 	s.scheduleUpdate()
+	s.resumeInvite(ctx, playerID)
 	s.startMatchesSoon()
 }
 
 // PlayerOnline tells the lobby about a connected player who goes straight to their game.
 func (s *Service) PlayerOnline() { s.scheduleUpdate() }
 
-// SetReady processes a player's ready status update: true starts the search for an opponent.
+// SetReady processes a player's ready status update: true starts the search for an opponent, which
+// replaces an invite.
 func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
 	if ready {
-		activeID, err := s.repo.GetActiveGameForPlayer(ctx, playerID)
-		if err != nil {
-			util.LogErrorContext(ctx, "Error checking active game before set_ready", err, "player_id", playerID)
-			s.conns.SendError(ctx, playerID, apperr.New(apperr.SearchFailed, "Could not verify game state; try again"))
-			return
-		}
-		if activeID != "" {
-			s.conns.SendError(ctx, playerID, apperr.New(apperr.AlreadyInGame, "You already have an active game. Finish it or rejoin before searching for a new match."))
+		s.CancelInvite(ctx, playerID)
+		if err := s.checkNoActiveGame(ctx, playerID); err != nil {
+			s.conns.SendError(ctx, playerID, err)
 			return
 		}
 	}
@@ -117,8 +122,21 @@ func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
 	s.startMatchesSoon()
 }
 
-// Leave removes a player who has left the lobby on their own.
+func (s *Service) checkNoActiveGame(ctx context.Context, playerID string) error {
+	activeID, err := s.repo.GetActiveGameForPlayer(ctx, playerID)
+	if err != nil {
+		util.LogErrorContext(ctx, "Error checking for an active game", err, "player_id", playerID)
+		return apperr.New(apperr.SearchFailed, "Could not verify game state; try again")
+	}
+	if activeID != "" {
+		return apperr.New(apperr.AlreadyInGame, "You already have an active game. Finish it or rejoin before searching for a new match.")
+	}
+	return nil
+}
+
+// Leave removes a player who has left the lobby on their own, and their invite.
 func (s *Service) Leave(ctx context.Context, playerID string) {
+	s.CancelInvite(ctx, playerID)
 	if err := s.repo.LobbyRemove(ctx, playerID); err != nil {
 		util.LogErrorContext(ctx, "Error removing player from lobby", err, "player_id", playerID)
 	} else {
@@ -128,6 +146,7 @@ func (s *Service) Leave(ctx context.Context, playerID string) {
 }
 
 // Drop removes a player whose connection is lost, so that they are not matched while disconnected.
+// Their invite stays: they may come back.
 func (s *Service) Drop(ctx context.Context, playerID string) {
 	if err := s.repo.LobbyRemove(ctx, playerID); err != nil {
 		util.LogErrorContext(ctx, "Error removing player from lobby on disconnect", err, "player_id", playerID)
