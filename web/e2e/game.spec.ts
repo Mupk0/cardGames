@@ -812,6 +812,8 @@ test("cards can be dragged with a finger on a phone on its side", async ({ brows
   const image = page.locator(".touch-drag-image");
   const middle = async (selector: string) => {
     await page.locator(selector).hover(); // waits until it lies still
+    // and then lifts the card
+    await page.locator(selector).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const box = (await page.locator(selector).boundingBox())!;
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };

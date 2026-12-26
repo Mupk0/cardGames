@@ -122,9 +122,11 @@ function targetAt(x: number, y: number): HTMLElement | null {
     return nearest;
 }
 
+/** On a phone on its side the table goes a little under the hand: a card held there is still in the hand. */
 function isOverTable(x: number, y: number): boolean {
     const table = document.getElementById('tableCards')?.getBoundingClientRect();
-    return !!table && x >= table.left && x <= table.right && y >= table.top && y <= table.bottom;
+    const handTop = document.getElementById('hand')?.getBoundingClientRect().top ?? Infinity;
+    return !!table && x >= table.left && x <= table.right && y >= table.top && y <= table.bottom && y < handTop;
 }
 
 function markTarget(target: HTMLElement | null) {
