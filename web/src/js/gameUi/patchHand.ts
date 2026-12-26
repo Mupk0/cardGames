@@ -1,5 +1,5 @@
 import type { CardCode } from "../../gameTypes";
-import { t } from "../../i18n/i18n";
+import { cardCount, t } from "../../i18n/i18n";
 import { createCardElement, createFaceDownCardElement, sortCards } from "../cards";
 import { setText } from "../dom";
 import { makeCardDraggable } from "../dragDrop";
@@ -38,7 +38,7 @@ function rebuildHand(view: HandView): void {
 
   handEl.innerHTML = "";
   const { watched } = view;
-  setText("hand-heading", watched ? t("watch.hand", { name: watched.name, n: watched.size }) : t("game.yourHandHeading"));
+  setText("hand-heading", watched ? t("watch.hand", { name: watched.name, cards: cardCount(watched.size) }) : t("game.yourHandHeading"));
   if (watched) {
     layOutHand(handEl, Array.from({ length: watched.size }, createFaceDownCardElement));
     return;

@@ -67,13 +67,10 @@ export function t(key: string, vars?: Record<string, string | number>): string {
   return interpolate(raw, vars);
 }
 
-export function tc(
-  keySingular: string,
-  keyPlural: string,
-  count: number,
-  vars?: Record<string, string | number>
-): string {
-  return t(count === 1 ? keySingular : keyPlural, vars);
+/** A number of cards with the right form of the word: "1 карта", "2 карты", "6 карт". */
+export function cardCount(n: number): string {
+  const form = new Intl.PluralRules(currentLocale).select(n);
+  return t(`cards.${form === "one" || form === "few" ? form : "many"}`, { n });
 }
 
 /** Map server phase id to a display label. */

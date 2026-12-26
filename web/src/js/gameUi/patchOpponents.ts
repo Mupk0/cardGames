@@ -1,5 +1,5 @@
 import type { GamePlayer } from "../../gameTypes";
-import { tc } from "../../i18n/i18n";
+import { cardCount } from "../../i18n/i18n";
 import { createFaceDownCardElement } from "../cards";
 import { setAvatarPlayer, updateTurnTimeDisplay } from "../timers";
 import { withOpponentMotion } from "./cardMotion";
@@ -54,18 +54,13 @@ function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
     opponentName.className = "player-name";
     opponentName.textContent = name;
 
-    const cardCount = document.createElement("div");
-    cardCount.className = "player-note";
+    const count = document.createElement("div");
+    count.className = "player-note";
     const handSize = opponent.hand_size ?? 0;
 
-    cardCount.textContent = tc(
-      "opponent.cardCountOne",
-      "opponent.cardCountOther",
-      handSize,
-      { n: handSize }
-    );
+    count.textContent = cardCount(handSize);
 
-    text.append(opponentName, cardCount);
+    text.append(opponentName, count);
 
     const cards = document.createElement("div");
     cards.className = "opponent-hand";

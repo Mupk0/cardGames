@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { lobbyText } from "./view";
 
-vi.mock("../i18n/i18n", () => ({ t: (key: string, params: { n: number }) => `${key} ${params?.n}`, tc: () => "", tPhase: () => "" }));
+vi.mock("../i18n/i18n", () => ({ t: (key: string, params: { n: number }) => `${key} ${params?.n}`, cardCount: () => "", tPhase: () => "" }));
 
 describe("lobbyText", () => {
   it.each([

@@ -332,7 +332,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await attacker.locator("#endTurnBtn").click();
     for (const page of pages) {
       await expect(page.locator("#tableCards .table-card-pair")).toHaveCount(0);
-      await expect(page.locator("#tableCards .discard")).toHaveAccessibleName("Discarded: 2");
+      await expect(page.locator("#tableCards .discard")).toHaveAccessibleName("Discarded: 2 cards");
     }
     expect((await byRole(pages))[0]).toBe(defender);
   }
@@ -343,7 +343,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   await expect(loser.locator("#gameResultTitle")).toHaveText("You Lost");
   await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1476 −24");
   await expect(winner.locator("#gameResultTitle")).toContainText("You Won");
-  await expect(winner.locator("#gameResultReason")).toHaveText(/^Your opponent \S+ gave up\.$/);
+  await expect(winner.locator("#gameResultReason")).toHaveText(/^\S+ gave up\.$/);
   await expect(loser.locator("#gameResultReason")).toHaveText("You gave up.");
   await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 +24");
   await expect(loser.locator("#userLosses")).toHaveText("1");
@@ -668,7 +668,7 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   await page.reload();
   const playable = page.locator("#hand .draggable-card");
   const codes = () => playable.evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.card));
-  const hint = page.getByText("Your opponent is defending, you can add cards");
+  const hint = page.getByText("Defending, you can add");
   await expect.poll(codes).toEqual(["7D"]);
   await expect(hint).toBeVisible();
   await expect(page.locator("#endTurnBtn")).toBeHidden();
@@ -1254,10 +1254,10 @@ test("a new player can read the rules and is warned about missed turns", async (
   await expect(page.locator(".toast-message")).toContainText("Time is up: 7♦");
   await expect(page.locator(".toast-message")).toContainText("1 of 3");
   const warning = page.locator("#missedTurns");
-  await expect(warning).toHaveText("Missed turns: 1 of 3.");
+  await expect(warning).toHaveText("Missed 1 of 3");
 
   send(2);
-  await expect(warning).toHaveText("Miss one more turn and you lose.");
+  await expect(warning).toHaveText("Miss again and lose");
   for (const [width, height] of [[568, 320], [667, 331], [320, 568], [375, 667], [1280, 720]]) {
     await page.setViewportSize({ width, height });
     const overflow = () =>
@@ -1375,7 +1375,7 @@ test("nothing moves or covers the table during a game", async ({ browser }) => {
     send(1);
     await expect(page.locator(".opponent-hand .card")).toHaveCount(1);
     // One card is beaten, and there is nothing for the other
-    await expect(page.locator("#turnHint")).toHaveText("Отбиться нечем, возьмите карты");
+    await expect(page.locator("#turnHint")).toHaveText("Отбиться нечем");
     const before = await boxes();
 
     // The opponent has no cards left

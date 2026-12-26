@@ -257,7 +257,7 @@ async function capture(browser, base, device) {
   await attacker.keyboard.press("Escape");
 
   // Nobody moves: the time of the attacker runs out twice
-  for (const [text, name] of [["1", "missed-turn"], [FOR_README ? "one more" : "Ещё", "missed-turn-last-warning"]]) {
+  for (const [text, name] of [["1", "missed-turn"], [FOR_README ? "again" : "проигрыш", "missed-turn-last-warning"]]) {
     await attacker.waitForFunction((t) => document.querySelector("#missedTurns").textContent.includes(t), text, { timeout: 150_000 });
     await shot(attacker, name, { delay: 600, messages: true });
   }

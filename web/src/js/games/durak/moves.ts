@@ -1,7 +1,7 @@
 // The moves of the player.
 
 import type { CardCode } from "../../../gameTypes";
-import { t } from "../../../i18n/i18n";
+import { cardCount, t } from "../../../i18n/i18n";
 import { chooseTarget, focusHand } from "../../gameUi/cardKeyboard";
 import { buttonStateManager, preventDoubleSubmission } from "../../loading";
 import { showError, showInfo, showWarning } from "../../notifications";
@@ -133,7 +133,7 @@ export function endTurn() {
 
         sendMessage({type: "end_turn"});
 
-        log(t("journal.turnEnded", { n: state.gameState.durak.pendingAttacks.length }));
+        log(t("journal.turnEnded", { cards: cardCount(state.gameState.durak.pendingAttacks.length) }));
 
         // Reset button after a short delay (server will update state)
         setTimeout(() => {

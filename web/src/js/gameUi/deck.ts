@@ -1,4 +1,4 @@
-import { t } from "../../i18n/i18n";
+import { cardCount, t } from "../../i18n/i18n";
 import { suitIcon } from "../cardArt";
 import { createCardElement, createFaceDownCardElement, getSuitColor } from "../cards";
 
@@ -47,7 +47,7 @@ export function createDiscard(size: number): HTMLDivElement {
   pile.className = "discard";
   for (let i = 0; i < Math.min(PILE_MAX, size); i++) pile.appendChild(createFaceDownCardElement());
   if (size > 0) {
-    pile.title = t("game.discarded", { n: size });
+    pile.title = t("game.discarded", { cards: cardCount(size) });
     pile.setAttribute("role", "img");
     pile.setAttribute("aria-label", pile.title);
   }

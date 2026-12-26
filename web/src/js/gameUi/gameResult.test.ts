@@ -8,14 +8,14 @@ const players = [
 
 describe("game result", () => {
   it.each([
-    ["bob", "cards", "won", "Bob is left with the cards and loses."],
-    ["bob", "give_up", "won", "Your opponent Bob gave up."],
-    ["bob", "missed_turns", "won", "Your opponent Bob missed three turns in a row."],
+    ["bob", "cards", "won", "Bob is left with the cards."],
+    ["bob", "give_up", "won", "Bob gave up."],
+    ["bob", "missed_turns", "won", "Bob missed 3 turns in a row."],
     ["me", "cards", "lost", "You are left with the cards."],
     ["me", "give_up", "lost", "You gave up."],
-    ["me", "missed_turns", "lost", "You missed three turns in a row."],
-    ["", "cards", "draw", "Nobody has any cards left."],
-    ["", "missed_turns", "draw", "Both players missed three turns in a row."],
+    ["me", "missed_turns", "lost", "You missed 3 turns in a row."],
+    ["", "cards", "draw", "Nobody has cards left."],
+    ["", "missed_turns", "draw", "Both missed 3 turns in a row."],
     ["bob", undefined, "won", ""],
     ["bob", "something_new", "won", ""],
   ])("loser %j, reason %s", (winner, finish_reason, outcome, text) => {

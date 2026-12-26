@@ -1,5 +1,5 @@
 import type { GamePlayer } from "../../../gameTypes";
-import { t, tPhase } from "../../../i18n/i18n";
+import { cardCount, t, tPhase } from "../../../i18n/i18n";
 import { getSuitColor, getSuitSymbol, TEXT_STYLE } from "../../cards";
 import { buttonStateManager } from "../../loading";
 
@@ -58,7 +58,7 @@ export function patchDurakHud(slice: DurakHudSlice): void {
   const deckSizeEl = document.getElementById("deckSize");
   if (deckSizeEl) {
     if (slice.deckSize !== undefined) {
-      deckSizeEl.textContent = t("game.deckCards", { n: slice.deckSize });
+      deckSizeEl.textContent = cardCount(slice.deckSize);
     } else {
       deckSizeEl.textContent = "-";
     }
