@@ -18,6 +18,9 @@ definitions:
     properties:
       refresh_token:
         type: string
+      test_environment:
+        description: Absent in production
+        type: boolean
       token:
         example: eyJhbGciOiJIUzI1NiIs...
         type: string

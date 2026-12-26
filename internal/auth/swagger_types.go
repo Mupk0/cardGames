@@ -27,6 +27,8 @@ type AuthSuccessData struct {
 	RefreshToken string `json:"refresh_token,omitempty" description:"absent if it is in the cookie; opaque, replaced on every refresh"`
 	UserID       string `json:"user_id" example:"550e8400-e29b-41d4-a716-446655440000"`
 	Username     string `json:"username" example:"player_one"`
+	// Absent in production
+	TestEnvironment bool `json:"test_environment,omitempty"`
 }
 
 // AuthSuccessResponse documents a successful auth JSON response.

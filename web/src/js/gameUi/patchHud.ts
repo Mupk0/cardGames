@@ -23,6 +23,8 @@ export interface GameHudPatchSlice {
   selectedCount: number;
   /** I have a card to add while the opponent is defending */
   hasCardToThrowIn: boolean;
+  /** I am defending, and none of my cards beats anything on the table */
+  hasNothingToBeatWith: boolean;
   /** Missed in a row by this player */
   missedTurns: number;
   maxMissedTurns: number;
@@ -43,7 +45,7 @@ const RESULT_TEXT = {
 
 /** Key of the text that says what is going on, or null if there is nothing to say. */
 export function turnHint(
-  slice: Pick<GameHudPatchSlice, "currentPlayer" | "playerId" | "phase" | "finished" | "selectedCount" | "hasCommittedCards" | "hasCardToThrowIn">
+  slice: Pick<GameHudPatchSlice, "currentPlayer" | "playerId" | "phase" | "finished" | "selectedCount" | "hasCommittedCards" | "hasCardToThrowIn" | "hasNothingToBeatWith">
 ): string | null {
   if (slice.finished || !slice.currentPlayer || !["attack", "defend", "pickup"].includes(slice.phase)) return null;
   // Whether the opponent has anything to beat with is not known, so there is no hint for "pickup"
@@ -54,6 +56,7 @@ export function turnHint(
   if (!mine) return slice.hasCommittedCards ? "game.hint.opponent.throwIn" : "game.hint.opponent.attack";
   if (slice.phase === "attack" && slice.selectedCount > 0) return "game.hint.attackMore";
   if (slice.phase === "attack" && slice.hasCommittedCards) return "game.hint.throwIn";
+  if (slice.hasNothingToBeatWith) return "game.hint.pickup";
   return `game.hint.${slice.phase}`;
 }
 
@@ -227,7 +230,8 @@ export function hudSliceFromGameState(
   gameState: GameStateShape,
   playerId: string,
   hasCommittedCards: boolean,
-  hasCardToThrowIn: boolean
+  hasCardToThrowIn: boolean,
+  hasNothingToBeatWith: boolean
 ): GameHudPatchSlice {
   return {
     round: gameState.round,
@@ -243,6 +247,7 @@ export function hudSliceFromGameState(
     winner: gameState.winner,
     hasCommittedCards,
     hasCardToThrowIn,
+    hasNothingToBeatWith,
     missedTurns: gameState.missedTurns,
     maxMissedTurns: gameState.maxMissedTurns,
     watching: gameState.watching,

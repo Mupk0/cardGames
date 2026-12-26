@@ -29,8 +29,8 @@ import { connectWebSocket } from "./websocket";
 let pendingSignOut: Promise<void> = Promise.resolve();
 
 /** Lets the player in after a successful login or registration. */
-function enter(user: { token: string; user_id: string; username: string }, journalKey: string, messageKey: string): void {
-    setState({ sessionExpired: false, authToken: user.token, playerId: user.user_id, username: user.username });
+function enter(user: { token: string; user_id: string; username: string; test_environment?: boolean }, journalKey: string, messageKey: string): void {
+    setState({ sessionExpired: false, authToken: user.token, playerId: user.user_id, username: user.username, testEnvironment: !!user.test_environment });
     session.save();
     scheduleAccessTokenRefresh();
     log(t(journalKey));

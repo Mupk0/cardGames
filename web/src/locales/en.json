@@ -1,6 +1,6 @@
 {
-  "app.pageTitle": "Card Game",
-  "app.yourTurnTitle": "🔔 Your turn! — Card Game",
+  "app.pageTitle": "Durak online",
+  "app.yourTurnTitle": "🔔 Your turn! — Durak online",
   "app.skipLink": "Skip to main content",
   "turnSound.label": "Sound when it is your turn",
   "locale.label": "Language",
@@ -92,7 +92,7 @@
   "card.short.A": "A",
   "game.you": "You",
   "game.statusInProgress": "In Progress",
-  "game.statusYouLost": "You Lost (Durak)",
+  "game.statusYouLost": "You Lost",
   "game.statusYouWon": "You Won!",
   "game.statusDraw": "Draw",
   "game.trumpDealtTitle": "Trump card has been dealt",

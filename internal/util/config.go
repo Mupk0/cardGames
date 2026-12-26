@@ -43,6 +43,8 @@ type Config struct {
 	ClientErrorReports bool
 	// Serve Swagger UI. Never in production: players do not need the description of the API
 	SwaggerUI bool
+	// Not production: the web client shows the state of its connection
+	TestEnvironment bool
 	// Access and refresh token lifetimes
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
@@ -279,6 +281,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		WSCompression:           wsCompression == "" || envBool(wsCompression),
 		ClientErrorReports:      clientErrorReports == "" || envBool(clientErrorReports),
 		SwaggerUI:               !isProduction,
+		TestEnvironment:         !isProduction,
 		AllowedOrigins:          allowedOrigins,
 		QueryTimeout:            queryTimeout,
 		MaxRequestBodySize:      maxRequestBodySize,

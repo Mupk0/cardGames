@@ -155,6 +155,7 @@ func main() {
 
 	// Public auth endpoints with rate limiting
 	authHandlers := auth.NewHandlers(accounts, jwt, auth.CookieOptions{Secure: cfg.HTTPSOnly, SameSite: cfg.CookieSameSite})
+	authHandlers.TestEnvironment = cfg.TestEnvironment
 	authHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(authHandlers.Register))
 	mux.Handle("/api/register", authHandler)
 

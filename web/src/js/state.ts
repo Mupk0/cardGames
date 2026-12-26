@@ -48,6 +48,8 @@ export interface AppStateShape {
   gameState: GameStateShape;
   playerId: string;
   username: string;
+  /** The server is not in production */
+  testEnvironment: boolean;
   authToken: string;
   isSearchingForGame: boolean;
   /** The player waits for a friend: as the host, who sends the link, or as the one who has opened it */
@@ -103,6 +105,7 @@ function emptyState(): AppStateShape {
     gameState: emptyGameState(),
     playerId: "",
     username: "",
+    testEnvironment: false,
     authToken: "",
     isSearchingForGame: false,
     invite: null,

@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title data-i18n="app.pageTitle">Card Game</title>
+    <title data-i18n="app.pageTitle">Durak online</title>
     <!-- For search engines and links in messengers, which do not run scripts: both languages at once -->
     <meta name="description" content="Дурак онлайн: партии один на один с живым соперником. Durak online: one-on-one games against a live opponent.">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Карточная игра · Card Game">
+    <meta property="og:title" content="Дурак онлайн · Durak online">
     <meta property="og:description" content="Дурак онлайн: партии один на один с живым соперником. Durak online: one-on-one games against a live opponent.">
     <meta name="theme-color" content="#0d2920">
     <link rel="icon" type="image/svg+xml" href="/src/assets/icon.svg">
@@ -19,7 +19,7 @@
     <div id="announcer" class="visually-hidden" role="status"></div>
     <main class="container" id="main" aria-labelledby="app-title">
         <header class="app-header">
-            <h1 id="app-title" data-i18n="app.pageTitle">Card Game</h1>
+            <h1 id="app-title" data-i18n="app.pageTitle">Durak online</h1>
             <button type="button" id="reconnectBtn" class="btn btn--icon reconnect-btn" data-i18n-aria-label="connection.reconnect" data-i18n-title="connection.reconnect">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>
                 <span data-i18n="connection.reconnect">Reconnect</span>
@@ -43,7 +43,8 @@
                 </summary>
                 <div class="menu__items">
                     <div class="player-menu__title">
-                        <span id="connectionStatus" class="status-dot waiting" data-i18n="connection.statusDisconnected">Disconnected</span>
+                        <!-- Only in a test environment -->
+                        <span id="connectionStatus" class="status-dot waiting hidden" data-i18n="connection.statusDisconnected">Disconnected</span>
                         <strong id="menuUsername"></strong>
                     </div>
                     <div id="userStats" class="user-stats">

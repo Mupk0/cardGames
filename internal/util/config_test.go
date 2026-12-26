@@ -188,7 +188,7 @@ func TestLoadConfigFromEnv_compression(t *testing.T) {
 	}
 }
 
-func TestLoadConfigFromEnv_swaggerOnlyInDevelopment(t *testing.T) {
+func TestLoadConfigFromEnv_onlyInDevelopment(t *testing.T) {
 	for _, key := range []string{"", "ENV", "ENVIRONMENT"} {
 		env := map[string]string{"JWT_SECRET": strings.Repeat("a", 32)}
 		if key != "" {
@@ -198,8 +198,8 @@ func TestLoadConfigFromEnv_swaggerOnlyInDevelopment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := key == ""; cfg.SwaggerUI != want {
-			t.Errorf("%q: SwaggerUI = %v, want %v", key, cfg.SwaggerUI, want)
+		if want := key == ""; cfg.SwaggerUI != want || cfg.TestEnvironment != want {
+			t.Errorf("%q: SwaggerUI = %v, TestEnvironment = %v, want %v", key, cfg.SwaggerUI, cfg.TestEnvironment, want)
 		}
 	}
 }

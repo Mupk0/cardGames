@@ -57,6 +57,7 @@ export function syncConnectionBadge(): void {
         : t(isSearchingForGame ? "connection.statusSearching" : "connection.statusConnected");
     setText("connectionStatus", text);
     statusEl.title = text;
+    statusEl.classList.toggle("hidden", !state.testEnvironment);
     statusEl.classList.toggle("ready", connected);
     statusEl.classList.toggle("searching", connected && isSearchingForGame);
     document.querySelector(".app-header")?.classList.toggle("app-header--offline", !connected && !!state.playerId);
@@ -79,6 +80,22 @@ export function toggleGameInfo(): void {
         toggleBtn.textContent = isVisible ? t("game.showInfo") : t("game.hideInfo");
         toggleBtn.setAttribute("aria-expanded", isVisible ? "false" : "true");
     }
+}
+
+/** Like a menu, the information lies over the table: a click elsewhere or Escape closes it. */
+export function initGameInfo(): void {
+    const info = document.getElementById("gameInfoContainer");
+    const menu = document.getElementById("gameMenu"); // has the button that hides it
+    const close = () => {
+        if (info && !info.classList.contains("hidden")) toggleGameInfo();
+    };
+    document.addEventListener("pointerdown", (e) => {
+        const target = e.target as Node;
+        if (!info?.contains(target) && !menu?.contains(target)) close();
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") close();
+    });
 }
 
 /** The label depends on what is shown, so the language change alone does not translate it. */

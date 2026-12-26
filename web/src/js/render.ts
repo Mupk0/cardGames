@@ -8,6 +8,7 @@
 
 import { bottomPlayerId, state } from "./state";
 import { renderWatchControls } from "./watch";
+import { canBeatAnyAttackCard } from "./cards";
 import { withErrorBoundary } from "./errorHandler";
 import {
   hudSliceFromGameState,
@@ -69,11 +70,13 @@ const renderPlayerSide = () => {
     elapsedTime: gs.elapsedTime,
   });
 
+  const unbeaten = Object.keys(gs.tableCards || {}).filter((card) => !gs.tableCards[card]);
   const hudSlice: GameHudPatchSlice = hudSliceFromGameState(
     gs,
     state.playerId,
     hasCommittedCards,
-    canThrowIn && gs.hand.some((card) => !attackProblem(card, attackContext(gs)))
+    canThrowIn && gs.hand.some((card) => !attackProblem(card, attackContext(gs))),
+    isMyDefendTurn && !gs.hand.some((card) => canBeatAnyAttackCard(card, unbeaten, gs.trumpSuit))
   );
   if (shouldApplySlice("hud", hudSlice)) {
     patchGameHudFromSlice(hudSlice);

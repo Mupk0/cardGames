@@ -28,7 +28,7 @@ import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
 import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
-import { refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
+import { initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
 import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
 import { renderView } from "./js/view";
 import { reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
@@ -191,6 +191,7 @@ window.addEventListener("load", () => {
   initTurnSignal();
   initAccessibility();
   initMenus();
+  initGameInfo();
   renderLobbyCards();
   dealAuthFan();
   bindDialog("historySection", closeHistory);

@@ -748,6 +748,12 @@ button:disabled {
         bottom: calc(6px + env(safe-area-inset-bottom));
         flex-direction: column-reverse;
     }
+    /* During a game whose turn it is and the buttons are there: messages go to the upper edge of the table */
+    body:has(.game-section:not(.hidden)) .toast-container {
+        top: 132px;
+        bottom: auto;
+        flex-direction: column;
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     .toast {

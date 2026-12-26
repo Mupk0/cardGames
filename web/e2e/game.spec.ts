@@ -340,7 +340,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
 
   const [loser, winner] = pages;
   await giveUp(loser);
-  await expect(loser.locator("#gameResultTitle")).toContainText("You Lost");
+  await expect(loser.locator("#gameResultTitle")).toHaveText("You Lost");
   await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1476 −24");
   await expect(winner.locator("#gameResultTitle")).toContainText("You Won");
   await expect(winner.locator("#gameResultReason")).toHaveText(/^Your opponent \S+ gave up\.$/);
@@ -1085,7 +1085,7 @@ test("the effects mark the trump, the turn and the victory", async ({ browser })
   newGame("g8");
   send("g8", attack);
   send("g8", { ...end, winner: me });
-  await expect(page.locator("#gameResultTitle")).toContainText("You Lost");
+  await expect(page.locator("#gameResultTitle")).toHaveText("You Lost");
   expect(await page.locator(".salute").count()).toBe(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   newGame("g9");
@@ -1307,4 +1307,101 @@ test("a game can be watched without seeing the cards in the hands", async ({ bro
   await expect(watcher.locator("#rematchBtn")).toBeHidden();
   await watcher.locator("#closeResultBtn").click();
   await expect(watcher.locator("#searchBtn")).toBeVisible();
+});
+
+test("nothing moves or covers the table during a game", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  await page.locator('[data-locale="ru"]').click(); // the longer texts
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+    ws.onMessage(() => {});
+  });
+  await page.reload();
+  await expect.poll(() => !!socket).toBe(true);
+  const send = (opponentCards: number, extra = {}) =>
+    socket?.send(
+      JSON.stringify({
+        type: "game_state", game_id: "g1", finished: false, hand: ["9C", "QH"], round: 0, deck_size: 0,
+        current_player: me, attacker_id: "other", defender_id: me, phase: "defend", trump_card: "6S",
+        table_cards: { "7D": "8D", "7S": "" }, pending_attacks: [], pending_attacks_count: 0, winner: "", elapsed_time: 1,
+        turn_elapsed_time: 0, missed_turns: 0, max_missed_turns: 3,
+        players: [{ id: me, username: "me", hand_size: 2 }, { id: "other", username: "other", hand_size: opponentCards }],
+        ...extra,
+      })
+    );
+  const boxes = () =>
+    page.evaluate(() =>
+      ["tableCards", "hand"].map((id) => {
+        const { top, bottom } = document.getElementById(id)!.getBoundingClientRect();
+        return [Math.round(top), Math.round(bottom)];
+      })
+    );
+  const info = page.locator("#gameInfoContainer");
+
+  for (const [width, height] of [[1280, 720], [1600, 1000], [768, 1024], [390, 844], [320, 568], [667, 331]]) {
+    const size = `${width}x${height}`;
+    await page.setViewportSize({ width, height });
+    send(1);
+    await expect(page.locator(".opponent-hand .card")).toHaveCount(1);
+    // One card is beaten, and there is nothing for the other
+    await expect(page.locator("#turnHint")).toHaveText("Отбиться нечем, возьмите карты");
+    const before = await boxes();
+
+    // The opponent has no cards left
+    send(0);
+    await expect(page.locator(".opponent-hand .card")).toHaveCount(0);
+    expect(await boxes(), `${size}: no cards`).toEqual(before);
+    // A warning and other hints
+    send(0, { missed_turns: 2 });
+    await expect(page.locator("#missedTurns")).not.toHaveText("");
+    expect(await boxes(), `${size}: a warning`).toEqual(before);
+    send(0, { current_player: "other", attacker_id: me, defender_id: "other", table_cards: {}, phase: "attack" });
+    await expect(page.locator("#missedTurns")).toHaveText("");
+    expect(await boxes(), `${size}: another turn`).toEqual(before);
+
+    // The information lies over the table and closes like a menu
+    await page.locator("#gameMenu summary").click();
+    await page.locator("#toggleGameInfoBtn").click();
+    await expect(info).toBeInViewport({ ratio: 1 });
+    expect(await boxes(), `${size}: information`).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(info).toBeHidden();
+
+    // A message leaves the turn and the buttons in sight
+    socket?.send(JSON.stringify({ type: "turn_missed", game_id: "g1", action: "attack", cards: ["7D"] }));
+    const toast = page.locator(".toast").last();
+    await expect(toast).toBeVisible();
+    const gap = () =>
+      page.evaluate(() => {
+        const bar = document.querySelector(".player-status")!.getBoundingClientRect();
+        const box = [...document.querySelectorAll(".toast")].at(-1)!.getBoundingClientRect();
+        return Math.max(bar.top - box.bottom, box.top - bar.bottom, bar.left - box.right, box.left - bar.right);
+      });
+    expect(await gap(), `${size}: message`).toBeGreaterThanOrEqual(0);
+    await toast.locator(".toast-close").click();
+    await expect(page.locator(".toast")).toHaveCount(0);
+  }
+});
+
+test("the state of the connection is only shown in a test environment", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  await page.locator("#userInfo summary").click();
+  await expect(page.locator("#connectionStatus")).toBeVisible();
+  // As in production: the server does not say that it is a test
+  await page.route("**/api/refresh", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    expect(body.data.test_environment).toBe(true);
+    delete body.data.test_environment;
+    await route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  await page.locator("#userInfo summary").click();
+  await expect(page.locator("#logoutBtn")).toBeVisible();
+  await expect(page.locator("#connectionStatus")).toBeHidden();
 });

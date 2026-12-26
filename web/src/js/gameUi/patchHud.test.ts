@@ -18,6 +18,7 @@ const slice: GameHudPatchSlice = {
   hasCommittedCards: false,
   selectedCount: 0,
   hasCardToThrowIn: false,
+  hasNothingToBeatWith: false,
   missedTurns: 0,
   maxMissedTurns: 3,
   watching: false,
@@ -75,6 +76,8 @@ it("the hint says what to do", () => {
   const defending = { phase: "defend", hasCommittedCards: true, currentPlayer: "other" };
   expect(hint(defending)).toBe("game.hint.opponent.defend");
   expect(hint({ ...defending, hasCardToThrowIn: true })).toBe("game.hint.opponent.defendThrowIn");
+  // After some cards are beaten the phase is still "defend"
+  expect(hint({ ...defending, currentPlayer: "me", hasNothingToBeatWith: true })).toBe("game.hint.pickup");
 });
 
 it("both languages have the same texts", () => {

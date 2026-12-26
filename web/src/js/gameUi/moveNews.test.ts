@@ -63,7 +63,7 @@ describe("turnNews", () => {
     expect(turnNews(theirs, mine, "me")).toEqual(["Your turn"]);
     expect(turnNews(mine, theirs, "me")).toEqual(["Your opponent's turn"]);
     expect(turnNews(mine, mine, "me")).toEqual([]);
-    expect(turnNews(mine, lost, "me")).toEqual(["You Lost (Durak)"]);
+    expect(turnNews(mine, lost, "me")).toEqual(["You Lost"]);
     expect(turnNews(lost, lost, "me")).toEqual([]);
   });
 });

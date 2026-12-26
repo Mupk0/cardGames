@@ -551,6 +551,10 @@ const docTemplate = `{
                 "refresh_token": {
                     "type": "string"
                 },
+                "test_environment": {
+                    "description": "Absent in production",
+                    "type": "boolean"
+                },
                 "token": {
                     "type": "string",
                     "example": "eyJhbGciOiJIUzI1NiIs..."

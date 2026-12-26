@@ -125,7 +125,7 @@ async function exchangeRefreshToken(): Promise<RefreshResult> {
             // Logged out meanwhile, or another account signed in from another tab of this browser.
             return "rejected";
         }
-        setState({ authToken: data.data.token });
+        setState({ authToken: data.data.token, testEnvironment: !!data.data.test_environment });
         session.save();
         scheduleAccessTokenRefresh();
         return "renewed";

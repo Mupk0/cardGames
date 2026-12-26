@@ -1,6 +1,6 @@
 {
-  "app.pageTitle": "Карточная игра",
-  "app.yourTurnTitle": "🔔 Ваш ход! — Карточная игра",
+  "app.pageTitle": "Дурак онлайн",
+  "app.yourTurnTitle": "🔔 Ваш ход! — Дурак онлайн",
   "app.skipLink": "Перейти к содержимому",
   "turnSound.label": "Звук, когда наступает ваш ход",
   "locale.label": "Язык",
@@ -92,7 +92,7 @@
   "card.short.A": "Т",
   "game.you": "Вы",
   "game.statusInProgress": "Идёт игра",
-  "game.statusYouLost": "Вы проиграли (дурак)",
+  "game.statusYouLost": "Вы проиграли",
   "game.statusYouWon": "Вы выиграли!",
   "game.statusDraw": "Ничья",
   "game.trumpDealtTitle": "Козырная карта сдана",
