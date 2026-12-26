@@ -207,7 +207,7 @@ window.addEventListener("load", () => {
   subscribe(renderView);
   renderView();
   initFormValidation();
-  initDragAndDrop();
+  initDragAndDrop(currentModule);
   readInviteLink();
   restoreSession();
   if (state.openedInvite && !state.playerId) chooseAuthForm("register"); // most friends are new here

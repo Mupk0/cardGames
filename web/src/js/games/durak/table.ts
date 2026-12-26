@@ -1,27 +1,9 @@
 import type { CardCode, TableCards } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
 import { createCardElement, createFaceDownCardElement } from "../../cards";
-import { handleDropOnAttackCard, reinitDropZone } from "../../dragDrop";
 import { cardLabel, makeCardButton } from "../../gameUi/cardKeyboard";
 import { createDeck, createDiscard } from "../../gameUi/deck";
 import { unselectCard } from "./moves";
-
-/** Lets the defender drop a card anywhere on the pair. */
-function acceptDrop(pair: HTMLElement, attackCard: CardCode): void {
-  pair.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    pair.classList.add("drag-over-zone");
-  });
-  pair.addEventListener("dragleave", (e) => {
-    if (!pair.contains(e.relatedTarget as Node | null)) pair.classList.remove("drag-over-zone");
-  });
-  pair.addEventListener("drop", (e) => {
-    pair.classList.remove("drag-over-zone");
-    handleDropOnAttackCard(attackCard, e);
-  });
-}
 
 export interface GameTablePatchSlice {
   tableCardsToRender: TableCards;
@@ -47,7 +29,6 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
   if (!tableCardsContainer || !tableCardsEl) return;
 
   tableCardsEl.innerHTML = "";
-  reinitDropZone();
 
   tableCardsContainer.classList.remove("hidden");
 
@@ -77,7 +58,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
         pair.dataset.label = t("game.beatHere");
         attackCardEl.classList.add("droppable-attack-card");
         attackCardEl.setAttribute("data-attack-card", attackCard);
-        acceptDrop(pair, attackCard);
+        pair.dataset.dropTarget = attackCard;
       }
       row.appendChild(pair);
     });

@@ -62,7 +62,7 @@ function createHandCard(card: CardCode, view: HandView): HTMLElement {
   el.classList.toggle("hand-card--playable", playable);
   el.classList.toggle("hand-card--dimmed", dimmed);
   el.setAttribute("aria-disabled", String(!playable));
-  makeCardDraggable(el, card, playable);
+  if (playable) makeCardDraggable(el, card);
   el.onclick = () => {
     if (playable) view.onPlay(card);
     else if (problem) showWarning(problem);

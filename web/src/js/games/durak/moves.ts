@@ -200,13 +200,3 @@ export function pickUp() {
         }, 1000);
     });
 }
-
-/** Show the defending card on the table before the server confirms the move. */
-export function showDefence(attackCard: CardCode, card: CardCode) {
-    const { hand, durak: { tableCards } } = state.gameState;
-    // If the card has left the hand, the server has already answered: its state is newer than ours
-    if (!hand.includes(card) || tableCards[attackCard] !== "") {
-        return;
-    }
-    setDurak({ tableCards: { ...tableCards, [attackCard]: card } }, { hand: hand.filter((c) => c !== card) });
-}

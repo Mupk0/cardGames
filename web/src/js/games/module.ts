@@ -1,12 +1,13 @@
 import type { Incoming, ServerGameStatePayload } from "../../gameTypes";
 import type { TurnMissedMessage } from "../../wsproto/messages.gen";
+import type { DropRules } from "../dragDrop";
 import type { GameStateShape } from "../state";
 
 /**
  * What the rest of the client needs from one kind of game. Everything else about its rules and its table stays
  * in its directory.
  */
-export interface GameModule {
+export interface GameModule extends DropRules {
   /** The part of the state that belongs to this game, after a message. `before` must not be changed. */
   applyState(before: GameStateShape, data: ServerGameStatePayload): Partial<GameStateShape>;
   /** Called after every change of the game that the module has not made itself. */

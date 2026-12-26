@@ -15,6 +15,12 @@ export default tseslint.config(
     },
   },
   {
+    // The rest of the client uses a game only through GameModule; the state holds the parts of all games
+    files: ["src/**/*.ts"],
+    ignores: ["src/js/games/**", "src/js/state.ts", "**/*.test.ts"],
+    rules: { "no-restricted-imports": ["error", { patterns: ["**/games/*"] }] },
+  },
+  {
     files: ["scripts/**/*.mjs"],
     // The functions given to the page run in the browser
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
