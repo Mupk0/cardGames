@@ -153,11 +153,13 @@
             <div id="hand" class="hand" role="group" aria-labelledby="hand-heading"></div>
 
             <div class="player-bar">
-                <div id="myAvatar" class="player-avatar player-avatar--mine"></div>
-                <div class="player-status" aria-live="polite" aria-atomic="true">
-                    <div id="currentPlayer" class="player-name">-</div>
-                    <div id="turnHint" class="player-note"></div>
-                    <div id="missedTurns" class="player-note player-note--warning"></div>
+                <div class="player-plate">
+                    <div id="myAvatar" class="player-avatar player-avatar--mine"></div>
+                    <div class="player-status" aria-live="polite" aria-atomic="true">
+                        <div id="currentPlayer" class="player-name">-</div>
+                        <div id="turnHint" class="player-note"></div>
+                        <div id="missedTurns" class="player-note player-note--warning"></div>
+                    </div>
                 </div>
                 <div class="game-actions">
                     <button type="button" id="endTurnBtn" class="hidden btn btn--action" data-i18n="game.endTurnBtn">End Turn</button>

@@ -74,7 +74,11 @@ function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
       cards.appendChild(createFaceDownCardElement());
     }
 
-    opponentDiv.append(avatar, text, cards);
+    const plate = document.createElement("div");
+    plate.className = "player-plate";
+    plate.append(avatar, text);
+
+    opponentDiv.append(plate, cards);
     opponentsContainer.appendChild(opponentDiv);
   });
 }

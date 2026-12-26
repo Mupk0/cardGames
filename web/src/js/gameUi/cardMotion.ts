@@ -126,7 +126,7 @@ function placeOf(el: Element): Place {
 
 function deckPlace(): Place | null {
   const deck = document.querySelector<HTMLElement>("#tableCards .deck");
-  const card = document.querySelector<HTMLElement>("#hand .card");
+  const card = deck?.querySelector<HTMLElement>(".card") ?? document.querySelector<HTMLElement>("#hand .card");
   if (!deck || !card) return null;
   const rect = deck.getBoundingClientRect();
   return { x: rect.left + card.offsetWidth / 2, y: rect.top + card.offsetHeight / 2, width: card.offsetWidth };

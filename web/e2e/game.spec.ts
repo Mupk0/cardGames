@@ -479,9 +479,16 @@ test("the whole game fits on the screen and can be played from the keyboard", as
     const size = await pages[0].evaluate(() => ({
       page: document.documentElement.scrollHeight,
       table: document.getElementById("gameSection")!.getBoundingClientRect().bottom,
+      // The picture of the table
+      oval: ["width", "height"].map((side) =>
+        parseFloat(getComputedStyle(document.getElementById("tableCards")!, "::before").getPropertyValue(side))
+      ),
     }));
     expect(size.page, `${width}x${height}`).toBeLessThanOrEqual(height);
     expect(size.table, `${width}x${height}`).toBeGreaterThan(height - 60);
+    // It lies across the screen, also on an upright phone, and is not stretched on a wide one
+    expect(size.oval[0], `${width}x${height}`).toBeGreaterThan(size.oval[1] * 1.3);
+    expect(size.oval[0], `${width}x${height}`).toBeLessThan(size.oval[1] * 3.1);
   }
   // A short hand takes one row, however wide the phone is
   for (let width = 320; width <= 430; width += 5) {
@@ -490,6 +497,15 @@ test("the whole game fits on the screen and can be played from the keyboard", as
     expect(new Set(tops).size, `${width}px`).toBe(1);
   }
   await pages[0].setViewportSize({ width: 1280, height: 720 });
+  // The names and the timers are at the cards, which lie in the middle
+  const box = async (selector: string) => (await pages[0].locator(selector).boundingBox())!;
+  const [section, plate, backs, mine] = [
+    await box("#gameSection"), await box(".opponent-panel .player-plate"), await box(".opponent-hand"), await box(".player-bar .player-plate"),
+  ];
+  const middle = section.x + section.width / 2;
+  expect(Math.abs(backs.x + backs.width / 2 - middle)).toBeLessThan(2);
+  expect(Math.abs(mine.x + mine.width / 2 - middle)).toBeLessThan(2);
+  expect(backs.x - plate.x - plate.width).toBeLessThan(20);
 
   const [attacker, defender] = await byRole(pages);
   const cards = attacker.locator("#hand .card");

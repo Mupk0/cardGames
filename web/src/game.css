@@ -5,6 +5,8 @@
     --felt: #17573f;
     --felt-light: #1f6b4f;
     --felt-dark: #0f3f2d;
+    --room: #143f30;
+    --room-dark: #061510;
     --on-felt: #ffffff;
     --on-felt-muted: #cfe0d8;
     --accent: #f2c14e;
@@ -206,10 +208,11 @@
 }
 .game-section {
     position: relative;
+    isolation: isolate; /* the picture of the table lies under everything here, but above the background */
     margin-bottom: var(--spacing-sm);
     padding: var(--spacing-md) var(--spacing-lg);
     color: var(--on-felt);
-    background: var(--felt);
+    background: radial-gradient(farthest-side, var(--room) 45%, var(--room-dark) 135%);
     border: 8px solid var(--felt-dark);
     border-radius: 28px;
     touch-action: manipulation; /* no zoom after two quick taps */
@@ -292,6 +295,16 @@
     display: flex;
     align-items: center;
     gap: var(--spacing-md);
+}
+/* The timer and the name */
+.player-plate {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    min-width: 0;
+}
+.player-bar .player-plate {
+    flex: 1;
 }
 .player-name {
     overflow: hidden;
@@ -413,6 +426,17 @@
 
 /* ---- Table ---- */
 .table-cards {
+    /* An oval of about the same shape on every screen: not stretched on a wide one, and lying across on an
+       upright phone. The cards of the players lie on its rail, so it goes a little under them */
+    --overlap: calc(var(--card-height) * 0.3);
+    --table-height: min(100cqh + 2 * var(--overlap), 70cqw);
+    --table-width: min(var(--widest, 100cqw), var(--table-height) * var(--stretch, 2.3));
+    --rail: 18px;
+    --inset: 56px; /* keeps the deck and the beaten cards clear of the rail */
+    --full-height: var(--card-height);
+    --table-side: calc((100cqw - var(--table-width)) / 2 + var(--inset));
+    container-type: size;
+    position: relative;
     display: flex;
     flex: 1;
     min-width: 0;
@@ -420,13 +444,45 @@
     /* Covers a beaten pair, so that the hand stays in place */
     min-height: calc(var(--card-height) * 1.35 + 24px);
     margin: var(--spacing-sm) 0;
-    background: radial-gradient(closest-side, var(--felt-light) 98%, transparent) no-repeat 50% 50% / 72% 100%;
+}
+@media (min-width: 900px) and (min-height: 561px) {
+    .table-cards {
+        --widest: 88cqw;
+    }
+}
+/* The table itself: the felt inside a dark rail with a light edge */
+.table-cards::before {
+    content: "";
+    position: absolute;
+    z-index: -1; /* under the cards of the players as well */
+    top: calc(50% - var(--table-height) / 2);
+    left: calc(50% - var(--table-width) / 2);
+    box-sizing: border-box;
+    width: var(--table-width);
+    height: var(--table-height);
+    background:
+        radial-gradient(closest-side, #2a8462, var(--felt-light) 55%, var(--felt)) padding-box,
+        linear-gradient(#47504c, #1d2321 30%, #0d1110) border-box;
+    border: var(--rail) solid transparent;
+    border-radius: 50%;
+    box-shadow:
+        inset 0 0 0 2px rgba(0, 0, 0, 0.55),
+        inset 0 6px 22px rgba(0, 0, 0, 0.45),
+        0 0 0 1px #59635e,
+        0 16px 32px rgba(0, 0, 0, 0.65);
 }
 .deck {
     position: relative;
     flex: none;
     width: calc(var(--card-height) * 1.2);
     height: calc(var(--card-height) + 24px);
+    margin-left: var(--table-side);
+}
+/* A little smaller than the cards in play, which need the place */
+.deck,
+.discard {
+    --card-height: calc(var(--full-height) * 0.75);
+    --card-width: calc(var(--card-height) * 0.7);
 }
 .deck .card {
     position: absolute;
@@ -474,7 +530,7 @@
     flex: none;
     width: calc(var(--card-height) * 1.2);
     height: calc(var(--card-height) * 1.1);
-    margin-left: auto;
+    margin: 0 var(--table-side) 0 auto;
 }
 .discard .card {
     position: absolute;
@@ -490,10 +546,9 @@
 .discard .card:nth-child(6) { --x: -2%; --y: -3%; --turn: -8deg; }
 .board {
     flex: 1;
-    align-self: stretch;
+    height: min(100%, var(--table-height) - 2 * var(--rail));
     min-width: 0;
     container-type: size;
-    --full-height: var(--card-height);
 }
 /* The largest cards that fit in one, two or three columns, or in one row. A pair with its gap takes
    1.05 card heights + 8px across and 1.36 + 8px down */
@@ -511,6 +566,12 @@
     align-items: center;
     justify-content: center;
     height: 100%;
+    /* Cards that do not fit in one row make two equal ones: 3 + 3 and not 5 + 1, whose ends would lie on the rail */
+    max-width: max(
+        var(--half) * (1.05 * var(--card-height) + 8px),
+        (var(--one-row) - var(--card-height) + 0.5px) * 10000
+    );
+    margin-inline: auto;
 }
 .board-cards-row {
     display: contents;
@@ -545,7 +606,7 @@
     width: var(--card-width);
     height: var(--card-height);
     padding-bottom: 6px;
-    font-size: var(--font-xs);
+    font-size: min(var(--font-xs), var(--card-width) * 0.26);
     border: 2px dashed rgba(255, 255, 255, 0.6);
     border-radius: 8px;
     pointer-events: none;
@@ -637,6 +698,42 @@
     background: #ffd166;
 }
 
+/* ---- A wide screen: the plates of the players are at their cards, and the cards are in the middle ---- */
+@media (min-width: 700px) and (min-height: 561px) {
+    .player-plate {
+        padding: 2px 20px 2px 2px;
+        background: rgba(6, 21, 16, 0.88);
+        border: 1px solid #59635e;
+        border-radius: 28px;
+    }
+    .opponent-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        padding-left: calc(40px + var(--spacing-md)); /* as much as the menu takes on the right */
+    }
+    .opponent-panel .player-plate {
+        justify-self: end;
+        max-width: 100%;
+    }
+    /* The place for six cards is always kept, so that the plate does not move with every card */
+    .opponent-hand {
+        width: min(var(--card-width) * (1 + 0.6 * max(5, var(--gaps))), 100vw - 580px); /* leaves room for the name */
+    }
+    .player-bar {
+        position: relative;
+        justify-content: center;
+    }
+    /* The width does not depend on the text */
+    .player-bar .player-plate {
+        flex: none;
+        width: 360px;
+    }
+    .game-actions {
+        position: absolute;
+        right: 0;
+    }
+}
+
 /* The last move is shown before the result: nothing can be done any more */
 .game-ending :is(.game-menu, .player-bar) {
     visibility: hidden;
@@ -651,9 +748,6 @@
 }
 .game-over .game-info {
     display: none;
-}
-.game-over .table-cards {
-    background: none;
 }
 .game-result {
     position: absolute;
@@ -778,7 +872,15 @@
     .opponent-hand {
         --card-height: 44px;
     }
-    /* Leaves room for two pairs in a row */
+    .table-cards {
+        --rail: 11px;
+        --inset: 24px;
+    }
+    /* Leave room for two pairs in a row */
+    .deck {
+        --card-height: 60px;
+        --card-width: 42px;
+    }
     .discard {
         --card-height: 44px;
         --card-width: 31px;
@@ -858,7 +960,18 @@
     }
     .table-cards {
         min-height: calc(var(--card-height) * 1.36 + 8px);
-        margin: 0;
+        margin: 0 0 -16px; /* under the hand; there are no cards above */
+        --overlap: 0px;
+        --stretch: 3;
+        --rail: 9px;
+        --inset: 36px;
+    }
+    .board {
+        --full-height: calc(var(--card-height) * 0.88);
+    }
+    .deck {
+        --card-height: 60px;
+        --card-width: 42px;
     }
     .discard {
         --card-height: 44px;
@@ -887,8 +1000,12 @@
         flex-wrap: wrap;
         gap: 6px;
     }
-    .opponent-text {
-        flex: 1;
+    .opponent-panel .player-plate {
+        flex: 0 0 100%;
+        gap: 6px;
+    }
+    .player-bar .player-plate {
+        display: block;
     }
     .opponent-hand {
         --card-height: 40px;
