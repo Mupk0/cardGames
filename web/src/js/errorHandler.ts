@@ -257,45 +257,13 @@ export function setupGlobalErrorHandlers() {
     });
 }
 
-/**
- * Error boundary for rendering errors
- * Wraps a rendering function to catch and handle errors gracefully
- * @param {Function} renderFn - Rendering function
- * @param {string} componentName - Name of the component being rendered
- * @returns {Function} Wrapped rendering function
- */
-export function withErrorBoundary<A extends unknown[], R>(renderFn: (...args: A) => R, componentName = 'Component') {
-    return (...args: A): R | HTMLElement => {
+/** Wraps a rendering function: an error in it is reported, and the page stays as it was. */
+export function withErrorBoundary(render: () => void, componentName: string): () => void {
+    return () => {
         try {
-            return renderFn(...args);
+            render();
         } catch (error) {
-            handleError(
-                error,
-                ErrorCategory.RENDERING,
-                ErrorSeverity.HIGH,
-                { component: componentName },
-                true
-            );
-            
-            // Return fallback UI
-            return createErrorFallback(componentName);
+            handleError(error, ErrorCategory.RENDERING, ErrorSeverity.HIGH, { component: componentName }, true);
         }
     };
 }
-
-/**
- * Creates a fallback UI element when rendering fails
- * @param {string} componentName - Name of the component
- * @returns {HTMLElement} Fallback element
- */
-function createErrorFallback(componentName: string) {
-    const fallback = document.createElement('div');
-    fallback.className = 'error-fallback';
-    fallback.innerHTML = `
-        <div class="error-fallback-icon">⚠️</div>
-        <div class="error-fallback-title">${t("error.renderFallbackTitle", { component: componentName })}</div>
-        <div class="error-fallback-message">${t("error.renderFallbackBody")}</div>
-    `;
-    return fallback;
-}
-

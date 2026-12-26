@@ -2,20 +2,19 @@
 // Handles lobby management, game search, and user statistics
 
 import { t } from "../i18n/i18n";
-import { applySearchButtonState } from "../widgets";
-import { serverErrorText, type ServerError } from "./serverError";
-import { state, session } from "./state";
-import { log } from './utils';
-import { sendMessage } from './websocket';
-import { logout } from './auth';
-import { startGameTimer, stopGameTimer } from './timers';
-import { showError, showInfo, showWarning } from './notifications';
-import { preventDoubleSubmission, buttonStateManager, showLoadingOverlay, hideLoadingOverlay } from './loading';
 import { setText } from "./dom";
-import { syncConnectionBadge } from "./ui";
-import { expectDeal } from "./gameUi/cardMotion";
 import { hideBeatenCards } from "./gameUi/beatenCards";
+import { expectDeal } from "./gameUi/cardMotion";
 import { dismissGameResult, noteRating } from "./gameUi/gameResult";
+import { hideLoadingOverlay, preventDoubleSubmission, showLoadingOverlay } from "./loading";
+import { logout } from "./logout";
+import { showError, showInfo, showWarning } from "./notifications";
+import { serverErrorText, type ServerError } from "./serverError";
+import { isConnected, sendMessage } from "./socket";
+import { batch, emptyGameState, setGame, setState, state } from "./state";
+import { startGameTimer, stopGameTimer } from "./timers";
+import { log } from "./utils";
+import { connectWebSocket } from "./websocket";
 
 interface ActiveGameMessage {
     data?: { game_id?: string };
@@ -29,112 +28,50 @@ function toInt(value: number | string | undefined): number {
     return parseInt(String(value), 10);
 }
 
-export function loadUserStats() {
-    if (!state.playerId) {
-        console.debug("⚠️ Could load stats without auth");
+export function handleNewGame(gameId: string) {
+    log(t("journal.gameFound"));
+    expectDeal();
+    batch(() => {
+        dismissGameResult();
+        hideBeatenCards();
+        // Nothing of the previous game may stay: the cards come with the next message
+        setState({
+            isSearchingForGame: false,
+            lobby: null,
+            gameState: { ...emptyGameState(), open: true, gameId, gameStartTime: Date.now() },
+        });
+    });
+    startGameTimer();
+}
+
+/** The answer to get_active_game. The server also sends the game itself, so it may already be on the screen. */
+export function handleActiveGame(data: ActiveGameMessage) {
+    const gameId = data.data?.game_id;
+    if (gameId) {
+        console.debug("🎮 Found active game: " + gameId);
+        batch(() => {
+            setState({ isSearchingForGame: false });
+            if (state.gameState.gameId === gameId) return;
+            dismissGameResult();
+            setState({ gameState: { ...emptyGameState(), gameId } }); // offers to return to it
+        });
         return;
     }
 
-    if (state.socket && state.socket.readyState === WebSocket.OPEN) {
-        sendMessage({ type: "get_user_info" });
-    } else {
-        console.debug("⚠️ Could not connect to verify session");
-    }
-}
-
-export function getActiveGame() {
-    if (state.socket && state.socket.readyState === WebSocket.OPEN) {
-        sendMessage({ type: "get_active_game" });
-    } else {
-        console.debug("⚠️ Not connected, cannot check for active game");
-    }
-}
-
-export { patchLobbySearchStatus as updateLobby } from './gameUi/patchLobbySearch';
-
-export function handleNewGame(gameId: string) {
-    log(t("journal.gameFound"));
-    dismissGameResult();
-    expectDeal();
-    // Nothing of the previous game may stay on the table
-    state.gameState.finished = false;
-    state.gameState.currentPlayer = null;
-    state.gameState.tableCards = {};
-    hideBeatenCards();
-    state.gameState.gameId = gameId;
-    session.save();
-    
-    // Initialize game time
-    state.gameState.gameStartTime = Date.now();
-    state.gameState.elapsedTime = 0;
-    state.gameState.turnElapsedTime = 0;
-    state.gameState.lastTurnElapsedTime = 0;
-    state.gameState.lastTurnElapsedTimeUpdate = null;
-    startGameTimer();
-    
-    // Hide active game notice
-    document.getElementById("activeGameNotice")?.classList.add("hidden");
-    
-    state.isSearchingForGame = false;
-    // Reset search button loading state
-    buttonStateManager.reset('searchBtn');
-    // Hide search button since we're in an active game
-    updateSearchButton({ text: "", hidden: true });
-    syncConnectionBadge();
-    
-    // Clear search status
-    setText("searchStatus", t("game.foundStarting"));
-    
-    setText("gameId", gameId);
-    document.getElementById("gameSection")?.classList.remove("hidden");
-}
-
-export function handleActiveGame(data: ActiveGameMessage) {
-    if (data.data && data.data.game_id) {
-        const gameId = data.data.game_id;
-        // On connect the server pushes game_state itself, so the game may already be on screen
-        const alreadyShown =
-            state.gameState.gameId === gameId &&
-            document.getElementById("gameSection")?.classList.contains("hidden") === false;
-        console.debug("🎮 Found active game: " + gameId);
-
-        state.gameState.gameId = gameId;
-        session.save();
-        state.isSearchingForGame = false;
-
-        // Offer to rejoin unless the player is already in the game
-        document.getElementById("activeGameNotice")?.classList.toggle("hidden", alreadyShown);
-
-        // Hide search button since we have an active game
-        updateSearchButton({ text: "", hidden: true });
-        syncConnectionBadge();
-    } else {
-        // No active game. If one is still on the screen, it ended while there was no connection.
-        const gameSection = document.getElementById("gameSection");
-        if (gameSection && !gameSection.classList.contains("hidden") && !state.gameState.finished) {
-            gameSection.classList.add("hidden");
+    const { open, finished } = state.gameState;
+    if (!finished) {
+        // If a game is still on the screen, it ended while there was no connection
+        if (open) {
             stopGameTimer();
             showInfo(t("lobby.noActiveGame"), 6000);
         }
-        state.gameState.gameId = null;
-        session.clearGame();
-        const activeGameNotice = document.getElementById("activeGameNotice");
-        if (activeGameNotice) {
-            activeGameNotice.classList.add("hidden");
-        }
-
-        if (state.isSearchingForGame) {
-            // The server stops the search when the connection is lost, so a new one has to start it again
-            if (searchSocket !== state.socket) {
-                doStartSearch();
-            }
-            return;
-        }
-
-        // Show search button since there's no active game
-        updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
-        syncConnectionBadge();
+        batch(() => {
+            hideBeatenCards();
+            setState({ gameState: emptyGameState() });
+        });
     }
+    // The server stops the search when the connection is lost, so a new one has to start it again
+    if (state.isSearchingForGame && searchSocket !== state.socket) doStartSearch();
 }
 
 export function handleUserInfo(data: UserInfoMessage) {
@@ -182,28 +119,6 @@ export function handleError(data: ServerError) {
     showError(text);
 }
 
-export function updateSearchButton(opts: {
-    text?: string;
-    variant?: "default" | "cancel";
-    hidden?: boolean;
-}): void {
-    const searchBtn = document.getElementById("searchBtn") as HTMLButtonElement | null;
-    applySearchButtonState(searchBtn, opts);
-}
-
-/** Re-apply translated labels to the search button from its current visible/cancel state. */
-export function syncSearchButtonI18n(): void {
-    const btn = document.getElementById("searchBtn") as HTMLButtonElement | null;
-    if (!btn || btn.classList.contains("hidden")) {
-        return;
-    }
-    if (btn.classList.contains("search-btn--cancel")) {
-        updateSearchButton({ text: t("connection.cancelSearch"), variant: "cancel", hidden: false });
-    } else {
-        updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
-    }
-}
-
 /** The connection on which the server has been asked to search. */
 let searchSocket: WebSocket | null = null;
 
@@ -212,45 +127,22 @@ export function toggleSearch() {
         stopSearch();
         return;
     }
-    void startConnectWebSocket();
-    if (state.playerId) {
-        doStartSearch();
-    }
-}
-
-async function startConnectWebSocket() {
     if (!state.playerId) {
         showWarning(t("lobby.loginFirst"));
         return;
     }
-
-    // Ensure WebSocket is connected
-    if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-        console.debug("⚠️ Not connected to server, connecting first...");
-        // Import dynamically to avoid circular dependency
-        const { connectWebSocket: connect } = await import('./websocket');
-        await connect();
-        if (state.socket && state.socket.readyState === WebSocket.CLOSED) {
-            console.debug("❌ Failed to connect to server");
-        }
-    }
+    if (!isConnected()) void connectWebSocket();
+    doStartSearch();
 }
 
 /** Starts the search. Without a connection it begins as soon as there is one, see handleActiveGame. */
 function doStartSearch() {
     dismissGameResult();
-    state.isSearchingForGame = true;
-    updateSearchButton({ text: t("connection.cancelSearch"), variant: "cancel", hidden: false });
-    const searchBtn = document.querySelector<HTMLButtonElement>("#searchBtn");
-    if (searchBtn) {
-        searchBtn.disabled = false;
-        searchBtn.classList.remove("button-loading");
-    }
+    setState({ isSearchingForGame: true });
     if (sendMessage({ type: "set_ready", ready: true })) {
         searchSocket = state.socket;
         log(t("journal.searchStarted"));
     }
-    syncConnectionBadge();
 }
 
 /** Closes the result of the last game and looks for the next opponent. */
@@ -262,73 +154,34 @@ export function playAgain(): void {
 }
 
 export function stopSearch() {
-    if (state.socket && state.socket.readyState === WebSocket.OPEN) {
-        sendMessage({ type: "set_ready", ready: false });
-        log(t("journal.searchCanceled"));
-    }
+    if (sendMessage({ type: "set_ready", ready: false })) log(t("journal.searchCanceled"));
     resetSearch();
 }
 
 /** Shows that there is no search. The server is not told about it. */
 function resetSearch(): void {
-    state.isSearchingForGame = false;
-
-    buttonStateManager.reset("searchBtn");
-    updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
-    const searchBtn = document.querySelector<HTMLButtonElement>("#searchBtn");
-    if (searchBtn) {
-        searchBtn.disabled = false;
-    }
-    syncConnectionBadge();
-
-    // Clear search status
-    setText("searchStatus", "");
-
-    // Hide game section when canceling search (if no active game)
-    if (!state.gameState.gameId) {
-        document.getElementById("gameSection")?.classList.add("hidden");
-    }
+    setState({ isSearchingForGame: false, lobby: null });
 }
 
 export async function rejoinGame() {
     // Prevent double-submission
     return preventDoubleSubmission('rejoinGame', async () => {
-        if (!state.playerId) {
-            showWarning(t("lobby.loginFirst"));
+        const { gameId } = state.gameState;
+        if (!gameId) {
+            showWarning(t("lobby.noActiveGame"));
             return;
         }
-
-        // Show loading overlay
-        const overlayId = showLoadingOverlay("gameSection", t("game.rejoinOverlay"));
-
+        if (isConnected()) {
+            log(t("journal.gameRejoined"));
+            setGame({ open: true });
+            sendMessage({ type: "get_game_state", game_id: gameId });
+            return;
+        }
+        const overlayId = showLoadingOverlay("lobbySection", t("game.rejoinOverlay"));
         try {
-            await getActiveGame();
-            if (!state.gameState.gameId) {
-                showWarning(t("lobby.noActiveGame"));
-                state.gameState.gameId = null;
-                session.clearGame();
-                return;
-            }
-
-            // Connect to WebSocket if not already connected
-            if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
-                await startConnectWebSocket(); // the server sends the game itself
-            } else {
-                // Already connected, show game section and request game state
-                if (state.gameState.gameId) {
-                    log(t("journal.gameRejoined"));
-                    document.getElementById("gameSection")?.classList.remove("hidden");
-                    setText("gameId", state.gameState.gameId);
-
-                    sendMessage({ type: "get_game_state", game_id: state.gameState.gameId });
-                }
-            }
+            await connectWebSocket(); // the server sends the game itself
         } finally {
-            // Hide loading overlay
             hideLoadingOverlay(overlayId);
         }
     });
 }
-
-// connectWebSocket is imported dynamically in startConnectWebSocket to avoid circular dependency
-

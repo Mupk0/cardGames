@@ -13,21 +13,21 @@ import { chooseAuthForm, initFormValidation, login, register, restoreSession, si
 import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
-import { closeGiveUpDialog, openGiveUpDialog } from "./js/gameUi/giveUpDialog";
 import { focusHand } from "./js/gameUi/cardKeyboard";
 import { dismissGameResult, renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
-import { playAgain, rejoinGame, syncSearchButtonI18n, toggleSearch } from "./js/lobby";
+import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
 import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
-import { renderGame, renderOpponentsHands } from "./js/render";
-import { state } from "./js/state";
-import { initTurnSignal, toggleTurnSound, updateTurnSignal } from "./js/turnSignal";
-import { refreshChromeI18n, revealPassword, toggleGameInfo, updateAuthUI } from "./js/ui";
-import { initUIStateObservers } from "./js/uiStateObservers";
-import { reconnectAfterOffline, reconnectNow, sendMessage } from "./js/websocket";
+import { handleMessage } from "./js/messages";
+import { sendMessage } from "./js/socket";
+import { state, subscribe } from "./js/state";
+import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
+import { refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
+import { renderView } from "./js/view";
+import { reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
 
 // The journal is for debugging: players see notifications instead. Without the panel log() does nothing.
 if (import.meta.env.PROD) document.getElementById("logSection")?.remove();
@@ -35,18 +35,13 @@ if (import.meta.env.PROD) document.getElementById("logSection")?.remove();
 initI18n();
 
 setLocaleChangeHandler(() => {
-  refreshChromeI18n();
-  syncSearchButtonI18n();
+  refreshGameInfoI18n();
   renderLobbyCards();
   renderHistory();
   renderLeaderboard();
-  updateTurnSignal();
-  if (state.gameState.gameId || state.gameState.finished) {
-    resetSliceCache(); // the state is the same, but the texts are not
-    renderGame();
-    renderOpponentsHands();
-    renderGameResult();
-  }
+  renderGameResult();
+  resetSliceCache(); // the state is the same, but the texts are not
+  renderView();
 });
 
 document.querySelectorAll<HTMLElement>("[data-locale]").forEach((button) => {
@@ -124,13 +119,13 @@ bindClick("turnSoundBtn", () => {
 });
 bindClick("giveUpBtn", () => {
   closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
-  openGiveUpDialog();
+  setDialogOpen("giveUpDialog", true);
 });
 bindClick("giveUpCancelBtn", () => {
-  closeGiveUpDialog();
+  setDialogOpen("giveUpDialog", false);
 });
 bindClick("giveUpConfirmBtn", () => {
-  closeGiveUpDialog();
+  setDialogOpen("giveUpDialog", false);
   void giveUp();
 });
 bindClick("endTurnBtn", () => {
@@ -172,10 +167,16 @@ window.addEventListener("load", () => {
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
   bindDialog("rulesDialog", () => {});
-  initUIStateObservers();
+  setConnectionHandlers({
+    onMessage: handleMessage,
+    onReconnectFailed: () => {
+      if (state.isSearchingForGame) stopSearch();
+    },
+  });
+  subscribe(renderView);
+  renderView();
   initFormValidation();
   initDragAndDrop();
-  updateAuthUI(!!state.playerId);
   restoreSession();
 });
 

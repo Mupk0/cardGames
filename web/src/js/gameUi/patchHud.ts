@@ -2,6 +2,7 @@ import type { GamePlayer } from "../../gameTypes";
 import { t, tPhase } from "../../i18n/i18n";
 import type { GameStateShape } from "../state";
 import { getSuitColor, getSuitSymbol, TEXT_STYLE } from "../cards";
+import { buttonStateManager } from "../loading";
 import { setAvatarPlayer } from "../timers";
 import { missedTurnsText } from "./missedTurns";
 
@@ -168,6 +169,7 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   // In the attack phase all the cards on the table are beaten: there is nothing to pick up
   const canPickUp = isDefender && slice.hasCommittedCards && slice.phase !== "attack" && !slice.finished;
   pickUpBtn?.classList.toggle("hidden", !canPickUp);
+  patchEndTurnButton(slice);
 
   const statusEl = document.getElementById("gameStatus");
   const giveUpBtn = document.querySelector<HTMLButtonElement>("#giveUpBtn");
@@ -187,6 +189,22 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
         giveUpBtn.disabled = false;
       }
     }
+  }
+}
+
+/** The attacker plays the selected cards, or ends the round when everything on the table is beaten. */
+function patchEndTurnButton(slice: GameHudPatchSlice): void {
+  const button = document.getElementById("endTurnBtn");
+  if (!button) return;
+  const myAttack =
+    slice.phase === "attack" && slice.attackerId === slice.playerId && slice.currentPlayer === slice.playerId;
+  const visible = myAttack && !slice.finished && (slice.selectedCount > 0 || slice.hasCommittedCards);
+  button.classList.toggle("hidden", !visible);
+  const label = slice.selectedCount > 0 ? "game.endTurnBtn" : "game.beatenBtn";
+  if (visible && button.dataset.i18n !== label) {
+    buttonStateManager.reset("endTurnBtn"); // or it would bring the old label back
+    button.dataset.i18n = label;
+    button.textContent = t(label);
   }
 }
 

@@ -7,7 +7,7 @@ import {
 } from "../cards";
 import { makeCardDraggable } from "../dragDrop";
 import { showWarning } from "../notifications";
-import { playCardFromHandUi } from "../handPlayAction";
+import { playCard } from "../game";
 import { keepHandFocus } from "./cardKeyboard";
 import { layOutHand } from "./fan";
 import { attackProblem } from "./playerTurn";
@@ -97,7 +97,7 @@ function rebuildHand(slice: GameHandPatchSlice): void {
         !slice.finished &&
         canSelect
       ) {
-        playCardFromHandUi(card);
+        void playCard(card);
       } else if (slice.isMyAttackTurn && problem) {
         showWarning(t(problem.key, problem.params));
       } else if (slice.isMyDefendTurn && !canSelect) {

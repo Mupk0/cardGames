@@ -1,116 +1,42 @@
 // Authentication module
 // Handles user registration, login, logout, and session management
 
-import { inputValue } from "./dom";
-import { encodeClientMessage } from "@wsproto";
 import { apiUrl } from "../env";
 import { t } from "../i18n/i18n";
-import { CLIENT_MESSAGE_TYPES } from "../wsConstants";
+import { inputValue } from "./dom";
+import { preventDoubleSubmission, withLoading } from "./loading";
+import { logout } from "./logout";
+import { showError, showSuccess, showWarning } from "./notifications";
 import { serverErrorText } from "./serverError";
-import { state, session } from "./state";
-import { log } from './utils';
-import { showAuthForm, updateAuthUI, syncConnectionBadge } from './ui';
-import { showError, showSuccess, showWarning } from './notifications';
-import { 
-    validateLoginForm, 
-    validateRegisterForm, 
+import { session, setState } from "./state";
+import { LEGACY_REFRESH_KEY, scheduleAccessTokenRefresh } from "./tokens";
+import { showAuthForm } from "./ui";
+import { log } from "./utils";
+import {
     clearValidationErrors,
     debounce,
-    validateUsername,
+    showFieldError,
+    updatePasswordStrength,
+    validateLoginForm,
     validateLoginPassword,
     validatePassword,
-    showFieldError,
-    updatePasswordStrength
-} from './validation';
-import { withLoading, preventDoubleSubmission } from './loading';
-import { forgetPlayer } from './gameUi/gameResult';
-import { closeHistory } from './history';
-import { closeLeaderboard } from './leaderboard';
-import { resetSliceCache } from './gameUi/sliceCache';
-
-/** Refresh access JWT this many ms before `exp` so the server never sees an expired token on the socket. */
-const ACCESS_REFRESH_LEAD_MS = 60_000;
-/** If proactive refresh fails, retry once after this delay while the token is still valid. */
-const ACCESS_REFRESH_RETRY_MS = 30_000;
-
-/** Pause before a rejected refresh is repeated once, see requestRefresh. */
-const REJECTED_RETRY_MS = 700;
-
-/** Earlier versions kept the refresh token here; now it lives in an HttpOnly cookie. */
-const LEGACY_REFRESH_KEY = "refreshToken";
+    validateRegisterForm,
+    validateUsername
+} from "./validation";
+import { connectWebSocket } from "./websocket";
 
 /** The logout request in progress: a new login must wait, or the late response would drop its cookie. */
 let pendingSignOut: Promise<void> = Promise.resolve();
 
-let accessRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-
-/** Decode JWT payload `exp` (seconds → ms). No signature verification — scheduling only. */
-function parseJwtExpMs(jwt: string): number | null {
-    const parts = jwt.split(".");
-    if (parts.length !== 3) {
-        return null;
-    }
-    try {
-        let b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-        const pad = (4 - (b64.length % 4)) % 4;
-        b64 += "=".repeat(pad);
-        const json = atob(b64);
-        const payload = JSON.parse(json) as { exp?: number };
-        if (typeof payload.exp !== "number") {
-            return null;
-        }
-        return payload.exp * 1000;
-    } catch {
-        return null;
-    }
-}
-
-function clearAccessTokenRefreshSchedule(): void {
-    if (accessRefreshTimer !== null) {
-        clearTimeout(accessRefreshTimer);
-        accessRefreshTimer = null;
-    }
-}
-
-function scheduleAccessTokenRefresh(): void {
-    clearAccessTokenRefreshSchedule();
-    if (!state.authToken || state.sessionExpired) {
-        return;
-    }
-    const expMs = parseJwtExpMs(state.authToken);
-    if (!expMs) {
-        return;
-    }
-    const delay = Math.max(0, expMs - Date.now() - ACCESS_REFRESH_LEAD_MS);
-    accessRefreshTimer = setTimeout(() => {
-        void runProactiveAccessRefresh();
-    }, delay);
-}
-
-async function runProactiveAccessRefresh(): Promise<void> {
-    accessRefreshTimer = null;
-    if (!state.authToken || state.sessionExpired) {
-        return;
-    }
-    const renewed = await tryRefreshSession();
-    if (renewed) {
-        const { reconnectWebSocketAfterAccessRefresh } = await import("./websocket");
-        reconnectWebSocketAfterAccessRefresh();
-        return;
-    }
-    const expMs = parseJwtExpMs(state.authToken);
-    if (expMs && expMs > Date.now() + 15_000) {
-        accessRefreshTimer = setTimeout(() => {
-            void runProactiveAccessRefresh();
-        }, ACCESS_REFRESH_RETRY_MS);
-    }
-}
-
-/** WebSocket connect after auth — dynamic import avoids auth ↔ websocket circular dependency (see lobby.ts). */
-function scheduleSocketConnect(): void {
-    void import('./websocket').then(({ connectWebSocket }) => {
-        void connectWebSocket();
-    });
+/** Lets the player in after a successful login or registration. */
+function enter(user: { token: string; user_id: string; username: string }, journalKey: string, messageKey: string): void {
+    localStorage.removeItem(LEGACY_REFRESH_KEY);
+    setState({ sessionExpired: false, authToken: user.token, playerId: user.user_id, username: user.username });
+    session.save();
+    scheduleAccessTokenRefresh();
+    log(t(journalKey));
+    showSuccess(t(messageKey));
+    void connectWebSocket();
 }
 
 export async function register() {
@@ -137,18 +63,7 @@ export async function register() {
 
             const data = await response.json();
             if (data.status === "ok") {
-                state.sessionExpired = false;
-                state.authToken = data.data.token;
-                localStorage.removeItem(LEGACY_REFRESH_KEY);
-                state.playerId = data.data.user_id;
-                state.username = data.data.username;
-                session.save();
-                scheduleAccessTokenRefresh();
-                updateAuthUI(true);
-                clearAuthForms();
-                log(t("journal.registered"));
-                showSuccess(t("auth.registerSuccess"));
-                scheduleSocketConnect();
+                enter(data.data, "journal.registered", "auth.registerSuccess");
             } else {
                 showError(t("auth.registerFailed", { message: serverErrorText(data) }));
             }
@@ -180,18 +95,7 @@ export async function login() {
 
             const data = await response.json();
             if (data.status === "ok") {
-                state.sessionExpired = false;
-                state.authToken = data.data.token;
-                localStorage.removeItem(LEGACY_REFRESH_KEY);
-                state.playerId = data.data.user_id;
-                state.username = data.data.username;
-                session.save();
-                scheduleAccessTokenRefresh();
-                updateAuthUI(true);
-                clearAuthForms();
-                log(t("journal.loggedIn"));
-                showSuccess(t("auth.loginSuccess"));
-                scheduleSocketConnect();
+                enter(data.data, "journal.loggedIn", "auth.loginSuccess");
             } else {
                 showError(t("auth.loginFailed", { message: serverErrorText(data) }));
             }
@@ -220,59 +124,6 @@ export function signOut(): void {
         reportSignOutFailure
     );
     logout();
-}
-
-/** Ends the session in this tab only (see signOut for the logout button). */
-export function logout(isExpired = false) {
-    clearAccessTokenRefreshSchedule();
-    state.sessionExpired = true;
-    
-    // Send leave_lobby message to server (only if not expired, as connection may be closed)
-    if (!isExpired && state.socket && state.socket.readyState === WebSocket.OPEN) {
-        state.socket.send(encodeClientMessage({ type: CLIENT_MESSAGE_TYPES.LEAVE_LOBBY }));
-    } else if (isExpired) {
-        console.debug("⚠️ Session expired - skipping leave_lobby message");
-    } else {
-        console.debug("⚠️ Could not connect to verify session");
-    }
-    
-    state.authToken = '';
-    state.playerId = '';
-    state.username = '';
-    state.gameState.gameId = null;
-    state.isSearchingForGame = false;
-
-    // Drop memoized DOM-patch hashes so the next session re-renders from scratch
-    // instead of skipping based on a previous user's cached slice.
-    resetSliceCache();
-    forgetPlayer();
-    closeHistory();
-    closeLeaderboard();
-    
-    // Close WebSocket connection on logout
-    if (state.socket) {
-        state.socket.close();
-        state.socket = null;
-    }
-    session.clear();
-    syncConnectionBadge();
-    updateAuthUI(false);
-    clearAuthForms();
-    log(t("journal.loggedOut"));
-    
-    // Show appropriate message based on logout reason
-    if (isExpired) {
-        showWarning(t("auth.sessionExpired"));
-    }
-}
-
-/** Forgets what was typed: the next person at this computer must not find the password. */
-function clearAuthForms(): void {
-    for (const id of ["loginUsername", "loginPassword", "regUsername", "regPassword"]) {
-        const field = document.getElementById(id) as HTMLInputElement | null;
-        if (field) field.value = "";
-    }
-    clearValidationErrors();
 }
 
 /** Switches between the forms for signing in and for a new player. */
@@ -359,70 +210,7 @@ export function initFormValidation() {
 export function restoreSession(): void {
     if (session.load()) {
         log(t("journal.restoringSession"));
-        state.sessionExpired = false;
-        updateAuthUI(true);
-        scheduleSocketConnect(); // gets an access token first
+        setState({ sessionExpired: false });
+        void connectWebSocket(); // gets an access token first
     }
-}
-
-/** "rejected" means that the user has to sign in again, "unavailable" that it makes sense to retry. */
-export type RefreshResult = "renewed" | "rejected" | "unavailable";
-
-/** Exchange the refresh token for a new pair, one tab at a time: the replaced token soon stops working. */
-export async function refreshSession(): Promise<RefreshResult> {
-    // Web Locks exist only on HTTPS and localhost.
-    if (typeof navigator !== "undefined" && navigator.locks) {
-        return navigator.locks.request("cardsgo-refresh", requestRefresh);
-    }
-    return requestRefresh();
-}
-
-async function requestRefresh(): Promise<RefreshResult> {
-    const result = await exchangeRefreshToken();
-    if (result !== "rejected" || !state.playerId) {
-        return result;
-    }
-    // If the page was reloaded during a refresh, the token has been used, and the response with the new
-    // cookie may arrive only now.
-    await new Promise((resolve) => setTimeout(resolve, REJECTED_RETRY_MS));
-    return state.playerId ? exchangeRefreshToken() : result;
-}
-
-async function exchangeRefreshToken(): Promise<RefreshResult> {
-    const playerId = state.playerId;
-    const legacy = localStorage.getItem(LEGACY_REFRESH_KEY);
-    try {
-        const response = await fetch(apiUrl("/api/refresh"), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            keepalive: true, // the new cookie must be saved even if the page is closed now
-            body: JSON.stringify(legacy ? { refresh_token: legacy, use_cookie: true } : {})
-        });
-        if (response.status === 400 || response.status === 401) {
-            localStorage.removeItem(LEGACY_REFRESH_KEY);
-            return "rejected";
-        }
-        const data = await response.json();
-        if (!response.ok || !data.data?.token) {
-            return "unavailable";
-        }
-        localStorage.removeItem(LEGACY_REFRESH_KEY);
-        if (!playerId || state.playerId !== playerId || data.data.user_id !== playerId) {
-            // Logged out meanwhile, or another account signed in from another tab of this browser.
-            return "rejected";
-        }
-        state.authToken = data.data.token;
-        session.save();
-        scheduleAccessTokenRefresh();
-        return "renewed";
-    } catch (e) {
-        console.debug("Refresh request failed: " + e);
-        return "unavailable";
-    }
-}
-
-/** Returns true if the session was renewed. */
-export async function tryRefreshSession(): Promise<boolean> {
-    return (await refreshSession()) === "renewed";
 }

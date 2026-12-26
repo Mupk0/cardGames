@@ -1,5 +1,3 @@
-import { SERVER_MESSAGE_TYPES } from "../wsConstants";
-
 export type ParseServerWsFailureReason =
   | "invalid_json"
   | "not_object"
@@ -36,27 +34,4 @@ export function parseServerWebSocketPayload(raw: string): ParseServerWsResult {
  */
 export function coerceWebSocketFrameBody(data: unknown): string {
   return String(data);
-}
-
-/** Normalize + parse an incoming text frame body (testable mirror of the WS handler). */
-export function parseIncomingWebSocketFrame(data: unknown): ParseServerWsResult {
-  return parseServerWebSocketPayload(coerceWebSocketFrameBody(data));
-}
-
-export type ServerMessageRoute =
-  | keyof typeof SERVER_MESSAGE_TYPES
-  | "unknown";
-
-/** Maps wire `type` string to the constant bucket used in `websocket.ts` switch. */
-export function resolveServerMessageRoute(type: string): ServerMessageRoute {
-  const entries = Object.entries(SERVER_MESSAGE_TYPES) as [
-    keyof typeof SERVER_MESSAGE_TYPES,
-    string,
-  ][];
-  for (const [key, value] of entries) {
-    if (value === type) {
-      return key;
-    }
-  }
-  return "unknown";
 }

@@ -96,8 +96,6 @@
   "game.statusYouWon": "You Won!",
   "game.statusDraw": "Draw",
   "game.trumpDealtTitle": "Trump card has been dealt",
-  "game.foundStarting": "Game found! Starting...",
-  "game.finishedSearchAgain": "Game finished. You can search for a new game!",
   "game.rejoinOverlay": "Rejoining game...",
   "game.loadingDefault": "Loading...",
   "game.endTurnLoading": "Ending turn...",
@@ -196,8 +194,6 @@
   "error.gameGeneric": "Game action failed. Please try again.",
   "error.renderGeneric": "Display error occurred. The page may need to be refreshed.",
   "error.unexpected": "An unexpected error occurred. Please try again.",
-  "error.renderFallbackTitle": "Error rendering {{component}}",
-  "error.renderFallbackBody": "Please refresh the page if the problem persists.",
 
   "serverError.invalid_request": "The server did not understand the request. Please refresh the page.",
   "serverError.method_not_allowed": "The server did not understand the request. Please refresh the page.",

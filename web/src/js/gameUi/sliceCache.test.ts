@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { invalidateSlice, resetSliceCache, shouldApplySlice } from "./sliceCache";
+import { resetSliceCache, shouldApplySlice } from "./sliceCache";
 
 beforeEach(() => {
   resetSliceCache();
@@ -58,15 +58,5 @@ describe("resetSliceCache", () => {
     resetSliceCache();
     expect(shouldApplySlice("hud", { round: 1 })).toBe(true);
     expect(shouldApplySlice("hand", { cards: ["AS"] })).toBe(true);
-  });
-});
-
-describe("invalidateSlice", () => {
-  it("only forgets the named key", () => {
-    shouldApplySlice("hud", { round: 1 });
-    shouldApplySlice("hand", { cards: ["AS"] });
-    invalidateSlice("hud");
-    expect(shouldApplySlice("hud", { round: 1 })).toBe(true);
-    expect(shouldApplySlice("hand", { cards: ["AS"] })).toBe(false);
   });
 });

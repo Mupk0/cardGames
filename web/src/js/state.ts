@@ -1,8 +1,10 @@
-// State management module with observers/listeners
+// The state of the client. It is changed only by setState and setGame, and the screen follows it: see ./view.
 
 import type { CardCode, GamePlayer, LastDefendedPair, TableCards } from "../gameTypes";
 
 export interface GameStateShape {
+  /** The table is on the screen. Otherwise `gameId` is a game that the player can return to */
+  open: boolean;
   gameId: string | null;
   hand: CardCode[];
   round: number;
@@ -38,28 +40,21 @@ export interface GameStateShape {
 
 export interface AppStateShape {
   socket: WebSocket | null;
+  /** The socket changes its own `readyState` silently, so the connection is noted here */
+  connected: boolean;
   sessionExpired: boolean;
   gameState: GameStateShape;
-  gameTimeInterval: ReturnType<typeof setInterval> | null;
   playerId: string;
   username: string;
   authToken: string;
   isSearchingForGame: boolean;
+  /** Players in the lobby, as the server last reported; null if it has not yet */
+  lobby: { online: number; searching: number } | null;
 }
 
-export type StateChangeListener = (
-  newValue: unknown,
-  oldValue: unknown,
-  path: string
-) => void;
-
-interface StoredListener {
-  id: number;
-  callback: StateChangeListener;
-}
-
-function emptyGameState(): GameStateShape {
+export function emptyGameState(): GameStateShape {
   return {
+    open: false,
     gameId: null,
     hand: [],
     round: 0,
@@ -91,216 +86,75 @@ function emptyGameState(): GameStateShape {
   };
 }
 
-const _state: AppStateShape = {
-  socket: null,
-  sessionExpired: false,
-  gameState: emptyGameState(),
-  gameTimeInterval: null,
-  playerId: "",
-  username: "",
-  authToken: "",
-  isSearchingForGame: false,
-};
-
-const listeners = new Map<string, Set<StoredListener>>();
-const globalListeners = new Set<StoredListener>();
-let listenerIdCounter = 0;
-
-function getValueByPath(obj: unknown, path: string): unknown {
-  if (!path) return obj;
-  if (!obj || typeof obj !== "object") return undefined;
-  return path.split(".").reduce((current: unknown, key: string) => {
-    if (current == null || typeof current !== "object") return undefined;
-    return (current as Record<string, unknown>)[key];
-  }, obj);
+function emptyState(): AppStateShape {
+  return {
+    socket: null,
+    connected: false,
+    sessionExpired: false,
+    gameState: emptyGameState(),
+    playerId: "",
+    username: "",
+    authToken: "",
+    isSearchingForGame: false,
+    lobby: null,
+  };
 }
 
-function setValueByPath(
-  obj: Record<string, unknown>,
-  path: string,
-  value: unknown
-): void {
-  if (!path) {
-    Object.assign(obj, value as object);
-    return;
-  }
-  const keys = path.split(".");
-  const lastKey = keys.pop()!;
-  const target = keys.reduce((current: Record<string, unknown>, key) => {
-    const next = current[key];
-    if (!next || typeof next !== "object") {
-      current[key] = {};
-    }
-    return current[key] as Record<string, unknown>;
-  }, obj);
-  target[lastKey] = value;
+const current = emptyState();
+
+type ReadonlyState = Readonly<Omit<AppStateShape, "gameState">> & { readonly gameState: Readonly<GameStateShape> };
+
+export const state: ReadonlyState = current;
+
+const listeners = new Set<() => void>();
+let depth = 0;
+let changed = false;
+
+/** Calls the listener after every change. Returns a function that stops it. */
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
-function notifyListeners(path: string, newValue: unknown, oldValue: unknown): void {
-  const pathListeners = listeners.get(path);
-  if (pathListeners) {
-    pathListeners.forEach((listener) => {
-      try {
-        listener.callback(newValue, oldValue, path);
-      } catch (error) {
-        console.error(`Error in state listener for path "${path}":`, error);
-      }
-    });
-  }
-
-  const pathParts = path.split(".");
-  for (let i = pathParts.length - 1; i > 0; i--) {
-    const parentPath = pathParts.slice(0, i).join(".");
-    const parentListeners = listeners.get(parentPath);
-    if (parentListeners) {
-      parentListeners.forEach((listener) => {
-        try {
-          const parentValue = getValueByPath(_state, parentPath);
-          listener.callback(parentValue, parentValue, parentPath);
-        } catch (error) {
-          console.error(`Error in state listener for path "${parentPath}":`, error);
-        }
-      });
+/** Several changes at once: the listeners are called when all of them are done, and never see a half of them. */
+export function batch(change: () => void): void {
+  depth++;
+  try {
+    change();
+  } finally {
+    depth--;
+    if (depth === 0 && changed) {
+      changed = false;
+      listeners.forEach((listener) => listener());
     }
   }
 }
 
-function notifyGlobalListeners(
-  path: string,
-  newValue: unknown,
-  oldValue: unknown
-): void {
-  globalListeners.forEach((listener) => {
-    try {
-      listener.callback(newValue, oldValue, path);
-    } catch (error) {
-      console.error("Error in global state listener:", error);
-    }
+export function setState(change: Partial<AppStateShape>): void {
+  batch(() => {
+    Object.assign(current, change);
+    changed = true;
   });
 }
 
-function createProxy<T extends object>(target: T, basePath = ""): T {
-  return new Proxy(target, {
-    set(obj, prop, value) {
-      const key = String(prop);
-      const oldValue = (obj as Record<string, unknown>)[key];
-      const path = basePath ? `${basePath}.${key}` : key;
-
-      let next = value;
-      if (
-        value &&
-        typeof value === "object" &&
-        !Array.isArray(value) &&
-        !(value instanceof Date) &&
-        !(value instanceof WebSocket)
-      ) {
-        next = createProxy(value as object, path) as typeof value;
-      }
-
-      (obj as Record<string, unknown>)[key] = next as unknown;
-      notifyListeners(path, next, oldValue);
-      notifyGlobalListeners(path, next, oldValue);
-      return true;
-    },
-
-    get(obj, prop) {
-      if (prop === "__isProxy" || prop === "__target") {
-        return undefined;
-      }
-      if (!obj || typeof obj !== "object") {
-        return undefined;
-      }
-      const key = String(prop);
-      const value = (obj as Record<string, unknown>)[key];
-      if (value == null) {
-        return value;
-      }
-      if (
-        typeof value === "object" &&
-        !Array.isArray(value) &&
-        !(value instanceof Date) &&
-        !(value instanceof WebSocket) &&
-        key !== "constructor"
-      ) {
-        const path = basePath ? `${basePath}.${key}` : key;
-        return createProxy(value as object, path);
-      }
-      return value;
-    },
-  });
+export function setGame(change: Partial<GameStateShape>): void {
+  setState({ gameState: { ...current.gameState, ...change } });
 }
 
-const proxiedState = createProxy(_state);
+/** For tests. */
+export function resetState(): void {
+  setState(emptyState());
+}
 
-/** Reactive root state (proxied). */
-export const state = proxiedState as AppStateShape;
+export type Screen = "auth" | "lobby" | "searching" | "rejoin" | "game" | "result";
 
-export const stateManager = {
-  subscribe(pathOrCallback: string | StateChangeListener, callback?: StateChangeListener): number {
-    const listenerId = ++listenerIdCounter;
-
-    if (typeof pathOrCallback === "function") {
-      globalListeners.add({ id: listenerId, callback: pathOrCallback });
-      return listenerId;
-    }
-
-    const path = pathOrCallback;
-    if (!listeners.has(path)) {
-      listeners.set(path, new Set());
-    }
-    listeners.get(path)!.add({ id: listenerId, callback: callback! });
-    return listenerId;
-  },
-
-  unsubscribe(listenerId: number): void {
-    for (const listener of globalListeners) {
-      if (listener.id === listenerId) {
-        globalListeners.delete(listener);
-        return;
-      }
-    }
-    for (const [path, pathListeners] of listeners.entries()) {
-      for (const listener of pathListeners) {
-        if (listener.id === listenerId) {
-          pathListeners.delete(listener);
-          if (pathListeners.size === 0) {
-            listeners.delete(path);
-          }
-          return;
-        }
-      }
-    }
-  },
-
-  get(path?: string): unknown {
-    if (!path) {
-      return JSON.parse(JSON.stringify(_state));
-    }
-    return getValueByPath(_state, path);
-  },
-
-  set(path: string, value: unknown): void {
-    setValueByPath(_state as unknown as Record<string, unknown>, path, value);
-    const currentValue = getValueByPath(_state, path);
-    notifyListeners(path, currentValue, currentValue);
-    notifyGlobalListeners(path, currentValue, currentValue);
-  },
-
-  reset(): void {
-    const oldState = JSON.parse(JSON.stringify(_state)) as AppStateShape;
-
-    _state.socket = null;
-    _state.sessionExpired = false;
-    _state.gameState = emptyGameState();
-    _state.gameTimeInterval = null;
-    _state.playerId = "";
-    _state.username = "";
-    _state.authToken = "";
-    _state.isSearchingForGame = false;
-
-    notifyGlobalListeners("*", _state, oldState);
-  },
-};
+/** What the player sees. Nothing else decides it. */
+export function currentScreen({ playerId, gameState, isSearchingForGame }: ReadonlyState): Screen {
+  if (!playerId) return "auth";
+  if (gameState.open) return gameState.finished ? "result" : "game";
+  if (gameState.gameId) return "rejoin";
+  return isSearchingForGame ? "searching" : "lobby";
+}
 
 /**
  * Remembers who is signed in, not how: the access token is kept in memory only, so that a script injected
@@ -311,44 +165,21 @@ export const session = {
     if (state.playerId && state.username) {
       localStorage.setItem("playerId", state.playerId);
       localStorage.setItem("username", state.username);
-      if (state.gameState.gameId) {
-        localStorage.setItem("gameId", state.gameState.gameId);
-      }
     }
   },
 
   load(): boolean {
-    localStorage.removeItem("authToken"); // saved by earlier versions
-    const pid = localStorage.getItem("playerId");
-    const uname = localStorage.getItem("username");
-    const gid = localStorage.getItem("gameId");
-
-    if (pid && uname) {
-      state.playerId = pid;
-      state.username = uname;
-      if (gid) {
-        state.gameState.gameId = gid;
-      }
-      return true;
-    }
-    return false;
+    // Saved by earlier versions. The server itself tells which game is active
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("gameId");
+    const playerId = localStorage.getItem("playerId");
+    const username = localStorage.getItem("username");
+    if (!playerId || !username) return false;
+    setState({ playerId, username });
+    return true;
   },
 
   clear(): void {
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("playerId");
-    localStorage.removeItem("username");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("gameId");
-  },
-
-  clearGame(): void {
-    localStorage.removeItem("gameId");
-    state.gameState.gameId = null;
-    state.gameState.gameStartTime = null;
-    state.gameState.elapsedTime = 0;
-    state.gameState.turnElapsedTime = 0;
-    state.gameState.lastTurnElapsedTime = 0;
-    state.gameState.lastTurnElapsedTimeUpdate = null;
+    for (const key of ["authToken", "playerId", "username", "refreshToken", "gameId"]) localStorage.removeItem(key);
   },
 };

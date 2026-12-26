@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../i18n/i18n";
 
 const mocks = vi.hoisted(() => ({ logout: vi.fn(), showError: vi.fn() }));
-vi.mock("./auth", () => ({ logout: mocks.logout }));
+vi.mock("./logout", () => ({ logout: mocks.logout }));
 vi.mock("./notifications", () => ({ showError: mocks.showError, showWarning: vi.fn() }));
-vi.mock("./websocket", () => ({ sendMessage: vi.fn() }));
+vi.mock("./websocket", () => ({ connectWebSocket: vi.fn() }));
 
 import { handleError } from "./lobby";
 import { serverErrorText } from "./serverError";

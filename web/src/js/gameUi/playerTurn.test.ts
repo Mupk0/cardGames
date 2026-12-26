@@ -1,37 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { GameStateShape } from "../state";
+import { emptyGameState, type GameStateShape } from "../state";
 import { attackProblem, getPlayerTurnFlags } from "./playerTurn";
 
 function slice(over: Partial<GameStateShape>): GameStateShape {
-  return {
-    gameId: null,
-    hand: [],
-    round: 0,
-    deckSize: 0,
-    discardSize: 0,
-    currentPlayer: null,
-    attackerId: null,
-    defenderId: null,
-    phase: "attack",
-    trumpCard: null,
-    trumpSuit: null,
-    tableCards: {},
-    pendingAttacks: [],
-    pendingAttacksCount: 0,
-    players: [],
-    finished: false,
-    winner: null,
-    elapsedTime: 0,
-    gameStartTime: null,
-    turnElapsedTime: 0,
-    turnTimeout: 30, missedTurns: 0, maxMissedTurns: 3,
-    lastTurnElapsedTime: 0,
-    lastTurnElapsedTimeUpdate: null,
-    showBeatenCards: false,
-    beatenCardsSnapshot: null,
-    lastDefendedPair: null,
-    ...over,
-  };
+  return { ...emptyGameState(), maxMissedTurns: 3, ...over };
 }
 
 describe("getPlayerTurnFlags", () => {

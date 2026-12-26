@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerGameStatePayload } from "../../gameTypes";
 import { updateGameState } from "../game";
-import { state, stateManager } from "../state";
+import { resetState, setState, state } from "../state";
 import { BEATEN_CARDS_MS } from "./beatenCards";
 
 function receive(tableCards: Record<string, string>, extra: Partial<ServerGameStatePayload> = {}): void {
@@ -17,8 +17,8 @@ describe("beaten cards", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("document", { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] });
-    stateManager.reset();
-    state.playerId = "me";
+    resetState();
+    setState({ playerId: "me" });
     receive({ "7H": "" });
     // The server clears the table together with the last defence
     receive({}, { last_defended_pair: { attack_card: "7H", defend_card: "8H" } } as Partial<ServerGameStatePayload>);

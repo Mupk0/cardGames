@@ -96,8 +96,6 @@
   "game.statusYouWon": "Вы выиграли!",
   "game.statusDraw": "Ничья",
   "game.trumpDealtTitle": "Козырная карта сдана",
-  "game.foundStarting": "Игра найдена! Запуск...",
-  "game.finishedSearchAgain": "Игра окончена. Можно искать новую!",
   "game.rejoinOverlay": "Возврат в игру...",
   "game.loadingDefault": "Загрузка...",
   "game.endTurnLoading": "Завершение хода...",
@@ -196,8 +194,6 @@
   "error.gameGeneric": "Действие в игре не выполнено. Повторите.",
   "error.renderGeneric": "Ошибка отображения. Попробуйте обновить страницу.",
   "error.unexpected": "Произошла ошибка. Повторите попытку.",
-  "error.renderFallbackTitle": "Ошибка отрисовки: {{component}}",
-  "error.renderFallbackBody": "Обновите страницу, если проблема не исчезнет.",
 
   "serverError.invalid_request": "Сервер не понял запрос. Обновите страницу.",
   "serverError.method_not_allowed": "Сервер не понял запрос. Обновите страницу.",

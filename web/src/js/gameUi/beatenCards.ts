@@ -2,28 +2,24 @@
 // little longer, but only as a picture: `state.gameState.tableCards` always holds the real table.
 
 import type { TableCards } from "../../gameTypes";
-import { state } from "../state";
+import { setGame, state } from "../state";
 
 export const BEATEN_CARDS_MS = 2000;
 
-let timer: ReturnType<typeof setTimeout> | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+/** The cards that the timer is for */
+let timed: TableCards | null = null;
 
 export function hideBeatenCards(): void {
-  if (timer !== null) {
-    clearTimeout(timer);
-    timer = null;
-  }
-  state.gameState.showBeatenCards = false;
-  state.gameState.beatenCardsSnapshot = null;
+  if (state.gameState.showBeatenCards) setGame({ showBeatenCards: false, beatenCardsSnapshot: null });
+  timeBeatenCards();
 }
 
-/** Shows the cards for a while; onEnd is not called if they are hidden earlier. */
-export function showBeatenCards(cards: TableCards, onEnd: () => void): void {
-  hideBeatenCards();
-  state.gameState.beatenCardsSnapshot = cards;
-  state.gameState.showBeatenCards = true;
-  timer = setTimeout(() => {
-    hideBeatenCards();
-    onEnd();
-  }, BEATEN_CARDS_MS);
+/** Call after a change of the game: beaten cards that have just appeared will be hidden in time. */
+export function timeBeatenCards(): void {
+  const cards = state.gameState.beatenCardsSnapshot;
+  if (cards === timed) return;
+  clearTimeout(timer);
+  timed = cards;
+  if (cards) timer = setTimeout(hideBeatenCards, BEATEN_CARDS_MS);
 }

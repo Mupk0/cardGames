@@ -91,24 +91,6 @@ class ButtonStateManager {
         // Remove from active buttons
         this.activeButtons.delete(buttonId);
     }
-
-    /**
-     * Check if button is in loading state
-     * @param {string} buttonId - ID of the button element
-     * @returns {boolean} True if button is loading
-     */
-    isLoading(buttonId: string) {
-        return this.activeButtons.has(buttonId);
-    }
-
-    /**
-     * Reset all buttons (useful for cleanup)
-     */
-    resetAll() {
-        for (const buttonId of this.activeButtons.keys()) {
-            this.reset(buttonId);
-        }
-    }
 }
 
 // Global button state manager instance
@@ -191,61 +173,6 @@ export function hideLoadingOverlay(overlayId: string | null) {
         if (parent && !parent.querySelector(".loading-overlay")) {
             parent.classList.remove("loading-overlay-parent");
         }
-    }
-}
-
-/**
- * Show a progress indicator
- * @param {string} containerId - ID of the container to show progress in
- * @param {number} percentage - Progress percentage (0-100)
- * @param {string} message - Progress message (optional)
- * @returns {string} Progress element ID
- */
-export function showProgress(containerId: string, percentage: number, message: string | null = null) {
-    const container = document.getElementById(containerId);
-    if (!container) {
-        console.warn(`Container with id "${containerId}" not found`);
-        return null;
-    }
-
-    let progressEl = document.getElementById(`${containerId}-progress`);
-    if (!progressEl) {
-        progressEl = document.createElement('div');
-        progressEl.id = `${containerId}-progress`;
-        progressEl.className = 'progress-indicator';
-        progressEl.innerHTML = `
-            <div class="progress-bar">
-                <div class="progress-bar-fill"></div>
-            </div>
-            <div class="progress-message"></div>
-        `;
-        container.appendChild(progressEl);
-    }
-
-    const progressBarFill = progressEl.querySelector<HTMLElement>('.progress-bar-fill');
-    const progressMessage = progressEl.querySelector('.progress-message');
-    
-    if (progressBarFill) {
-        progressBarFill.style.setProperty("--progress-pct", `${Math.min(100, Math.max(0, percentage))}%`);
-    }
-    
-    if (progressMessage && message) {
-        progressMessage.textContent = message;
-    }
-
-    progressEl.classList.remove('hidden');
-    
-    return `${containerId}-progress`;
-}
-
-/**
- * Hide a progress indicator
- * @param {string} containerId - ID of the container
- */
-export function hideProgress(containerId: string) {
-    const progressEl = document.getElementById(`${containerId}-progress`);
-    if (progressEl) {
-        progressEl.classList.add('hidden');
     }
 }
 

@@ -1,29 +1,40 @@
 // WebSocket module — wire encode/decode live in @wsproto (single place to swap format).
 
-import { handleTurnMissed, type TurnMissedMessage } from "./gameUi/missedTurns";
-import { decodeServerWebSocketFrame, encodeClientMessage } from "@wsproto";
+import { decodeServerWebSocketFrame } from "@wsproto";
 import { apiUrl, gameWebSocketUrl } from "../env";
-import type { ServerGameStatePayload } from "../gameTypes";
-import { SERVER_MESSAGE_TYPES } from "../wsConstants";
-import type { ClientJSONMessage } from "../wsConstants";
-import { logout, refreshSession } from "./auth";
-import { handleError as handleErrorCentralized, ErrorCategory, ErrorSeverity } from "./errorHandler";
-import { updateGameState } from "./game";
-import {
-  getActiveGame,
-  handleActiveGame,
-  handleError,
-  handleNewGame,
-  handleUserInfo,
-  loadUserStats,
-  stopSearch,
-  updateLobby,
-} from "./lobby";
-import { state } from "./state";
 import { t } from "../i18n/i18n";
-import { syncConnectionBadge } from "./ui";
+import { handleError, ErrorCategory, ErrorSeverity } from "./errorHandler";
+import { logout } from "./logout";
+import type { ServerMessage } from "./messages";
+import { isConnected, sendMessage } from "./socket";
+import { setState, state } from "./state";
+import { refreshSession, setTokenRenewalHandler } from "./tokens";
 import { log } from "./utils";
 import { resetRetryState, retryConnection } from "./websocketRetry";
+
+interface ConnectionHandlers {
+  onMessage: (message: ServerMessage) => void;
+  /** The attempts to reconnect go on, but the player has waited long enough to be told */
+  onReconnectFailed: () => void;
+}
+
+let handlers: ConnectionHandlers = { onMessage: () => {}, onReconnectFailed: () => {} };
+
+/** Set once by main.ts: the modules that handle messages also open the connection, so it cannot import them. */
+export function setConnectionHandlers(value: ConnectionHandlers): void {
+  handlers = value;
+}
+
+/** Asks for what the server does not send by itself. */
+function requestPlayerData(): void {
+  sendMessage({ type: "get_user_info" });
+  sendMessage({ type: "get_active_game" });
+}
+
+/** The socket does not tell about it, see AppStateShape. */
+function noteConnection(): void {
+  setState({ connected: isConnected() });
+}
 
 /** Intentional WS close after proactive access-token refresh; onclose reconnects without backoff. */
 let reconnectAfterAccessTokenRefresh = false;
@@ -66,18 +77,9 @@ export function reconnectAfterOffline(): void {
   if (old) {
     old.onopen = old.onmessage = old.onerror = old.onclose = null;
     old.close();
-    state.socket = null;
-    syncConnectionBadge();
+    setState({ socket: null, connected: false });
   }
   reconnectNow();
-}
-
-interface ServerMessage {
-  type: string;
-  game_id?: string;
-  online?: number;
-  searching?: number;
-  [key: string]: unknown;
 }
 
 let requestingTicket = false;
@@ -118,8 +120,8 @@ async function requestTicketWithRefresh(): Promise<TicketResult> {
 
 function endExpiredSession(): void {
   resetRetryState();
-  state.sessionExpired = true;
-  handleErrorCentralized(
+  setState({ sessionExpired: true });
+  handleError(
     new Error("Session expired"),
     ErrorCategory.AUTHENTICATION,
     ErrorSeverity.HIGH,
@@ -149,9 +151,7 @@ function scheduleReconnect(): void {
     },
     () => {
       log(t("journal.reconnectFailed"));
-      if (state.isSearchingForGame) {
-        stopSearch();
-      }
+      handlers.onReconnectFailed();
     }
   );
 }
@@ -164,8 +164,7 @@ export async function connectWebSocket(): Promise<void> {
 
   if (state.socket && state.socket.readyState === WebSocket.OPEN) {
     console.debug("✅ Already connected to server");
-    getActiveGame();
-    loadUserStats();
+    requestPlayerData();
     return;
   }
 
@@ -204,21 +203,21 @@ export async function connectWebSocket(): Promise<void> {
     return;
   }
 
-  state.socket = new WebSocket(gameWebSocketUrl(result.ticket));
+  const socket = new WebSocket(gameWebSocketUrl(result.ticket));
+  setState({ socket });
 
-  state.socket.onopen = () => {
+  socket.onopen = () => {
     log(t("journal.connected"));
     resetRetryState();
-    syncConnectionBadge();
-    loadUserStats();
-    getActiveGame();
+    noteConnection();
+    requestPlayerData();
   };
 
-  state.socket.onmessage = (event: MessageEvent) => {
+  socket.onmessage = (event: MessageEvent) => {
     const parsed = decodeServerWebSocketFrame(event.data);
     if (!parsed.ok) {
       const raw = String(event.data);
-      handleErrorCentralized(
+      handleError(
         new SyntaxError(`WebSocket payload: ${parsed.reason}`),
         ErrorCategory.NETWORK,
         ErrorSeverity.MEDIUM,
@@ -227,23 +226,23 @@ export async function connectWebSocket(): Promise<void> {
       );
       return;
     }
-    handleMessage(parsed.data as ServerMessage);
+    handlers.onMessage(parsed.data as ServerMessage);
   };
 
-  state.socket.onerror = (error: Event) => {
-    handleErrorCentralized(
+  socket.onerror = (error: Event) => {
+    handleError(
       error,
       ErrorCategory.NETWORK,
       ErrorSeverity.MEDIUM,
-      { type: "websocket_error", readyState: state.socket?.readyState },
+      { type: "websocket_error", readyState: socket.readyState },
       false
     );
   };
 
-  state.socket.onclose = (event: CloseEvent) => {
+  socket.onclose = (event: CloseEvent) => {
     console.debug(`code: ${event.code} type: ${event.type} reason: ${event.reason}`);
     log(t("journal.disconnected"));
-    syncConnectionBadge(); // a search goes on after reconnecting, see handleActiveGame
+    noteConnection(); // a search goes on after reconnecting, see handleActiveGame
 
     if (takeReconnectAfterAccessTokenRefresh()) {
       console.debug("🔁 Reconnecting after access token refresh");
@@ -255,8 +254,8 @@ export async function connectWebSocket(): Promise<void> {
     if (event.code === 4003) {
       console.debug("🔒 Session ended: logged out or signed in elsewhere (4003)");
       resetRetryState();
-      state.sessionExpired = true;
-      handleErrorCentralized(
+      setState({ sessionExpired: true });
+      handleError(
         new Error("This session has ended: you logged out or signed in elsewhere."),
         ErrorCategory.AUTHENTICATION,
         ErrorSeverity.HIGH,
@@ -278,39 +277,4 @@ export async function connectWebSocket(): Promise<void> {
   };
 }
 
-export function sendMessage(message: ClientJSONMessage): boolean {
-  if (state.socket && state.socket.readyState === WebSocket.OPEN) {
-    state.socket.send(encodeClientMessage(message));
-    return true;
-  }
-  return false;
-}
-
-function handleMessage(data: ServerMessage): void {
-  switch (data.type) {
-    case SERVER_MESSAGE_TYPES.LOBBY_UPDATE:
-      updateLobby(data.online ?? 0, data.searching ?? 0);
-      break;
-    case SERVER_MESSAGE_TYPES.NEW_GAME:
-      handleNewGame(data.game_id as string);
-      break;
-    case SERVER_MESSAGE_TYPES.GAME_STATE:
-      // Full game_state payload from server (see docs/websocket_messages.md).
-      updateGameState(data as ServerGameStatePayload);
-      break;
-    case SERVER_MESSAGE_TYPES.TURN_MISSED:
-      handleTurnMissed(data as TurnMissedMessage);
-      break;
-    case SERVER_MESSAGE_TYPES.ERROR:
-      handleError(data as never);
-      break;
-    case SERVER_MESSAGE_TYPES.USER_INFO:
-      handleUserInfo(data as never);
-      break;
-    case SERVER_MESSAGE_TYPES.ACTIVE_GAME:
-      handleActiveGame(data as never);
-      break;
-    default:
-      console.debug(`📥 Unknown message type: ${data.type}`);
-  }
-}
+setTokenRenewalHandler(reconnectWebSocketAfterAccessRefresh);

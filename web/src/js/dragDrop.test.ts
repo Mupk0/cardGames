@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const renderGame = vi.hoisted(() => vi.fn());
-vi.mock("./render", () => ({ renderGame }));
 vi.mock("./game", () => ({ playCard: vi.fn() }));
 vi.stubGlobal("WebSocket", class {});
 
 const { showDefence } = await import("./dragDrop");
-const { state } = await import("./state");
+const { setGame, state, subscribe } = await import("./state");
+
+const renderGame = vi.fn();
+subscribe(renderGame);
 
 describe("showDefence", () => {
   beforeEach(() => {
+    setGame({ hand: ["7S", "8D"], tableCards: { "6S": "", "6C": "" } });
     renderGame.mockClear();
-    state.gameState.hand = ["7S", "8D"];
-    state.gameState.tableCards = { "6S": "", "6C": "" };
   });
 
   it("moves the card from the hand to the table", () => {
@@ -23,8 +23,8 @@ describe("showDefence", () => {
   });
 
   it("does not bring back cards after the server has cleared the table", () => {
-    state.gameState.hand = ["8D", "3C"];
-    state.gameState.tableCards = {};
+    setGame({ hand: ["8D", "3C"], tableCards: {} });
+    renderGame.mockClear();
     showDefence("6S", "7S");
     expect(state.gameState.tableCards).toEqual({});
     expect(state.gameState.hand).toEqual(["8D", "3C"]);

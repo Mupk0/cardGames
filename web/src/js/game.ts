@@ -1,55 +1,23 @@
-// Game logic module
-// Handles game state updates and game actions
+// The player's moves, and what follows from the server's news about the game.
+// How a message changes the state is in ./gameMessage; the screen follows the state by itself, see ./view.
 
 import type { CardCode, ServerGameStatePayload } from "../gameTypes";
 import { t } from "../i18n/i18n";
-import { session, state } from "./state";
-import {log} from './utils';
-import {sendMessage} from './websocket';
-import {canBeat, parseCard} from './cards';
-import {startGameTimer, stopGameTimer, updateGameTimeDisplay, updateTurnTimeDisplay} from './timers';
-import {renderGame, renderOpponentsHands} from './render';
-import { refreshHistory } from './history';
-import { refreshLeaderboard } from './leaderboard';
-import {loadUserStats, updateSearchButton} from './lobby';
-import { setText } from './dom';
-import { syncConnectionBadge } from './ui';
-import {showError, showInfo, showWarning} from './notifications';
-import {ErrorCategory, withErrorHandling} from './errorHandler';
-import {buttonStateManager, preventDoubleSubmission} from './loading';
-import { registerHandPlayHandler, registerUnselectHandler } from './handPlayAction';
-import { hideBeatenCards, showBeatenCards } from './gameUi/beatenCards';
-import { chooseAttackCard, focusHand } from './gameUi/cardKeyboard';
-import { attackContext, attackProblem, getPlayerTurnFlags } from './gameUi/playerTurn';
-import { dismissGameResult, showGameResult } from './gameUi/gameResult';
-
-export type PlayTurnContext = {
-    phase: string;
-    attackerId: string | null;
-    defenderId: string | null;
-    currentPlayer: string | null;
-    playerId: string;
-};
-
-/** Pure: whether it is this player's attack/defend turn (same rules as `playCard`). */
-export function computePlayTurnFlags(ctx: PlayTurnContext): {
-    isAttacker: boolean;
-    isDefender: boolean;
-    isCurrentPlayer: boolean;
-    isMyAttackTurn: boolean;
-    isMyDefendTurn: boolean;
-} {
-    const isAttacker = ctx.attackerId === ctx.playerId;
-    const isDefender = ctx.defenderId === ctx.playerId;
-    const isCurrentPlayer = ctx.currentPlayer === ctx.playerId;
-    return {
-        isAttacker,
-        isDefender,
-        isCurrentPlayer,
-        isMyAttackTurn: ctx.phase === "attack" && isAttacker && isCurrentPlayer,
-        isMyDefendTurn: ctx.phase === "defend" && isDefender && isCurrentPlayer,
-    };
-}
+import { canBeat } from "./cards";
+import { ErrorCategory, withErrorHandling } from "./errorHandler";
+import { applyGameState } from "./gameMessage";
+import { hideBeatenCards, timeBeatenCards } from "./gameUi/beatenCards";
+import { chooseAttackCard, focusHand } from "./gameUi/cardKeyboard";
+import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
+import { attackContext, attackProblem, getPlayerTurnFlags } from "./gameUi/playerTurn";
+import { refreshHistory } from "./history";
+import { refreshLeaderboard } from "./leaderboard";
+import { buttonStateManager, preventDoubleSubmission } from "./loading";
+import { showError, showInfo, showWarning } from "./notifications";
+import { isConnected, sendMessage } from "./socket";
+import { batch, setGame, setState, state } from "./state";
+import { startGameTimer, stopGameTimer } from "./timers";
+import { log } from "./utils";
 
 /** Pure: attack keys on the table that are not defended yet (empty / null / undefined defend slot). */
 export function listUndefendedAttackCards(
@@ -61,215 +29,26 @@ export function listUndefendedAttackCards(
         .map(([attackCard]) => attackCard);
 }
 
-const ALL_CARDS = 36;
-
-/** Pure: the server does not send the number, but every other card is in the deck, on the table or in a hand. */
-export function countDiscarded(
-    players: readonly { hand_size?: number }[],
-    tableCards: Record<string, string | null | undefined>,
-    deckSize: number
-): number {
-    const inHands = players.reduce((sum, p) => sum + (p.hand_size ?? 0), 0);
-    const onTable = Object.entries(tableCards).flat().filter(Boolean).length;
-    return Math.max(0, ALL_CARDS - deckSize - inHands - onTable);
-}
-
 const updateGameStateInternal = (data: ServerGameStatePayload) => {
-    const previousPhase = state.gameState.phase;
-    // Update finished status
-    if (data.finished !== undefined) {
-        state.gameState.finished = data.finished;
-    }
-    
-    // Update game ID if provided
-    if (data.game_id) {
-        state.gameState.gameId = data.game_id;
-        if (!data.finished) {
-            session.save(); // Save game ID when we receive game state (only if not finished)
-        }
-    }
-    
-    // Update all game state fields
-    if (data.hand) state.gameState.hand = data.hand;
-    if (data.round !== undefined) state.gameState.round = data.round;
-    if (data.deck_size !== undefined) state.gameState.deckSize = data.deck_size;
-    if (data.current_player !== undefined) {
-        const previousCurrentPlayer = state.gameState.currentPlayer;
-        state.gameState.currentPlayer = data.current_player;
-        
-        // If current player changed, reset turn time tracking
-        // End Turn button visibility is now handled by state observers
-        if (data.current_player !== previousCurrentPlayer) {
-            if (data.current_player) {
-                // New current player - reset turn time tracking
-                state.gameState.lastTurnElapsedTime = 0;
-                state.gameState.lastTurnElapsedTimeUpdate = null;
-            } else {
-                // No current player - clear turn time tracking
-                state.gameState.turnElapsedTime = 0;
-                state.gameState.lastTurnElapsedTime = 0;
-                state.gameState.lastTurnElapsedTimeUpdate = null;
-            }
-        }
-        
-        updateTurnTimeDisplay();
-    }
-    if (data.attacker_id) state.gameState.attackerId = data.attacker_id;
-    if (data.defender_id) state.gameState.defenderId = data.defender_id;
-    if (data.phase) {
-        state.gameState.phase = data.phase;
-        // End Turn button visibility is now handled by state observers
-        // No need to manually hide it here when phase changes
-    }
-    if (data.trump_card) {
-        state.gameState.trumpCard = data.trump_card;
-        // Derive trump suit from trump card
-        const parsed = parseCard(state.gameState.trumpCard);
-        state.gameState.trumpSuit = parsed.suit;
-    }
-    if (data.last_defended_pair !== undefined) {
-        if (data.last_defended_pair) {
-            state.gameState.lastDefendedPair = {
-                attackCard: data.last_defended_pair.attack_card,
-                defendCard: data.last_defended_pair.defend_card,
-            };
-        } else {
-            state.gameState.lastDefendedPair = null;
-        }
-    }
-    if (data.table_cards !== undefined) {
-        const previousTableCards = state.gameState.tableCards || {};
-        const pair = state.gameState.lastDefendedPair;
-        const beatenCards = pair
-            ? { ...previousTableCards, [pair.attackCard]: pair.defendCard }
-            : { ...previousTableCards };
-        const tableBeingCleared =
-            Object.keys(previousTableCards).length > 0 && Object.keys(data.table_cards).length === 0;
+    batch(() => {
+        if (data.game_id && !data.finished) dismissGameResult(); // of the previous game
+        setState({ gameState: applyGameState(state.gameState, data, Date.now()) });
+        if (state.gameState.open) setState({ isSearchingForGame: false, lobby: null });
+        timeBeatenCards();
+    });
 
-        state.gameState.tableCards = data.table_cards;
-        if (tableBeingCleared) {
-            state.gameState.lastDefendedPair = null;
-            // Otherwise the defender has picked the cards up: they disappear at once. So do beaten cards
-            // that both players have already seen, while the attacker could throw in more
-            const seen = previousPhase === "attack" && Object.values(previousTableCards).every(Boolean);
-            if (!seen && Object.values(beatenCards).every(Boolean)) {
-                showBeatenCards(beatenCards, renderGame);
-            }
-        }
-    }
-    if (data.pending_attacks) state.gameState.pendingAttacks = data.pending_attacks;
-    if (data.pending_attacks_count !== undefined) state.gameState.pendingAttacksCount = data.pending_attacks_count;
-    if (
-        Object.keys(state.gameState.tableCards || {}).length > 0 ||
-        state.gameState.pendingAttacks?.length > 0 ||
-        state.gameState.pendingAttacksCount > 0
-    ) {
-        hideBeatenCards(); // the next attack has begun
-    }
-    if (data.players) state.gameState.players = data.players;
-    if (data.players && data.table_cards && data.deck_size !== undefined) {
-        state.gameState.discardSize = countDiscarded(data.players, data.table_cards, data.deck_size);
-    }
-    if (data.winner !== undefined) state.gameState.winner = data.winner;
-    
-    // Update elapsed time and set game start time for client-side timer
-    if (data.elapsed_time !== undefined) {
-        state.gameState.elapsedTime = data.elapsed_time;
-        // Set game start time based on elapsed time (calculate backwards from now)
-        if (state.gameState.gameStartTime === null && data.elapsed_time > 0) {
-            state.gameState.gameStartTime = Date.now() - (data.elapsed_time * 1000);
-        } else if (state.gameState.gameStartTime === null && data.elapsed_time === 0) {
-            // Game just started
-            state.gameState.gameStartTime = Date.now();
-        }
-        updateGameTimeDisplay();
-    }
-    
-    if (data.turn_timeout) state.gameState.turnTimeout = data.turn_timeout;
-    state.gameState.missedTurns = data.missed_turns ?? 0;
-    state.gameState.maxMissedTurns = data.max_missed_turns ?? 0;
-    // Update turn elapsed time from backend (source of truth)
-    if (data.turn_elapsed_time !== undefined) {
-        // Store backend value as source of truth
-        state.gameState.turnElapsedTime = data.turn_elapsed_time;
-        state.gameState.lastTurnElapsedTime = data.turn_elapsed_time;
-        state.gameState.lastTurnElapsedTimeUpdate = Date.now();
-        
-        updateTurnTimeDisplay();
-    }
-
-    // Handle finished game
-    if (data.finished) {
-        stopGameTimer();
-        session.clearGame();
-        if (data.elapsed_time !== undefined) {
-            state.gameState.elapsedTime = data.elapsed_time;
-            updateGameTimeDisplay();
-        }
-        state.gameState.pendingAttacks = [];
-        state.gameState.pendingAttacksCount = 0;
-        document.getElementById("activeGameNotice")?.classList.add("hidden");
-        document.getElementById("gameSection")?.classList.remove("hidden");
-        renderGame();
-        renderOpponentsHands();
-
-        showGameResult(data);
-        setTimeout(loadUserStats, 500); // the new rating is shown in the result
-        refreshHistory();
-        refreshLeaderboard();
-
-        // The next game can be searched for at once
-        state.isSearchingForGame = false;
-        updateSearchButton({ text: t("connection.searchGame"), variant: "default", hidden: false });
-        setText("searchStatus", "");
-        syncConnectionBadge();
+    if (!data.finished) {
+        if (state.gameState.open) startGameTimer();
         return;
     }
-    
-    // Game is not finished - normal update flow
-    if (data.game_id) {
-        dismissGameResult(); // of the previous game
-        // Ensure game section is visible when receiving game state (reconnection scenario)
-        const gameSection = document.getElementById("gameSection");
-        if (gameSection) {
-            gameSection.classList.remove("hidden");
-        }
-        const gameIdEl = document.getElementById("gameId");
-        if (gameIdEl) {
-            gameIdEl.textContent = data.game_id;
-        }
-        
-        // Start timer if not already running (for reconnection scenarios)
-        if (!state.gameTimeInterval && !state.gameState.finished) {
-            startGameTimer();
-        }
-        
-        // Hide active game notice since we're now in the game
-        const activeGameNotice = document.getElementById("activeGameNotice");
-        if (activeGameNotice) {
-            activeGameNotice.classList.add("hidden");
-        }
-        
-        // Hide search button since we're in an active game
-        state.isSearchingForGame = false;
-        updateSearchButton({ hidden: true });
-        syncConnectionBadge();
-        
-        if (data.current_player !== undefined) {
-            console.debug(`👤 Current player: ${data.current_player === state.playerId ? "You" : (data.current_player || "None")}`);
-        }
-        
-        console.debug(`🎮 Active game loaded: ${data.game_id}`);
-    }
-    
-    // Always render game state
-    renderGame();
-    
-    // Render opponents' hands
-    renderOpponentsHands();
+    stopGameTimer();
+    showGameResult(data); // after the last move has been shown
+    setTimeout(() => sendMessage({ type: "get_user_info" }), 500); // the new rating is shown in the result
+    refreshHistory();
+    refreshLeaderboard();
 };
 
-// Export wrapped version with error handling
+/** Takes a game_state message. */
 export const updateGameState = withErrorHandling(
     updateGameStateInternal,
     ErrorCategory.GAME_LOGIC,
@@ -279,7 +58,7 @@ export const updateGameState = withErrorHandling(
 export function playCard(card: CardCode, attackCard: CardCode | null = null) {
     // Prevent double-submission
     return preventDoubleSubmission(`playCard-${card}`, () => {
-        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        if (!isConnected()) {
             showError(t("game.play.notConnected"));
             return;
         }
@@ -311,14 +90,13 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             // Attacker: select card to add to pending attacks
             sendMessage({type: "play_card", card: card});
             log(t("journal.attackSelected", { card }));
-            hideBeatenCards();
-            if (canThrowIn) return; // it goes straight to the table when the server confirms it
-            // Optimistically add to pending attacks for immediate UI feedback
-            const selected = state.gameState.pendingAttacks || [];
-            if (!selected.includes(card)) {
-                state.gameState.pendingAttacks = [...selected, card]; // push() would not notify the observers
-                renderGame(); // Update UI immediately
-            }
+            batch(() => {
+                hideBeatenCards();
+                if (canThrowIn) return; // it goes straight to the table when the server confirms it
+                // Shown before the server confirms it
+                const selected = state.gameState.pendingAttacks;
+                if (!selected.includes(card)) setGame({ pendingAttacks: [...selected, card] });
+            });
         } else if (isMyDefendTurn) {
             // Defender: need to specify which attack card to beat
             let targetAttackCard = attackCard;
@@ -360,26 +138,19 @@ export function unselectCard(card: CardCode): void {
         return;
     }
     log(t("journal.attackUnselected", { card }));
-    state.gameState.pendingAttacks = state.gameState.pendingAttacks.filter((c) => c !== card);
-    renderGame();
+    setGame({ pendingAttacks: state.gameState.pendingAttacks.filter((c) => c !== card) });
     focusHand(card);
 }
 
 export function endTurn() {
     // Prevent double-submission
     return preventDoubleSubmission('endTurn', () => {
-        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        if (!isConnected()) {
             showError(t("game.play.notConnected"));
             return;
         }
 
-        const { isMyAttackTurn } = computePlayTurnFlags({
-            phase: state.gameState.phase,
-            attackerId: state.gameState.attackerId,
-            defenderId: state.gameState.defenderId,
-            currentPlayer: state.gameState.currentPlayer,
-            playerId: state.playerId,
-        });
+        const { isMyAttackTurn } = getPlayerTurnFlags(state.gameState, state.playerId);
 
         if (!isMyAttackTurn) {
             showWarning(t("game.play.endTurnNotAttack"));
@@ -404,20 +175,14 @@ export function endTurn() {
             buttonStateManager.reset('endTurnBtn');
         }, 1000);
 
-        // End Turn button visibility is now handled by state observers
-        // It will automatically hide when pendingAttacks is cleared
-
-        // Optimistically move pending attacks to table cards for immediate UI feedback
-        if (state.gameState.pendingAttacks && state.gameState.pendingAttacks.length > 0) {
-            if (!state.gameState.tableCards) {
-                state.gameState.tableCards = {};
-            }
-            state.gameState.pendingAttacks.forEach(card => {
-                state.gameState.tableCards[card] = ""; // Empty string means not defended yet
+        // Shown on the table before the server confirms it
+        const { pendingAttacks, tableCards } = state.gameState;
+        if (pendingAttacks.length > 0) {
+            setGame({
+                tableCards: { ...tableCards, ...Object.fromEntries(pendingAttacks.map((card) => [card, ""])) },
+                pendingAttacks: [],
+                phase: "defend",
             });
-            state.gameState.pendingAttacks = []; // Clear pending attacks
-            state.gameState.phase = "defend"; // Switch to defend phase
-            renderGame(); // Update UI immediately
         }
     });
 }
@@ -425,7 +190,7 @@ export function endTurn() {
 export function pickUp() {
     // Prevent double-submission
     return preventDoubleSubmission('pickUp', () => {
-        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        if (!isConnected()) {
             showError(t("game.play.notConnected"));
             return;
         }
@@ -474,7 +239,7 @@ export function pickUp() {
 export function giveUp() {
     // Prevent double-submission
     return preventDoubleSubmission('giveUp', () => {
-        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        if (!isConnected()) {
             showError(t("game.play.notConnected"));
             return;
         }
@@ -502,6 +267,3 @@ export function giveUp() {
         }, 1000);
     });
 }
-
-registerHandPlayHandler(playCard);
-registerUnselectHandler(unselectCard);

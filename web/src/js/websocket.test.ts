@@ -1,18 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { stateManager, state } from "./state";
+import { resetState, setState, state } from "./state";
 
 const mocks = vi.hoisted(() => ({
-  updateLobby: vi.fn(),
-  handleNewGame: vi.fn(),
-  updateGameState: vi.fn(),
-  lobbyHandleError: vi.fn(),
-  handleUserInfo: vi.fn(),
-  handleActiveGame: vi.fn(),
-  loadUserStats: vi.fn(),
-  getActiveGame: vi.fn(),
-  stopSearch: vi.fn(),
-  handleErrorCentralized: vi.fn(),
-  syncConnectionBadge: vi.fn(),
+  onMessage: vi.fn(),
+  onReconnectFailed: vi.fn(),
+  handleError: vi.fn(),
   resetRetryState: vi.fn(),
   retryConnection: vi.fn(),
   logout: vi.fn(),
@@ -20,29 +12,10 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
-vi.mock("./lobby", () => ({
-  getActiveGame: mocks.getActiveGame,
-  handleActiveGame: mocks.handleActiveGame,
-  handleError: mocks.lobbyHandleError,
-  handleNewGame: mocks.handleNewGame,
-  handleUserInfo: mocks.handleUserInfo,
-  loadUserStats: mocks.loadUserStats,
-  stopSearch: mocks.stopSearch,
-  updateLobby: mocks.updateLobby,
-}));
-
-vi.mock("./game", () => ({
-  updateGameState: mocks.updateGameState,
-}));
-
 vi.mock("./errorHandler", () => ({
-  handleError: mocks.handleErrorCentralized,
+  handleError: mocks.handleError,
   ErrorCategory: { NETWORK: "network", AUTHENTICATION: "auth" },
   ErrorSeverity: { MEDIUM: "medium", HIGH: "high" },
-}));
-
-vi.mock("./ui", () => ({
-  syncConnectionBadge: mocks.syncConnectionBadge,
 }));
 
 vi.mock("./websocketRetry", () => ({
@@ -50,17 +23,15 @@ vi.mock("./websocketRetry", () => ({
   retryConnection: mocks.retryConnection,
 }));
 
-vi.mock("./auth", () => ({
-  logout: mocks.logout,
-  refreshSession: mocks.refreshSession,
-}));
+vi.mock("./logout", () => ({ logout: mocks.logout }));
+vi.mock("./tokens", () => ({ refreshSession: mocks.refreshSession, setTokenRenewalHandler: vi.fn() }));
 
 vi.mock("../env", () => ({
   apiUrl: (path: string) => path,
   gameWebSocketUrl: (ticket: string) => `ws://test.example/ws?ticket=${encodeURIComponent(ticket)}`,
 }));
 
-import { connectWebSocket } from "./websocket";
+import { connectWebSocket, setConnectionHandlers } from "./websocket";
 
 const OPEN = 1;
 const CONNECTING = 0;
@@ -88,7 +59,7 @@ class MockWebSocket {
     });
   }
 
-  send(): void {}
+  send = vi.fn();
 
   close(): void {}
 }
@@ -111,66 +82,50 @@ describe("connectWebSocket (mocked WebSocket)", () => {
   });
 
   beforeEach(async () => {
-    stateManager.reset();
+    resetState();
     vi.clearAllMocks();
     MockWebSocket.last = null;
-    state.playerId = "p1";
-    state.authToken = "tok";
+    setState({ playerId: "p1", authToken: "tok" });
+    setConnectionHandlers({ onMessage: mocks.onMessage, onReconnectFailed: mocks.onReconnectFailed });
     mocks.fetch.mockReset().mockImplementation(async () => ticketResponse());
     void connectWebSocket();
-    await vi.waitFor(() => expect(mocks.getActiveGame).toHaveBeenCalled());
+    await vi.waitFor(() => expect(MockWebSocket.last?.send).toHaveBeenCalledWith('{"type":"get_active_game"}'));
   });
 
-  it("delivers lobby_update to updateLobby after parse", () => {
-    const sock = MockWebSocket.last;
-    expect(sock).toBeTruthy();
-    expect(sock!.url).toBe("ws://test.example/ws?ticket=t1");
-
-    sock!.onmessage?.({
-      data: '{"type":"lobby_update","online":3,"searching":1}',
-    } as MessageEvent);
-
-    expect(mocks.updateLobby).toHaveBeenCalledWith(3, 1);
+  it("knows whether it is connected", () => {
+    expect(state.connected).toBe(true);
+    MockWebSocket.last!.readyState = MockWebSocket.CLOSED;
+    MockWebSocket.last!.onclose?.({ code: 1006, type: "close", reason: "" } as CloseEvent);
+    expect(state.connected).toBe(false);
   });
 
-  it("delivers game_state to updateGameState", () => {
-    const sock = MockWebSocket.last!;
-    sock.onmessage?.({
-      data: '{"type":"game_state","game_id":"g1","phase":"attack"}',
-    } as MessageEvent);
-
-    expect(mocks.updateGameState).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "game_state", game_id: "g1", phase: "attack" })
-    );
-  });
-
-  it("delivers new_game to handleNewGame", () => {
-    const sock = MockWebSocket.last!;
-    sock.onmessage?.({ data: '{"type":"new_game","game_id":"ng"}' } as MessageEvent);
-    expect(mocks.handleNewGame).toHaveBeenCalledWith("ng");
+  it("passes parsed messages on", () => {
+    expect(MockWebSocket.last!.url).toBe("ws://test.example/ws?ticket=t1");
+    MockWebSocket.last!.onmessage?.({ data: '{"type":"lobby_update","online":3,"searching":1}' } as MessageEvent);
+    expect(mocks.onMessage).toHaveBeenCalledWith({ type: "lobby_update", online: 3, searching: 1 });
   });
 
   it("reports parse errors via centralized handler", () => {
     const sock = MockWebSocket.last!;
     sock.onmessage?.({ data: "not-json" } as MessageEvent);
-    expect(mocks.handleErrorCentralized).toHaveBeenCalled();
-    expect(mocks.updateLobby).not.toHaveBeenCalled();
+    expect(mocks.handleError).toHaveBeenCalled();
+    expect(mocks.onMessage).not.toHaveBeenCalled();
   });
 
-  it("keeps the search while reconnecting and stops it when the attempts run out", () => {
-    state.isSearchingForGame = true;
+  it("keeps the search while reconnecting and tells when the attempts run out", () => {
+    setState({ isSearchingForGame: true });
     MockWebSocket.last!.onclose?.({ code: 1006, type: "close", reason: "" } as CloseEvent);
     expect(state.isSearchingForGame).toBe(true);
-    expect(mocks.stopSearch).not.toHaveBeenCalled();
+    expect(mocks.onReconnectFailed).not.toHaveBeenCalled();
 
     const onFailure = mocks.retryConnection.mock.calls[0][2];
     onFailure();
-    expect(mocks.stopSearch).toHaveBeenCalledTimes(1);
+    expect(mocks.onReconnectFailed).toHaveBeenCalledTimes(1);
   });
 
   describe("when a ticket is refused", () => {
     beforeEach(() => {
-      state.socket = null;
+      setState({ socket: null });
       MockWebSocket.last = null;
       vi.clearAllMocks();
     });
@@ -192,10 +147,10 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     });
 
     it("gets an access token first after a page reload", async () => {
-      state.authToken = "";
+      setState({ authToken: "" });
       mocks.refreshSession.mockImplementation(async () => {
         expect(mocks.fetch).not.toHaveBeenCalled();
-        state.authToken = "new";
+        setState({ authToken: "new" });
         return "renewed";
       });
       await connectWebSocket();
@@ -220,7 +175,7 @@ describe("connectWebSocket (mocked WebSocket)", () => {
 
     it("does not connect if the user logged out meanwhile", async () => {
       const connecting = connectWebSocket();
-      state.playerId = state.authToken = "";
+      setState({ playerId: "", authToken: "" });
       await connecting;
       expect(MockWebSocket.last).toBeNull();
     });

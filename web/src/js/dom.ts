@@ -8,7 +8,7 @@ export function inputValue(id: string): string {
 
 export function setText(id: string, text: string): void {
     const el = document.getElementById(id);
-    if (el) el.textContent = text;
+    if (el && el.textContent !== text) el.textContent = text; // or a screen reader would repeat it
 }
 
 /** False if nobody sees the page, or the system asks for less motion. */
@@ -33,4 +33,8 @@ export function bindDialog(id: string, onClose: () => void): void {
     dialog?.addEventListener("click", (e) => {
         if (e.target === dialog) dialog.close(); // the content is inside of .dialog__body
     });
+}
+
+export function setVisible(id: string, visible: boolean): void {
+    document.getElementById(id)?.classList.toggle("hidden", !visible);
 }

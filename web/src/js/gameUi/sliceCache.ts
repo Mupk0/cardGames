@@ -71,8 +71,3 @@ export function shouldApplySlice(key: string, slice: unknown): boolean {
 export function resetSliceCache(): void {
   lastHash.clear();
 }
-
-/** Forget a single cached hash. Useful when only one subtree was remounted. */
-export function invalidateSlice(key: string): void {
-  lastHash.delete(key);
-}

@@ -2,9 +2,10 @@
 // Handles UI state updates and DOM manipulation
 
 import { t } from "../i18n/i18n";
-import { setText } from "./dom";
+import { setText, setVisible } from "./dom";
 import { state } from "./state";
 import { initials } from "./timers";
+import { clearValidationErrors } from "./validation";
 
 export function showAuthForm(form: "login" | "register"): void {
     for (const [name, formId, tabId] of [
@@ -24,49 +25,35 @@ export function revealPassword(button: HTMLElement, reveal: boolean): void {
     button.setAttribute("aria-pressed", String(reveal));
 }
 
-/** A player sees the lobby and their menu, a visitor sees the login form. */
-export function updateAuthUI(isLoggedIn: boolean): void {
-    const show = (id: string, visible: boolean) =>
-        document.getElementById(id)?.classList.toggle("hidden", !visible);
-
-    show("authSection", !isLoggedIn);
-    show("lobbySection", isLoggedIn);
-    show("connectionStatus", isLoggedIn);
-    show("userInfo", isLoggedIn);
-    show("turnSoundBtn", isLoggedIn);
-    show("logSection", isLoggedIn);
+/** The header for a player or for a visitor. `changed` is false for the first call, when the page opens. */
+export function showPlayer(playerId: string, username: string, changed: boolean): void {
+    for (const id of ["connectionStatus", "userInfo", "turnSoundBtn", "logSection"]) setVisible(id, !!playerId);
     showAuthForm("login"); // also hides a password that was shown
-    show("searchBtn", true); // hidden again if there is an active game
-    if (isLoggedIn) {
-        setText("currentUsername", state.username ?? "");
-        setText("menuUsername", state.username ?? "");
-        setText("userAvatar", initials(state.username ?? ""));
-    } else {
-        show("gameSection", false);
-        show("activeGameNotice", false);
-    }
+    if (changed) clearAuthForms();
+    setText("currentUsername", username);
+    setText("menuUsername", username);
+    setText("userAvatar", initials(username));
 }
 
-export function updateConnectionStatus(connected: boolean, isSearching = false): void {
+/** Forgets what was typed: the next person at this computer must not find the password. */
+function clearAuthForms(): void {
+    for (const id of ["loginUsername", "loginPassword", "regUsername", "regPassword"]) {
+        const field = document.getElementById(id) as HTMLInputElement | null;
+        if (field) field.value = "";
+    }
+    clearValidationErrors();
+}
+
+export function syncConnectionBadge(): void {
     const statusEl = document.getElementById("connectionStatus");
     if (!statusEl) return;
-    if (connected) {
-        if (isSearching) {
-            statusEl.textContent = t("connection.statusSearching");
-        } else {
-            statusEl.textContent = t("connection.statusConnected");
-        }
-    } else {
-        statusEl.textContent = t("connection.statusDisconnected");
-    }
+    const { connected, isSearchingForGame } = state;
+    const text = !connected
+        ? t("connection.statusDisconnected")
+        : t(isSearchingForGame ? "connection.statusSearching" : "connection.statusConnected");
+    if (statusEl.textContent !== text) statusEl.textContent = text; // or a screen reader would repeat it
     statusEl.classList.toggle("ready", connected);
     statusEl.classList.toggle("waiting", !connected);
-}
-
-/** Updates the connection badge from current socket state and `state.isSearchingForGame`. */
-export function syncConnectionBadge() {
-    const connected = state.socket?.readyState === WebSocket.OPEN;
-    updateConnectionStatus(connected, state.isSearchingForGame);
 }
 
 export function toggleGameInfo(): void {
@@ -85,9 +72,8 @@ export function toggleGameInfo(): void {
     }
 }
 
-/** Refresh connection badge, game info toggle, and other chrome that is not rebuilt by `renderGame`. */
-export function refreshChromeI18n(): void {
-    syncConnectionBadge();
+/** The label depends on what is shown, so the language change alone does not translate it. */
+export function refreshGameInfoI18n(): void {
     const gameInfoContainer = document.getElementById("gameInfoContainer");
     const toggleBtn = document.getElementById("toggleGameInfoBtn");
     if (gameInfoContainer && toggleBtn) {

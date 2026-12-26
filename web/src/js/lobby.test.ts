@@ -1,19 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleActiveGame, handleError, stopSearch, toggleSearch } from "./lobby";
-import { state, stateManager } from "./state";
+import { handleActiveGame, handleError, handleNewGame, rejoinGame, stopSearch, toggleSearch } from "./lobby";
+import { currentScreen, resetState, setGame, setState, state } from "./state";
 
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
-vi.mock("./websocket", async () => {
-  const { state } = await import("./state");
-  return {
-    connectWebSocket: vi.fn(),
-    sendMessage: (message: unknown) => {
-      if (state.socket?.readyState !== WebSocket.OPEN) return false;
-      state.socket.send(JSON.stringify(message));
-      return true;
-    },
-  };
-});
+vi.mock("./websocket", () => ({ connectWebSocket: vi.fn() }));
 
 const START = '{"type":"set_ready","ready":true}';
 const STOP = '{"type":"set_ready","ready":false}';
@@ -27,22 +17,22 @@ class FakeWebSocket {
 
 function connect(): FakeWebSocket {
   const socket = new FakeWebSocket();
-  state.socket = socket as unknown as WebSocket;
+  setState({ socket: socket as unknown as WebSocket });
   return socket;
 }
 
 describe("search for an opponent", () => {
   beforeAll(() => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
-    vi.stubGlobal("document", { getElementById: () => null, querySelector: () => null });
+    vi.stubGlobal("document", { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] });
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   });
   afterAll(() => {
     vi.unstubAllGlobals();
   });
   beforeEach(() => {
-    stateManager.reset();
-    state.playerId = "me";
+    resetState();
+    setState({ playerId: "me" });
   });
 
   it("starts again on a new connection, once", () => {
@@ -69,7 +59,7 @@ describe("search for an opponent", () => {
   it("does not start again if it was cancelled without a connection", () => {
     connect();
     toggleSearch();
-    state.socket = null;
+    setState({ socket: null });
     toggleSearch();
     const socket = connect();
     handleActiveGame({});
@@ -104,8 +94,33 @@ describe("search for an opponent", () => {
     expect(socket.send.mock.calls).toEqual([[START], [START]]);
   });
 
+  it("gives way to the game, without the cards of the previous one", () => {
+    vi.useFakeTimers();
+    connect();
+    setGame({ hand: ["7S"], tableCards: { "7H": "" } });
+    toggleSearch();
+    handleNewGame("g2");
+    expect(currentScreen(state)).toBe("game");
+    expect(state.isSearchingForGame).toBe(false);
+    expect(state.gameState).toMatchObject({ gameId: "g2", hand: [], tableCards: {} });
+    handleActiveGame({}); // the game has ended without us
+    expect(currentScreen(state)).toBe("lobby");
+    vi.useRealTimers();
+  });
+
+  it("is replaced by an offer to return to an active game", async () => {
+    const socket = connect();
+    handleActiveGame({ data: { game_id: "g1" } });
+    expect(currentScreen(state)).toBe("rejoin");
+    await rejoinGame();
+    expect(currentScreen(state)).toBe("game");
+    expect(socket.send.mock.calls).toEqual([['{"type":"get_game_state","game_id":"g1"}']]);
+    handleActiveGame({ data: { game_id: "g1" } }); // a repeated answer does not close the table
+    expect(currentScreen(state)).toBe("game");
+  });
+
   it("needs a signed-in player", () => {
-    state.playerId = "";
+    setState({ playerId: "" });
     vi.stubGlobal("requestAnimationFrame", () => 0);
     vi.stubGlobal("document", {
       getElementById: () => ({ appendChild: () => {} }),

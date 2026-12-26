@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   coerceWebSocketFrameBody,
-  parseIncomingWebSocketFrame,
   parseServerWebSocketPayload,
-  resolveServerMessageRoute,
 } from "./wsMessageParse";
 
 describe("parseServerWebSocketPayload", () => {
@@ -113,36 +111,5 @@ describe("coerceWebSocketFrameBody", () => {
 
   it("stringifies objects (invalid JSON root — parse step fails)", () => {
     expect(coerceWebSocketFrameBody({ type: "oops" })).toBe("[object Object]");
-    expect(parseIncomingWebSocketFrame({ type: "oops" }).ok).toBe(false);
-  });
-});
-
-describe("parseIncomingWebSocketFrame", () => {
-  it("parses string data like MessageEvent.data", () => {
-    const r = parseIncomingWebSocketFrame('{"type":"new_game","game_id":"abc"}');
-    expect(r).toEqual({ ok: true, data: { type: "new_game", game_id: "abc" } });
-  });
-
-  it("coerces numbers to string; JSON number root is not_object", () => {
-    expect(parseIncomingWebSocketFrame(123)).toEqual({
-      ok: false,
-      reason: "not_object",
-    });
-  });
-});
-
-describe("resolveServerMessageRoute", () => {
-  it("maps known wire types to SERVER_MESSAGE_TYPES keys", () => {
-    expect(resolveServerMessageRoute("lobby_update")).toBe("LOBBY_UPDATE");
-    expect(resolveServerMessageRoute("new_game")).toBe("NEW_GAME");
-    expect(resolveServerMessageRoute("game_state")).toBe("GAME_STATE");
-    expect(resolveServerMessageRoute("error")).toBe("ERROR");
-    expect(resolveServerMessageRoute("user_info")).toBe("USER_INFO");
-    expect(resolveServerMessageRoute("active_game")).toBe("ACTIVE_GAME");
-  });
-
-  it("returns unknown for unexpected types", () => {
-    expect(resolveServerMessageRoute("ping")).toBe("unknown");
-    expect(resolveServerMessageRoute("")).toBe("unknown");
   });
 });

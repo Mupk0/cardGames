@@ -40,11 +40,11 @@ describe("turn signal", () => {
       }
     );
     signal = await import("./turnSignal");
-    const { state } = await import("./state");
-    Object.assign(state, { playerId: "me" });
-    Object.assign(state.gameState, { gameId: "g1", finished: false });
+    const { setGame, setState } = await import("./state");
+    setState({ playerId: "me" });
+    setGame({ gameId: "g1", finished: false });
     turn = (id) => {
-      state.gameState.currentPlayer = id;
+      setGame({ currentPlayer: id });
       signal.updateTurnSignal();
     };
     signal.initTurnSignal();

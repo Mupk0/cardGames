@@ -33,12 +33,7 @@ import {
   updateTurnTimeDisplay,
 } from "./timers";
 
-const renderGameInternal = () => {
-  if (!state || !state.gameState) {
-    console.warn("State or gameState is undefined in renderGame");
-    return;
-  }
-
+const renderPlayerSide = () => {
   const gs = state.gameState;
   const { isMyAttackTurn, isMyDefendTurn, canThrowIn } = getPlayerTurnFlags(
     gs,
@@ -118,14 +113,7 @@ const renderGameInternal = () => {
   }
 };
 
-export const renderGame = withErrorBoundary(renderGameInternal, "GameRenderer");
-
-const renderOpponentsHandsInternal = () => {
-  if (!state || !state.gameState) {
-    console.warn("State or gameState is undefined in renderOpponentsHands");
-    return;
-  }
-
+const renderOpponents = () => {
   const gs = state.gameState;
   const slice: OpponentsPatchSlice = {
     players: gs.players,
@@ -139,7 +127,9 @@ const renderOpponentsHandsInternal = () => {
   }
 };
 
-export const renderOpponentsHands = withErrorBoundary(
-  renderOpponentsHandsInternal,
-  "OpponentsHandsRenderer"
-);
+/** Shows the game, unless it has only been announced and its cards are still on the way. */
+export const renderGame = withErrorBoundary(() => {
+  if (state.gameState.players.length === 0) return;
+  renderPlayerSide();
+  renderOpponents(); // after the table: the cards may go there from it
+}, "GameRenderer");

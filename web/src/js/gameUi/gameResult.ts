@@ -3,7 +3,7 @@
 import type { ServerGameStatePayload } from "../../gameTypes";
 import { t } from "../../i18n/i18n";
 import { setText } from "../dom";
-import { state } from "../state";
+import { emptyGameState, setState, state } from "../state";
 import { initials } from "../timers";
 import { log } from "../utils";
 import { lastMoveMs } from "./cardMotion";
@@ -134,11 +134,9 @@ export function dismissGameResult(): void {
   shown = null;
   clearTimeout(timer);
   endSalute();
-  state.gameState.finished = false;
   document.getElementById("gameResult")?.classList.add("hidden");
-  const section = document.getElementById("gameSection");
-  section?.classList.remove("game-over", "game-ending");
-  section?.classList.add("hidden");
+  document.getElementById("gameSection")?.classList.remove("game-over", "game-ending");
+  setState({ gameState: emptyGameState() });
 }
 
 export function forgetPlayer(): void {

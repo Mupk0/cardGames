@@ -3,11 +3,11 @@
 
 import type { CardCode } from "../gameTypes";
 import { t } from "../i18n/i18n";
-import { state } from "./state";
+import { isConnected } from "./socket";
+import { setGame, state } from "./state";
 import { playCard } from "./game";
 import { canBeat } from "./cards";
 import { showWarning } from "./notifications";
-import { renderGame } from './render';
 import { attackContext, attackProblem, getPlayerTurnFlags } from './gameUi/playerTurn';
 import { noteDrop } from './gameUi/cardMotion';
 
@@ -386,7 +386,7 @@ function dropOnAttackCard(attackCard: CardCode, x: number, y: number) {
     const card = draggedCard;
     void playCard(card, attackCard);
     // Without a connection the card stays in the hand
-    if (state.socket?.readyState === WebSocket.OPEN) showDefence(attackCard, card);
+    if (isConnected()) showDefence(attackCard, card);
 }
 
 /** Show the defending card on the table before the server confirms the move. */
@@ -396,9 +396,7 @@ export function showDefence(attackCard: CardCode, card: CardCode) {
     if (!hand.includes(card) || tableCards[attackCard] !== "") {
         return;
     }
-    state.gameState.tableCards = { ...tableCards, [attackCard]: card };
-    state.gameState.hand = hand.filter((c) => c !== card);
-    renderGame();
+    setGame({ tableCards: { ...tableCards, [attackCard]: card }, hand: hand.filter((c) => c !== card) });
 }
 
 // ---- Dragging with a finger: browsers have no usual drag-and-drop for it, only one after a long press ----

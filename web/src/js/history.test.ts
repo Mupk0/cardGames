@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeHistory, describeGame, type HistoryGame, loadMoreHistory, refreshHistory, toggleHistory } from "./history";
-import { state } from "./state";
+import { setState } from "./state";
 
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock("./auth", () => ({ tryRefreshSession: refresh }));
+vi.mock("./tokens", () => ({ tryRefreshSession: refresh }));
 
 const game = (change: Partial<HistoryGame> = {}): HistoryGame => ({
   game_id: "g1", finished_at: "2026-12-25T12:00:00Z", outcome: "won", finish_reason: "give_up",
@@ -48,7 +48,7 @@ describe("loading the history", () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
     refresh.mockReset();
-    state.authToken = "token";
+    setState({ authToken: "token" });
   });
   afterEach(() => {
     closeHistory();
@@ -82,7 +82,7 @@ describe("loading the history", () => {
   });
 
   it("renews an expired session once", async () => {
-    refresh.mockImplementation(async () => { state.authToken = "new"; return true; });
+    refresh.mockImplementation(async () => { setState({ authToken: "new" }); return true; });
     fetchMock.mockResolvedValueOnce({ ok: false, status: 401 }).mockResolvedValueOnce(page([game()]));
     toggleHistory();
     await settled();

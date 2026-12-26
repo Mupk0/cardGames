@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { refreshSession } from "./auth";
-import { session, state, stateManager } from "./state";
+import { resetState, session, setState, state } from "./state";
+import { refreshSession } from "./tokens";
 
 const answer = (status: number, data?: object) => new Response(JSON.stringify({ data }), { status });
 
@@ -12,7 +12,7 @@ describe("session", () => {
     vi.useFakeTimers();
     stored.clear();
     fetchMock.mockReset();
-    stateManager.reset();
+    resetState();
     vi.stubGlobal("document", { getElementById: () => null });
     vi.stubGlobal("navigator", {});
     vi.stubGlobal("fetch", fetchMock);
@@ -21,8 +21,7 @@ describe("session", () => {
       setItem: (k: string, v: string) => stored.set(k, v),
       removeItem: (k: string) => stored.delete(k),
     });
-    state.playerId = "p1";
-    state.username = "alice";
+    setState({ playerId: "p1", username: "alice" });
   });
 
   afterEach(() => {
@@ -31,11 +30,11 @@ describe("session", () => {
   });
 
   it("never stores the access token and removes the one of earlier versions", () => {
-    state.authToken = "secret";
+    setState({ authToken: "secret" });
     session.save();
     expect([...stored.values()]).not.toContain("secret");
     stored.set("authToken", "old");
-    stateManager.reset();
+    resetState();
     expect(session.load()).toBe(true);
     expect(state.playerId).toBe("p1");
     expect(state.authToken).toBe("");

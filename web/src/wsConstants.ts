@@ -27,12 +27,6 @@ export const SERVER_MESSAGE_TYPES = {
   ACTIVE_GAME: "active_game",
 } as const;
 
-export type ClientMessageType =
-  (typeof CLIENT_MESSAGE_TYPES)[keyof typeof CLIENT_MESSAGE_TYPES];
-
-export type ServerMessageType =
-  (typeof SERVER_MESSAGE_TYPES)[keyof typeof SERVER_MESSAGE_TYPES];
-
 /** Outgoing JSON messages (current wire format). */
 export type ClientJSONMessage =
   | { type: typeof CLIENT_MESSAGE_TYPES.SET_READY; ready: boolean | string }

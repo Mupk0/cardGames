@@ -109,27 +109,18 @@ export function updateTurnTimeDisplay() {
     });
 }
 
+let timer: ReturnType<typeof setInterval> | undefined;
+
+/** Shows the time every second. Does nothing if it already runs. */
 export function startGameTimer() {
-    // Clear any existing timer
-    if (state.gameTimeInterval) {
-        clearInterval(state.gameTimeInterval);
-    }
-    
-    // Update every second
-    state.gameTimeInterval = setInterval(() => {
-        if (!state.gameState.finished) {
-            if (state.gameState.gameStartTime) {
-                updateGameTimeDisplay();
-            }
-            updateTurnTimeDisplay();
-        }
+    timer ??= setInterval(() => {
+        if (state.gameState.finished) return;
+        if (state.gameState.gameStartTime) updateGameTimeDisplay();
+        updateTurnTimeDisplay();
     }, 1000);
 }
 
 export function stopGameTimer() {
-    if (state.gameTimeInterval) {
-        clearInterval(state.gameTimeInterval);
-        state.gameTimeInterval = null;
-    }
+    clearInterval(timer);
+    timer = undefined;
 }
-

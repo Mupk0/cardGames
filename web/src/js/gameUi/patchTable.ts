@@ -6,7 +6,7 @@ import {
   createFaceDownCardElement,
   getSuitColor,
 } from "../cards";
-import { unselectCardFromUi } from "../handPlayAction";
+import { unselectCard } from "../game";
 import { cardLabel, makeCardButton } from "./cardKeyboard";
 import { handleDropOnAttackCard, reinitDropZone } from "../dragDrop";
 
@@ -147,7 +147,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
     slice.pendingAttacks.forEach((card) => {
       const cardEl = createCardElement(card, slice.trumpSuit);
       cardEl.classList.add("card--selected");
-      makeCardButton(cardEl, t("game.takeBack", { card: cardLabel(card, slice.trumpSuit) }), () => unselectCardFromUi(card));
+      makeCardButton(cardEl, t("game.takeBack", { card: cardLabel(card, slice.trumpSuit) }), () => unselectCard(card));
       row.appendChild(cardEl);
     });
     for (let i = 0; i < slice.hiddenPendingCount; i++) {
