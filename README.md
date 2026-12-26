@@ -48,6 +48,7 @@
 | [docs/STRUCTURED_LOGGING.md](docs/STRUCTURED_LOGGING.md) | Структурированное логирование и использование `internal/util/logger.go`. |
 | [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | **Точки роста:** единый список проблем, идей и планов сервера и клиента. |
 | [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) | Что хранится в БД, что в памяти, как восстанавливается партия. |
+| [docs/TELEGRAM_MINI_APP.md](docs/TELEGRAM_MINI_APP.md) | План Telegram Mini App: вход, страница `/tg`, приглашения. Ещё не реализован. |
 
 Полное описание эндпоинтов и полей игры — в **`docs/API.md`**.
 
