@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/rand"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -398,6 +399,63 @@ func TestTurnTimeout(t *testing.T) {
 		svc.checkGameTimeout(ctx, tb.id)
 		tb.wantFinished(tb.attacker)
 	})
+}
+
+func TestMissedTurnIsReported(t *testing.T) {
+	timeout := svc.turnTimeout + time.Second
+	// next returns the state and the message after it.
+	next := func(t *testing.T, in *inbox) (GameStateMessage, turnMissedMessage) {
+		t.Helper()
+		st := readState(t, in)
+		var m turnMissedMessage
+		if err := json.Unmarshal(in.next(t), &m); err != nil || m.Type != "turn_missed" {
+			t.Fatalf("message %+v, %v", m, err)
+		}
+		return st, m
+	}
+	want := func(t *testing.T, st GameStateMessage, m turnMissedMessage, missed int, action string, cards ...string) {
+		t.Helper()
+		if st.MissedTurns != missed || st.MaxMissedTurns != maxMissedTurns {
+			t.Errorf("missed %d of %d, want %d", st.MissedTurns, st.MaxMissedTurns, missed)
+		}
+		if m.Action != action || !slices.Equal(m.Cards, cards) || m.GameID != st.GameID {
+			t.Errorf("message %+v, want %s %v", m, action, cards)
+		}
+	}
+
+	tb := newTable(t, setup{attacker: []string{"6S", "9D", "QD"}, defender: []string{"7S", "8D", "KC"}})
+	tb.expireTurn(timeout)
+	st, m := next(t, tb.attackerConn)
+	want(t, st, m, 1, missedAttack, "6S")
+	if got := readState(t, tb.defenderConn); got.MissedTurns != 0 {
+		t.Errorf("the opponent's missed turns = %d, want their own", got.MissedTurns)
+	}
+
+	tb.play(tb.defender, "7S", "6S")
+	if got := readState(t, tb.attackerConn); got.MissedTurns != 1 {
+		t.Errorf("missed turns after the opponent's move = %d, want 1", got.MissedTurns)
+	}
+	readState(t, tb.defenderConn)
+	tb.expireTurn(timeout)
+	st, m = next(t, tb.attackerConn)
+	want(t, st, m, 2, missedEndRound)
+	readState(t, tb.defenderConn) // and nothing about the attacker's missed turn
+
+	tb.play(tb.defender, "8D", "")
+	svc.EndTurn(context.Background(), tb.defender)
+	for range 2 {
+		readState(t, tb.attackerConn)
+		readState(t, tb.defenderConn)
+	}
+	svc.Pickup(context.Background(), tb.attacker)
+	if got := readState(t, tb.attackerConn); got.MissedTurns != 0 {
+		t.Errorf("missed turns after a move = %d, want 0", got.MissedTurns)
+	}
+
+	tb = newTable(t, setup{attacker: []string{"9D"}, defender: []string{"8D"}, phase: gameLogic.PhaseDefend, table: map[string]string{"6S": ""}})
+	tb.expireTurn(timeout)
+	st, m = next(t, tb.defenderConn)
+	want(t, st, m, 1, missedPickup)
 }
 
 func TestAbandonedGame(t *testing.T) {

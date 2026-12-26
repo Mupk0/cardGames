@@ -1040,6 +1040,14 @@ button:disabled {
 .dialog__actions button {
     margin: 0;
 }
+.rules h4 {
+    margin: 0;
+    color: var(--accent);
+}
+.rules p {
+    margin: var(--spacing-xs) 0 var(--spacing-md);
+    line-height: 1.5;
+}
 
 /* ---- Header: title, connection, sound, language, player ---- */
 .visually-hidden {
@@ -1416,6 +1424,9 @@ button:disabled {
         animation: none;
     }
 }
+#lobbyRulesBtn {
+    margin: 0;
+}
 .lobby__title {
     font-size: var(--font-2xl);
     font-weight: bold;
@@ -1615,6 +1626,20 @@ button:disabled {
     }
     .lobby #searchBtn {
         padding-block: 10px;
+    }
+    /* In the corner: there is no room below */
+    .lobby {
+        position: relative;
+    }
+    #lobbyRulesBtn {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        padding: 6px 12px;
+        font-size: var(--font-sm);
+    }
+    .lobby:has(#activeGameNotice:not(.hidden)) #lobbyRulesBtn {
+        display: none;
     }
     .lobby__title {
         font-size: var(--font-lg);

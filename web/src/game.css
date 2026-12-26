@@ -289,6 +289,10 @@
     color: var(--on-felt-muted);
     font-size: var(--font-sm);
 }
+.player-note--warning {
+    color: var(--accent);
+    font-weight: bold;
+}
 .opponent-text {
     min-width: 0;
     max-width: 14em;

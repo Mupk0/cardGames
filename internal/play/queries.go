@@ -120,5 +120,9 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *db.
 	msg.Phase = visiblePhase(gameState, playerID).String()
 	msg.PendingCount = len(gameState.PendingAttacks)
 	msg.TurnTimeout = int(s.turnTimeout.Seconds())
+	msg.MaxMissedTurns = maxMissedTurns
+	if !gameState.Finished { // the in-memory state of a finished game is gone
+		msg.MissedTurns = s.inMemory(gameState.ID).missedTurnCount(playerID)
+	}
 	s.conns.Send(ctx, playerID, msg)
 }

@@ -186,6 +186,8 @@ const updateGameStateInternal = (data: ServerGameStatePayload) => {
     }
     
     if (data.turn_timeout) state.gameState.turnTimeout = data.turn_timeout;
+    state.gameState.missedTurns = data.missed_turns ?? 0;
+    state.gameState.maxMissedTurns = data.max_missed_turns ?? 0;
     // Update turn elapsed time from backend (source of truth)
     if (data.turn_elapsed_time !== undefined) {
         // Store backend value as source of truth

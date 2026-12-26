@@ -1,5 +1,6 @@
 // WebSocket module — wire encode/decode live in @wsproto (single place to swap format).
 
+import { handleTurnMissed, type TurnMissedMessage } from "./gameUi/missedTurns";
 import { decodeServerWebSocketFrame, encodeClientMessage } from "@wsproto";
 import { apiUrl, gameWebSocketUrl } from "../env";
 import type { ServerGameStatePayload } from "../gameTypes";
@@ -296,6 +297,9 @@ function handleMessage(data: ServerMessage): void {
     case SERVER_MESSAGE_TYPES.GAME_STATE:
       // Full game_state payload from server (see docs/websocket_messages.md).
       updateGameState(data as ServerGameStatePayload);
+      break;
+    case SERVER_MESSAGE_TYPES.TURN_MISSED:
+      handleTurnMissed(data as TurnMissedMessage);
       break;
     case SERVER_MESSAGE_TYPES.ERROR:
       handleError(data as never);

@@ -86,6 +86,7 @@
                 <details id="gameMenu" class="menu game-menu">
                     <summary data-i18n-aria-label="game.menu" aria-label="Menu">⋯</summary>
                     <div class="menu__items">
+                        <button type="button" id="gameRulesBtn" class="btn btn--muted" data-i18n="rules.open">Rules</button>
                         <button type="button" id="toggleGameInfoBtn" class="btn btn--muted" aria-controls="gameInfoContainer" aria-expanded="false" data-i18n="game.showInfo">Show Info</button>
                         <button type="button" id="giveUpBtn" class="btn btn--danger" data-i18n="game.giveUpBtn" data-i18n-title="game.giveUpHint">Give Up</button>
                     </div>
@@ -142,6 +143,7 @@
                 <div class="player-status" aria-live="polite" aria-atomic="true">
                     <div id="currentPlayer" class="player-name">-</div>
                     <div id="turnHint" class="player-note"></div>
+                    <div id="missedTurns" class="player-note player-note--warning"></div>
                 </div>
                 <div class="game-actions">
                     <button type="button" id="endTurnBtn" class="hidden btn btn--action" data-i18n="game.endTurnBtn">End Turn</button>
@@ -244,7 +246,38 @@
                 <div><dt data-i18n="leaderboard.wins">Wins</dt><dd id="lobbyWins">0</dd></div>
                 <div><dt data-i18n="leaderboard.losses">Losses</dt><dd id="lobbyLosses">0</dd></div>
             </dl>
+            <button type="button" id="lobbyRulesBtn" class="btn btn--outline" data-i18n="rules.open">Rules</button>
         </section>
+
+        <dialog class="dialog dialog--list rules" id="rulesDialog" aria-labelledby="rules-heading">
+            <div class="dialog__body">
+                <div class="section-head">
+                    <h3 id="rules-heading" data-i18n="rules.title">How to play</h3>
+                    <button type="button" id="rulesCloseBtn" class="btn btn--icon" data-i18n-aria-label="game.result.close" data-i18n-title="game.result.close">✕</button>
+                </div>
+                <h4 data-i18n="rules.goal.title">The goal</h4>
+                <p data-i18n="rules.goal.text">Get rid of your cards. When the deck is empty, the player left with cards loses: they are the durak, the fool. If both run out at once, it is a draw.</p>
+                <h4 data-i18n="rules.cards.title">Cards</h4>
+                <p data-i18n="rules.cards.text">There are 36 cards, from sixes to aces, and 6 in a hand. The card under the deck shows the trump suit: a trump beats any card of the other suits. The player with the lowest trump goes first.</p>
+                <h4 data-i18n="rules.attack.title">Attack</h4>
+                <p data-i18n="rules.attack.text">Choose one card, or several of the same rank, and press “End turn”.</p>
+                <h4 data-i18n="rules.defend.title">Defence</h4>
+                <p data-i18n="rules.defend.text">Beat every card with a higher one of the same suit, or with a trump. If you cannot or do not want to, pick up the cards: then your opponent attacks again.</p>
+                <h4 data-i18n="rules.throwIn.title">Throwing in</h4>
+                <p data-i18n="rules.throwIn.text">While the opponent is defending and after that, the attacker may add cards of the ranks already on the table. There are at most 6 attacking cards in a round, and no more unbeaten ones than the defender has cards.</p>
+                <h4 data-i18n="rules.beaten.title">Done</h4>
+                <p data-i18n="rules.beaten.text">When everything is beaten, the attacker throws in more or presses “Done”. The cards leave the game, and the defender attacks next.</p>
+                <h4 data-i18n="rules.draw.title">Drawing</h4>
+                <p data-i18n="rules.draw.text">After every round the hands are refilled to 6 cards from the deck, the attacker first.</p>
+                <h4 data-i18n="rules.time.title">Time</h4>
+                <p data-i18n="rules.time.text">The ring around the avatar shows the time left. When it runs out, the game moves for you: it plays the cards you have chosen or the lowest one, picks up the cards, or says “Done”. Three missed turns in a row lose the game.</p>
+                <h4 data-i18n="rules.controls.title">How to play a card</h4>
+                <p data-i18n="rules.controls.text">Tap it or drag it to the table. To take a chosen card back before the turn ends, tap it on the table.</p>
+                <div class="dialog__actions">
+                    <button type="button" id="rulesDoneBtn" class="btn btn--primary" data-i18n="rules.done">Got it</button>
+                </div>
+            </div>
+        </dialog>
 
         <!-- Leaderboard Section -->
         <dialog class="dialog dialog--list" id="leaderboardSection" aria-labelledby="leaderboard-heading">

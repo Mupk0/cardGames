@@ -30,6 +30,8 @@ type GameStateMessage struct {
 	ElapsedTime      int               `json:"elapsed_time"`                 // Elapsed time in seconds since game started
 	TurnElapsedTime  int               `json:"turn_elapsed_time"`            // Elapsed time in seconds for current player's turn
 	TurnTimeout      int               `json:"turn_timeout"`                 // Seconds a player has for a turn
+	MissedTurns      int               `json:"missed_turns"`                 // How many turns in a row the receiver has missed
+	MaxMissedTurns   int               `json:"max_missed_turns"`             // After so many the game is lost
 	LastDefendedPair *LastDefendedPair `json:"last_defended_pair,omitempty"` // Last attack/defend card pair
 }
 

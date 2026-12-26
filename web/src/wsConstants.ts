@@ -21,6 +21,7 @@ export const SERVER_MESSAGE_TYPES = {
   LOBBY_UPDATE: "lobby_update",
   NEW_GAME: "new_game",
   GAME_STATE: "game_state",
+  TURN_MISSED: "turn_missed",
   ERROR: "error",
   USER_INFO: "user_info",
   ACTIVE_GAME: "active_game",

@@ -2,6 +2,8 @@ package play
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
@@ -104,9 +106,17 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 	}
 
 	st := rulesState(gameState)
+	missed := turnMissedMessage{Type: "turn_missed", GameID: gameID, Action: missedPickup, Cards: []string{}}
 	var err error
 	if st.Phase == gameLogic.PhaseAttack {
 		err = st.AttackOnTimeout()
+		missed.Action = missedEndRound
+		for _, card := range slices.Sorted(maps.Keys(st.Table)) {
+			if _, before := gameState.TableCards[card]; !before {
+				missed.Action = missedAttack
+				missed.Cards = append(missed.Cards, card)
+			}
+		}
 	} else {
 		err = st.Pickup(absentID)
 	}
@@ -122,6 +132,24 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 		gs.recordMissedTurn(absentID)
 	}
 	s.broadcastState(ctx, gameState)
+	if !finished {
+		s.conns.Send(ctx, absentID, missed)
+	}
+}
+
+// What was done for a player who has run out of time.
+const (
+	missedAttack   = "attack"    // the cards were played
+	missedEndRound = "end_round" // nothing was thrown in, the round is over
+	missedPickup   = "pickup"    // the cards on the table were picked up
+)
+
+// turnMissedMessage tells a player what was done for them. It follows the game_state with the result.
+type turnMissedMessage struct {
+	Type   string   `json:"type"`
+	GameID string   `json:"game_id"`
+	Action string   `json:"action"`
+	Cards  []string `json:"cards"`
 }
 
 // finishAbandonedGame ends the game when the current player has missed too many turns in a row.

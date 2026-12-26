@@ -50,5 +50,8 @@ export interface ServerGameStatePayload {
   turn_elapsed_time?: number;
   /** Seconds a player has for a turn. */
   turn_timeout?: number;
+  /** How many turns in a row this player has missed, and how many lose the game. */
+  missed_turns?: number;
+  max_missed_turns?: number;
   last_defended_pair?: ServerLastDefendedPair | null;
 }

@@ -10,7 +10,7 @@ import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./
 import { CLIENT_MESSAGE_TYPES } from "./wsConstants";
 import { initDragAndDrop } from "./js/dragDrop";
 import { chooseAuthForm, initFormValidation, login, register, restoreSession, signOut } from "./js/auth";
-import { bindDialog } from "./js/dom";
+import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { endTurn, giveUp, pickUp } from "./js/game";
 import { closeGiveUpDialog, openGiveUpDialog } from "./js/gameUi/giveUpDialog";
@@ -105,6 +105,17 @@ bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
   closeMenu("gameMenu");
 });
+for (const id of ["lobbyRulesBtn", "gameRulesBtn"]) {
+  bindClick(id, () => {
+    closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
+    setDialogOpen("rulesDialog", true);
+  });
+}
+for (const id of ["rulesCloseBtn", "rulesDoneBtn"]) {
+  bindClick(id, () => {
+    setDialogOpen("rulesDialog", false);
+  });
+}
 bindClick("reconnectBtn", () => {
   reconnectNow();
 });
@@ -160,6 +171,7 @@ window.addEventListener("load", () => {
   dealAuthFan();
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
+  bindDialog("rulesDialog", () => {});
   initUIStateObservers();
   initFormValidation();
   initDragAndDrop();

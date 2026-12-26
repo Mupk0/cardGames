@@ -26,6 +26,9 @@ export interface GameStateShape {
   turnElapsedTime: number;
   /** Seconds a player has for a turn; set by the server. */
   turnTimeout: number;
+  /** Turns this player has missed in a row, and how many lose the game */
+  missedTurns: number;
+  maxMissedTurns: number;
   lastTurnElapsedTime: number;
   lastTurnElapsedTimeUpdate: number | null;
   showBeatenCards: boolean;
@@ -78,6 +81,8 @@ function emptyGameState(): GameStateShape {
     gameStartTime: null,
     turnElapsedTime: 0,
     turnTimeout: 30,
+    missedTurns: 0,
+    maxMissedTurns: 0,
     lastTurnElapsedTime: 0,
     lastTurnElapsedTimeUpdate: null,
     showBeatenCards: false,

@@ -3,6 +3,7 @@ import { t, tPhase } from "../../i18n/i18n";
 import type { GameStateShape } from "../state";
 import { getSuitColor, getSuitSymbol, TEXT_STYLE } from "../cards";
 import { setAvatarPlayer } from "../timers";
+import { missedTurnsText } from "./missedTurns";
 
 export interface GameHudPatchSlice {
   round: number;
@@ -21,6 +22,9 @@ export interface GameHudPatchSlice {
   selectedCount: number;
   /** I have a card to add while the opponent is defending */
   hasCardToThrowIn: boolean;
+  /** Missed in a row by this player */
+  missedTurns: number;
+  maxMissedTurns: number;
 }
 
 /** Result of a finished game for the player. `loserId` is the `winner` field: the server puts the loser there, empty for a draw. */
@@ -83,6 +87,8 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
     const hint = turnHint(slice);
     hintEl.textContent = hint ? t(hint) : "";
   }
+  const missedEl = document.getElementById("missedTurns");
+  if (missedEl) missedEl.textContent = slice.finished ? "" : missedTurnsText(slice.missedTurns, slice.maxMissedTurns);
   const myAvatar = document.getElementById("myAvatar");
   if (myAvatar) {
     setAvatarPlayer(myAvatar, slice.playerId, nameOf(slice.playerId));
@@ -205,6 +211,8 @@ export function hudSliceFromGameState(
     winner: gameState.winner,
     hasCommittedCards,
     hasCardToThrowIn,
+    missedTurns: gameState.missedTurns,
+    maxMissedTurns: gameState.maxMissedTurns,
     selectedCount: gameState.pendingAttacks?.length ?? 0,
   };
 }

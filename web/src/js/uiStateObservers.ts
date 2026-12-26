@@ -5,6 +5,7 @@ import { t } from '../i18n/i18n';
 import { buttonStateManager } from './loading';
 import { state, stateManager } from './state';
 import { ObserverManager } from './stateObservers';
+import { setDialogOpen } from './dom';
 import { closeGiveUpDialog } from './gameUi/giveUpDialog';
 import { closeHistory } from './history';
 import { closeLeaderboard } from './leaderboard';
@@ -38,11 +39,15 @@ export function initUIStateObservers() {
     let lastGameId: unknown = null;
     // The question whether to give up makes no sense once the game is over
     uiObservers.observe('gameState.gameId', (gameId) => {
-        if (!gameId) closeGiveUpDialog();
+        if (!gameId) {
+            closeGiveUpDialog();
+            setDialogOpen('rulesDialog', false);
+        }
         // The lists must not cover a new game: its time is running. Every message about a game sets the id again.
         if (gameId && gameId !== lastGameId) {
             closeHistory();
             closeLeaderboard();
+            setDialogOpen('rulesDialog', false);
         }
         lastGameId = gameId;
     });

@@ -1010,3 +1010,65 @@ test("the sign-in screen: the cards stay clear of the form, and the password can
   await expect(page.locator("#loginForm")).toBeVisible();
   await expect(password).toHaveAttribute("type", "password"); // hidden again
 });
+
+test("a new player can read the rules and is warned about missed turns", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const rules = page.locator("#rulesDialog");
+  await page.locator("#lobbyRulesBtn").click();
+  await expect(rules).toBeVisible();
+  await expect(rules).toContainText("36 cards");
+  await page.locator("#rulesDoneBtn").click();
+  await expect(rules).toBeHidden();
+
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  let socket: WebSocketRoute | undefined;
+  const send = (missed: number, extra = {}) =>
+    socket?.send(
+      JSON.stringify({
+        type: "game_state", game_id: "g1", finished: false, hand: ["9C", "QH"], round: 0, deck_size: 10,
+        current_player: "other", attacker_id: me, defender_id: "other", phase: "defend", trump_card: "6S",
+        table_cards: { "7D": "" }, pending_attacks: [], pending_attacks_count: 0, winner: "", elapsed_time: 1,
+        turn_elapsed_time: 0, missed_turns: missed, max_missed_turns: 3,
+        players: [{ id: me, username: "me", hand_size: 2 }, { id: "other", username: "other", hand_size: 6 }],
+        ...extra,
+      })
+    );
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+    ws.onMessage(() => {});
+  });
+  await page.reload();
+
+  // The rules do not cover a game that has just begun
+  await page.locator("#lobbyRulesBtn").click();
+  await expect(rules).toBeVisible();
+  await expect.poll(() => !!socket).toBe(true);
+  send(1);
+  await expect(rules).toBeHidden();
+  socket?.send(JSON.stringify({ type: "turn_missed", game_id: "g1", action: "attack", cards: ["7D"] }));
+  await expect(page.locator(".toast-message")).toContainText("Time is up: 7♦");
+  await expect(page.locator(".toast-message")).toContainText("1 of 3");
+  const warning = page.locator("#missedTurns");
+  await expect(warning).toHaveText("Missed turns: 1 of 3.");
+
+  send(2);
+  await expect(warning).toHaveText("Miss one more turn and you lose.");
+  for (const [width, height] of [[568, 320], [667, 331], [320, 568], [375, 667], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    const overflow = () =>
+      page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return [scrollWidth - innerWidth, Math.max(0, scrollHeight - innerHeight)];
+      });
+    await expect.poll(overflow, `${width}x${height}`).toEqual([0, 0]);
+  }
+
+  await page.locator("#gameMenu summary").click();
+  await page.locator("#gameRulesBtn").click();
+  await expect(rules).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(rules).toBeHidden();
+  send(0);
+  await expect(warning).toHaveText("");
+});
