@@ -1,0 +1,46 @@
+# Durak online
+
+Go server, TypeScript client without a UI framework, WebSocket, PostgreSQL. Setup, commands and the code map are in [README.md](README.md); `make help` lists all commands.
+
+## Checks
+
+- Go changes: `make go-verify`. Client changes: `make web-verify`.
+- One test: `go test -race ./internal/play -run TestName`, `cd web && npx vitest run src/js/lobby.test.ts`.
+- SQL, sessions, saving or locking: also `make test-integration`. It needs a migrated `DATABASE_URL`, and the server using that database must be stopped.
+- User flows and layout: also `make test-e2e`.
+- Tests in `internal/play` run in memory by default and on PostgreSQL with `-tags integration`. Keep both backends working.
+
+## Ask before running
+
+- `make clean-db`, `make migrate-down`: they destroy data.
+- `make clean`: it also kills whatever uses port 8080.
+- `make load-test`: only for a disposable database.
+
+## Rules that must not break
+
+Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/play`, `internal/db` or `internal/store`.
+
+- The database is the source of truth. Save moves only with `saveMove`, end games only with `finishGame`.
+- Hold the lock of the game from loading until the state is saved and sent. It is not reentrant. Under it call `sendState`, elsewhere `SendState`.
+- `internal/game` knows nothing about the database or network.
+- The server checks every move. Never send a player or a watcher the hands of others, the cards selected for an attack, or that the defender has nothing to beat with.
+- `games.winner` holds the id of the **loser**.
+- Only one server instance is supported.
+- In the client, change the state only with `setState` and `setGame`; the screen follows from it in `web/src/js/view.ts`. Never put data from the server into `innerHTML`.
+
+## Changes that go together
+
+- WebSocket message: the server, `web/src/wsConstants.ts`, `docs/websocket_messages.md` and `web/src/wsproto/websocketContract.test.ts`.
+- Error code: `internal/apperr/codes.go` and `serverError.<code>` in both files of `web/src/locales`. Do not rename existing codes.
+- Interface text: `en.json` and `ru.json`, with the same keys and parameters.
+- HTTP handler: its swagger comments, `make swagger`, `docs/API.md`.
+- Game state field used by the rules: `rulesState` and `applyRulesState`.
+- Environment variable: `docs/CONFIGURATION.md`, and `.env.example` if it is a main one.
+- Schema: a new pair of files in `migrations/`; do not edit released ones.
+
+## Style
+
+- Code, comments, documentation and commits are in simple English.
+- Commit subjects are imperative and say what changes, without prefixes such as `feat:`.
+- Documentation describes the present; history belongs in git.
+- Do not edit `swagger/` by hand.

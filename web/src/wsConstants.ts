@@ -1,7 +1,5 @@
 /**
  * JSON WebSocket message type strings (client → server and server → client).
- * When migrating to Protocol Buffers, keep names aligned with `proto/cardgame.proto`
- * and import generated codecs from `@wsproto`.
  */
 
 export const CLIENT_MESSAGE_TYPES = {
