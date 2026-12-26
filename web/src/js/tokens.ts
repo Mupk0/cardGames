@@ -11,9 +11,6 @@ const ACCESS_REFRESH_RETRY_MS = 30_000;
 /** Pause before a rejected refresh is repeated once, see requestRefresh. */
 const REJECTED_RETRY_MS = 700;
 
-/** Earlier versions kept the refresh token here; now it lives in an HttpOnly cookie. */
-export const LEGACY_REFRESH_KEY = "refreshToken";
-
 /** The server keeps the token of an open connection, so the connection has to be replaced. */
 let onRenewedInTime: () => void = () => {};
 
@@ -109,24 +106,21 @@ async function requestRefresh(): Promise<RefreshResult> {
 
 async function exchangeRefreshToken(): Promise<RefreshResult> {
     const playerId = state.playerId;
-    const legacy = localStorage.getItem(LEGACY_REFRESH_KEY);
     try {
         const response = await fetch(apiUrl("/api/refresh"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
             keepalive: true, // the new cookie must be saved even if the page is closed now
-            body: JSON.stringify(legacy ? { refresh_token: legacy, use_cookie: true } : {})
+            body: "{}" // the refresh token is in an HttpOnly cookie
         });
         if (response.status === 400 || response.status === 401) {
-            localStorage.removeItem(LEGACY_REFRESH_KEY);
             return "rejected";
         }
         const data = await response.json();
         if (!response.ok || !data.data?.token) {
             return "unavailable";
         }
-        localStorage.removeItem(LEGACY_REFRESH_KEY);
         if (!playerId || state.playerId !== playerId || data.data.user_id !== playerId) {
             // Logged out meanwhile, or another account signed in from another tab of this browser.
             return "rejected";

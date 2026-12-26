@@ -9,7 +9,7 @@ echo "🚀 Setting up Card Game project locally..."
 # Check if PostgreSQL is installed
 if ! command -v psql &> /dev/null; then
     echo "❌ PostgreSQL is not installed. Please install PostgreSQL first:"
-    echo "   macOS: brew install postgresql@15"
+    echo "   macOS: brew install postgresql@17"
     echo "   Ubuntu: sudo apt-get install postgresql postgresql-contrib"
     echo "   Windows: Download from https://www.postgresql.org/download/"
     exit 1
@@ -20,7 +20,7 @@ if ! pg_isready -q; then
     echo "⚠️  PostgreSQL is not running. Starting PostgreSQL..."
     # Try to start PostgreSQL (macOS with Homebrew)
     if command -v brew &> /dev/null; then
-        brew services start postgresql@15 || brew services start postgresql
+        brew services start postgresql@17 || brew services start postgresql
     else
         echo "Please start PostgreSQL manually and run this script again."
         exit 1

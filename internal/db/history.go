@@ -11,17 +11,16 @@ import (
 
 // HistoryEntry is a finished game as seen by one of its players.
 type HistoryEntry struct {
-	GameID       string
-	FinishedAt   time.Time
-	LoserID      string // empty for a draw
-	FinishReason string // empty for games finished before the reason was stored
-	Opponent     string // username, empty if the account no longer exists
-	// Ratings are not valid for games finished before they were stored.
+	GameID                    string
+	FinishedAt                time.Time
+	LoserID                   string // empty for a draw
+	FinishReason              string
+	Opponent                  string // username, empty if the account no longer exists
 	RatingBefore, RatingAfter sql.NullInt64
 }
 
 const sqlGameHistory = `
-	SELECT g.id, g.finished_at, COALESCE(g.winner, ''), COALESCE(g.finish_reason, ''),
+	SELECT g.id, g.finished_at, g.winner, COALESCE(g.finish_reason, ''),
 		COALESCE((SELECT u.username
 			FROM game_players o
 			INNER JOIN users u ON u.id = o.player_id

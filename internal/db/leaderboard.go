@@ -19,11 +19,11 @@ type Leader struct {
 const sqlLeaderboard = `
 	SELECT id, place, username, rating, wins, losses
 	FROM (
-		SELECT id, username, rating, COALESCE(wins, 0) AS wins, COALESCE(losses, 0) AS losses,
+		SELECT id, username, rating, wins, losses,
 			RANK() OVER (ORDER BY rating DESC) AS place,
-			ROW_NUMBER() OVER (ORDER BY rating DESC, COALESCE(wins, 0) DESC, username) AS position
+			ROW_NUMBER() OVER (ORDER BY rating DESC, wins DESC, username) AS position
 		FROM users
-		WHERE COALESCE(wins, 0) + COALESCE(losses, 0) > 0
+		WHERE wins + losses > 0
 	) ranked
 	WHERE position <= $2 OR id = $1
 	ORDER BY position`

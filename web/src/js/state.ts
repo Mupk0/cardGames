@@ -169,9 +169,6 @@ export const session = {
   },
 
   load(): boolean {
-    // Saved by earlier versions. The server itself tells which game is active
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("gameId");
     const playerId = localStorage.getItem("playerId");
     const username = localStorage.getItem("username");
     if (!playerId || !username) return false;
@@ -180,6 +177,6 @@ export const session = {
   },
 
   clear(): void {
-    for (const key of ["authToken", "playerId", "username", "refreshToken", "gameId"]) localStorage.removeItem(key);
+    for (const key of ["playerId", "username"]) localStorage.removeItem(key);
   },
 };

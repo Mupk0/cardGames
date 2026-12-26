@@ -22,7 +22,7 @@ func ApplyMatchResultTx(ctx context.Context, tx *sql.Tx, gameID string, playerID
 
 	// Lock users in a stable order so that concurrent matches cannot deadlock.
 	rows, err := tx.QueryContext(ctx, `
-		SELECT p.id, u.id, u.rating, COALESCE(u.wins, 0) + COALESCE(u.losses, 0)
+		SELECT p.id, u.id, u.rating, u.wins + u.losses
 		FROM players p
 		INNER JOIN users u ON u.id = p.user_id
 		WHERE p.id = ANY($1)
@@ -75,8 +75,8 @@ func ApplyMatchResultTx(ctx context.Context, tx *sql.Tx, gameID string, playerID
 		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE users
-			SET wins = COALESCE(wins, 0) + $2,
-			    losses = COALESCE(losses, 0) + $3,
+			SET wins = wins + $2,
+			    losses = losses + $3,
 			    rating = $4,
 			    updated_at = now()
 			WHERE id = $1`, p.userID, win, loss, newRating); err != nil {

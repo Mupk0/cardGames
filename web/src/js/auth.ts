@@ -9,7 +9,7 @@ import { logout } from "./logout";
 import { showError, showSuccess, showWarning } from "./notifications";
 import { serverErrorText } from "./serverError";
 import { session, setState } from "./state";
-import { LEGACY_REFRESH_KEY, scheduleAccessTokenRefresh } from "./tokens";
+import { scheduleAccessTokenRefresh } from "./tokens";
 import { showAuthForm } from "./ui";
 import { log } from "./utils";
 import {
@@ -30,7 +30,6 @@ let pendingSignOut: Promise<void> = Promise.resolve();
 
 /** Lets the player in after a successful login or registration. */
 function enter(user: { token: string; user_id: string; username: string }, journalKey: string, messageKey: string): void {
-    localStorage.removeItem(LEGACY_REFRESH_KEY);
     setState({ sessionExpired: false, authToken: user.token, playerId: user.user_id, username: user.username });
     session.save();
     scheduleAccessTokenRefresh();
@@ -110,13 +109,12 @@ function reportSignOutFailure(): void {
 
 /** Logout requested by the user: also ends the session on the server. */
 export function signOut(): void {
-    const legacy = localStorage.getItem(LEGACY_REFRESH_KEY);
     pendingSignOut = fetch(apiUrl("/api/logout"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         keepalive: true,
-        body: JSON.stringify(legacy ? { refresh_token: legacy } : {})
+        body: "{}"
     }).then(
         (response) => {
             if (!response.ok) reportSignOutFailure();

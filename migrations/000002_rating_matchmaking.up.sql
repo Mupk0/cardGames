@@ -1,7 +1,0 @@
-ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS rating INTEGER NOT NULL DEFAULT 1500;
-
-ALTER TABLE lobby
-    ADD COLUMN IF NOT EXISTS search_started_at TIMESTAMPTZ NOT NULL DEFAULT now();
-
-UPDATE lobby SET search_started_at = updated_at;

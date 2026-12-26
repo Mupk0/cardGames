@@ -29,16 +29,14 @@ describe("session", () => {
     vi.unstubAllGlobals();
   });
 
-  it("never stores the access token and removes the one of earlier versions", () => {
+  it("never stores the access token", () => {
     setState({ authToken: "secret" });
     session.save();
     expect([...stored.values()]).not.toContain("secret");
-    stored.set("authToken", "old");
     resetState();
     expect(session.load()).toBe(true);
     expect(state.playerId).toBe("p1");
     expect(state.authToken).toBe("");
-    expect(stored.has("authToken")).toBe(false);
   });
 
   it("keeps the new access token in memory", async () => {

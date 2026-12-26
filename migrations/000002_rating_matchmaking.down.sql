@@ -1,2 +1,0 @@
-ALTER TABLE lobby DROP COLUMN IF EXISTS search_started_at;
-ALTER TABLE users DROP COLUMN IF EXISTS rating;

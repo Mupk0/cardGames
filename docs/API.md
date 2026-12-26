@@ -188,7 +188,7 @@
 }
 ```
 
-`outcome` — `won`, `lost` или `draw` с точки зрения игрока. `finish_reason` — как в `game_state`. Поля `finish_reason`, `rating_before` и `rating_after` отсутствуют у партий, сыгранных до миграции 4, `opponent` — если аккаунта соперника больше нет.
+`outcome` — `won`, `lost` или `draw` с точки зрения игрока. `finish_reason` — как в `game_state`. Поля `opponent` нет, если аккаунта соперника больше нет.
 
 **Ошибки:** `400` — неверный `before`, `401` — access JWT недействителен, `405` — не GET, `429` — превышен лимит.
 

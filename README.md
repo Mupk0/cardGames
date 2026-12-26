@@ -67,8 +67,8 @@
 **macOS (Homebrew):**
 
 ```bash
-brew install postgresql@15
-brew services start postgresql@15
+brew install postgresql@17
+brew services start postgresql@17
 ```
 
 **Ubuntu/Debian:**
@@ -103,7 +103,7 @@ make migrate
 migrate -path migrations -database "$DATABASE_URL" up
 ```
 
-Версия схемы хранится в таблице `schema_migrations`. Новые изменения схемы добавляйте парами файлов `NNNNNN_name.up.sql` / `NNNNNN_name.down.sql` в каталоге `migrations/` (см. [документацию golang-migrate](https://github.com/golang-migrate/migrate/blob/master/MIGRATIONS.md)).
+Версия схемы хранится в таблице `schema_migrations`. Новые изменения схемы добавляйте парами файлов `NNNNNN_name.up.sql` / `NNNNNN_name.down.sql` в каталоге `migrations/`, а уже выпущенные файлы не меняйте (см. [документацию golang-migrate](https://github.com/golang-migrate/migrate/blob/master/MIGRATIONS.md)).
 
 ### 3. Окружение (по желанию)
 
@@ -187,7 +187,7 @@ make build
 ## Разработка
 
 ```bash
-make migrate            # применить миграции (нужен migrate в PATH, см. выше)
+make migrate            # применить миграции
 make migrate-version    # текущая версия миграций (golang-migrate)
 make migrate-down       # откатить последнюю миграцию
 make migrate-status     # список таблиц (psql)

@@ -105,8 +105,8 @@ func TestGameHistory(t *testing.T) {
 		t.Errorf("after the last game: %+v", rest)
 	}
 
-	// Games finished before migration 4 have neither a reason nor ratings
-	exec(`UPDATE games SET finish_reason = NULL, winner = NULL WHERE id = $1`, draw)
+	// Columns that may be empty, and an opponent that no longer exists
+	exec(`UPDATE games SET finish_reason = NULL WHERE id = $1`, draw)
 	exec(`UPDATE game_players SET rating_before = NULL, rating_after = NULL WHERE game_id = $1`, draw)
 	exec(`DELETE FROM game_players WHERE game_id = $1 AND player_id = $2`, draw, bob)
 	check(history(me, "", 1)[0], db.HistoryEntry{GameID: draw})
