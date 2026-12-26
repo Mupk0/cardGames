@@ -16,7 +16,9 @@ Real-time one-on-one games of [durak](https://en.wikipedia.org/wiki/Durak), the 
 - Leaderboard, game history, and watching rated games without seeing the hands
 - Reconnection to an unfinished game, even after a restart of the server
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
+- Light and dark themes with the contrast of WCAG AA
 - English and Russian, desktop and phone in both orientations
+- Installation as an app: from the player's menu, or from the menu of the browser if it does not offer it itself
 
 ## Quick start
 
@@ -37,6 +39,8 @@ export DATABASE_URL='postgres://user:password@localhost:5432/cardgame?sslmode=di
 ```
 
 Nothing else has to be configured for local use. The server reads environment variables and does not load `.env` itself; [.env.example](.env.example) shows the main ones and how to load them, and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) lists all.
+
+Installation as an app needs HTTPS or `localhost`. The game itself needs a connection: without one the app only says so.
 
 For production with Docker Compose, nginx, backups and metrics, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -88,6 +92,7 @@ internal/auth     accounts, tokens, sessions
 internal/db       queries and caches
 migrations        database schema
 web               client: Vite and TypeScript
+web/public        files served under their own names: the manifest and the worker of the app, the offline page
 web/src/js/games  the client part of each game: its state, table, moves and texts
 deploy            nginx, updates and backups for a server
 ```

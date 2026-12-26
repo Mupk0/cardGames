@@ -19,6 +19,7 @@ import { endCardMotion } from "./js/gameUi/cardMotion";
 import { renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
+import { initInstall, install, registerServiceWorker } from "./js/install";
 import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
@@ -29,6 +30,7 @@ import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessib
 import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
+import { initTheme } from "./js/theme";
 import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
 import { initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
 import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
@@ -39,6 +41,8 @@ import { reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js
 if (import.meta.env.PROD) document.getElementById("logSection")?.remove();
 
 initI18n();
+initTheme();
+initInstall();
 
 setLocaleChangeHandler(() => {
   refreshGameInfoI18n();
@@ -87,6 +91,10 @@ bindClick("leaderboardBtn", () => {
 });
 bindClick("speechBtn", toggleSpeech);
 bindClick("fourColorsBtn", toggleFourColors);
+bindClick("installBtn", () => {
+  closeMenu("userInfo");
+  install();
+});
 bindClick("historyCloseBtn", () => {
   closeHistory();
 });
@@ -187,6 +195,7 @@ document.querySelectorAll<HTMLElement>("[data-reveals]").forEach((button) => {
 });
 
 window.addEventListener("load", () => {
+  if (import.meta.env.PROD) registerServiceWorker();
   setupGlobalErrorHandlers();
   initTurnSignal();
   initAccessibility();

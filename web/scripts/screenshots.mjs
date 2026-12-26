@@ -47,6 +47,7 @@ const SHOTS = [
   "result-won", "result-lost", "result-gave-up", "result-draw",
   "rematch-waiting", "rematch-offered", "lobby-rematch-notice", "rematch-refused",
   "history", "leaderboard", "lobby-english", "connection-lost",
+  "lobby-light", "game-light",
 ];
 
 const fileName = (shot) => `${String(SHOTS.indexOf(shot) + 1).padStart(2, "0")}-${shot}.png`;
@@ -128,10 +129,17 @@ async function capture(browser, base, device) {
     await page.screenshot({ path: join(dir, fileName(name)) });
   }
 
+  async function shotInLight(page, name) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await shot(page, name, { delay: 400 });
+    await page.emulateMedia({ colorScheme: "dark" });
+  }
+
   let visitors = 0;
   async function open(url = base) {
     const context = await browser.newContext({
       ...contextOptions,
+      colorScheme: "dark",
       locale: FOR_README ? "en-US" : "ru-RU",
       extraHTTPHeaders: { "X-Forwarded-For": `10.0.0.${++visitors}` },
     });
@@ -190,6 +198,7 @@ async function capture(browser, base, device) {
   await register(second, names[1]);
 
   await shot(first, "lobby", { delay: 1500 });
+  await shotInLight(first, "lobby-light");
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");
@@ -253,6 +262,7 @@ async function capture(browser, base, device) {
   await shot(attacker, "player-menu-in-game", { delay: 400 });
   await attacker.keyboard.press("Escape");
   await shot(attacker, "game-four-colors", { delay: 400 });
+  await shotInLight(attacker, "game-light");
   await choose(attacker, "fourColors");
   await attacker.keyboard.press("Escape");
 

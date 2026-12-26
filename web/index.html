@@ -9,7 +9,9 @@
     <meta property="og:type" content="website">
     <meta property="og:title" content="Дурак онлайн · Durak online">
     <meta property="og:description" content="Дурак онлайн: партии один на один с живым соперником. Durak online: one-on-one games against a live opponent.">
-    <meta name="theme-color" content="#0d2920">
+    <meta name="theme-color" content="#0c2a20">
+    <script src="/theme.js"></script>
+    <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/svg+xml" href="/src/assets/icon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="/src/assets/icon-64.png">
     <link rel="apple-touch-icon" href="/src/assets/icon-180.png">
@@ -60,6 +62,13 @@
                     <button type="button" id="rulesBtn" class="btn" data-i18n="rules.open">Rules</button>
                     <button type="button" id="speechBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.speech">Read moves aloud</button>
                     <button type="button" id="fourColorsBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.fourColors">Four suit colours</button>
+                    <div class="theme-switcher" role="group" aria-labelledby="themeLabel">
+                        <span id="themeLabel" data-i18n="theme.label">Theme</span>
+                        <button type="button" class="btn" data-theme-choice="system" aria-pressed="true" data-i18n="theme.system">Auto</button>
+                        <button type="button" class="btn" data-theme-choice="light" aria-pressed="false" data-i18n="theme.light">Light</button>
+                        <button type="button" class="btn" data-theme-choice="dark" aria-pressed="false" data-i18n="theme.dark">Dark</button>
+                    </div>
+                    <button type="button" id="installBtn" class="btn hidden" data-i18n="install.button">Install the app</button>
                     <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">Logout</button>
                 </div>
             </details>

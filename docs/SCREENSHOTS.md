@@ -21,6 +21,7 @@ Both need a running PostgreSQL where `DATABASE_URL` may create databases, `psql`
 
 - `web/scripts/screenshots.mjs` builds the client and the server, starts them with temporary databases and plays real games. The databases are deleted at the end, also after an error or Ctrl+C. The database in `DATABASE_URL` is not changed.
 - The list `SHOTS` sets the numbers and names of the files. Add a new screen there and take it with `shot`.
+- The pictures are in the dark theme, except for `lobby-light` and `game-light`.
 - `overview-*.png` show all the pictures together.
 - A draw is too rare, so its state is made up; so is an opponent without cards if the games had no such moment. The lost connection is simulated.
 - If some state did not occur, the script names the missing pictures. Run it again.

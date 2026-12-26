@@ -24,8 +24,6 @@ Sessions already work across servers, through `LISTEN/NOTIFY`. Decide by the met
 - Variants of the game: another deck or hand size, no throwing in, throwing in after the defender picks up.
 - Games for 3–6 players. Matchmaking, ratings and the order of players, which the database does not guarantee now, have to change.
 - A computer opponent.
-- Accessibility: contrast.
-- Light and dark themes, installation as an app (PWA).
 - Telegram: [TELEGRAM_MINI_APP.md](TELEGRAM_MINI_APP.md).
 
 ## Rejected

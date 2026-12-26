@@ -12,7 +12,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL, locale: "en-US", trace: "retain-on-failure" },
+  // Requests of a page with a service worker cannot always be replaced by a test
+  use: { baseURL, locale: "en-US", trace: "retain-on-failure", serviceWorkers: "block" },
   // WebKit is the engine of Safari, and of every browser on an iPhone
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },

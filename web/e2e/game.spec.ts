@@ -57,7 +57,7 @@ test("the build does not publish its sources, a list of files or messages for de
   await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
   expect(consoleMessages.filter((m) => /^(log|debug)/.test(m))).toEqual([]);
 
-  const script = (await page.locator("script[src]").getAttribute("src")) ?? "";
+  const script = (await page.locator('script[type="module"]').getAttribute("src")) ?? "";
   const code = await (await page.request.get(script)).text();
   expect(code).not.toContain("sourceMappingURL");
   for (const path of [`${script}.map`, "/assets/"]) {
@@ -1432,4 +1432,58 @@ test("the state of the connection is only shown in a test environment", async ({
   await page.locator("#userInfo summary").click();
   await expect(page.locator("#logoutBtn")).toBeVisible();
   await expect(page.locator("#connectionStatus")).toBeHidden();
+});
+
+test("the theme follows the system until the player chooses one", async ({ browser }) => {
+  const page = await openClient(browser, { colorScheme: "light" });
+  const html = page.locator("html");
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect(html).toHaveAttribute("data-theme", "light");
+  expect(await background()).toBe("rgb(241, 245, 242)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  expect(await background()).toBe("rgb(12, 42, 32)");
+
+  await register(page);
+  await page.locator("#userInfo summary").click();
+  const light = page.locator('[data-theme-choice="light"]');
+  await light.click();
+  await expect(light).toHaveAttribute("aria-pressed", "true");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  // The choice is remembered, and the page has it before the client starts
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "light");
+});
+
+test("the game can be installed and says when there is no network", async ({ browser, browserName }) => {
+  const page = await openClient(browser, { serviceWorkers: "allow" });
+  const href = (await page.locator('link[rel="manifest"]').getAttribute("href")) ?? "";
+  const response = await page.request.get(href);
+  expect(response.headers()["content-type"]).toContain("application/json");
+  for (const icon of (await response.json()).icons as { src: string }[]) {
+    expect((await page.request.get(icon.src)).headers()["content-type"], icon.src).toBe("image/png");
+  }
+
+  // Offered in the menu only if the browser can do it
+  await register(page);
+  await page.evaluate(() => {
+    const offer = Object.assign(new Event("beforeinstallprompt"), { prompt: () => (document.title = "asked") });
+    window.dispatchEvent(offer);
+  });
+  await page.locator("#userInfo summary").click();
+  await page.locator("#installBtn").click();
+  await expect(page).toHaveTitle("asked");
+  await expect(page.locator("#installBtn")).toHaveClass(/hidden/);
+
+  test.skip(browserName === "webkit", "Playwright cannot take WebKit offline with a service worker");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.context().setOffline(true);
+  await page.goto("/?invite=abc");
+  await expect(page.getByRole("heading", { name: "No connection" })).toBeVisible();
+  await expect(page.locator("body")).toHaveCSS("display", "grid"); // with its styles
+  await page.context().setOffline(false);
+  await page.getByRole("link", { name: "Try again" }).click();
+  await expect(page.locator("#main")).toBeVisible();
+  expect(page.url()).toContain("invite=abc");
 });

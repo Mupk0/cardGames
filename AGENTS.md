@@ -28,6 +28,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - Only one server instance is supported.
 - In the client, what only Durak has is in `web/src/js/games/durak`; the rest uses it through `GameModule` (`games/module.ts`).
 - In the client, change the state only with `setState`, `setGame` and, for the part of Durak, `setDurak`; the screen follows from it in `web/src/js/view.ts`. Never put data from the server into `innerHTML`.
+- In the client, take colours from the variables at the top of `web/src/styles.css`, which have values for both themes; the felt and everything on it stay dark in both.
 
 ## Changes that go together
 

@@ -21,6 +21,10 @@ export default tseslint.config(
     rules: { "no-restricted-imports": ["error", { patterns: ["**/games/*"] }] },
   },
   {
+    files: ["public/*.js"],
+    languageOptions: { sourceType: "script", globals: { ...globals.browser, ...globals.serviceworker } },
+  },
+  {
     files: ["scripts/**/*.mjs"],
     // The functions given to the page run in the browser
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
