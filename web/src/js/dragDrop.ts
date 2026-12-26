@@ -4,11 +4,10 @@
 import type { CardCode } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { isConnected } from "./socket";
-import { setGame, state } from "./state";
-import { playCard } from "./game";
-import { canBeat } from "./cards";
+import { state } from "./state";
+import { playCard, showDefence } from "./games/durak/moves";
 import { showWarning } from "./notifications";
-import { attackContext, attackProblem, getPlayerTurnFlags } from './gameUi/playerTurn';
+import { attackContext, attackProblem, canBeat, getPlayerTurnFlags } from './games/durak/rules';
 import { noteDrop } from './gameUi/cardMotion';
 
 let draggedCard: string | null = null;
@@ -72,16 +71,12 @@ const cardsWithListeners = new WeakMap<HTMLElement, (e: DragEvent) => void>();
  * Make a card element draggable
  * @param {HTMLElement} cardElement - The card DOM element
  * @param {string} card - The card string (e.g., "AS", "10H")
- * @param {boolean} canSelect - Whether the card can be played
- * @param {boolean} isMyAttackTurn - Whether it's the player's attack turn
- * @param {boolean} isMyDefendTurn - Whether it's the player's defend turn
+ * @param {boolean} playable - Whether the card can be played
  */
 export function makeCardDraggable(
     cardElement: HTMLElement,
     card: CardCode,
-    canSelect: boolean,
-    isMyAttackTurn: boolean,
-    isMyDefendTurn: boolean
+    playable: boolean
 ) {
     // Remove existing listeners if any
     const oldDragStartHandler = cardsWithListeners.get(cardElement);
@@ -91,8 +86,7 @@ export function makeCardDraggable(
         cardsWithListeners.delete(cardElement);
     }
     
-    // Only make draggable if it's the player's turn and the card can be selected
-    if ((isMyAttackTurn || isMyDefendTurn) && canSelect && !state.gameState.finished) {
+    if (playable) {
         cardElement.draggable = true;
         cardElement.setAttribute('data-card', card);
         cardElement.classList.add('draggable-card');
@@ -216,7 +210,7 @@ function handleDragOver(e: DragEvent) {
  */
 function handleDragEnter(e: DragEvent) {
     // Only allow for attack cards, not defending cards
-    const isDefender = state.gameState.defenderId === state.playerId;
+    const isDefender = state.gameState.durak.defenderId === state.playerId;
     const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
     const isMyDefendTurn = isDefender && isCurrentPlayer;
     
@@ -349,7 +343,7 @@ function dropOnAttackCard(attackCard: CardCode, x: number, y: number) {
     }
     
     // Validate that it's the defender's turn
-    const isDefender = state.gameState.defenderId === state.playerId;
+    const isDefender = state.gameState.durak.defenderId === state.playerId;
     const isCurrentPlayer = state.gameState.currentPlayer === state.playerId;
     const isMyDefendTurn = isDefender && isCurrentPlayer;
     
@@ -369,14 +363,14 @@ function dropOnAttackCard(attackCard: CardCode, x: number, y: number) {
     }
     
     // Check if this attack card is already defended
-    const tableCards = state.gameState.tableCards || {};
+    const tableCards = state.gameState.durak.tableCards || {};
     if (tableCards[attackCard]) {
         rejectDrop(t("drag.alreadyDefended"));
         return;
     }
     
     // Validate that the card can beat this specific attack card
-    const canBeatThis = canBeat(attackCard, draggedCard, state.gameState.trumpSuit);
+    const canBeatThis = canBeat(attackCard, draggedCard, state.gameState.durak.trumpSuit);
     if (!canBeatThis) {
         rejectDrop(t("drag.cannotBeat"));
         return;
@@ -387,16 +381,6 @@ function dropOnAttackCard(attackCard: CardCode, x: number, y: number) {
     void playCard(card, attackCard);
     // Without a connection the card stays in the hand
     if (isConnected()) showDefence(attackCard, card);
-}
-
-/** Show the defending card on the table before the server confirms the move. */
-export function showDefence(attackCard: CardCode, card: CardCode) {
-    const { hand, tableCards } = state.gameState;
-    // If the card has left the hand, the server has already answered: its state is newer than ours
-    if (!hand.includes(card) || tableCards[attackCard] !== "") {
-        return;
-    }
-    setGame({ tableCards: { ...tableCards, [attackCard]: card }, hand: hand.filter((c) => c !== card) });
 }
 
 // ---- Dragging with a finger: browsers have no usual drag-and-drop for it, only one after a long press ----

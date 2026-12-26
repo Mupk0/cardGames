@@ -1,6 +1,6 @@
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "../wsproto/messages.gen";
-import { hideBeatenCards } from "./gameUi/beatenCards";
+import { currentModule } from "./games";
 import { forgetPlayer } from "./gameUi/gameResult";
 import { resetSliceCache } from "./gameUi/sliceCache";
 import { closeHistory } from "./history";
@@ -23,7 +23,6 @@ export function logout(isExpired = false) {
     const { socket } = state;
     batch(() => {
         forgetPlayer();
-        hideBeatenCards();
         setState({
             socket: null,
             connected: false,
@@ -36,6 +35,7 @@ export function logout(isExpired = false) {
             rematch: null,
             lobby: null,
         });
+        currentModule().stateChanged();
     });
     // The next player's game is drawn from scratch, even if it looks the same
     resetSliceCache();

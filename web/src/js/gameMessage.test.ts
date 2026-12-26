@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { applyGameState, countDiscarded } from "./gameMessage";
+import { applyGameState } from "./gameMessage";
 import { emptyGameState } from "./state";
 
 const NOW = 1_000_000;
 const playing = { ...emptyGameState(), open: true, gameId: "g1", currentPlayer: "me", gameStartTime: 5 };
 
-// What happens to beaten cards is in gameUi/beatenCards.test.ts
+// The part of Durak is also in games/durak/message.test.ts and beatenCards.test.ts
 describe("applyGameState", () => {
   it("does not change the game it is given", () => {
     const before = structuredClone(playing);
@@ -15,13 +15,14 @@ describe("applyGameState", () => {
 
   it("opens the table and finds the trump suit", () => {
     const game = applyGameState(emptyGameState(), { game_id: "g1", trump_card: "10H", hand: ["7S"] }, NOW);
-    expect(game).toMatchObject({ open: true, gameId: "g1", trumpSuit: "H", hand: ["7S"] });
+    expect(game).toMatchObject({ open: true, gameId: "g1", hand: ["7S"], durak: { trumpSuit: "H" } });
   });
 
   it("keeps what the message does not mention", () => {
-    const before = { ...playing, hand: ["7S"], deckSize: 9, attackerId: "me", pendingAttacks: ["7S"] };
+    const durak = { deckSize: 9, attackerId: "me", pendingAttacks: ["7S"] };
+    const before = { ...playing, hand: ["7S"], durak: { ...playing.durak, ...durak } };
     expect(applyGameState(before, { game_id: "g1", round: 0, attacker_id: "" }, NOW)).toMatchObject({
-      hand: ["7S"], deckSize: 9, attackerId: "me", pendingAttacks: ["7S"], currentPlayer: "me",
+      hand: ["7S"], currentPlayer: "me", durak,
     });
   });
 
@@ -34,21 +35,13 @@ describe("applyGameState", () => {
 
   it("leaves nothing to return to after the end", () => {
     const game = applyGameState(
-      { ...playing, pendingAttacks: ["7S"], pendingAttacksCount: 1 },
+      { ...playing, durak: { ...playing.durak, pendingAttacks: ["7S"], pendingAttacksCount: 1 } },
       { game_id: "g1", finished: true, winner: "me", elapsed_time: 90 },
       NOW
     );
     expect(game).toMatchObject({
-      open: true, finished: true, gameId: null, winner: "me", pendingAttacks: [], pendingAttacksCount: 0,
-      gameStartTime: null, elapsedTime: 90,
+      open: true, finished: true, gameId: null, winner: "me", gameStartTime: null, elapsedTime: 90,
+      durak: { pendingAttacks: [], pendingAttacksCount: 0 },
     });
-  });
-});
-
-describe("countDiscarded", () => {
-  it("counts the cards that are nowhere else", () => {
-    const players = [{ hand_size: 5 }, { hand_size: 4 }];
-    expect(countDiscarded([{ hand_size: 6 }, { hand_size: 6 }], {}, 24)).toBe(0);
-    expect(countDiscarded(players, { "7H": "8H", "7C": "" }, 14)).toBe(10);
   });
 });

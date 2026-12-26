@@ -97,12 +97,12 @@ describe("search for an opponent", () => {
   it("gives way to the game, without the cards of the previous one", () => {
     vi.useFakeTimers();
     connect();
-    setGame({ hand: ["7S"], tableCards: { "7H": "" } });
+    setGame({ hand: ["7S"], durak: { ...state.gameState.durak, tableCards: { "7H": "" } } });
     toggleSearch();
     handleNewGame("g2");
     expect(currentScreen(state)).toBe("game");
     expect(state.isSearchingForGame).toBe(false);
-    expect(state.gameState).toMatchObject({ gameId: "g2", hand: [], tableCards: {} });
+    expect(state.gameState).toMatchObject({ gameId: "g2", hand: [], durak: { tableCards: {} } });
     handleActiveGame({}); // the game has ended without us
     expect(currentScreen(state)).toBe("lobby");
     vi.useRealTimers();

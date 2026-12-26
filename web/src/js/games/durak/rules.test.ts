@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { emptyGameState, type GameStateShape } from "../state";
-import { attackProblem, getPlayerTurnFlags } from "./playerTurn";
+import { emptyGameState, type GameStateShape } from "../../state";
+import { attackProblem, canBeat, canBeatAnyAttackCard, getPlayerTurnFlags, listUndefendedAttackCards } from "./rules";
+import { type DurakState, emptyDurakState } from "./state";
 
-function slice(over: Partial<GameStateShape>): GameStateShape {
-  return { ...emptyGameState(), maxMissedTurns: 3, ...over };
+function slice({ currentPlayer, ...durak }: Partial<DurakState> & { currentPlayer: string }): GameStateShape {
+  return { ...emptyGameState(), currentPlayer, durak: { ...emptyDurakState(), ...durak } };
 }
 
 describe("getPlayerTurnFlags", () => {
@@ -82,4 +83,59 @@ it("attackProblem follows the rules of the server", () => {
   const five = { "6S": "8S", "6C": "7C", "6D": "7D", "7S": "9S", "8D": "9D" };
   expect(problem("9H", five, [], 7)).toBeNull();
   expect(problem("9H", five, ["8C"], 7)).toBe("game.play.attackFull");
+});
+
+describe("listUndefendedAttackCards", () => {
+  it("returns attacks with empty defend slot", () => {
+    expect(listUndefendedAttackCards({ "7H": "", "8S": "9S" })).toEqual(["7H"]);
+  });
+
+  it("returns all when none defended", () => {
+    expect(listUndefendedAttackCards({ a: "", b: "" }).sort()).toEqual(["a", "b"]);
+  });
+
+  it("returns empty for null/undefined", () => {
+    expect(listUndefendedAttackCards(null)).toEqual([]);
+    expect(listUndefendedAttackCards(undefined)).toEqual([]);
+  });
+});
+
+describe("canBeat", () => {
+  const trump = "H";
+
+  it("trump beats higher non-trump of any suit", () => {
+    expect(canBeat("AS", "2H", trump)).toBe(true);
+    expect(canBeat("AS", "2D", trump)).toBe(false);
+  });
+
+  it("both trump: higher rank wins", () => {
+    expect(canBeat("9H", "10H", trump)).toBe(true);
+    expect(canBeat("10H", "9H", trump)).toBe(false);
+    expect(canBeat("KH", "AH", trump)).toBe(true);
+  });
+
+  it("same non-trump suit: higher rank wins", () => {
+    expect(canBeat("7S", "9S", null)).toBe(true);
+    expect(canBeat("9S", "7S", null)).toBe(false);
+  });
+
+  it("different non-trump suits: cannot beat", () => {
+    expect(canBeat("7S", "9C", null)).toBe(false);
+  });
+
+  it("returns false for invalid card values", () => {
+    expect(canBeat("XX", "2S", null)).toBe(false);
+    expect(canBeat("2S", "XX", null)).toBe(false);
+  });
+});
+
+describe("canBeatAnyAttackCard", () => {
+  it("returns false for empty attacks", () => {
+    expect(canBeatAnyAttackCard("AS", [], "H")).toBe(false);
+  });
+
+  it("is true if the card beats any undefended attack", () => {
+    expect(canBeatAnyAttackCard("KH", ["7S", "QD"], "H")).toBe(true);
+    expect(canBeatAnyAttackCard("3S", ["AS"], null)).toBe(false);
+  });
 });

@@ -12,7 +12,8 @@ import { initDragAndDrop } from "./js/dragDrop";
 import { chooseAuthForm, initFormValidation, login, register, restoreSession, signOut } from "./js/auth";
 import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
-import { endTurn, giveUp, pickUp } from "./js/game";
+import { giveUp } from "./js/game";
+import { currentModule } from "./js/games";
 import { focusHand } from "./js/gameUi/cardKeyboard";
 import { endCardMotion } from "./js/gameUi/cardMotion";
 import { renderGameResult } from "./js/gameUi/gameResult";
@@ -157,14 +158,12 @@ bindClick("giveUpConfirmBtn", () => {
   setDialogOpen("giveUpDialog", false);
   void giveUp();
 });
-bindClick("endTurnBtn", () => {
-  void endTurn();
-  focusHand(); // the button is about to disappear
-});
-bindClick("pickUpBtn", () => {
-  void pickUp();
-  focusHand();
-});
+for (const [id, move] of Object.entries(currentModule().buttons)) {
+  bindClick(id, () => {
+    move();
+    focusHand(); // the button is about to disappear
+  });
+}
 bindClick("playAgainBtn", () => {
   playAgain();
 });

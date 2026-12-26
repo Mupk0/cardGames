@@ -1,8 +1,7 @@
 // Passes the messages of the server to the modules that they are for.
 
 import { SERVER_MESSAGE_TYPES, type ServerMessage } from "../wsproto/messages.gen";
-import { updateGameState } from "./game";
-import { handleTurnMissed } from "./gameUi/missedTurns";
+import { handleTurnMissed, updateGameState } from "./game";
 import { handleInvite, handleInviteClosed } from "./invite";
 import { handleActiveGame, handleError, handleNewGame, handleUserInfo } from "./lobby";
 import { handleRematch } from "./rematch";

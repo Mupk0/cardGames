@@ -5,7 +5,7 @@ import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type GamesMessage, type ListedGame } from "../wsproto/messages.gen";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { applyGameState } from "./gameMessage";
-import { hideBeatenCards, timeBeatenCards } from "./gameUi/beatenCards";
+import { currentModule } from "./games";
 import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
 import { reportNews } from "./gameUi/moveNews";
 import { showWarning } from "./notifications";
@@ -96,12 +96,9 @@ export function handleWatchState(data: ServerGameStatePayload): void {
   if (gameId && !watching) return; // the player's own game has begun
   const before = gameId === data.game_id ? state.gameState : { ...emptyGameState(), watching: true };
   batch(() => {
-    if (gameId !== data.game_id) {
-      dismissGameResult();
-      hideBeatenCards();
-    }
+    if (gameId !== data.game_id) dismissGameResult();
     setState({ gameState: applyGameState(before, data, Date.now()) });
-    timeBeatenCards();
+    currentModule().stateChanged();
   });
   reportNews(before, state.gameState, state.playerId);
   if (!data.finished) {
@@ -130,8 +127,8 @@ export function stopWatching(): void {
 function leaveTable(): void {
   stopGameTimer();
   batch(() => {
-    hideBeatenCards();
     setState({ gameState: emptyGameState() });
+    currentModule().stateChanged();
   });
 }
 

@@ -26,7 +26,8 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - The server checks every move. Never send a player or a watcher the hands of others, the cards selected for an attack, or that the defender has nothing to beat with.
 - `games.winner` holds the id of the **loser**.
 - Only one server instance is supported.
-- In the client, change the state only with `setState` and `setGame`; the screen follows from it in `web/src/js/view.ts`. Never put data from the server into `innerHTML`.
+- In the client, what only Durak has is in `web/src/js/games/durak`; the rest uses it through `GameModule` (`games/module.ts`).
+- In the client, change the state only with `setState`, `setGame` and, for the part of Durak, `setDurak`; the screen follows from it in `web/src/js/view.ts`. Never put data from the server into `innerHTML`.
 
 ## Changes that go together
 

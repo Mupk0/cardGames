@@ -1,17 +1,26 @@
 import type { GamePlayer } from "../../gameTypes";
 import { tc } from "../../i18n/i18n";
 import { createFaceDownCardElement } from "../cards";
-import { setAvatarPlayer } from "../timers";
+import { setAvatarPlayer, updateTurnTimeDisplay } from "../timers";
+import { withOpponentMotion } from "./cardMotion";
+import { shouldApplySlice } from "./sliceCache";
 
 export interface OpponentsPatchSlice {
+  /** With the sizes of the hands as they are shown: without the cards that are on the table already */
   players: GamePlayer[];
+  /** The player at the bottom, who is not among the opponents */
   playerId: string;
-  attackerId: string | null;
-  pendingAttacksCount: number;
+}
+
+/** Shows the opponents if anything about them has changed. Call after the table: their cards may go there. */
+export function renderOpponents(slice: OpponentsPatchSlice, game: { gameId: string | null; deckSize: number }): void {
+  if (!shouldApplySlice("opponents", slice)) return;
+  withOpponentMotion(game, () => patchOpponentsHandsFromSlice(slice));
+  updateTurnTimeDisplay(); // the avatars are new
 }
 
 /** Rebuild opponent panels (names + face-down hand) from a state slice. */
-export function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
+function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
   const opponentsContainer = document.getElementById("opponentsContainer");
   if (!opponentsContainer) return;
 
@@ -47,11 +56,7 @@ export function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
 
     const cardCount = document.createElement("div");
     cardCount.className = "player-note";
-    let handSize = opponent.hand_size !== undefined ? opponent.hand_size : 0;
-
-    if (slice.attackerId === opponent.id) {
-      handSize = Math.max(0, handSize - slice.pendingAttacksCount);
-    }
+    const handSize = opponent.hand_size ?? 0;
 
     cardCount.textContent = tc(
       "opponent.cardCountOne",

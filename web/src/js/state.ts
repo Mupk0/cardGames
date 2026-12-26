@@ -1,8 +1,10 @@
 // The state of the client. It is changed only by setState and setGame, and the screen follows it: see ./view.
 
-import type { CardCode, GamePlayer, LastDefendedPair, TableCards } from "../gameTypes";
+import type { CardCode, GamePlayer } from "../gameTypes";
 import type { RematchStatus } from "../wsproto/messages.gen";
+import { type DurakState, emptyDurakState } from "./games/durak/state";
 
+/** What all games have, and the part of each kind of game. */
 export interface GameStateShape {
   /** The table is on the screen. Otherwise `gameId` is a game that the player can return to */
   open: boolean;
@@ -10,19 +12,7 @@ export interface GameStateShape {
   watching: boolean;
   gameId: string | null;
   hand: CardCode[];
-  round: number;
-  deckSize: number;
-  /** Cards out of the game */
-  discardSize: number;
   currentPlayer: string | null;
-  attackerId: string | null;
-  defenderId: string | null;
-  phase: string;
-  trumpCard: string | null;
-  trumpSuit: string | null;
-  tableCards: TableCards;
-  pendingAttacks: CardCode[];
-  pendingAttacksCount: number;
   players: GamePlayer[];
   finished: boolean;
   winner: string | null;
@@ -36,9 +26,7 @@ export interface GameStateShape {
   maxMissedTurns: number;
   lastTurnElapsedTime: number;
   lastTurnElapsedTimeUpdate: number | null;
-  showBeatenCards: boolean;
-  beatenCardsSnapshot: TableCards | null;
-  lastDefendedPair: LastDefendedPair | null;
+  durak: DurakState;
 }
 
 export interface AppStateShape {
@@ -69,18 +57,7 @@ export function emptyGameState(): GameStateShape {
     watching: false,
     gameId: null,
     hand: [],
-    round: 0,
-    deckSize: 0,
-    discardSize: 0,
     currentPlayer: null,
-    attackerId: null,
-    defenderId: null,
-    phase: "attack",
-    trumpCard: null,
-    trumpSuit: null,
-    tableCards: {},
-    pendingAttacks: [],
-    pendingAttacksCount: 0,
     players: [],
     finished: false,
     winner: null,
@@ -92,9 +69,7 @@ export function emptyGameState(): GameStateShape {
     maxMissedTurns: 0,
     lastTurnElapsedTime: 0,
     lastTurnElapsedTimeUpdate: null,
-    showBeatenCards: false,
-    beatenCardsSnapshot: null,
-    lastDefendedPair: null,
+    durak: emptyDurakState(),
   };
 }
 

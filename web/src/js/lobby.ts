@@ -4,7 +4,7 @@
 import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import type { ActiveGameMessage, UserInfoMessage } from "../wsproto/messages.gen";
-import { hideBeatenCards } from "./gameUi/beatenCards";
+import { currentModule } from "./games";
 import { expectDeal } from "./gameUi/cardMotion";
 import { dismissGameResult, noteRating } from "./gameUi/gameResult";
 import { continueInvite, endInvite } from "./invite";
@@ -30,7 +30,6 @@ export function handleNewGame(gameId: string) {
     batch(() => {
         endInvite();
         dismissGameResult();
-        hideBeatenCards();
         // Nothing of the previous game may stay: the cards come with the next message
         setState({
             isSearchingForGame: false,
@@ -38,6 +37,7 @@ export function handleNewGame(gameId: string) {
             lobby: null,
             gameState: { ...emptyGameState(), open: true, gameId, gameStartTime: Date.now() },
         });
+        currentModule().stateChanged();
     });
     startGameTimer();
 }
@@ -66,8 +66,8 @@ export function handleActiveGame(data: Incoming<ActiveGameMessage>) {
             showInfo(t("lobby.noActiveGame"), 6000);
         }
         batch(() => {
-            hideBeatenCards();
             setState({ gameState: emptyGameState() });
+            currentModule().stateChanged();
         });
     }
     // The server stops the search when the connection is lost, so a new one has to start it again

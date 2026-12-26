@@ -88,6 +88,7 @@ internal/auth     accounts, tokens, sessions
 internal/db       queries and caches
 migrations        database schema
 web               client: Vite and TypeScript
+web/src/js/games  the client part of each game: its state, table, moves and texts
 deploy            nginx, updates and backups for a server
 ```
 

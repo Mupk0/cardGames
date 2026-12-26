@@ -92,12 +92,9 @@ export function makeCardButton(card: HTMLElement, label: string, onPress: () => 
   card.onclick = onPress;
 }
 
-/** Lets the player choose which of the attack cards to beat, with a click or from the keyboard. */
-export function chooseAttackCard(card: string, attackCards: string[], onChoice: (attackCard: string) => void): void {
+/** Lets the player choose where on the table to play the card, with a click or from the keyboard. */
+export function chooseTarget(card: string, targets: HTMLElement[], onChoice: (target: HTMLElement) => void): void {
   cancelChoice?.();
-  const targets = [...document.querySelectorAll<HTMLElement>("#tableCards [data-attack-card]")].filter((el) =>
-    attackCards.includes(el.dataset.attackCard ?? "")
-  );
   if (targets.length === 0) return;
   const chosen = handCards().find((el) => el.dataset.card === card);
 
@@ -121,7 +118,7 @@ export function chooseAttackCard(card: string, attackCards: string[], onChoice: 
     el.classList.add("target-choice");
     el.onclick = () => {
       finish();
-      onChoice(el.dataset.attackCard ?? "");
+      onChoice(el);
     };
   }
   targets[0].focus({ preventScroll: true });
