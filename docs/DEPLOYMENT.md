@@ -36,17 +36,45 @@ You need Linux with Docker and Compose, about 2 GB of memory for the build, ngin
    sudo nginx -t && sudo systemctl reload nginx
    ```
 
+   To put the game under a path of an existing site instead, see [Under a path](#under-a-path-of-a-site).
+
 5. Check that `https://<domain>/ready` answers `ok`. With certbot, also check that the certificate can be renewed: `sudo certbot renew --dry-run`.
 
 6. Turn on the alerts: [MONITORING.md](MONITORING.md).
 
 The server listens only on `127.0.0.1:8080`; PostgreSQL and the metrics are not published.
 
+### Under a path of a site
+
+The game can be at `https://<domain>/games/` next to another site. The client takes all addresses relative to its page, so the build is the same, and the server does not know about the path: nginx removes it.
+
+1. In `.env` set `DOMAIN` without the path and `PUBLIC_URL=https://<domain>/games`: it is used in letters.
+2. Copy the locations: `sudo cp deploy/nginx/cardsgo-path.conf /etc/nginx/snippets/`. For another path replace `/games` in the copy.
+3. Add `include snippets/cardsgo-path.conf;` to the `server` block of the site that listens on 443. If this block has a `return` or `rewrite` outside any `location`, it works before the locations and the game is never reached: move it into `location / { ... }`.
+4. `sudo nginx -t && sudo systemctl reload nginx`, then check `https://<domain>/games/ready`.
+
+Everything on the domain shares one origin: scripts of the other site can read the storage of the game and act for a signed-in player. Use this only next to a site you trust, otherwise take a subdomain. With `HTTPS_ONLY` browsers also remember for a year to open the whole domain only over HTTPS.
+
 ### Updates
 
 Run `./deploy/deploy.sh` again. It pulls the current branch, builds the image, stops the server, backs up the database, applies the migrations and starts the new version. If something fails after the stop, the script says so and the server stays stopped: fix the error and run the script again.
 
 A stopping server saves the moves in progress (up to 10 seconds) and closes WebSocket connections with the code 1012; clients reconnect by themselves. Players get the full time for their turns again. nginx answers `502` during the backup and the migrations.
+
+#### Automatic updates from GitHub
+
+After CI passes on `master`, `.github/workflows/deploy.yml` connects to the server over SSH and runs `deploy.sh`. It is skipped until `DEPLOY_HOST` is set. **Deploy → Run workflow** on `master` in GitHub repeats an update.
+
+1. On the server the repository must be on the branch `master` and able to `git pull` without a password: for a private repository add a read-only deploy key. The user that runs the updates needs access to Docker, which is as powerful as root.
+2. Create a separate key without a passphrase, `ssh-keygen -t ed25519 -N '' -f cardsgo-deploy`, and add its public part to `~/.ssh/authorized_keys` of this user. The beginning of the line lets the key only run the update:
+
+   ```
+   restrict,command="/opt/cardsgo/deploy/deploy.sh" ssh-ed25519 AAAA... cardsgo-deploy
+   ```
+
+3. In the settings of the repository, **Secrets and variables → Actions**, add the secret `DEPLOY_SSH_KEY` with the private key and the variables `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KNOWN_HOSTS` (the output of `ssh-keyscan -t ed25519 <host>`; compare it with `/etc/ssh/ssh_host_ed25519_key.pub` on the server) and, if it is not 22, `DEPLOY_PORT`.
+
+If the connection breaks during an update, the server may stay stopped: run the workflow again.
 
 Do not change the major version of PostgreSQL in `compose.yaml` just by editing the number: the new version does not start on the files of the old one. Move the data through a backup.
 

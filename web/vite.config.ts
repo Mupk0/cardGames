@@ -6,6 +6,8 @@ const backend = "http://127.0.0.1:8080";
 const backendWs = "ws://127.0.0.1:8080";
 
 export default defineConfig(({ command }) => ({
+  // Relative addresses: the same build works at the root of a site and under a path, such as /games/
+  base: "./",
   resolve: {
     alias: {
       "@wsproto": fileURLToPath(new URL("./src/wsproto/index.ts", import.meta.url)),

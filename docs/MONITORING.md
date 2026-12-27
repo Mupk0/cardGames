@@ -9,7 +9,7 @@ Prometheus, Alertmanager and node_exporter run next to the game and send alerts 
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and send it any message, or add it to a group. The id of the chat is in `message.chat.id` of `https://api.telegram.org/bot<token>/getUpdates`; for a group it is negative.
 2. In an external service for cron jobs and heartbeats, such as Healthchecks.io, create a check with a period of 5 minutes and a grace time of 10 minutes. It must accept `POST` and tell you by something other than this Telegram bot, for example by email.
-3. In an external uptime service create a check of `https://<domain>/ready` every minute: the answer must be `200`, the alert comes after 3 minutes, and a warning 14 days before the end of the certificate.
+3. In an external uptime service create a check of `https://<domain>/ready` (with the path of the game, if it has one) every minute: the answer must be `200`, the alert comes after 3 minutes, and a warning 14 days before the end of the certificate.
 4. Fill in `.env` on the server:
 
    ```

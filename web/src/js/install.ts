@@ -29,5 +29,5 @@ export function install(): void {
 /** The worker only shows a page of our own when there is no network, see public/sw.js. */
 export function registerServiceWorker(): void {
   // Absent without HTTPS. A failure does not matter for the game
-  navigator.serviceWorker?.register("/sw.js").catch((e) => console.warn("No service worker:", e));
+  navigator.serviceWorker?.register("./sw.js").catch((e) => console.warn("No service worker:", e));
 }

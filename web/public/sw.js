@@ -1,8 +1,13 @@
 // Shows offline.html instead of the error of the browser when the game is opened without a network.
 // Nothing else is kept: the page must always be fresh, and a game needs the server anyway.
 
-const CACHE = "offline-2"; // change the number together with the files
-const FILES = ["/offline.html", "/offline.css", "/icons/icon-192.png"];
+// The address of the game, "/" or a path such as "/games/". Everything is next to this file
+const BASE = new URL("./", self.location).pathname;
+// The caches are shared by all pages of the site: ours are only those with this name
+const CACHES = `cardsgo-offline ${BASE} `;
+const CACHE = `${CACHES}3`; // change the number together with the files
+const PAGE = `${BASE}offline.html`;
+const FILES = [PAGE, `${BASE}offline.css`, `${BASE}icons/icon-192.png`];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
@@ -11,14 +16,16 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((names) => Promise.all(names.filter((name) => name !== CACHE).map((name) => caches.delete(name))))
+    caches.keys().then((names) =>
+      Promise.all(names.filter((name) => name.startsWith(CACHES) && name !== CACHE).map((name) => caches.delete(name)))
+    )
   );
 });
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.match("/offline.html")));
+    event.respondWith(fetch(request).catch(() => caches.match(PAGE)));
   } else if (request.method === "GET" && FILES.includes(new URL(request.url).pathname)) {
     event.respondWith(fetch(request).catch(() => caches.match(request)));
   }

@@ -38,7 +38,7 @@ describe("reportClientError", () => {
   it("sends only the error and the browser, without cookies", () => {
     report("rendering", { message: "boom a@b.com", stack: "boom a@b.com at f" });
     const [url, options] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/client-errors");
+    expect(url).toBe("./api/client-errors");
     expect(options.credentials).toBe("omit");
     expect(JSON.parse(options.body)).toEqual({ category: "rendering", message: "boom <email>", stack: "boom <email> at f", browser: "Chrome 140" });
   });

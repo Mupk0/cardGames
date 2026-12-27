@@ -1,6 +1,7 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { Mailbox } from "./mailbox";
 import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, register, startGame } from "./players";
+import { openSite } from "./site";
 
 async function expectEmptyForms(page: Page): Promise<void> {
   const values = await page.locator("#authSection input").evaluateAll((all) => all.map((i) => (i as HTMLInputElement).value));
@@ -312,6 +313,40 @@ test("a friend opens a link, registers and gets into the game", async ({ browser
   await register(late);
   await expect(late.locator("#toast-container")).toContainText("no longer valid");
   await expect(late.locator("#searchBtn")).toBeVisible();
+});
+
+test("the game works under a path of another site", async ({ browser, baseURL }) => {
+  const site = await openSite("/games", baseURL ?? "");
+  try {
+    const options = { serviceWorkers: "allow" } as const;
+    const host = await openClient(browser, options, site.url);
+    const missing: string[] = [];
+    host.on("response", (response) => {
+      if (response.status() === 404) missing.push(response.url());
+    });
+    const username = await register(host);
+    await host.reload(); // the session is in a cookie with a path
+    await expect(host.locator("#currentUsername")).toHaveText(username);
+    await expect(host.locator("#connectionStatus")).toHaveClass(/ready/);
+    expect(await host.evaluate(async () => (await navigator.serviceWorker.ready).scope)).toBe(site.url);
+
+    const manifestURL = await host.locator('link[rel="manifest"]').evaluate((link) => (link as HTMLLinkElement).href);
+    const manifest = await (await host.request.get(manifestURL)).json();
+    for (const field of ["start_url", "scope"]) expect(new URL(manifest[field], manifestURL).href).toBe(site.url);
+    for (const { src } of manifest.icons) {
+      expect((await host.request.get(new URL(src, manifestURL).href)).status(), src).toBe(200);
+    }
+
+    await choose(host, "invite");
+    const link = await inviteLink(host);
+    expect(link).toContain(`${site.url}?invite=`);
+    const guest = await openClient(browser, options, link);
+    await register(guest);
+    for (const page of [host, guest]) await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+    expect(missing).toEqual([]);
+  } finally {
+    site.close();
+  }
 });
 
 test("a guest waits for a host who is away, and sees that the invite is cancelled", async ({ browser }) => {
