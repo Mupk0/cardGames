@@ -2,6 +2,8 @@
 
 Run **one** instance of the server. Connections, game locks and limits live in its memory, and at startup it clears the lobby, so a second instance on the same database would break the first.
 
+There are two ways: [Docker Compose](#docker-compose) with monitoring, for a server with 2 GB of memory or more, and [without Docker](#without-docker), for a smaller one and with automatic updates from GitHub.
+
 ## Docker Compose
 
 ### First start
@@ -48,7 +50,7 @@ The server listens only on `127.0.0.1:8080`; PostgreSQL and the metrics are not 
 
 The game can be at `https://<domain>/games/` next to another site. The client takes all addresses relative to its page, so the build is the same, and the server does not know about the path: nginx removes it.
 
-1. In `.env` set `DOMAIN` without the path and `PUBLIC_URL=https://<domain>/games`: it is used in letters.
+1. In `.env` set `DOMAIN` without the path and `PUBLIC_URL=https://<domain>/games`: it is used in letters. Without Docker `install.sh` does this step and the next one.
 2. Copy the locations: `sudo cp deploy/nginx/cardsgo-path.conf /etc/nginx/snippets/`. For another path replace `/games` in the copy.
 3. Add `include snippets/cardsgo-path.conf;` to the `server` block of the site that listens on 443. If this block has a `return` or `rewrite` outside any `location`, it works before the locations and the game is never reached: move it into `location / { ... }`.
 4. `sudo nginx -t && sudo systemctl reload nginx`, then check `https://<domain>/games/ready`.
@@ -60,21 +62,6 @@ Everything on the domain shares one origin: scripts of the other site can read t
 Run `./deploy/deploy.sh` again. It pulls the current branch, builds the image, stops the server, backs up the database, applies the migrations and starts the new version. If something fails after the stop, the script says so and the server stays stopped: fix the error and run the script again.
 
 A stopping server saves the moves in progress (up to 10 seconds) and closes WebSocket connections with the code 1012; clients reconnect by themselves. Players get the full time for their turns again. nginx answers `502` during the backup and the migrations.
-
-#### Automatic updates from GitHub
-
-After CI passes on `master`, `.github/workflows/deploy.yml` connects to the server over SSH and runs `deploy.sh`. It is skipped until `DEPLOY_HOST` is set. **Deploy → Run workflow** on `master` in GitHub repeats an update.
-
-1. On the server the repository must be on the branch `master` and able to `git pull` without a password: for a private repository add a read-only deploy key. The user that runs the updates needs access to Docker, which is as powerful as root.
-2. Create a separate key without a passphrase, `ssh-keygen -t ed25519 -N '' -f cardsgo-deploy`, and add its public part to `~/.ssh/authorized_keys` of this user. The beginning of the line lets the key only run the update:
-
-   ```
-   restrict,command="/opt/cardsgo/deploy/deploy.sh" ssh-ed25519 AAAA... cardsgo-deploy
-   ```
-
-3. In the settings of the repository, **Secrets and variables → Actions**, add the secret `DEPLOY_SSH_KEY` with the private key and the variables `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KNOWN_HOSTS` (the output of `ssh-keyscan -t ed25519 <host>`; compare it with `/etc/ssh/ssh_host_ed25519_key.pub` on the server) and, if it is not 22, `DEPLOY_PORT`.
-
-If the connection breaks during an update, the server may stay stopped: run the workflow again.
 
 Do not change the major version of PostgreSQL in `compose.yaml` just by editing the number: the new version does not start on the files of the old one. Move the data through a backup.
 
@@ -102,7 +89,63 @@ Leave caching to the server: browsers keep `/assets/` for a year and ask for the
 
 ## Without Docker
 
-Build with `make build`, apply the migrations with `make migrate` and start `./server` from the directory that contains `web/dist`. The required variables are in [CONFIGURATION.md](CONFIGURATION.md#required-in-production).
+For a small server: Ubuntu 24.04 on amd64 with nginx, a certificate and about 1.5 GB of free disk. GitHub builds the game, and the server only runs it. The game takes about 40 MB of memory and PostgreSQL is set up for a machine with 512 MB. The monitoring from `compose.monitoring.yaml` does not work here: watch `https://<domain>/games/ready` from outside, see step 3 of [MONITORING.md](MONITORING.md#turning-it-on).
+
+### First start without Docker
+
+1. On your computer create a key for the updates and copy the folder `deploy` to the server:
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C cardsgo-deploy -f ~/.ssh/cardsgo-deploy
+   ```
+
+   ```bash
+   scp -r deploy ~/.ssh/cardsgo-deploy.pub root@<server>:
+   ```
+
+2. On the server run the installation with the full address of the game. It installs PostgreSQL, creates the users `cardsgo` and `cardsgo-deploy`, the service, a daily backup and `/etc/cardsgo/env` with a random `JWT_SECRET`. It can be repeated: the data and the settings stay.
+
+   ```bash
+   sudo ./deploy/vps/install.sh https://<domain>/games cardsgo-deploy.pub
+   ```
+
+3. Add `include snippets/cardsgo-path.conf;` to nginx, as in step 3 of [Under a path of a site](#under-a-path-of-a-site). If the game has the whole domain, use `deploy/nginx/cardsgo.conf` instead.
+4. To let players reset a forgotten password, fill in the mail server in `/etc/cardsgo/env`.
+5. In the settings of the repository on GitHub, **Secrets and variables → Actions**, add:
+
+   | Kind | Name | Value |
+   |------|------|-------|
+   | Secret | `DEPLOY_SSH_KEY` | The private key, `~/.ssh/cardsgo-deploy` |
+   | Variable | `DEPLOY_HOST` | The address of the server |
+   | Variable | `DEPLOY_KNOWN_HOSTS` | The output of `ssh-keyscan -t ed25519 <server>`. Compare it with `/etc/ssh/ssh_host_ed25519_key.pub` on the server |
+   | Variable | `DEPLOY_PORT` | The port of SSH if it is not 22 |
+
+6. Run **Actions → Deploy → Run workflow** on `master`, then open `https://<domain>/games/`.
+
+### Updates without Docker
+
+After CI passes on `master`, `.github/workflows/deploy.yml` builds the same commit and sends it to the server. The key can only run `cardsgo-update`, which stops the game, saves a backup, applies the migrations and starts the new version. If something fails, it starts the previous version again. The migrations are not undone, so the previous version must be able to work with the new schema; otherwise restore the backup.
+
+To send a release by hand: `make release`, then `ssh -T -i ~/.ssh/cardsgo-deploy cardsgo-deploy@<server> < release.tar.gz`. Changes in `deploy/vps` are not a part of releases: copy the folder and run `install.sh` again.
+
+### On the server
+
+| What | How |
+|------|-----|
+| State, memory | `systemctl status cardsgo` |
+| Log | `journalctl -u cardsgo -n 100` |
+| Restart after a change of `/etc/cardsgo/env` | `systemctl restart cardsgo` |
+| Database | `sudo -u postgres psql cardgame` |
+| Backup now | `systemctl start cardsgo-backup` |
+| Last backups | `systemctl list-timers cardsgo-backup; ls -lh /var/backups/cardsgo` |
+
+Backups are made every day at 04:00 and before every update, and kept for 14 days on the same disk, so copy them to another machine regularly. Restoring **replaces the current data**:
+
+```bash
+sudo systemctl stop cardsgo
+sudo -u cardsgo pg_restore -d cardgame --clean --if-exists --single-transaction /var/backups/cardsgo/cardgame-DATE.dump
+sudo systemctl start cardsgo
+```
 
 ## Client and API on different hosts
 

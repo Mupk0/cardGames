@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup of Durak online
+
+[Timer]
+OnCalendar=*-*-* 04:00
+# After the start of the machine, if it was off at that time
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

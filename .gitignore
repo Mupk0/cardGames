@@ -1,6 +1,8 @@
 # Binaries
 /server
 /server.exe
+/build/
+/release.tar.gz
 *.exe
 *.dll
 *.so

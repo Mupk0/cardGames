@@ -64,6 +64,7 @@ cd web && npm install && npm run dev
 | `make alerts-check` | The settings of the monitoring and the tests of the alert rules; needs Docker |
 | `make game-log GAME=<id>` | Everything that happened in a game, move by move |
 | `make screenshots` | Pictures of every screen ([docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)) |
+| `make release` | `release.tar.gz` for a server without Docker |
 | `make load-test` | Simulated players; only for a disposable database |
 
 The integration and browser tests need `DATABASE_URL` with the migrations applied. `make help` lists all the commands.

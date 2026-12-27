@@ -1,6 +1,6 @@
 name: Deploy
 
-# Updates the server after CI has passed on master. See docs/DEPLOYMENT.md.
+# Builds a release and sends it to the server after CI has passed on master. See docs/DEPLOYMENT.md.
 on:
   workflow_run:
     workflows: [CI]
@@ -8,7 +8,8 @@ on:
     branches: [master]
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 # An update in progress must not be cancelled: the game is stopped during it
 concurrency:
@@ -25,12 +26,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # No command: the server runs deploy/deploy.sh for this key whatever is asked
-      - name: Run deploy.sh on the server
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }} # what CI has checked
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: make release
+      # No command: the server runs cardsgo-update for this key whatever is asked
+      - name: Send the release to the server
         env:
           HOST: ${{ vars.DEPLOY_HOST }}
           PORT: ${{ vars.DEPLOY_PORT || '22' }}
-          LOGIN: ${{ vars.DEPLOY_USER }}
           KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
@@ -38,5 +53,5 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -nT -i ~/.ssh/deploy -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "$LOGIN@$HOST"
+          ssh -T -i ~/.ssh/deploy -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "cardsgo-deploy@$HOST" < release.tar.gz

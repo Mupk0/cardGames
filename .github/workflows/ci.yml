@@ -157,7 +157,7 @@ jobs:
         run: |
           site=https://localhost:8444/games
           curl -fsSk $site/ready
-          curl -fsSkL $site | grep -q 'id="app-title"'
+          curl -fsSkL $site | grep 'id="app-title"'
           curl -fsSk -D - -o /dev/null --json '{"username":"ci_path","email":"ci@example.com","password":"ci-password-1","use_cookie":true}' \
             $site/api/register | grep -i '^set-cookie: .*path=/games/api;'
           # 401 and not 400: the request to open a WebSocket has reached the server as such
@@ -170,6 +170,92 @@ jobs:
         run: ./deploy/monitoring/check-metrics.sh
       - if: failure()
         run: docker compose logs; docker logs nginx
+
+  # Everything that happens on a server without Docker, on the same Ubuntu
+  vps:
+    runs-on: ubuntu-24.04
+    env:
+      SITE: https://localhost:8444/games
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: shellcheck deploy/*.sh deploy/monitoring/*.sh deploy/vps/*.sh
+      - run: make release
+      - name: A clean machine with nginx and SSH
+        run: |
+          sudo apt-get purge -qy 'postgresql*' > /dev/null
+          sudo rm -rf /etc/postgresql /var/lib/postgresql
+          sudo apt-get update -q
+          sudo apt-get install -qy nginx openssh-server > /dev/null
+          sudo systemctl start ssh
+      - name: Install
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/key"
+          sudo deploy/vps/install.sh "$SITE" "$RUNNER_TEMP/key.pub"
+          sudo deploy/vps/install.sh "$SITE" "$RUNNER_TEMP/key.pub" # nothing breaks the second time
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/tls.key" -out "$RUNNER_TEMP/tls.crt"
+          sudo rm -f /etc/nginx/sites-enabled/default
+          sudo tee /etc/nginx/conf.d/site.conf <<EOF
+          server {
+            listen 8444 ssl;
+            ssl_certificate $RUNNER_TEMP/tls.crt;
+            ssl_certificate_key $RUNNER_TEMP/tls.key;
+            include snippets/cardsgo-path.conf;
+            location / { return 301 https://example.com/; }
+          }
+          EOF
+          sudo nginx -t
+          sudo systemctl restart nginx
+          cat > update <<EOF
+          #!/bin/sh
+          exec ssh -T -i $RUNNER_TEMP/key -o BatchMode=yes -o StrictHostKeyChecking=accept-new cardsgo-deploy@localhost "\$@"
+          EOF
+          chmod +x update
+      - name: First release
+        run: |
+          ./update < release.tar.gz
+          curl -fsSk "$SITE/ready"
+          curl -fsSk -o /dev/null --json '{"username":"ci_vps","email":"ci@example.com","password":"ci-password-1"}' "$SITE/api/register"
+      - name: The key for updates can do nothing else
+        run: |
+          if ./update id < /dev/null > out 2>&1; then exit 1; fi
+          cat out
+          if grep -q uid= out; then exit 1; fi
+          curl -fsSk "$SITE/ready"
+      - name: A broken release is rolled back
+        run: |
+          before=$(readlink /opt/cardsgo/current)
+          mkdir broken && tar -xzf release.tar.gz -C broken
+          printf '#!/bin/sh\nexit 1\n' > broken/server
+          if tar -cz -C broken . | ./update; then exit 1; fi
+          test "$(readlink /opt/cardsgo/current)" = "$before"
+          curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "$SITE/ready"
+      - name: Next release and restoring a backup
+        run: |
+          ./update < release.tar.gz
+          sudo systemctl start cardsgo-backup
+          file=$(sudo find /var/backups/cardsgo -name '*.dump' | sort | tail -1)
+          count() { sudo -u postgres psql -d cardgame -tAc "SELECT count(*) FROM users WHERE username = 'ci_vps'"; }
+          sudo -u postgres psql -d cardgame -c 'DELETE FROM users'
+          sudo systemctl stop cardsgo
+          sudo -u cardsgo pg_restore -d cardgame --clean --if-exists --single-transaction "$file"
+          sudo systemctl start cardsgo
+          test "$(count)" = 1
+          curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "$SITE/ready"
+      - name: Memory
+        run: systemctl show cardsgo postgresql@16-main -p Id -p MemoryCurrent -p MemoryPeak
+      - if: failure()
+        run: sudo journalctl -u cardsgo -u ssh -u postgresql@16-main -n 200 --no-pager
 
   web:
     runs-on: ubuntu-latest

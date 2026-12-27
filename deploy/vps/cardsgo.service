@@ -1,0 +1,34 @@
+[Unit]
+Description=Durak online
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+# Never give up: the database may start later than the game
+StartLimitIntervalSec=0
+
+[Service]
+User=cardsgo
+EnvironmentFile=/etc/cardsgo/env
+WorkingDirectory=/opt/cardsgo/current
+ExecStart=/opt/cardsgo/current/server
+Restart=always
+RestartSec=3
+# Longer than the 10 seconds the server gives to moves in progress
+TimeoutStopSec=20
+
+# A mistake in the game must not take the memory of the whole machine
+Environment=GOMEMLIMIT=120MiB
+MemoryMax=200M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

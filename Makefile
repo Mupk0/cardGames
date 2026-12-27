@@ -1,4 +1,4 @@
-.PHONY: alerts-check game-log messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: release alerts-check game-log messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -7,7 +7,8 @@ DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=dis
 GO_PKGS ?= ./cmd/... ./internal/...
 
 # golang-migrate CLI via go run (no global `migrate` install required; needs network on first run)
-MIGRATE_CLI ?= go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
+MIGRATE_PKG = github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
+MIGRATE_CLI ?= go run -tags postgres $(MIGRATE_PKG)
 
 # The only place with the version: CI runs `make lint` too
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
@@ -67,6 +68,20 @@ build: web-build ## Build frontend and server binary
 	@echo "Building server..."
 	@go build -o server ./cmd/server
 	@echo "Build complete: ./server"
+
+RELEASE_GO = CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+
+release: web-build ## release.tar.gz for a server without Docker: Linux, amd64 (docs/DEPLOYMENT.md)
+	@rm -rf build && mkdir -p build/release/web
+	@$(RELEASE_GO) go build -trimpath -ldflags="-s -w" -o build/release/server ./cmd/server
+	@GOMODCACHE="$$(go env GOMODCACHE)" GOPATH="$(CURDIR)/build/go" $(RELEASE_GO) \
+		go install -trimpath -ldflags="-s -w" -tags postgres $(MIGRATE_PKG)
+	@find build/go/bin -type f -name migrate -exec mv {} build/release/ \;
+	@cp -R migrations build/release/ && cp -R web/dist build/release/web/
+	@git log -1 --format='%h %s' > build/release/VERSION
+	@COPYFILE_DISABLE=1 tar -czf release.tar.gz -C build/release .
+	@rm -rf build
+	@echo "Release: release.tar.gz"
 
 run: ## Run the server
 	@go run ./cmd/server
