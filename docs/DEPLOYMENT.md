@@ -125,7 +125,7 @@ For a small server: Ubuntu 24.04 on amd64 with nginx, a certificate and about 1.
 
 ### Updates without Docker
 
-After CI passes on `master`, `.github/workflows/deploy.yml` builds the same commit and sends it to the server. It refuses a commit that is not the merge of a pull request from `dev`, also when it is started by hand. The key can only run `cardsgo-update`, which stops the game, saves a backup, applies the migrations and starts the new version. If something fails, it starts the previous version again. The migrations are not undone, so the previous version must be able to work with the new schema; otherwise restore the backup.
+After a pull request from `dev` is merged to `master`, `.github/workflows/deploy.yml` builds the merge commit and sends it to the server. CI runs in the pull request and not again on `master`, so merge only after it passes: the deployment refuses a pull request without a successful CI and any commit that is not such a merge, also when it is started by hand. If CI passes later, run the failed deployment again. The key can only run `cardsgo-update`, which stops the game, saves a backup, applies the migrations and starts the new version. If something fails, it starts the previous version again. The migrations are not undone, so the previous version must be able to work with the new schema; otherwise restore the backup.
 
 To send a release by hand: `make release`, then `ssh -T -i ~/.ssh/cardsgo-deploy cardsgo-deploy@<server> < release.tar.gz`. Changes in `deploy/vps` are not a part of releases: copy the folder and run `install.sh` again.
 

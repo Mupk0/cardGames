@@ -1,8 +1,9 @@
 name: CI
 
+# Not on master: it gets only what has passed in a pull request, and deploy.yml checks that
 on:
   push:
-    branches: [main, master, dev]
+    branches: [dev]
   pull_request:
 
 permissions:
