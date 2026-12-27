@@ -252,10 +252,51 @@ jobs:
           sudo systemctl start cardsgo
           test "$(count)" = 1
           curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "$SITE/ready"
+      - name: Alerts
+        run: |
+          cat > marks.py <<'EOF'
+          import http.server
+          class Marks(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  text = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                  with open("marks", "a") as f: f.write(f"{self.path} {text}\n")
+                  self.send_response(200); self.end_headers()
+          http.server.HTTPServer(("127.0.0.1", 9999), Marks).serve_forever()
+          EOF
+          python3 marks.py 2> /dev/null &
+          sudo systemctl stop cardsgo-monitor.timer
+          for name in game saves resources backup errors; do echo "MARK_${name^^}=http://127.0.0.1:9999/$name"; done | sudo tee /etc/cardsgo/monitor
+          look() { rm -f marks; touch marks; sudo systemctl start cardsgo-monitor; echo "--- $1"; cat marks; }
+          sleep 2
+          look "everything is fine"
+          test "$(sort marks | tr '\n' ' ')" = '/backup ok /errors ok /game ok /resources ok /saves ok '
+          sudo systemctl kill -s KILL cardsgo
+          sleep 1
+          curl -fsSk -o /dev/null --retry 15 --retry-delay 1 --retry-all-errors "$SITE/ready"
+          look "a crash"
+          grep '^/errors/fail .*crashed' marks
+          grep '^/game ok' marks
+          sudo mv /var/backups/cardsgo /var/backups/moved
+          look "no backups"
+          grep '^/backup/fail' marks
+          sudo mv /var/backups/moved /var/backups/cardsgo
+          sudo systemctl stop cardsgo
+          look "the first minute without the game"
+          if grep '^/game' marks; then exit 1; fi
+          look "the second minute"
+          grep '^/game/fail' marks
+          sudo flock /run/lock/cardsgo-update.lock sleep 5 &
+          sleep 1
+          look "during an update"
+          test ! -s marks
+          sudo systemctl start cardsgo
+          sleep 6
+          look "the game is back"
+          grep '^/game ok' marks
       - name: Memory
         run: systemctl show cardsgo postgresql@16-main -p Id -p MemoryCurrent -p MemoryPeak
       - if: failure()
-        run: sudo journalctl -u cardsgo -u ssh -u postgresql@16-main -n 200 --no-pager
+        run: sudo journalctl -u cardsgo -u cardsgo-monitor -u ssh -u postgresql@16-main -n 200 --no-pager
 
   web:
     runs-on: ubuntu-latest

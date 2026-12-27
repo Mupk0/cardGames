@@ -69,6 +69,7 @@ ALLOWED_ORIGINS=$origin
 PUBLIC_URL=$url
 HTTPS_ONLY=true
 TRUST_PROXY=1
+METRICS_ADDR=127.0.0.1:9090
 
 # Mail server for resetting forgotten passwords; port 465 or 587
 #SMTP_ADDR=smtp.example.com:587
@@ -81,12 +82,32 @@ elif ! grep -qxF "PUBLIC_URL=$url" /etc/cardsgo/env; then
 	echo "/etc/cardsgo/env has another PUBLIC_URL and is not changed" >&2
 fi
 
+# Added later than the rest: an older file does not have it
+if ! grep -q '^METRICS_ADDR=' /etc/cardsgo/env; then
+	printf '\n# For cardsgo-monitor\nMETRICS_ADDR=127.0.0.1:9090\n' >> /etc/cardsgo/env
+	echo "The metrics are turned on. They will work after: systemctl restart cardsgo"
+fi
+if [ ! -f /etc/cardsgo/monitor ]; then
+	(
+		umask 077
+		cat > /etc/cardsgo/monitor <<'EOF'
+# Addresses of the checks at the service of alerts, see docs/MONITORING.md. An empty one is skipped.
+MARK_GAME=
+MARK_SAVES=
+MARK_RESOURCES=
+MARK_BACKUP=
+MARK_ERRORS=
+EOF
+	)
+fi
+
 install -m 755 update.sh /usr/local/sbin/cardsgo-update
 install -m 755 backup.sh /usr/local/sbin/cardsgo-backup
-install -m 644 cardsgo.service cardsgo-backup.service cardsgo-backup.timer /etc/systemd/system/
+install -m 755 monitor.sh /usr/local/sbin/cardsgo-monitor
+install -m 644 ./*.service ./*.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --quiet cardsgo
-systemctl enable --quiet --now cardsgo-backup.timer
+systemctl enable --quiet --now cardsgo-backup.timer cardsgo-monitor.timer
 
 # The key for updates can run only cardsgo-update, whatever it asks for
 echo 'cardsgo-deploy ALL=(root) NOPASSWD: /usr/local/sbin/cardsgo-update ""' > /etc/sudoers.d/cardsgo.new

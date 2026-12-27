@@ -1,9 +1,11 @@
 # Monitoring and alerts
 
-Prometheus, Alertmanager and node_exporter run next to the game and send alerts to Telegram. They are described in `compose.monitoring.yaml`, and their settings are in `deploy/monitoring`. Two things are watched from outside, because a machine that is down cannot tell about itself:
+With Docker, Prometheus, Alertmanager and node_exporter run next to the game and send alerts to Telegram. They are described in `compose.monitoring.yaml`, and their settings are in `deploy/monitoring`. Two things are watched from outside, because a machine that is down cannot tell about itself:
 
 - the address of the game, which also covers nginx, DNS and the certificate;
 - the heartbeat of the monitoring itself.
+
+A server without Docker is too small for this and has [its own checks](#without-docker).
 
 ## Turning it on
 
@@ -84,3 +86,33 @@ docker compose exec alertmanager amtool --alertmanager.url=http://127.0.0.1:9093
 `make alerts-check` checks the settings and runs the tests of the rules, `deploy/monitoring/prometheus/alerts_test.yml`. It needs Docker with Compose; CI runs it too. On a server `deploy.sh` applies the changes.
 
 A rule about a metric that does not exist never fires and gives no error, so add the metric to `check-metrics.sh`. A counter with labels must report zero from the start, otherwise its first error is not an increase.
+
+## Without Docker
+
+`cardsgo-monitor` looks at the game every minute and marks the result at a service like Healthchecks.io. The service sends the alerts, for example to Telegram, so the server needs no access to Telegram. If the marks stop, it sends an alert too: then the machine or its network is down.
+
+1. Register at the service and connect Telegram there.
+2. Create five checks with a period of 1 minute:
+
+   | Check | Grace time | Variable |
+   |-------|-----------|----------|
+   | 🔴 Game | 3 minutes | `MARK_GAME` |
+   | 🔴 Saving | 1 hour | `MARK_SAVES` |
+   | 🔴 Disk and memory | 1 hour | `MARK_RESOURCES` |
+   | 🟡 Backup | 1 hour | `MARK_BACKUP` |
+   | 🟡 Errors | 1 hour | `MARK_ERRORS` |
+
+   A failure is reported at once and does not wait for the grace time. It is long so that one message comes and not five when the machine is down.
+3. Write the addresses of the checks into `/etc/cardsgo/monitor` on the server. They are read at the next run. Keep them secret: whoever knows an address can mark a check.
+4. Try it: `systemctl stop cardsgo`, wait for the message in 2–3 minutes, then `systemctl start cardsgo`.
+5. The checks are made from the inside. Nginx, DNS and the certificate are covered only by an external check of `https://<domain>/games/ready`.
+
+| Check | Fails when | What to do |
+|-------|------------|------------|
+| Game | The game or its database does not answer for 2 minutes | `systemctl status cardsgo postgresql@16-main`, `journalctl -u cardsgo -n 100` |
+| Saving | A game was not saved in the last 10 minutes, or a turn ended more than 30 seconds ago and the server has not moved for the player | As for `SaveErrors` and `GamesStuck` [above](#alerts) |
+| Disk and memory | Less than 15% of the disk, or of the memory together with swap, is free | `df -h /`, `du -xh / --max-depth=3 \| sort -rh \| head`, `free -h` |
+| Backup | No backup for 26 hours | `systemctl start cardsgo-backup`, `journalctl -u cardsgo-backup` |
+| Errors | In the last 30 minutes the game crashed, had a `Panic recovered` in the log or could not send a letter | `journalctl -u cardsgo -o cat \| grep -E "WARN\|ERROR"` |
+
+The reason is in the text of the failed mark at the service and in `journalctl -u cardsgo-monitor`. During an update nothing is marked.
