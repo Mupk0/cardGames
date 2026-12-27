@@ -10,7 +10,7 @@ import { batch, state } from "../../state";
 import { log } from "../../utils";
 import { hideBeatenCards } from "./beatenCards";
 import { attackContext, attackProblem, canBeat, getPlayerTurnFlags, listUndefendedAttackCards } from "./rules";
-import { setDurak } from "./setDurak";
+import { showMove } from "./sentMoves";
 
 export function playCard(card: CardCode, attackCard: CardCode | null = null) {
     // Prevent double-submission
@@ -49,10 +49,7 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             log(t("journal.attackSelected", { card }));
             batch(() => {
                 hideBeatenCards();
-                if (canThrowIn) return; // it goes straight to the table when the server confirms it
-                // Shown before the server confirms it
-                const selected = state.gameState.durak.pendingAttacks;
-                if (!selected.includes(card)) setDurak({ pendingAttacks: [...selected, card] });
+                showMove({ type: "attack", card });
             });
         } else if (isMyDefendTurn) {
             // Defender: need to specify which attack card to beat
@@ -84,6 +81,7 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
                 attack_card: targetAttackCard
             });
             log(t("journal.defended", { attackCard: targetAttackCard, card }));
+            showMove({ type: "defend", card, attackCard: targetAttackCard });
         }
     });
 }
@@ -103,7 +101,7 @@ export function unselectCard(card: CardCode): void {
         return;
     }
     log(t("journal.attackUnselected", { card }));
-    setDurak({ pendingAttacks: state.gameState.durak.pendingAttacks.filter((c) => c !== card) });
+    showMove({ type: "unselect", card });
     focusHand(card);
 }
 
@@ -140,15 +138,8 @@ export function endTurn() {
             buttonStateManager.reset('endTurnBtn');
         }, 1000);
 
-        // Shown on the table before the server confirms it
-        const { pendingAttacks, tableCards } = state.gameState.durak;
-        if (pendingAttacks.length > 0) {
-            setDurak({
-                tableCards: { ...tableCards, ...Object.fromEntries(pendingAttacks.map((card) => [card, ""])) },
-                pendingAttacks: [],
-                phase: "defend",
-            });
-        }
+        const { pendingAttacks } = state.gameState.durak;
+        if (pendingAttacks.length > 0) showMove({ type: "endTurn", cards: pendingAttacks });
     });
 }
 

@@ -1,5 +1,12 @@
 import type { CardCode, LastDefendedPair, TableCards } from "../../../gameTypes";
 
+/** A move of the player that has been sent to the server. */
+export type SentMove =
+  | { type: "attack"; card: CardCode }
+  | { type: "unselect"; card: CardCode }
+  | { type: "defend"; card: CardCode; attackCard: CardCode }
+  | { type: "endTurn"; cards: CardCode[] };
+
 /** What only Durak has. The rest of the game is in GameStateShape. */
 export interface DurakState {
   round: number;
@@ -17,6 +24,8 @@ export interface DurakState {
   showBeatenCards: boolean;
   beatenCardsSnapshot: TableCards | null;
   lastDefendedPair: LastDefendedPair | null;
+  /** Shown already, but not confirmed by the server, see ./sentMoves */
+  sentMoves: SentMove[];
 }
 
 export function emptyDurakState(): DurakState {
@@ -35,5 +44,6 @@ export function emptyDurakState(): DurakState {
     showBeatenCards: false,
     beatenCardsSnapshot: null,
     lastDefendedPair: null,
+    sentMoves: [],
   };
 }

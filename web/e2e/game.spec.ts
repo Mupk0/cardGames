@@ -681,7 +681,9 @@ test("a trump card that beats several cards asks which one", async ({ browser })
     ws.onMessage((raw) => {
       const message = JSON.parse(String(raw));
       sent.push(message);
-      if (message.type !== "get_active_game") return;
+      // Every move is refused: the card returns to the hand with the state that the client asks for
+      if (message.type === "play_card") ws.send(JSON.stringify({ type: "error", code: "server_error", message: "Refused" }));
+      if (!["get_active_game", "get_game_state"].includes(message.type)) return;
       ws.send(
         JSON.stringify({
           type: "game_state", game_id: "g1", finished: false, hand: ["2S", "9H"], round: 0, deck_size: 0,
@@ -714,10 +716,12 @@ test("a trump card that beats several cards asks which one", async ({ browser })
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect.poll(played).toEqual(["2S>7C"]);
+  await expect(trump).toBeVisible();
 
   await trump.click();
   await targets.first().click();
   await expect.poll(played).toEqual(["2S>7C", "2S>7H"]);
+  await expect(trump).toBeVisible();
 
   // Only one card can be beaten: no question
   await page.locator('#hand [data-card="9H"]').click();
@@ -823,6 +827,9 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   await page.mouse.move(to.x + to.width / 2, to.y + 10, { steps: 5 });
   await page.mouse.up();
   await expect.poll(() => sent).toEqual(["play_card 7D", "play_card 8D"]);
+  // It is on the table before the server answers, and does not appear in the hand again
+  await expect(page.locator('#tableCards [data-card="8D"]')).toHaveCount(1);
+  await expect(page.locator('#hand [data-card="8D"]')).toHaveCount(0);
   await page.mouse.move(to.x, to.y + 40, { steps: 3 });
   await expect(page.locator(".drag-custom-image")).toHaveCount(0);
 
@@ -981,7 +988,8 @@ test("cards can be dragged with a finger on a phone on its side", async ({ brows
   await page.waitForTimeout(600); // a late "click" would play another card or take this one back
   expect(sent).toEqual(["8C"]);
 
-  // Attack
+  // Attack, after the card has been selected and taken back
+  send(true, ["7D", "8C", "QH"], {}, { pending_attacks: ["8C"], pending_attacks_count: 1 });
   send(true, ["7D", "8C", "QH"], {});
   const queen = await card("QH");
   const board = await middle("#tableCards .board");

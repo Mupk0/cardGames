@@ -8,10 +8,12 @@ import type { GameStateShape } from "../state";
  * in its directory.
  */
 export interface GameModule extends DropRules {
-  /** The part of the state that belongs to this game, after a message. `before` must not be changed. */
+  /** The part of the state that belongs to this game, and the hand, after a message. `before` must not be changed. */
   applyState(before: GameStateShape, data: ServerGameStatePayload): Partial<GameStateShape>;
   /** Called after every change of the game that the module has not made itself. */
   stateChanged(): void;
+  /** Called after an error of the server: a move that is shown already may have been refused. */
+  moveRefused(): void;
   /** Shows the table, the hands and what the player can do. The names, the time and the result are shown already. */
   render(): void;
   /** What the opponent has just done, in words. The player's own moves are not news. */
