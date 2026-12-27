@@ -89,7 +89,7 @@ Leave caching to the server: browsers keep `/assets/` for a year and ask for the
 
 ## Without Docker
 
-For a small server: Ubuntu 24.04 on amd64 with nginx, a certificate and about 1.5 GB of free disk. GitHub builds the game, and the server only runs it. The game takes about 40 MB of memory and PostgreSQL is set up for a machine with 512 MB. The monitoring from `compose.monitoring.yaml` does not work here: watch `https://<domain>/games/ready` from outside, see step 3 of [MONITORING.md](MONITORING.md#turning-it-on).
+For a small server: Ubuntu 24.04 on amd64 with nginx, a certificate and about 1.5 GB of free disk. GitHub builds the game, and the server only runs it. The game takes about 40 MB of memory and PostgreSQL is set up for a machine with 512 MB. The monitoring from `compose.monitoring.yaml` does not work here, there are [other alerts](MONITORING.md#without-docker).
 
 ### First start without Docker
 
@@ -121,6 +121,7 @@ For a small server: Ubuntu 24.04 on amd64 with nginx, a certificate and about 1.
    | Variable | `DEPLOY_PORT` | The port of SSH if it is not 22 |
 
 6. Run **Actions → Deploy → Run workflow** on `master`, then open `https://<domain>/games/`.
+7. Turn on the alerts: [MONITORING.md](MONITORING.md#without-docker).
 
 ### Updates without Docker
 

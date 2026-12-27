@@ -1,0 +1,12 @@
+[Unit]
+Description=State of Durak online
+
+[Service]
+Type=oneshot
+User=cardsgo
+StateDirectory=cardsgo-monitor
+ExecStart=/usr/local/sbin/cardsgo-monitor
+TimeoutStartSec=55
+# Problems stay in the log, and the start and the end of every run do not
+SyslogLevel=warning
+LogLevelMax=notice

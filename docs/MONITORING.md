@@ -1,9 +1,11 @@
 # Monitoring and alerts
 
-Prometheus, Alertmanager and node_exporter run next to the game and send alerts to Telegram. They are described in `compose.monitoring.yaml`, and their settings are in `deploy/monitoring`. Two things are watched from outside, because a machine that is down cannot tell about itself:
+With Docker, Prometheus, Alertmanager and node_exporter run next to the game and send alerts to Telegram. They are described in `compose.monitoring.yaml`, and their settings are in `deploy/monitoring`. Two things are watched from outside, because a machine that is down cannot tell about itself:
 
 - the address of the game, which also covers nginx, DNS and the certificate;
 - the heartbeat of the monitoring itself.
+
+A server without Docker is too small for this and has [its own checks](#without-docker).
 
 ## Turning it on
 
@@ -84,3 +86,30 @@ docker compose exec alertmanager amtool --alertmanager.url=http://127.0.0.1:9093
 `make alerts-check` checks the settings and runs the tests of the rules, `deploy/monitoring/prometheus/alerts_test.yml`. It needs Docker with Compose; CI runs it too. On a server `deploy.sh` applies the changes.
 
 A rule about a metric that does not exist never fires and gives no error, so add the metric to `check-metrics.sh`. A counter with labels must report zero from the start, otherwise its first error is not an increase.
+
+## Without Docker
+
+`cardsgo-monitor` looks at the game every minute and writes its state to a file, which nginx shows at `https://<domain>/games/status`. The page is public and has no data of players. The script [alerts.gs](../deploy/vps/alerts.gs) works at Google Apps Script, reads the page every 5 minutes and sends messages to Telegram, so the server needs no access to Telegram. It also notices what the server cannot tell about itself: the machine, nginx, DNS or the certificate does not work.
+
+1. On the server, run `install.sh` again from a fresh copy of `deploy`, then `systemctl restart cardsgo` and `nginx -t && systemctl reload nginx`. `https://<domain>/games/status` must show `"problems":[]`, or the problems that there are.
+2. Create a bot with [@BotFather](https://t.me/BotFather) and send it any message. `setup` takes the chat of the last message, so do this right before step 5.
+3. At [script.google.com](https://script.google.com) create a project and replace its code with `alerts.gs`. In **Project Settings** set your time zone.
+4. There, in **Script properties**, add `STATUS_URL` (`https://<domain>/games/status`) and `BOT_TOKEN`. Keep the token only there.
+5. In the editor choose the function `setup` and press **Run**. Google asks for access to other sites and to the schedule of the script. The bot must write that the alerts are on.
+6. Try it: `systemctl stop cardsgo`, wait for the message for up to 10 minutes, then `systemctl start cardsgo`.
+
+A critical problem is repeated every hour, a warning every 12 hours, and there is a message when it is over. Every day after 10:00 comes "Everything is fine", if it is so. **If neither it nor a problem has come, the alerts themselves do not work:** look at **Executions** in the project.
+
+| Message | When | What to do |
+|---------|------|------------|
+| 🔴 The site does not answer | Three attempts in a minute have failed | Open the site, then the panel of the hosting; `systemctl status nginx` |
+| 🔴 The server has stopped checking itself | The state is older than 5 minutes; also during a very long update | `systemctl status cardsgo-monitor.timer`, `journalctl -u cardsgo-monitor` |
+| 🔴 The game or its database does not answer | Two checks in a row | `systemctl status cardsgo postgresql@16-main`, `journalctl -u cardsgo -n 100` |
+| 🔴 A game could not be saved | In the last 10 minutes | As for `SaveErrors` [above](#alerts) |
+| 🔴 The server did not move for a player | Two checks in a row | As for `GamesStuck` [above](#alerts) |
+| 🔴 🟡 Disk | Less than 10% or 20% is free | `df -h /`, `du -xh / --max-depth=3 \| sort -rh \| head` |
+| 🟡 Memory | Less than 15% together with swap is free | `free -h`, `systemctl status cardsgo` |
+| 🟡 No backup | For 26 hours | `systemctl start cardsgo-backup`, `journalctl -u cardsgo-backup` |
+| 🟡 A crash, a bug, a letter was not sent | In the last 30 minutes | `journalctl -u cardsgo -o cat \| grep -E "WARN\|ERROR"` |
+
+During an update the state is not changed.

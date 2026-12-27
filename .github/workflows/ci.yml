@@ -252,10 +252,49 @@ jobs:
           sudo systemctl start cardsgo
           test "$(count)" = 1
           curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "$SITE/ready"
+      - name: Alerts
+        run: |
+          node --test deploy/vps/alerts.test.mjs
+          sudo systemctl stop cardsgo-monitor.timer
+          # reset-failed: systemd limits how often a unit starts. The disk of the machine of CI may really be almost full.
+          look() {
+            sudo systemctl reset-failed cardsgo-monitor
+            sudo systemctl start cardsgo-monitor
+            echo "--- $1"
+            curl -fsSk "$SITE/status" | tee status
+            jq -r '.problems[].id | select(startswith("disk") | not)' status > ids
+          }
+          look "everything is fine"
+          test ! -s ids
+          test $(($(date +%s) - $(jq .time status))) -lt 30
+          sudo systemctl kill -s KILL cardsgo
+          sleep 1
+          curl -fsSk -o /dev/null --retry 15 --retry-delay 1 --retry-all-errors "$SITE/ready"
+          look "a crash"
+          test "$(cat ids)" = crash
+          sudo mv /var/backups/cardsgo /var/backups/moved
+          look "no backups"
+          grep -x backup ids
+          sudo mv /var/backups/moved /var/backups/cardsgo
+          sudo systemctl stop cardsgo
+          look "the first minute without the game"
+          if grep -x game ids; then exit 1; fi
+          look "the second minute"
+          grep -x game ids
+          before=$(cat status)
+          sudo flock /run/lock/cardsgo-update.lock sleep 5 &
+          sleep 1
+          look "during an update"
+          test "$(cat status)" = "$before"
+          wait
+          sudo systemctl start cardsgo
+          curl -fsSk -o /dev/null --retry 15 --retry-delay 1 --retry-all-errors "$SITE/ready"
+          look "the game is back"
+          if grep -x game ids; then exit 1; fi
       - name: Memory
         run: systemctl show cardsgo postgresql@16-main -p Id -p MemoryCurrent -p MemoryPeak
       - if: failure()
-        run: sudo journalctl -u cardsgo -u ssh -u postgresql@16-main -n 200 --no-pager
+        run: sudo journalctl -u cardsgo -u cardsgo-monitor -u ssh -u postgresql@16-main -n 200 --no-pager
 
   web:
     runs-on: ubuntu-latest
