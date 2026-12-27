@@ -31,7 +31,8 @@ func equal(a, b *State) bool {
 	return a.AttackerID == b.AttackerID && a.DefenderID == b.DefenderID && a.Phase == b.Phase && a.Round == b.Round &&
 		slices.EqualFunc(a.Players, b.Players, func(x, y Player) bool { return x.ID == y.ID && slices.Equal(x.Hand, y.Hand) }) &&
 		slices.Equal(a.Deck, b.Deck) && slices.Equal(a.Pending, b.Pending) && maps.Equal(a.Table, b.Table) &&
-		slices.Equal(a.Discarded, b.Discarded) && a.LastAttack == b.LastAttack && a.LastDefence == b.LastDefence
+		slices.Equal(a.Discarded, b.Discarded) && a.LastAttack == b.LastAttack && a.LastDefence == b.LastDefence &&
+		maps.Equal(a.Defence, b.Defence) && maps.Equal(a.LastTable, b.LastTable)
 }
 
 func wantHands(t *testing.T, s *State, a, b string) {
@@ -61,6 +62,9 @@ func TestIllegalMoves(t *testing.T) {
 	play := func(id, card, attackCard string) func(*State) error {
 		return func(s *State) error { _, err := s.PlayCard(id, card, attackCard); return err }
 	}
+	choose := func(id, card, attackCard string) func(*State) error {
+		return func(s *State) error { return s.SelectDefence(id, card, attackCard) }
+	}
 	unselect := func(id, card string) func(*State) error {
 		return func(s *State) error { return s.UnselectCard(id, card) }
 	}
@@ -87,6 +91,15 @@ func TestIllegalMoves(t *testing.T) {
 		{defend, play("b", "7S", "6C"), "already defended"},
 		{defend, play("b", "8D", "6S"), "Card 8D cannot beat 6S"},
 		{pickup, play("b", "7S", "6S"), "must pick up"},
+		{defend, choose("a", "9D", "6S"), "Not your turn to defend"},
+		{defend, choose("b", "7S", ""), "must specify"},
+		{defend, choose("b", "7S", "6C"), "already defended"},
+		{defend, choose("b", "8D", "6S"), "Card 8D cannot beat 6S"},
+		{defend, choose("b", "8S", "6S"), "You don't have card 8S"},
+		{defend, unselect("b", "7S"), "not selected"},
+		{defend, end("b"), "Beat all the cards first"},
+		{pickup, choose("b", "7S", "6S"), "must pick up"},
+		{selected, choose("b", "7S", "6S"), "during defend phase"},
 		{finished, play("b", "7S", ""), "Invalid game phase"},
 		{selected, end("b"), "Not your turn to end"},
 		{defend, end("a"), "during attack phase"},
@@ -190,6 +203,80 @@ func TestDefence(t *testing.T) {
 		t.Errorf("discarded=%v last=%s/%s", s.Discarded, s.LastAttack, s.LastDefence)
 	}
 	wantHands(t, s, "9D 3C 4C 5C 6D 7D", "8D 8C 2H") // the trump card is dealt last
+}
+
+func TestSelectedDefence(t *testing.T) {
+	start := func() *State {
+		return position(PhaseDefend, "6D 9D", "7S 2H 8D", map[string]string{"6S": "", "AC": ""})
+	}
+	choose := func(s *State, card, attackCard string) {
+		t.Helper()
+		if err := s.SelectDefence("b", card, attackCard); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The defender changes their mind, and the table does not show it
+	s := start()
+	choose(s, "2H", "6S")
+	choose(s, "2H", "AC") // moved
+	choose(s, "7S", "6S")
+	if err := s.UnselectCard("b", "7S"); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(s.Defence, map[string]string{"AC": "2H"}) || s.Table["AC"] != "" || s.Phase != PhaseDefend {
+		t.Errorf("chosen %v: %+v", s.Defence, s)
+	}
+	wantHands(t, s, "6D 9D", "7S 2H 8D")
+	if err := s.EndTurn("b"); err == nil {
+		t.Error("the turn has ended although a card is not beaten")
+	}
+
+	// A card thrown in meanwhile has to be beaten too
+	choose(s, "7S", "6S")
+	if _, err := s.PlayCard("a", "6D", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EndTurn("b"); apperr.From(err).Code != apperr.NotAllBeaten || len(s.Defence) != 2 {
+		t.Errorf("err = %v, chosen %v", err, s.Defence)
+	}
+	choose(s, "8D", "6D")
+	if err := s.EndTurn("b"); err != nil {
+		t.Fatal(err)
+	}
+	// The hand is empty, so the round is over at once
+	want := map[string]string{"6S": "7S", "AC": "2H", "6D": "8D"}
+	if s.AttackerID != "b" || len(s.Table) != 0 || len(s.Defence) != 0 || !maps.Equal(s.LastTable, want) || len(s.Discarded) != 6 {
+		t.Errorf("after the defence: %+v", s)
+	}
+
+	// Another card for the same attack takes the place of the first one; the attacker may throw in after the turn
+	s = position(PhaseDefend, "9D", "7S 8S KD", map[string]string{"6S": ""})
+	choose(s, "8S", "6S")
+	choose(s, "7S", "6S")
+	if err := s.EndTurn("b"); err != nil || s.Phase != PhaseAttack || s.Table["6S"] != "7S" || len(s.LastTable) != 0 {
+		t.Errorf("err=%v %+v", err, s)
+	}
+	wantHands(t, s, "9D", "8S KD")
+
+	// The cards picked up do not include the chosen ones twice
+	s = start()
+	choose(s, "2H", "AC")
+	if err := s.Pickup("b"); err != nil || len(s.Defence) != 0 {
+		t.Errorf("err=%v %+v", err, s)
+	}
+	wantHands(t, s, "6D 9D", "7S 2H 8D 6S AC")
+}
+
+func TestDefendOnTimeout(t *testing.T) {
+	for _, chosen := range []map[string]string{nil, {"6S": "7S"}, {"6S": "7S", "AC": "2H"}} {
+		s := position(PhaseDefend, "9D", "7S 2H 8D", map[string]string{"6S": "", "AC": ""})
+		s.Defence = chosen
+		played, err := s.DefendOnTimeout()
+		if err != nil || (len(played) == 2) != (len(chosen) == 2) || (len(s.Table) == 2) != (len(chosen) == 2) {
+			t.Errorf("chosen %v: played %v, err=%v, %+v", chosen, played, err, s)
+		}
+	}
 }
 
 func TestThrowingIn(t *testing.T) {
@@ -434,6 +521,12 @@ func randomMove(t *testing.T, rnd *rand.Rand, s *State) {
 		if rnd.IntN(10) > 0 { // sometimes the defender gives in
 			for attackCard := range s.Table {
 				for _, card := range hand {
+					if rnd.IntN(2) == 0 {
+						if s.SelectDefence(id, card, attackCard) == nil && s.EndTurn(id) == nil {
+							return
+						}
+						continue
+					}
 					if _, e := s.PlayCard(id, card, attackCard); e == nil {
 						return
 					}

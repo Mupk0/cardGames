@@ -36,10 +36,15 @@ type State struct {
 	Pending    []string          `json:"pending_attacks,omitempty"` // selected by the attacker; they stay in hand until EndTurn
 	Table      map[string]string `json:"table_cards,omitempty"`     // attack card -> card that beats it, "" if not beaten yet
 	Discarded  []string          `json:"discarded_cards,omitempty"`
+	// Defence is what the defender is going to beat with: attack card -> their card. The cards stay in hand until
+	// EndTurn, and nobody else may know about them.
+	Defence map[string]string `json:"pending_defence,omitempty"`
 
 	// The pair of cards that beat the last of the attack, shown to the players
 	LastAttack  string `json:"last_attack,omitempty"`
 	LastDefence string `json:"last_defence,omitempty"`
+	// LastTable has all the pairs if a defence has ended the round at once: nobody has seen them on the table
+	LastTable map[string]string `json:"last_table,omitempty"`
 }
 
 // hand returns the player's cards, or nil if there is no such player.
@@ -149,8 +154,14 @@ func (s *State) checkAttackCard(card string) error {
 	return nil
 }
 
-// UnselectCard takes a selected card back from the attack.
+// UnselectCard takes a selected card back from the attack or from the defence.
 func (s *State) UnselectCard(playerID, card string) error {
+	if playerID == s.DefenderID && s.Phase == PhaseDefend {
+		if !s.dropFromDefence(card) {
+			return apperr.New(apperr.CardNotSelected, "Card is not selected")
+		}
+		return nil
+	}
 	if s.Phase != PhaseAttack {
 		return apperr.New(apperr.WrongPhase, "You can only take a card back during attack phase")
 	}
@@ -164,25 +175,99 @@ func (s *State) UnselectCard(playerID, card string) error {
 	return nil
 }
 
-func (s *State) beat(playerID, card, attackCard string) (turnOver bool, err error) {
+// dropFromDefence reports whether the card was selected for the defence.
+func (s *State) dropFromDefence(card string) bool {
+	before := len(s.Defence)
+	s.Defence = maps.Clone(s.Defence)
+	maps.DeleteFunc(s.Defence, func(_, defence string) bool { return defence == card })
+	return len(s.Defence) < before
+}
+
+// SelectDefence chooses a card to beat attackCard with. Until EndTurn the defender may change their mind: the
+// card leaves the place that it had before, and takes the place of the one chosen for attackCard.
+func (s *State) SelectDefence(playerID, card, attackCard string) error {
+	switch s.Phase {
+	case PhaseDefend:
+	case PhasePickup:
+		return apperr.New(apperr.MustPickUp, "Defender must pick up cards first")
+	default:
+		return apperr.New(apperr.WrongPhase, "You can only defend during defend phase")
+	}
+	if err := s.checkDefence(playerID, card, attackCard); err != nil {
+		return err
+	}
+	if !slices.Contains(*s.hand(playerID), card) {
+		return apperr.With(apperr.CardNotInHand, apperr.Params{"card": card}, fmt.Sprintf("You don't have card %s", card))
+	}
+	s.dropFromDefence(card)
+	if s.Defence == nil {
+		s.Defence = make(map[string]string)
+	}
+	s.Defence[attackCard] = card
+	return nil
+}
+
+// defenceReady reports whether a card is chosen for everything that is not beaten yet.
+func (s *State) defenceReady() bool {
+	for attackCard, defence := range s.Table {
+		if defence == "" && s.Defence[attackCard] == "" {
+			return false
+		}
+	}
+	return len(s.Defence) > 0
+}
+
+// endDefence beats the attack with the chosen cards.
+func (s *State) endDefence() error {
+	if !s.defenceReady() {
+		// The attacker may have thrown a card in at the last moment
+		return apperr.New(apperr.NotAllBeaten, "Beat all the cards first, or pick them up")
+	}
+	table := maps.Clone(s.Table)
+	chosen := s.Defence
+	for _, attackCard := range slices.Sorted(maps.Keys(chosen)) {
+		table[attackCard] = chosen[attackCard]
+		turnOver, err := s.beat(s.DefenderID, chosen[attackCard], attackCard)
+		if err != nil {
+			return err
+		}
+		if turnOver {
+			s.LastTable = table
+		}
+	}
+	return nil
+}
+
+// checkDefence reports why the player cannot beat attackCard with the card.
+func (s *State) checkDefence(playerID, card, attackCard string) error {
 	if playerID != s.DefenderID {
-		return false, apperr.New(apperr.NotYourDefence, "Not your turn to defend")
+		return apperr.New(apperr.NotYourDefence, "Not your turn to defend")
 	}
 	if attackCard == "" {
-		return false, apperr.New(apperr.AttackCardRequired, "You must specify which attack card to beat")
+		return apperr.New(apperr.AttackCardRequired, "You must specify which attack card to beat")
 	}
 	defence, onTable := s.Table[attackCard]
 	if !onTable {
-		return false, apperr.New(apperr.AttackCardInvalid, "Invalid attack card")
+		return apperr.New(apperr.AttackCardInvalid, "Invalid attack card")
 	}
 	if defence != "" {
-		return false, apperr.New(apperr.CardAlreadyBeaten, "This attack card is already defended")
+		return apperr.New(apperr.CardAlreadyBeaten, "This attack card is already defended")
 	}
 	if !CanBeat(attackCard, card, cards.Suit(s.TrumpCard)) {
-		return false, apperr.With(apperr.CardCannotBeat, apperr.Params{"card": card, "attack_card": attackCard},
+		return apperr.With(apperr.CardCannotBeat, apperr.Params{"card": card, "attack_card": attackCard},
 			fmt.Sprintf("Card %s cannot beat %s", card, attackCard))
 	}
+	return nil
+}
 
+// beat puts the card on the table at once.
+func (s *State) beat(playerID, card, attackCard string) (turnOver bool, err error) {
+	if err := s.checkDefence(playerID, card, attackCard); err != nil {
+		return false, err
+	}
+
+	s.dropFromDefence(card)
+	delete(s.Defence, attackCard)
 	hand := s.hand(playerID)
 	*hand = removeCard(*hand, card)
 	s.Table[attackCard] = card
@@ -214,8 +299,12 @@ func (s *State) finishRound() {
 }
 
 // EndTurn puts the selected cards on the table. The defender then has to beat them, or to pick them up
-// if none can be beaten. If nothing is selected after a defence, the round is over.
+// if none can be beaten. If nothing is selected after a defence, the round is over. For the defender it beats the
+// attack with the cards from SelectDefence.
 func (s *State) EndTurn(playerID string) error {
+	if playerID == s.DefenderID && s.Phase == PhaseDefend {
+		return s.endDefence()
+	}
 	if playerID != s.AttackerID {
 		return apperr.New(apperr.NotYourAttack, "Not your turn to end")
 	}
@@ -304,6 +393,16 @@ func (s *State) AttackOnTimeout() error {
 	return s.EndTurn(s.AttackerID)
 }
 
+// DefendOnTimeout moves for a defender who has run out of time: beats the attack if they have chosen cards for all
+// of it, or else picks it up. It returns the cards that were played.
+func (s *State) DefendOnTimeout() (played []string, err error) {
+	if s.Phase == PhaseDefend && s.defenceReady() {
+		played = slices.Sorted(maps.Values(s.Defence))
+		return played, s.endDefence()
+	}
+	return nil, s.Pickup(s.DefenderID)
+}
+
 // lowestCard returns the card of the lowest rank; trumps are higher than all other cards.
 func lowestCard(hand []string, trumpSuit string) string {
 	return slices.MinFunc(hand, func(a, b string) int {
@@ -353,7 +452,7 @@ func (s *State) takeTable() []string {
 func (s *State) startRound(lastAttacker string) {
 	s.Phase = PhaseAttack
 	s.Round++
-	s.Pending = nil
+	s.Pending, s.Defence, s.LastTable = nil, nil, nil
 	s.deal(lastAttacker)
 }
 

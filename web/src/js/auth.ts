@@ -134,6 +134,20 @@ export function chooseAuthForm(form: AuthForm): void {
     clearValidationErrors();
 }
 
+/** The answer of the server, or null if the recovery does not work now: no connection, or an error of the server. */
+async function askForResetLink(email: string) {
+    try {
+        const response = await fetch(apiUrl("/api/forgot-password"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, locale: getLocale() })
+        });
+        return response.status < 500 ? await response.json() : null;
+    } catch {
+        return null;
+    }
+}
+
 /** Asks for a letter with a link for a new password. */
 export async function requestPasswordReset() {
     return preventDoubleSubmission('forgot', async () => {
@@ -144,16 +158,13 @@ export async function requestPasswordReset() {
         if (!validation.isValid) return;
 
         return withLoading('forgotBtn', async () => {
-            const response = await fetch(apiUrl("/api/forgot-password"), {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email, locale: getLocale() })
-            });
-            const data = await response.json();
-            if (data.status === "ok") {
+            const data = await askForResetLink(email);
+            if (data?.status === "ok") {
                 setVisible("forgotSent", true); // the server does not tell whether there is such an account
-            } else {
+            } else if (data?.code) {
                 showError(t("auth.forgotFailed", { message: serverErrorText(data) }));
+            } else {
+                showError(t("auth.forgotUnavailable"));
             }
         }, t("auth.loadingForgot"));
     });

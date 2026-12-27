@@ -74,13 +74,25 @@ const savedDurak = `{"players":[{"id":"ann","hand":["6S","9D"]},{"id":"bob","han
 	`"phase":"attack","round":3,"trump_card":"2H","deck":["AS","2H"],"pending_attacks":["6S"],"table_cards":{"6C":"8C"},` +
 	`"discarded_cards":["JC"],"last_attack":"6C","last_defence":"8C"}`
 
+// The same with cards chosen for the defence and the table of a round that ended at once.
+var savedDefence = strings.NewReplacer(`"attack","round"`, `"defend","round"`, `"pending_attacks":["6S"],`, ``, `{"6C":"8C"}`, `{"6C":""}`,
+	`"discarded_cards":["JC"],`, `"discarded_cards":["JC"],"pending_defence":{"6C":"KC"},`,
+	`"last_defence":"8C"`, `"last_defence":"8C","last_table":{"9S":"10S"}`).Replace(savedDurak)
+
 func TestSavedDurakFormat(t *testing.T) {
-	data, err := json.Marshal(decode(t, savedDurak))
-	if err != nil {
-		t.Fatal(err)
+	for _, saved := range []string{savedDurak, savedDefence} {
+		data, err := json.Marshal(decode(t, saved))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != saved {
+			t.Errorf("saved as %s\nwant     %s", data, saved)
+		}
 	}
-	if string(data) != savedDurak {
-		t.Errorf("saved as %s\nwant     %s", data, savedDurak)
+	for _, change := range [][2]string{{`"6C":"KC"`, `"6C":"K"`}, {`"9S":"10S"`, `"S":"10S"`}} {
+		if _, err := All().Decode(Durak, []byte(strings.Replace(savedDefence, change[0], change[1], 1))); err == nil {
+			t.Errorf("%s is accepted", change[1])
+		}
 	}
 }
 
@@ -135,6 +147,37 @@ func TestDurakHidesSecrets(t *testing.T) {
 	}
 	if table.Players[0].HandSize != 0 {
 		t.Error("the table of the caller was changed")
+	}
+}
+
+// Nobody but the defender learns which cards are chosen for the defence, nor that there are any.
+func TestDurakHidesDefence(t *testing.T) {
+	p := decode(t, savedDefence)
+	table := Table{Players: []message.Player{{ID: ann}, {ID: bob}}}
+	if view := viewOf(p, bob, table); view.PendingDefence["6C"] != "KC" || view.TableCards["6C"] != "" || view.LastTable != nil {
+		t.Errorf("the defender sees %+v", view)
+	}
+	for _, viewer := range []string{ann, ""} {
+		if view := viewOf(p, viewer, table); len(view.PendingDefence) != 0 || view.TableCards["6C"] != "" || view.Players[1].HandSize != 2 {
+			t.Errorf("viewer %q sees %+v", viewer, view)
+		}
+	}
+	for _, tt := range []struct {
+		command message.Message
+		want    Effect
+	}{
+		{message.Message{"type": message.TypeUnselectCard, "card": "KC"}, Effect{Private: true}},
+		{message.Message{"type": message.TypeSelectDefence, "card": "KC", "attack_card": "6C"}, Effect{Private: true}},
+		{message.Message{"type": message.TypeEndTurn}, Effect{Played: true, RestartTurn: true}},
+	} {
+		if got, err := p.Move(bob, tt.command); err != nil || got != tt.want {
+			t.Errorf("%v: %+v, %v, want %+v", tt.command, got, err, tt.want)
+		}
+	}
+
+	p = decode(t, savedDefence)
+	if _, missed, err := p.Timeout(); err != nil || missed.Action != message.MissedActionDefend || !slices.Equal(missed.Cards, []string{"KC"}) {
+		t.Errorf("timeout: %+v, %v", missed, err)
 	}
 }
 

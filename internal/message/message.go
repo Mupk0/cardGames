@@ -182,6 +182,14 @@ func validatePlayCard(msg Message) error {
 	return nil
 }
 
+// validateSelectDefence validates a "select_defence" message.
+func validateSelectDefence(msg Message) error {
+	if _, ok := msg["attack_card"]; !ok {
+		return fmt.Errorf("set \"attack_card\" to the card you beat")
+	}
+	return validatePlayCard(msg)
+}
+
 // validateUnselectCard validates an "unselect_card" message.
 func validateUnselectCard(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
@@ -273,6 +281,8 @@ func Validate(msg Message) error {
 		return validateSetReady(msg)
 	case TypePlayCard:
 		return validatePlayCard(msg)
+	case TypeSelectDefence:
+		return validateSelectDefence(msg)
 	case TypeUnselectCard:
 		return validateUnselectCard(msg)
 	case TypeGetGameState:

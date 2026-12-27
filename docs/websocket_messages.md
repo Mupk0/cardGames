@@ -101,9 +101,10 @@ Players are paired by rating every 2 seconds and whenever the lobby changes. The
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `play_card` | `card`; `attack_card` is required in defence | **Attack:** select a card. **Defence:** beat `attack_card` with `card`. The attacker may also send it in the phase `defend` to throw a card in: it goes to the table at once |
-| `unselect_card` | `card` | Take a selected card back before `end_turn`. The time of the turn is not extended |
-| `end_turn` | — | Put the selected cards on the table. After a defence, with nothing selected, it means "Done": the defender attacks next |
+| `play_card` | `card`; `attack_card` is required in defence | **Attack:** select a card. **Defence:** beat `attack_card` with `card` at once. The attacker may also send it in the phase `defend` to throw a card in: it goes to the table at once |
+| `select_defence` | `card`, `attack_card` | Choose a card to beat `attack_card` with. Until `end_turn` the defender may choose again: a card has one place, and takes the place of the one chosen before it. Nobody else gets a message about it |
+| `unselect_card` | `card` | Take a card selected for the attack or the defence back before `end_turn`. The time of the turn is not extended |
+| `end_turn` | — | Put the selected cards on the table. After a defence, with nothing selected, it means "Done": the defender attacks next. For the defender: beat the attack with the chosen cards. All of it must be covered, otherwise the error is `not_all_beaten` |
 | `pickup` | — | The defender takes the cards |
 | `give_up` | — | Lose the game |
 
@@ -111,7 +112,7 @@ Players are paired by rating every 2 seconds and whenever the lobby changes. The
 
 **A card** is a rank (`2`–`10`, `J`, `Q`, `K`, `A`) and a suit (`S`, `H`, `D`, `C`): `AS`, `10H`. The game has no cards below `6`.
 
-A successful move sends `game_state` to both players. Otherwise the player gets an error:
+A successful move sends `game_state` to both players; choosing cards for the defence, only to the defender. Otherwise the player gets an error:
 
 ```json
 { "type": "error", "code": "card_cannot_beat", "message": "Card 7S cannot beat 8S", "params": { "card": "7S", "attack_card": "8S" } }
@@ -136,13 +137,13 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `lobby_update` | `online`, `searching` | How many players are connected, including those who play, and how many look for an opponent. Only for players in the lobby; changes within 150 ms are sent together |
 | `new_game` | `game_id` | A game has started; `game_state` follows |
 | `game_state` | [see below](#game_state) | The game as this player may see it |
-| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `end_round` — said "Done", `pickup` — took the cards. Follows the `game_state` with the result; not sent if the game has ended |
+| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards. Follows the `game_state` with the result; not sent if the game has ended |
 | `invite` | `code`, `host` | The player waits for a friend. `host` is `true` for the creator of the link |
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
 | `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
 | `rematch` | `status`, `seconds` | `offered` — the offer is sent; `received` — the opponent offers a rematch and waits for `seconds`; `closed` — the opponent has refused or cannot play; `expired` — the player has not answered in time |
 | `games` | `games`: `game_id`, `players` (`username`, `rating`), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
-| `watch_state` | as in `game_state` | Somebody else's game. `hand` and `pending_attacks` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
+| `watch_state` | as in `game_state` | Somebody else's game. `hand`, `pending_attacks` and `pending_defence` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
 | `active_game` | `data.game_id` | The unfinished game of the player, or an empty string |
 | `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating` | The profile |
 | `error` | `code`, `message`, `params` | As in [HTTP answers](API.md#response-format) |
@@ -162,7 +163,9 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `table_cards` | object | Attacking card → the card that has beaten it, or an empty string |
 | `pending_attacks` | string[] | The cards selected by the attacker. Always empty for the defender |
 | `pending_attacks_count` | number | Their number, for both players |
+| `pending_defence` | object | Attacking card → the card chosen to beat it. Always empty for everybody but the defender |
 | `last_defended_pair` | object? | `attack_card` and `defend_card` of the last successful defence |
+| `last_table` | object? | All the pairs, if `end_turn` of the defender has ended the round at once and nobody has seen them in `table_cards` |
 | `elapsed_time`, `turn_elapsed_time` | number | Seconds since the start of the game and of the turn |
 | `turn_timeout` | number | Seconds for a turn |
 | `missed_turns` | number | How many turns in a row the receiver has missed. The opponent's number is not sent |

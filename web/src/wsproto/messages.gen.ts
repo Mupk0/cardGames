@@ -6,6 +6,7 @@ export type CardCode = string;
 export const CLIENT_MESSAGE_TYPES = {
   SET_READY: "set_ready",
   PLAY_CARD: "play_card",
+  SELECT_DEFENCE: "select_defence",
   UNSELECT_CARD: "unselect_card",
   END_TURN: "end_turn",
   GET_GAME_STATE: "get_game_state",
@@ -65,6 +66,8 @@ export type FinishReason =
 export type MissedAction =
   /** the cards were played */
   | "attack"
+  /** the cards chosen for the defence were played */
+  | "defend"
   /** nothing was thrown in, the round is over */
   | "end_round"
   /** the cards on the table were picked up */
@@ -146,13 +149,20 @@ export interface PlayCardMessage {
   attack_card?: CardCode;
 }
 
+/** Choose a card to beat attack_card with. end_turn plays the chosen cards. */
+export interface SelectDefenceMessage {
+  type: "select_defence";
+  card: CardCode;
+  attack_card: CardCode;
+}
+
 /** Take a selected card back. */
 export interface UnselectCardMessage {
   type: "unselect_card";
   card: CardCode;
 }
 
-/** Put the selected cards on the table, or say "Done". */
+/** Put the selected cards on the table, beat the attack with the chosen ones, or say "Done". */
 export interface EndTurnMessage {
   type: "end_turn";
 }
@@ -295,6 +305,8 @@ export interface GameStateMessage {
   pending_attacks: CardCode[];
   /** the number of selected cards; sent to both players */
   pending_attacks_count: number;
+  /** attacking card -> the card chosen to beat it; sent to the defender only */
+  pending_defence: Record<string, CardCode>;
   players: Player[];
   finished: boolean;
   /** the id of the LOSER; empty during the game and for a draw */
@@ -312,6 +324,8 @@ export interface GameStateMessage {
   /** after so many the game is lost */
   max_missed_turns: number;
   last_defended_pair?: DefendedPair;
+  /** all the pairs, if a defence has just ended the round at once */
+  last_table?: Record<string, CardCode>;
 }
 
 /** What was done for the player. Follows the game_state with the result. */
@@ -357,6 +371,7 @@ export type WatchStateMessage = Omit<GameStateMessage, "type"> & { type: "watch_
 export type ClientMessage =
   | SetReadyMessage
   | PlayCardMessage
+  | SelectDefenceMessage
   | UnselectCardMessage
   | EndTurnMessage
   | GetGameStateMessage

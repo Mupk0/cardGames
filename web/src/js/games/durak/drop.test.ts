@@ -3,7 +3,7 @@ import en from "../../../locales/en.json";
 
 vi.stubGlobal("WebSocket", class {});
 
-const { dropProblem } = await import("./drop");
+const { dropProblem, staysOnTable } = await import("./drop");
 const { setDurak } = await import("./setDurak");
 const { setState } = await import("../../state");
 
@@ -30,6 +30,15 @@ describe("dropProblem", () => {
     expect(dropProblem("8D", "6S")).toBe(en["drag.cannotBeat"]);
     expect(dropProblem("6H", "9C")).toBe(en["drag.alreadyDefended"]);
     expect(dropProblem("7S", null)).toBe(en["drag.dropOnAttack"]);
+  });
+
+  it("lets a chosen card be moved to another attack", () => {
+    roles("other", "me", "me", "defend", { "6S": "", "7D": "" });
+    setDurak({ pendingDefence: { "6S": "6H" } });
+    expect(staysOnTable("6H", "6S")).toBe(true);
+    expect(staysOnTable("6H", "7D")).toBe(false);
+    expect(dropProblem("6H", "7D")).toBeNull();
+    expect(dropProblem("7S", "6S")).toBeNull(); // instead of it
   });
 
   it("refuses when it is not the player's turn or the game is over", () => {

@@ -9,7 +9,7 @@ import { isConnected, sendMessage } from "../../socket";
 import { batch, state } from "../../state";
 import { log } from "../../utils";
 import { hideBeatenCards } from "./beatenCards";
-import { attackContext, attackProblem, canBeat, getPlayerTurnFlags, listUndefendedAttackCards } from "./rules";
+import { attackContext, attackProblem, canBeat, getPlayerTurnFlags, listUncoveredAttackCards, listUndefendedAttackCards } from "./rules";
 import { showMove } from "./sentMoves";
 
 export function playCard(card: CardCode, attackCard: CardCode | null = null) {
@@ -56,12 +56,16 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             let targetAttackCard = attackCard;
             
             if (!targetAttackCard) {
-                const undefendedCards = listUndefendedAttackCards(state.gameState.durak.tableCards);
+                const { durak } = state.gameState;
+                const undefendedCards = listUndefendedAttackCards(durak.tableCards);
                 if (undefendedCards.length === 0) {
                     showWarning(t("game.play.noAttackToDefend"));
                     return;
                 }
-                const beatable = undefendedCards.filter(c => canBeat(c, card, state.gameState.durak.trumpSuit));
+                const beatenBy = (attackCards: CardCode[]) => attackCards.filter(c => canBeat(c, card, durak.trumpSuit));
+                // Instead of a card chosen before only if there is nothing else to beat
+                const uncovered = beatenBy(listUncoveredAttackCards(durak));
+                const beatable = uncovered.length > 0 ? uncovered : beatenBy(undefendedCards);
                 if (beatable.length === 0) {
                     showWarning(t("hand.cannotBeatAny"));
                     return;
@@ -75,8 +79,9 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
                 targetAttackCard = beatable[0];
             }
             
+            // The card can still be moved or taken back: it is played at the end of the turn
             sendMessage({
-                type: "play_card",
+                type: "select_defence",
                 card: card,
                 attack_card: targetAttackCard
             });
@@ -94,7 +99,7 @@ function chooseAttackCard(card: CardCode, attackCards: CardCode[]): void {
     chooseTarget(card, targets, (chosen) => playCard(card, chosen.dataset.attackCard));
 }
 
-/** Takes a card selected for the attack back into the hand. */
+/** Takes a card selected for the attack or the defence back into the hand. */
 export function unselectCard(card: CardCode): void {
     if (!sendMessage({ type: "unselect_card", card })) {
         showError(t("game.play.notConnected"));
@@ -113,8 +118,12 @@ export function endTurn() {
             return;
         }
 
-        const { isMyAttackTurn } = getPlayerTurnFlags(state.gameState, state.playerId);
+        const { isMyAttackTurn, isMyDefendTurn } = getPlayerTurnFlags(state.gameState, state.playerId);
 
+        if (isMyDefendTurn) {
+            endDefence();
+            return;
+        }
         if (!isMyAttackTurn) {
             showWarning(t("game.play.endTurnNotAttack"));
             return;
@@ -141,6 +150,19 @@ export function endTurn() {
         const { pendingAttacks } = state.gameState.durak;
         if (pendingAttacks.length > 0) showMove({ type: "endTurn", cards: pendingAttacks });
     });
+}
+
+/** Beats the attack with the chosen cards. */
+function endDefence(): void {
+    const { durak } = state.gameState;
+    const cards = Object.values(durak.pendingDefence);
+    if (cards.length === 0 || listUncoveredAttackCards(durak).length > 0) {
+        showWarning(t("serverError.not_all_beaten"));
+        return;
+    }
+    sendMessage({ type: "end_turn" });
+    log(t("journal.defenceEnded", { cards: cardCount(cards.length) }));
+    showMove({ type: "endDefence", cards });
 }
 
 export function pickUp() {

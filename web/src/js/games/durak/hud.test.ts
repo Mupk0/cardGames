@@ -6,7 +6,7 @@ type Slice = Parameters<typeof turnHint>[0];
 
 const slice: Slice = {
   currentPlayer: "me", playerId: "me", phase: "attack", finished: false, selectedCount: 0,
-  hasCommittedCards: false, hasCardToThrowIn: false, hasNothingToBeatWith: false,
+  hasCommittedCards: false, hasCardToThrowIn: false, hasNothingToBeatWith: false, defenceReady: false,
 };
 
 it("the hint says what to do", () => {
@@ -27,4 +27,5 @@ it("the hint says what to do", () => {
   expect(hint({ ...defending, hasCardToThrowIn: true })).toBe("game.hint.opponent.defendThrowIn");
   // After some cards are beaten the phase is still "defend"
   expect(hint({ ...defending, currentPlayer: "me", hasNothingToBeatWith: true })).toBe("game.hint.pickup");
+  expect(hint({ ...defending, currentPlayer: "me", defenceReady: true })).toBe("game.hint.defenceReady");
 });

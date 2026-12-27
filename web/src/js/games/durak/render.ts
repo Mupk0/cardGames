@@ -13,6 +13,7 @@ import {
   attackProblem,
   canBeatAnyAttackCard,
   getPlayerTurnFlags,
+  listUncoveredAttackCards,
   listUndefendedAttackCards,
   type PlayerTurnFlags,
 } from "./rules";
@@ -27,7 +28,7 @@ function shownPlayers({ players, durak }: GameStateShape): GamePlayer[] {
 
 function hudSlice(gs: GameStateShape, { isMyDefendTurn, canThrowIn }: PlayerTurnFlags): DurakHudSlice {
   const { round, deckSize, trumpSuit, phase, attackerId, defenderId, tableCards, pendingAttacks } = gs.durak;
-  const unbeaten = listUndefendedAttackCards(tableCards);
+  const uncovered = listUncoveredAttackCards(gs.durak);
   return {
     round, deckSize, trumpSuit, phase, attackerId, defenderId,
     currentPlayer: gs.currentPlayer,
@@ -39,7 +40,8 @@ function hudSlice(gs: GameStateShape, { isMyDefendTurn, canThrowIn }: PlayerTurn
     // The beaten cards are only shown: the moves and the buttons depend on the real table
     hasCommittedCards: Object.keys(tableCards).length > 0,
     hasCardToThrowIn: canThrowIn && gs.hand.some((card) => !attackProblem(card, attackContext(gs))),
-    hasNothingToBeatWith: isMyDefendTurn && unbeaten.length > 0 && !gs.hand.some((card) => canBeatAnyAttackCard(card, unbeaten, trumpSuit)),
+    hasNothingToBeatWith: isMyDefendTurn && uncovered.length > 0 && !gs.hand.some((card) => canBeatAnyAttackCard(card, uncovered, trumpSuit)),
+    defenceReady: isMyDefendTurn && uncovered.length === 0 && Object.keys(gs.durak.pendingDefence).length > 0,
   };
 }
 
@@ -52,6 +54,7 @@ function tableSlice(gs: GameStateShape, { isMyDefendTurn }: PlayerTurnFlags): Ga
   return {
     tableCardsToRender,
     pendingAttacks: durak.pendingAttacks,
+    pendingDefence: durak.pendingDefence,
     hiddenPendingCount,
     trumpCard: durak.trumpCard,
     trumpSuit: durak.trumpSuit,
@@ -69,6 +72,7 @@ function tableSlice(gs: GameStateShape, { isMyDefendTurn }: PlayerTurnFlags): Ga
 interface HandSlice extends PlayerTurnFlags {
   hand: CardCode[];
   pendingAttacks: CardCode[];
+  pendingDefence: Record<CardCode, CardCode>;
   tableCards: TableCards;
   trumpSuit: string | null;
   finished: boolean;
@@ -77,10 +81,10 @@ interface HandSlice extends PlayerTurnFlags {
 }
 
 function handSlice(gs: GameStateShape, flags: PlayerTurnFlags): HandSlice {
-  const { pendingAttacks, tableCards, trumpSuit } = gs.durak;
+  const { pendingAttacks, pendingDefence, tableCards, trumpSuit } = gs.durak;
   const player = gs.watching ? shownPlayers(gs)[0] : undefined;
   return {
-    ...flags, pendingAttacks, tableCards, trumpSuit,
+    ...flags, pendingAttacks, pendingDefence, tableCards, trumpSuit,
     hand: gs.hand,
     finished: gs.finished,
     defenderHandSize: attackContext(gs).defenderHandSize,
@@ -108,7 +112,7 @@ function showHand(slice: HandSlice): void {
   patchHand({
     watched: slice.watched,
     hand: slice.hand,
-    away: slice.pendingAttacks,
+    away: [...slice.pendingAttacks, ...Object.values(slice.pendingDefence)],
     trumpSuit: slice.trumpSuit,
     useOf: (card) => useOf(card, slice),
     onPlay: (card) => void playCard(card),

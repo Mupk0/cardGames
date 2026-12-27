@@ -396,7 +396,20 @@ test("a rematch starts when both want it, and the second win brings less", async
   await expect(loser.locator("#rematchBtn")).toHaveText("Accept the rematch");
   await loser.locator("#playAgainBtn").click();
   await expect(winner.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
-  await expect(winner.locator("#rematchBtn")).toBeDisabled();
+  // and may still change their mind: an offer reaches them during the search too
+  await expect(loser.locator("#searchBtn")).toHaveClass(/search-btn--cancel/);
+  await winner.locator("#rematchBtn").click();
+  await loser.locator("#acceptRematchBtn").click();
+  for (const page of [loser, winner]) await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+
+  // An offer taken back by leaving for the lobby does not prevent one from the other side
+  await giveUp(loser);
+  await loser.locator("#rematchBtn").click();
+  await expect(winner.locator("#rematchBtn")).toHaveText("Accept the rematch");
+  await loser.locator("#closeResultBtn").click();
+  await expect(winner.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
+  await winner.locator("#rematchBtn").click();
+  await expect(loser.locator("#rematchNotice")).toBeVisible();
 });
 
 test("an offer of a rematch is refused if nobody accepts it in time", async ({ browser }) => {
@@ -453,6 +466,14 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     }
     await beating.first().dragTo(target);
     defended = true;
+    // The opponent does not see it until the end of the turn
+    await expect(defender.locator("#tableCards .card--selected")).toHaveCount(1);
+    await expect(defender.locator("#pickUpBtn")).toBeHidden();
+    await defender.reload();
+    await expect(defender.locator("#tableCards .card--selected")).toHaveCount(1);
+    await expect(attacker.locator("#tableCards .defend-card-overlay")).toHaveCount(0);
+    await expect(defender.locator("#endTurnBtn")).toHaveText("End turn");
+    await defender.locator("#endTurnBtn").click();
     // The attacker may throw in more, or end the round: then the defender attacks
     await expect(attacker.locator("#tableCards .defend-card-overlay")).toBeVisible();
     await expect(defender.locator("#pickUpBtn")).toBeHidden();
@@ -682,13 +703,13 @@ test("a trump card that beats several cards asks which one", async ({ browser })
       const message = JSON.parse(String(raw));
       sent.push(message);
       // Every move is refused: the card returns to the hand with the state that the client asks for
-      if (message.type === "play_card") ws.send(JSON.stringify({ type: "error", code: "server_error", message: "Refused" }));
+      if (message.type === "select_defence") ws.send(JSON.stringify({ type: "error", code: "server_error", message: "Refused" }));
       if (!["get_active_game", "get_game_state"].includes(message.type)) return;
       ws.send(
         JSON.stringify({
           type: "game_state", game_id: "g1", finished: false, hand: ["2S", "9H"], round: 0, deck_size: 0,
           current_player: me, attacker_id: "other", defender_id: me, phase: "defend", trump_card: "3S",
-          table_cards: { "7H": "", "7C": "" }, pending_attacks: [], pending_attacks_count: 0,
+          table_cards: { "7H": "", "7C": "" }, pending_attacks: [], pending_attacks_count: 0, pending_defence: {},
           players: [{ id: me, username: "me", hand_size: 2 }, { id: "other", username: "other", hand_size: 3 }],
           winner: "", elapsed_time: 1, turn_elapsed_time: 0,
         })
@@ -701,7 +722,7 @@ test("a trump card that beats several cards asks which one", async ({ browser })
   await page.reload(); // the route works only for a page loaded after it
   await register(page);
 
-  const played = () => sent.filter((m) => m.type === "play_card").map((m) => `${m.card}>${m.attack_card}`);
+  const played = () => sent.filter((m) => m.type === "select_defence").map((m) => `${m.card}>${m.attack_card}`);
   const trump = page.locator('#hand [data-card="2S"]');
   const targets = page.locator("#tableCards .target-choice");
   await trump.focus();
@@ -821,7 +842,7 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   const to = (await page.locator("#tableCards .board-cards").boundingBox())!;
   await page.mouse.down();
   await page.mouse.move(from.x + 15, from.y - 40, { steps: 5 });
-  await expect(page.locator(".drag-custom-image")).toHaveCount(1);
+  await expect(page.locator(".touch-drag-image")).toHaveCount(1);
   send(["8C", "8D", "QH"], { "7H": "8H", "7D": "9D" });
   await expect(page.locator("#tableCards .defend-card-overlay")).toHaveCount(2);
   await page.mouse.move(to.x + to.width / 2, to.y + 10, { steps: 5 });
@@ -831,7 +852,7 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   await expect(page.locator('#tableCards [data-card="8D"]')).toHaveCount(1);
   await expect(page.locator('#hand [data-card="8D"]')).toHaveCount(0);
   await page.mouse.move(to.x, to.y + 40, { steps: 3 });
-  await expect(page.locator(".drag-custom-image")).toHaveCount(0);
+  await expect(page.locator(".touch-drag-image")).toHaveCount(0);
 
   // All are beaten: it is my turn to add cards or to end the round
   send(["8C", "QH"], { "7H": "8H", "7D": "9D", "8D": "10D" }, { phase: "attack", current_player: me });
@@ -843,6 +864,26 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   await expect(page.locator("#endTurnBtn")).toHaveText("Done");
   await page.locator("#endTurnBtn").click();
   await expect.poll(() => sent.at(-1)).toBe("end_turn");
+});
+
+test("a player learns that the recovery of a password does not work now", async ({ browser }) => {
+  const page = await openClient(browser, { locale: "ru-RU" });
+  const text = "Функция восстановления пароля в данный момент недоступна";
+  await page.locator("#openForgotBtn").click();
+  await page.locator("#forgotEmail").fill("me@example.com");
+  const answers = [
+    { status: 503, json: { status: "error", code: "email_unavailable", message: "" } },
+    { status: 502, body: "<html>Bad gateway</html>" },
+    null,
+  ];
+  for (const answer of answers) {
+    await page.route("**/api/forgot-password", (route) => (answer ? route.fulfill(answer) : route.abort()), { times: 1 });
+    await page.locator("#forgotBtn").click();
+    await expect(page.locator(".toast-error").last()).toContainText(text);
+    await expect(page.locator("#forgotSent")).toBeHidden();
+    await page.locator(".toast-close").last().click();
+    await expect(page.locator(".toast-error")).toHaveCount(0);
+  }
 });
 
 test("sign-in, lobby and search fit on a phone on its side", async ({ browser }) => {
@@ -951,7 +992,7 @@ test("cards can be dragged with a finger on a phone on its side", async ({ brows
     ws.onMessage((raw) => {
       const { type, card, attack_card: target } = JSON.parse(String(raw));
       if (type === "get_active_game") send(true, ["7D", "8C", "QH"], {});
-      if (type === "play_card") sent.push([card, target].filter(Boolean).join(" on "));
+      if (["play_card", "select_defence"].includes(type)) sent.push([card, target].filter(Boolean).join(" on "));
     });
   });
   await page.reload();
@@ -1017,6 +1058,84 @@ test("cards can be dragged with a finger on a phone on its side", async ({ brows
   await expect.poll(() => sent.length).toBe(3);
   expect(sent[2]).toBe("9S on 7D");
   await expect(image).toHaveCount(0);
+});
+
+test("the defender can change their mind until the end of the turn", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  const sent: string[] = [];
+  const hand = ["9S", "8H", "QD"];
+  const chosen: Record<string, string> = {};
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    ws.onMessage((raw) => {
+      const { type, card, attack_card: target } = JSON.parse(String(raw));
+      if (type === "end_turn") sent.push(type);
+      if (["select_defence", "unselect_card"].includes(type)) {
+        sent.push([type, card, target].filter(Boolean).join(" "));
+        for (const attack of Object.keys(chosen)) if (chosen[attack] === card) delete chosen[attack];
+        if (target) chosen[target] = card;
+      } else if (type !== "get_active_game") return;
+      ws.send(
+        JSON.stringify({
+          type: "game_state", game_id: "g1", finished: false, hand, round: 0, deck_size: 10, current_player: me,
+          attacker_id: "other", defender_id: me, phase: "defend", trump_card: "6S", table_cards: { "7H": "", "7D": "" },
+          pending_attacks: [], pending_attacks_count: 0, pending_defence: chosen, winner: "", elapsed_time: 1, turn_elapsed_time: 0,
+          players: [{ id: me, username: "me", hand_size: 3 }, { id: "other", username: "other", hand_size: 6 }],
+        })
+      );
+    });
+  });
+  await page.reload();
+  const inHand = (code: string) => page.locator(`#hand [data-card="${code}"]`);
+  const onTable = (code: string) => page.locator(`#tableCards .card--selected[data-card="${code}"]`);
+  const pair = (n: number) => page.locator(`#tableCards .table-card-pair:nth-child(${n})`);
+  const image = page.locator(".touch-drag-image");
+  const place = async (code: string) => {
+    await inHand(code).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    return inHand(code).boundingBox();
+  };
+
+  // Dropped past the table, a card goes straight back, and lies as before
+  await inHand("8H").hover();
+  await page.mouse.move(2, 2);
+  const before = await place("8H");
+  await inHand("8H").hover();
+  await page.mouse.down();
+  await page.mouse.move(100, 60, { steps: 5 });
+  await expect(image).toHaveCount(1);
+  await page.mouse.up();
+  await expect(inHand("8H")).toHaveClass(/card-drag-source-hidden/); // there is only one card on the screen
+  await expect(image).toHaveCSS("opacity", "1");
+  await expect(image).toHaveCount(0);
+  await expect(inHand("8H")).not.toHaveClass(/card-drag-source-hidden/);
+  expect(await place("8H")).toEqual(before);
+  expect(sent).toEqual([]);
+
+  // The trump on one card, then on the other one
+  await inHand("9S").dragTo(pair(1));
+  await expect(onTable("9S")).toHaveCount(1);
+  await expect(page.locator("#endTurnBtn")).toBeHidden();
+  await onTable("9S").dragTo(pair(2));
+  await expect(pair(2).locator('[data-card="9S"]')).toHaveCount(1);
+  await inHand("8H").click(); // there is only one place for it
+  await expect(pair(1).locator('[data-card="8H"]')).toHaveCount(1);
+  await expect(page.locator("#endTurnBtn")).toHaveText("End turn");
+  await expect(page.locator("#pickUpBtn")).toBeHidden();
+
+  // Back into the hand by dragging, and by a click
+  await onTable("9S").dragTo(page.locator("#hand"));
+  await expect(inHand("9S")).toHaveCount(1);
+  await expect(page.locator("#endTurnBtn")).toBeHidden();
+  await inHand("QD").dragTo(pair(2));
+  await onTable("QD").click();
+  await expect(inHand("QD")).toHaveCount(1);
+  await inHand("QD").dragTo(pair(2));
+  await page.locator("#endTurnBtn").click();
+  await expect.poll(() => sent).toEqual([
+    "select_defence 9S 7H", "select_defence 9S 7D", "select_defence 8H 7H", "unselect_card 9S",
+    "select_defence QD 7D", "unselect_card QD", "select_defence QD 7D", "end_turn",
+  ]);
 });
 
 test("the search goes on after a lost connection", async ({ browser }) => {
@@ -1403,6 +1522,10 @@ test("the sign-in screen: the cards stay clear of the form, and the password can
   await page.locator("#openRegisterBtn").click();
   await expect(page.locator("#openRegisterBtn")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#registerBtn")).toBeInViewport({ ratio: 1 });
+  for (const [width, height] of [[667, 331], [1280, 720], [375, 667]]) {
+    await page.setViewportSize({ width, height });
+    await expect(fan.first()).toBeInViewport({ ratio: 1 }); // the cards stay for a new player too
+  }
   await expect(page.locator("#turnSoundBtn")).toBeHidden();
 
   const password = page.locator("#regPassword");

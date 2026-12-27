@@ -26,7 +26,7 @@ The position of Durak is `durak.State`. **Its JSON names are a storage format**:
 | Action | Meaning |
 |--------|---------|
 | `start` | The game was dealt |
-| `play_card`, `unselect_card`, `end_turn`, `pickup` | The command of a player |
+| `play_card`, `select_defence`, `unselect_card`, `end_turn`, `pickup` | The command of a player |
 | `timeout` | The server moved for the player; `details` say what it did |
 | `give_up`, `missed_turns` | The game ended without a move |
 

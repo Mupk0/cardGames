@@ -21,12 +21,14 @@ export interface DurakHudSlice {
   hasCardToThrowIn: boolean;
   /** I am defending, and none of my cards beats anything on the table */
   hasNothingToBeatWith: boolean;
+  /** I am defending, and there is a card for everything on the table: the turn can be ended */
+  defenceReady: boolean;
   watching: boolean;
 }
 
 /** Key of the text that says what is going on, or null if there is nothing to say. */
 export function turnHint(
-  slice: Pick<DurakHudSlice, "currentPlayer" | "playerId" | "phase" | "finished" | "selectedCount" | "hasCommittedCards" | "hasCardToThrowIn" | "hasNothingToBeatWith">
+  slice: Pick<DurakHudSlice, "currentPlayer" | "playerId" | "phase" | "finished" | "selectedCount" | "hasCommittedCards" | "hasCardToThrowIn" | "hasNothingToBeatWith" | "defenceReady">
 ): string | null {
   if (slice.finished || !slice.currentPlayer || !["attack", "defend", "pickup"].includes(slice.phase)) return null;
   // Whether the opponent has anything to beat with is not known, so there is no hint for "pickup"
@@ -37,6 +39,7 @@ export function turnHint(
   if (!mine) return slice.hasCommittedCards ? "game.hint.opponent.throwIn" : "game.hint.opponent.attack";
   if (slice.phase === "attack" && slice.selectedCount > 0) return "game.hint.attackMore";
   if (slice.phase === "attack" && slice.hasCommittedCards) return "game.hint.throwIn";
+  if (slice.defenceReady) return "game.hint.defenceReady";
   if (slice.hasNothingToBeatWith) return "game.hint.pickup";
   return `game.hint.${slice.phase}`;
 }
@@ -143,21 +146,25 @@ export function patchDurakHud(slice: DurakHudSlice): void {
 
   const pickUpBtn = document.getElementById("pickUpBtn");
   const isDefender = slice.defenderId === slice.playerId;
-  // In the attack phase all the cards on the table are beaten: there is nothing to pick up
-  const canPickUp = isDefender && slice.hasCommittedCards && slice.phase !== "attack" && !slice.finished;
+  // In the attack phase all the cards on the table are beaten: there is nothing to pick up. When the defence is
+  // ready, there is one button for it: whoever wants the cards after all takes one of theirs back first
+  const canPickUp = isDefender && slice.hasCommittedCards && slice.phase !== "attack" && !slice.finished && !slice.defenceReady;
   pickUpBtn?.classList.toggle("hidden", !canPickUp);
   patchEndTurnButton(slice);
 }
 
-/** The attacker plays the selected cards, or ends the round when everything on the table is beaten. */
+/**
+ * The attacker plays the selected cards, or ends the round when everything on the table is beaten. The defender
+ * beats the attack with the chosen cards.
+ */
 function patchEndTurnButton(slice: DurakHudSlice): void {
   const button = document.getElementById("endTurnBtn");
   if (!button) return;
   const myAttack =
     slice.phase === "attack" && slice.attackerId === slice.playerId && slice.currentPlayer === slice.playerId;
-  const visible = myAttack && !slice.finished && (slice.selectedCount > 0 || slice.hasCommittedCards);
+  const visible = !slice.finished && (slice.defenceReady || (myAttack && (slice.selectedCount > 0 || slice.hasCommittedCards)));
   button.classList.toggle("hidden", !visible);
-  const label = slice.selectedCount > 0 ? "game.endTurnBtn" : "game.beatenBtn";
+  const label = slice.defenceReady ? "game.endDefenceBtn" : slice.selectedCount > 0 ? "game.endTurnBtn" : "game.beatenBtn";
   if (visible && button.dataset.i18n !== label) {
     buttonStateManager.reset("endTurnBtn"); // or it would bring the old label back
     button.dataset.i18n = label;

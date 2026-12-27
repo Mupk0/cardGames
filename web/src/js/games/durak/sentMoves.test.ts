@@ -5,6 +5,8 @@ vi.stubGlobal("WebSocket", class { static OPEN = 1; });
 vi.stubGlobal("localStorage", { getItem: () => null });
 vi.stubGlobal("document", { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] });
 
+vi.mock("../../notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
+
 const { updateGameState } = await import("../../game");
 const { resetState, setState, state } = await import("../../state");
 const { forgetSentMoves } = await import("./sentMoves");
@@ -29,6 +31,7 @@ const shown = () => {
   const { hand, durak } = state.gameState;
   return { hand, table: durak.tableCards, selected: durak.pendingAttacks };
 };
+const chosen = () => state.gameState.durak.pendingDefence;
 
 describe("moves that the server has not confirmed", () => {
   beforeEach(() => {
@@ -40,17 +43,44 @@ describe("moves that the server has not confirmed", () => {
     return () => vi.useRealTimers();
   });
 
-  it("a card that beats is on the table at once, and an answer to an earlier one does not return it", async () => {
-    receive(["7S", "7C", "KH"], { "6S": "", "6C": "" }, defending);
+  it("cards that beat are chosen at once, and played only at the end of the turn", async () => {
+    const [hand, attack] = [["7S", "7C", "KH"], { "6S": "", "6C": "" }];
+    receive(hand, attack, defending);
     await playCard("7S", "6S");
+    await endTurn(); // not all are beaten yet
+    expect(sent.map(({ type }) => type)).toEqual(["select_defence"]);
     await playCard("7C", "6C");
-    const both = { hand: ["KH"], table: { "6S": "7S", "6C": "7C" }, selected: [] };
-    expect(shown()).toEqual(both);
-    receive(["7C", "KH"], { "6S": "7S", "6C": "" }, defending); // the answer to the first one
-    expect(shown()).toEqual(both);
-    receive(["KH"], both.table, { ...defending, phase: "attack", current_player: "other" });
-    expect(shown()).toEqual(both);
+    const both = { "6S": "7S", "6C": "7C" };
+    expect(chosen()).toEqual(both);
+    receive(hand, attack, { ...defending, pending_defence: { "6S": "7S" } }); // the answer to the first one
+    expect(chosen()).toEqual(both);
+    expect(shown()).toEqual({ hand, table: attack, selected: [] });
+
+    await endTurn();
+    expect(sent.at(-1)).toEqual({ type: "end_turn" });
+    const beaten = { hand: ["KH"], table: both, selected: [] };
+    expect(shown()).toEqual(beaten);
+    expect(chosen()).toEqual({});
+    receive(hand, attack, { ...defending, pending_defence: both }); // the answer to the second one
+    expect(shown()).toEqual(beaten);
+    receive(["KH"], both, { ...defending, pending_defence: {}, phase: "attack", current_player: "other" });
+    expect(shown()).toEqual(beaten);
     expect(state.gameState.durak.sentMoves).toEqual([]);
+  });
+
+  it("a chosen card can be moved, replaced and taken back", async () => {
+    receive(["7S", "7D", "KH"], { "6S": "", "6C": "" }, defending);
+    await playCard("7D", "6S"); // a trump
+    await playCard("7D", "6C");
+    expect(chosen()).toEqual({ "6C": "7D" });
+    await playCard("7S"); // there is only one place for it
+    expect(chosen()).toEqual({ "6S": "7S", "6C": "7D" });
+    await playCard("7D", "6S");
+    expect(chosen()).toEqual({ "6S": "7D" });
+    unselectCard("7D");
+    expect(chosen()).toEqual({});
+    receive(["7S", "7D", "KH"], { "6S": "", "6C": "" }, { ...defending, pending_defence: {} });
+    expect(chosen()).toEqual({});
   });
 
   it("selected cards stay on the table, also when the turn has been ended before the answers", async () => {

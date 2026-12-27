@@ -92,6 +92,18 @@ func TestMessagesOfAGame(t *testing.T) {
 	record("ann ends the turn: bob cannot beat the card", func() { endTurn(ctx, svc, tb.attacker) })
 	record("ann gives up", func() { svc.GiveUp(ctx, tb.attacker) })
 
+	tb, record = play("a defence with chosen cards", setup{
+		attacker: []string{"6S", "6C"}, defender: []string{"7S", "7C", "8D"}, deck: []string{"2H"}, pending: []string{"6S", "6C"},
+	})
+	record("ann ends the turn", func() { endTurn(ctx, svc, tb.attacker) })
+	record("bob chooses 7S: only bob is told", func() { selectDefence(ctx, svc, tb.defender, "7S", "6S") })
+	record("bob ends the turn too early", func() { endTurn(ctx, svc, tb.defender) })
+	record("bob chooses 7C", func() { selectDefence(ctx, svc, tb.defender, "7C", "6C") })
+	record("bob takes 7S back", func() { unselectCard(ctx, svc, tb.defender, "7S") })
+	record("bob chooses 7S again", func() { selectDefence(ctx, svc, tb.defender, "7S", "6S") })
+	record("bob ends the turn, and the round is over", func() { endTurn(ctx, svc, tb.defender) })
+	record("ann gives up", func() { svc.GiveUp(ctx, tb.attacker) })
+
 	if os.Getenv("UPDATE_GOLDEN") != "" {
 		if err := os.WriteFile(goldenFile, out.Bytes(), 0o644); err != nil {
 			t.Fatal(err)

@@ -50,6 +50,7 @@ const (
 	CardNotSelected     = "card_not_selected"
 	CardRankMismatch    = "card_rank_mismatch"
 	MustPickUp          = "must_pick_up"
+	NotAllBeaten        = "not_all_beaten"
 	NoCardsOnTable      = "no_cards_on_table"
 	NoCardsSelected     = "no_cards_selected"
 	NotDefender         = "not_defender"

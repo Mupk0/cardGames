@@ -37,7 +37,7 @@ What protects accounts, games and the server, and where it is in the code. The s
 
 ## The game
 
-- The server checks every move. Players never receive the opponent's hand, the cards selected for an attack or the fact that the defender has nothing to beat with. The same is hidden from those who watch.
+- The server checks every move. Players never receive the opponent's hand, the cards selected for an attack or a defence, or the fact that the defender has nothing to beat with. The same is hidden from those who watch.
 - The deck is shuffled with `crypto/rand`.
 - Repeated wins over the same opponent change ratings less and less, and games with a friend do not change them.
 
