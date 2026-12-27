@@ -140,6 +140,7 @@ The goal is to get rid of your cards: the player left with cards is the *durak*,
 | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | How the pictures are taken |
 | [IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | Known limits and plans |
 | [TELEGRAM_MINI_APP.md](docs/TELEGRAM_MINI_APP.md) | Plan of a Telegram Mini App |
+| [SECOND_GAME.md](docs/SECOND_GAME.md) | Plan of a second game |
 
 ## License
 
