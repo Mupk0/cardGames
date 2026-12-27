@@ -129,6 +129,25 @@ After a pull request from `dev` is merged to `master`, `.github/workflows/deploy
 
 To send a release by hand: `make release`, then `ssh -T -i ~/.ssh/cardsgo-deploy cardsgo-deploy@<server> < release.tar.gz`. Changes in `deploy/vps` are not a part of releases: copy the folder and run `install.sh` again.
 
+### Versions
+
+Every merge to `master` is a release with its own version, `MAJOR.MINOR.PATCH`. The version tells players what to expect, not whether the API is compatible. A label of the pull request from `dev` to `master` says what grows; with several changes take the largest:
+
+| Label | Grows | When |
+|-------|-------|------|
+| `major` | `1.4.2` → `2.0.0` | The product becomes something else: the public launch, a second game |
+| `minor` | `1.4.2` → `1.5.0` | Players notice something new: a mode, a screen, other rules or rating |
+| None | `1.4.2` → `1.4.3` | Everything else: fixes, refactoring, dependencies, monitoring |
+
+Put the label before the merge. `deploy/next-version.sh` counts from the last tag, and the version with the commit goes to the file `VERSION` of the release, which the alerts show. After the new version has started, the workflow tags the merge commit and creates a release on GitHub with the list of pull requests. So a tag means that this version has worked on the server:
+
+- A failed deployment leaves no tag. The next one takes its number and also counts its labels.
+- A commit that has a tag keeps its version when it is deployed again.
+- Never move or reuse a tag: fix a bad release with the next one.
+- Do not create tags by hand. If the head of `dev` has one, the merge takes this version.
+
+If only the job `tag` has failed, run it again: the game is not touched. Migrations have their own numbers. A release made by hand has no version, only its commit.
+
 ### On the server
 
 | What | How |

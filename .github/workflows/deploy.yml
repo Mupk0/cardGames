@@ -22,6 +22,8 @@ jobs:
     if: vars.DEPLOY_HOST != '' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       # GitHub does not protect branches of a private repository without a paid plan
       - name: Only a merged pull request from dev that has passed CI
@@ -48,6 +50,16 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the version is counted from the tags
+      - name: Version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(./deploy/next-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -60,6 +72,8 @@ jobs:
       - run: npm ci
         working-directory: web
       - run: make release
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
       # No command: the server runs cardsgo-update for this key whatever is asked
       - name: Send the release to the server
         env:
@@ -74,3 +88,23 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -T -i ~/.ssh/deploy -p "$PORT" -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "cardsgo-deploy@$HOST" < release.tar.gz
+
+  # Separate, so that the job that runs the build cannot write to the repository
+  tag:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the version that works and describe it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.deploy.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          # It is already there when the same commit is deployed again
+          if ! gh release view "$VERSION" > /dev/null 2>&1; then
+            gh release create "$VERSION" --target "$SHA" --title "$VERSION" --generate-notes
+          fi
