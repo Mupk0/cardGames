@@ -72,6 +72,7 @@
       "doc": "A game that can be watched.",
       "fields": [
         { "name": "game_id", "type": "string" },
+        { "name": "kind", "type": "string", "doc": "which game is played, for example \"durak\"" },
         { "name": "players", "type": "ListedPlayer[]" },
         { "name": "deck_size", "type": "int" },
         { "name": "elapsed_time", "type": "int", "doc": "seconds" }
@@ -98,7 +99,10 @@
     {
       "name": "set_ready",
       "doc": "Start or stop looking for an opponent.",
-      "fields": [{ "name": "ready", "type": "flag", "doc": "a boolean, or \"true\" / \"false\"" }]
+      "fields": [
+        { "name": "ready", "type": "flag", "doc": "a boolean, or \"true\" / \"false\"" },
+        { "name": "kind", "type": "string", "optional": true, "doc": "which game, \"durak\" without it" }
+      ]
     },
     {
       "name": "play_card",
@@ -131,7 +135,11 @@
     },
     { "name": "give_up", "doc": "Lose the game." },
     { "name": "pickup", "doc": "Take the cards from the table." },
-    { "name": "create_invite", "doc": "Get a code for a friend." },
+    {
+      "name": "create_invite",
+      "doc": "Get a code for a friend.",
+      "fields": [{ "name": "kind", "type": "string", "optional": true, "doc": "which game, \"durak\" without it" }]
+    },
     {
       "name": "accept_invite",
       "doc": "Accept the invite of a friend.",
@@ -158,7 +166,8 @@
       "doc": "How many players are connected, and how many look for an opponent.",
       "fields": [
         { "name": "online", "type": "int" },
-        { "name": "searching", "type": "int" }
+        { "name": "searching", "type": "int", "doc": "in Durak" },
+        { "name": "searching_by_kind", "type": "map<int>", "doc": "in every game that somebody looks for" }
       ]
     },
     {
@@ -166,7 +175,8 @@
       "doc": "The player waits for a friend.",
       "fields": [
         { "name": "code", "type": "string" },
-        { "name": "host", "type": "bool", "doc": "the player has created the invite, and has not opened the link" }
+        { "name": "host", "type": "bool", "doc": "the player has created the invite, and has not opened the link" },
+        { "name": "kind", "type": "string", "doc": "which game they will play" }
       ]
     },
     { "name": "invite_closed", "doc": "The invite is over without a game." },

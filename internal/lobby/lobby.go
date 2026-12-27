@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -18,7 +17,7 @@ import (
 // MinPlayersToStart is the minimum number of ready players required to start a game
 const MinPlayersToStart = 2
 
-// TryStartGames pairs ready players by rating and wait time (1v1), starts one or more games,
+// TryStartGames pairs ready players who look for the same game by rating and wait time (1v1), starts one or more games,
 // and returns all new game IDs (empty slice if no match was possible).
 func (s *Service) TryStartGames() ([]string, error) {
 	s.startGameMutex.Lock()
@@ -58,7 +57,7 @@ func (s *Service) TryStartGames() ([]string, error) {
 			continue
 		}
 
-		gameID, err := s.startTwoPlayerGame(ctx, pa.PlayerID, pb.PlayerID, true)
+		gameID, err := s.startTwoPlayerGame(ctx, pa.Kind, pa.PlayerID, pb.PlayerID, true)
 		if err != nil {
 			return started, err
 		}
@@ -89,9 +88,9 @@ func (s *Service) anyPlayerHasActiveGame(ctx context.Context, playerIDs ...strin
 	return removed, nil
 }
 
-func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB string, rated bool) (string, error) {
+func (s *Service) startTwoPlayerGame(ctx context.Context, kind, playerA, playerB string, rated bool) (string, error) {
 	players := []string{playerA, playerB}
-	position, err := s.engines.New(games.Durak, players)
+	position, err := s.engines.New(kind, players)
 	if err != nil {
 		return "", fmt.Errorf("start a game: %w", err)
 	}
@@ -102,7 +101,7 @@ func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB strin
 	now := time.Now().UTC()
 	gameID := fmt.Sprintf("%d", now.UnixNano())
 	gameState := &db.GameModel{
-		ID: gameID, Kind: games.Durak, PlayerIDs: players, Position: data, CurrentPlayerID: position.CurrentPlayer(),
+		ID: gameID, Kind: kind, PlayerIDs: players, Position: data, CurrentPlayerID: position.CurrentPlayer(),
 		StartTime: now, TurnStartTime: now, Unrated: !rated,
 	}
 

@@ -35,16 +35,16 @@ func TestInvites(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	in := Invite{Code: uuid.NewString(), HostID: users[0], ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Millisecond)}
+	in := Invite{Code: uuid.NewString(), HostID: users[0], Kind: "durak", ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Millisecond)}
 	for _, in.GuestID = range []string{"", users[1], ""} {
 		save(in)
-		if got := stored(); len(got) != 1 || got[0].Code != in.Code || got[0].GuestID != in.GuestID || !got[0].ExpiresAt.Equal(in.ExpiresAt) {
+		if got := stored(); len(got) != 1 || got[0].Code != in.Code || got[0].GuestID != in.GuestID || got[0].Kind != in.Kind || !got[0].ExpiresAt.Equal(in.ExpiresAt) {
 			t.Errorf("invites = %+v, want %+v", got, in)
 		}
 	}
-	in.Code = uuid.NewString()
+	in.Code, in.Kind = uuid.NewString(), "other"
 	save(in)
-	if got := stored(); len(got) != 1 || got[0].Code != in.Code {
+	if got := stored(); len(got) != 1 || got[0].Code != in.Code || got[0].Kind != in.Kind {
 		t.Errorf("a new invite has not replaced the old one: %+v", got)
 	}
 	if err := testDB.DeleteInvite(ctx, in.Code); err != nil || len(stored()) != 0 {

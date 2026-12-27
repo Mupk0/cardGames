@@ -68,16 +68,16 @@ func (t *inviteTest) wantCodes(want ...string) {
 func TestInviteStartsGame(t *testing.T) {
 	testInvites(t, func(t *inviteTest) {
 		ctx := t.Context()
-		t.s.SetReady(ctx, t.host, true)
-		t.s.CreateInvite(ctx, t.host)
+		t.s.SetReady(ctx, t.host, true, "")
+		t.s.CreateInvite(ctx, t.host, "")
 		code := t.r.code
-		t.s.CreateInvite(ctx, t.host)
+		t.s.CreateInvite(ctx, t.host, "")
 		t.s.AcceptInvite(ctx, t.host, code) // the host opens their own link
 		if t.r.code != code {
 			t.Errorf("the code has changed from %q to %q", code, t.r.code)
 		}
 		t.wantInvites("the host", t.host+" host=true", t.host+" host=true", t.host+" host=true")
-		t.s.SetReady(ctx, t.other, true)
+		t.s.SetReady(ctx, t.other, true, "")
 		t.wantGames("the invite has stopped the search of the host", 0)
 
 		t.s.AcceptInvite(ctx, t.guest, code) // whatever the rating
@@ -95,7 +95,7 @@ func TestInviteStartsGame(t *testing.T) {
 			}
 		}
 		t.s.AcceptInvite(ctx, t.other, code)
-		t.s.CreateInvite(ctx, t.host)
+		t.s.CreateInvite(ctx, t.host, "")
 		t.wantCodes(apperr.InviteNotFound, apperr.AlreadyInGame)
 	})
 }
@@ -103,7 +103,7 @@ func TestInviteStartsGame(t *testing.T) {
 func TestInviteWaitsForPlayersWhoAreAway(t *testing.T) {
 	testInvites(t, func(t *inviteTest) {
 		ctx := t.Context()
-		t.s.CreateInvite(ctx, t.host)
+		t.s.CreateInvite(ctx, t.host, "")
 		code := t.r.code
 		t.s.Drop(ctx, t.host)
 		t.s.AcceptInvite(ctx, t.guest, code)
@@ -123,7 +123,7 @@ func TestInviteWaitsForPlayersWhoAreAway(t *testing.T) {
 func TestInviteOfGuestWhoLeftIsFree(t *testing.T) {
 	testInvites(t, func(t *inviteTest) {
 		ctx := t.Context()
-		t.s.CreateInvite(ctx, t.host)
+		t.s.CreateInvite(ctx, t.host, "")
 		code := t.r.code
 		t.s.Drop(ctx, t.host)
 		t.s.AcceptInvite(ctx, t.guest, code)
@@ -143,13 +143,13 @@ func TestInviteCanBeClosed(t *testing.T) {
 	for name, closeInvite := range map[string]func(*inviteTest){
 		"cancelled":      func(t *inviteTest) { t.s.CancelInvite(t.Context(), t.host) },
 		"logged out":     func(t *inviteTest) { t.s.Leave(t.Context(), t.host) },
-		"search instead": func(t *inviteTest) { t.s.SetReady(t.Context(), t.host, true) },
+		"search instead": func(t *inviteTest) { t.s.SetReady(t.Context(), t.host, true, "") },
 		"another invite": func(t *inviteTest) { t.s.AcceptInvite(t.Context(), t.host, t.otherInvite()) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			testInvites(t, func(t *inviteTest) {
 				ctx := t.Context()
-				t.s.CreateInvite(ctx, t.host)
+				t.s.CreateInvite(ctx, t.host, "")
 				code := t.r.code
 				t.s.Drop(ctx, t.host)
 				t.s.AcceptInvite(ctx, t.guest, code)
@@ -166,7 +166,7 @@ func TestInviteCanBeClosed(t *testing.T) {
 }
 
 func (t *inviteTest) otherInvite() string {
-	t.s.CreateInvite(t.Context(), t.other)
+	t.s.CreateInvite(t.Context(), t.other, "")
 	return t.r.code
 }
 
@@ -174,7 +174,7 @@ func TestInviteExpires(t *testing.T) {
 	testInvites(t, func(t *inviteTest) {
 		ctx := t.Context()
 		t.s.StartMatchmaker()
-		t.s.CreateInvite(ctx, t.host)
+		t.s.CreateInvite(ctx, t.host, "")
 		time.Sleep(inviteLifetime - time.Minute)
 		synctest.Wait()
 		t.wantInvites("in time", t.host+" host=true")
@@ -189,7 +189,7 @@ func TestInviteExpires(t *testing.T) {
 func TestInviteSurvivesDatabaseErrors(t *testing.T) {
 	testInvites(t, func(t *inviteTest) {
 		ctx := t.Context()
-		t.s.CreateInvite(ctx, t.host)
+		t.s.CreateInvite(ctx, t.host, "")
 		code := t.r.code
 		t.repo.upsert = true
 		t.s.AcceptInvite(ctx, t.guest, code)
@@ -197,7 +197,7 @@ func TestInviteSurvivesDatabaseErrors(t *testing.T) {
 		t.wantCodes(apperr.ServerError)
 
 		t.repo.invites = true
-		t.s.CreateInvite(ctx, t.other)
+		t.s.CreateInvite(ctx, t.other, "")
 		t.repo.invites = false
 		t.wantCodes(apperr.ServerError)
 
@@ -214,7 +214,7 @@ func TestInviteSurvivesDatabaseErrors(t *testing.T) {
 func TestInviteSurvivesRestart(t *testing.T) {
 	testInvites(t, func(t *inviteTest) {
 		ctx := t.Context()
-		t.s.CreateInvite(ctx, t.host)
+		t.s.CreateInvite(ctx, t.host, "")
 		t.s.Drop(ctx, t.host)
 		t.s.AcceptInvite(ctx, t.guest, t.r.code)
 		t.s.Drop(ctx, t.guest)

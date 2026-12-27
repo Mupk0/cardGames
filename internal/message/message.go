@@ -78,9 +78,28 @@ func rejectInvalidJSONValueKinds(msg Message) error {
 	return nil
 }
 
+// validateKind validates the optional field "kind". Which games there are, the lobby knows.
+func validateKind(msg Message) error {
+	if _, exists := msg["kind"]; exists && msg.String("kind") == "" {
+		return fmt.Errorf("\"kind\" must be the name of a game, e.g. \"durak\"; without it the game is Durak")
+	}
+	return nil
+}
+
+// validateCreateInvite validates a "create_invite" message.
+func validateCreateInvite(msg Message) error {
+	if err := rejectInvalidJSONValueKinds(msg); err != nil {
+		return err
+	}
+	return validateKind(msg)
+}
+
 // validateSetReady validates a "set_ready" message.
 func validateSetReady(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
+		return err
+	}
+	if err := validateKind(msg); err != nil {
 		return err
 	}
 	raw, ok := msg["ready"]
@@ -279,6 +298,8 @@ func Validate(msg Message) error {
 	switch known.name {
 	case TypeSetReady:
 		return validateSetReady(msg)
+	case TypeCreateInvite:
+		return validateCreateInvite(msg)
 	case TypePlayCard:
 		return validatePlayCard(msg)
 	case TypeSelectDefence:

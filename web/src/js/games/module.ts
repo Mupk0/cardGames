@@ -8,6 +8,8 @@ import type { GameStateShape } from "../state";
  * in its directory.
  */
 export interface GameModule extends DropRules {
+  /** The name of the game in the messages. */
+  kind: string;
   /** The part of the state that belongs to this game, and the hand, after a message. `before` must not be changed. */
   applyState(before: GameStateShape, data: ServerGameStatePayload): Partial<GameStateShape>;
   /** Called after every change of the game that the module has not made itself. */

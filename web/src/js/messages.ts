@@ -3,6 +3,7 @@
 import { SERVER_MESSAGE_TYPES, type ServerMessage } from "../wsproto/messages.gen";
 import { handleBotOffer } from "./bot";
 import { handleTurnMissed, updateGameState } from "./game";
+import { currentModule } from "./games";
 import { handleInvite, handleInviteClosed } from "./invite";
 import { handleActiveGame, handleError, handleNewGame, handleUserInfo } from "./lobby";
 import { handleRematch } from "./rematch";
@@ -12,7 +13,7 @@ import { handleGames, handleWatchState } from "./watch";
 export function handleMessage(data: ServerMessage): void {
   switch (data.type) {
     case SERVER_MESSAGE_TYPES.LOBBY_UPDATE:
-      setState({ lobby: { online: data.online, searching: data.searching } });
+      setState({ lobby: { online: data.online, searching: data.searching_by_kind[currentModule().kind] ?? 0 } });
       break;
     case SERVER_MESSAGE_TYPES.INVITE:
       handleInvite(data);

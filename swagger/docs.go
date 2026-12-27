@@ -837,6 +837,10 @@ const docTemplate = `{
                 "game_id": {
                     "type": "string"
                 },
+                "kind": {
+                    "type": "string",
+                    "example": "durak"
+                },
                 "opponent": {
                     "type": "string"
                 },

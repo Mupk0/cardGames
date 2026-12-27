@@ -55,17 +55,21 @@ Only the listed fields are allowed; an unknown or missing one gets `error` with 
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `set_ready` | `ready`: boolean, or `"true"` / `"false"` | Start or stop looking for an opponent. If the search could not start, `search_failed` comes, and the request can be repeated |
+| `set_ready` | `ready`: boolean, or `"true"` / `"false"`; `kind`, optional: [which game](#kinds-of-games) | Start or stop looking for an opponent. Choosing another game starts the search again. If the search could not start, `search_failed` comes, and the request can be repeated |
 | `leave_lobby` | — | Leave the lobby |
 | `get_user_info` | — | Ask for `user_info` |
 
-Players are paired by rating every 2 seconds and whenever the lobby changes. The allowed difference starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
+Only players who look for the same game are paired: by rating, every 2 seconds and whenever the lobby changes. The allowed difference starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
+
+### Kinds of games
+
+`kind` is the name of a game. There is only `durak` now, and it is also meant when a client sends no `kind`. An unknown one gets `error` with the code `invalid_request`.
 
 ### Game with a friend
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `create_invite` | — | Get `invite` with a code for the link `/?invite=CODE`. A repeated request returns the same code |
+| `create_invite` | `kind`, optional: [which game](#kinds-of-games) | Get `invite` with a code for the link `/?invite=CODE`. A repeated request returns the same code; with another `kind` it closes the old invite and makes a new one |
 | `accept_invite` | `code`, up to 64 characters | Accept an invite. The game starts at once, or when its creator is back in the lobby |
 | `cancel_invite` | — | The creator closes the invite; a guest only leaves it |
 
@@ -78,7 +82,7 @@ Players are paired by rating every 2 seconds and whenever the lobby changes. The
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `accept_bot` | — | Stop the search and play with the bot. The game starts at once |
+| `accept_bot` | — | Stop the search and play the same game with the bot. The game starts at once |
 
 - The server sends `bot_offer` once in every search, when it has lasted for a minute (`BOT_OFFER_DELAY`) and there is still no opponent. To refuse, send nothing: the search goes on.
 - The game does not change ratings, wins and losses, cannot be watched and is not in the history. There is no rematch.
@@ -134,15 +138,15 @@ Only rated games can be watched, and only by those who do not play. Watching end
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `lobby_update` | `online`, `searching` | How many players are connected, including those who play, and how many look for an opponent. Only for players in the lobby; changes within 150 ms are sent together |
+| `lobby_update` | `online`, `searching`, `searching_by_kind` | How many players are connected, including those who play, and how many look for an opponent. `searching_by_kind` counts them for every game, for example `{"durak": 2}`, without the games that nobody looks for; `searching` counts only Durak. Only for players in the lobby; changes within 150 ms are sent together |
 | `new_game` | `game_id` | A game has started; `game_state` follows |
 | `game_state` | [see below](#game_state) | The game as this player may see it |
 | `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards. Follows the `game_state` with the result; not sent if the game has ended |
-| `invite` | `code`, `host` | The player waits for a friend. `host` is `true` for the creator of the link |
+| `invite` | `code`, `host`, `kind` | The player waits for a friend to play the game `kind`. `host` is `true` for the creator of the link |
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
 | `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
 | `rematch` | `status`, `seconds` | `offered` — the offer is sent; `received` — the opponent offers a rematch and waits for `seconds`; `closed` — the opponent has refused or cannot play; `expired` — the player has not answered in time |
-| `games` | `games`: `game_id`, `players` (`username`, `rating`), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
+| `games` | `games`: `game_id`, `kind`, `players` (`username`, `rating`), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
 | `watch_state` | as in `game_state` | Somebody else's game. `hand`, `pending_attacks` and `pending_defence` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
 | `active_game` | `data.game_id` | The unfinished game of the player, or an empty string |
 | `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating` | The profile |

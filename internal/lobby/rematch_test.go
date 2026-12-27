@@ -6,17 +6,23 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 )
 
 // play lets two players finish a game and return to the lobby.
 func (t *inviteTest) play(winner, loser string, rated bool) {
 	t.Helper()
+	t.playKind(games.Durak, winner, loser, rated)
+}
+
+func (t *inviteTest) playKind(kind, winner, loser string, rated bool) {
+	t.Helper()
 	ctx := t.Context()
-	if err := t.repo.LobbyUpsert(ctx, winner, false); err != nil {
+	if err := t.repo.LobbyUpsert(ctx, winner, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(time.Millisecond) // another ID
-	id, err := t.s.startTwoPlayerGame(ctx, winner, loser, rated)
+	id, err := t.s.startTwoPlayerGame(ctx, kind, winner, loser, rated)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +94,8 @@ func TestRematchOfferEnds(t *testing.T) {
 		"disconnected":   func(t *inviteTest, id string) { t.s.Drop(t.Context(), id) },
 		"reconnected":    func(t *inviteTest, id string) { t.s.Join(t.Context(), id) },
 		"logged out":     func(t *inviteTest, id string) { t.s.Leave(t.Context(), id) },
-		"searches":       func(t *inviteTest, id string) { t.s.SetReady(t.Context(), id, true) },
-		"invites others": func(t *inviteTest, id string) { t.s.CreateInvite(t.Context(), id) },
+		"searches":       func(t *inviteTest, id string) { t.s.SetReady(t.Context(), id, true, "") },
+		"invites others": func(t *inviteTest, id string) { t.s.CreateInvite(t.Context(), id, "") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			testInvites(t, func(t *inviteTest) {
@@ -115,11 +121,11 @@ func TestRematchOfferEndsWhenOpponentIsMatched(t *testing.T) {
 	testInvites(t, func(t *inviteTest) {
 		ctx := t.Context()
 		t.play(t.host, t.guest, true)
-		t.s.SetReady(ctx, t.guest, true)
+		t.s.SetReady(ctx, t.guest, true, "")
 		t.s.OfferRematch(ctx, t.host)
 		t.r.newInvites()
 		time.Sleep(time.Millisecond)
-		if _, err := t.s.startTwoPlayerGame(ctx, t.guest, t.other, true); err != nil {
+		if _, err := t.s.startTwoPlayerGame(ctx, games.Durak, t.guest, t.other, true); err != nil {
 			t.Fatal(err)
 		}
 		t.s.closeStaleRematches(ctx)

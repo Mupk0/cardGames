@@ -109,6 +109,8 @@ export interface ListedPlayer {
 /** A game that can be watched. */
 export interface ListedGame {
   game_id: string;
+  /** which game is played, for example "durak" */
+  kind: string;
   players: ListedPlayer[];
   deck_size: number;
   /** seconds */
@@ -135,6 +137,8 @@ export interface SetReadyMessage {
   type: "set_ready";
   /** a boolean, or "true" / "false" */
   ready: boolean | "true" | "false";
+  /** which game, "durak" without it */
+  kind?: string;
 }
 
 /** Select a card for an attack, throw one in, or beat attack_card. */
@@ -187,6 +191,8 @@ export interface PickupMessage {
 /** Get a code for a friend. */
 export interface CreateInviteMessage {
   type: "create_invite";
+  /** which game, "durak" without it */
+  kind?: string;
 }
 
 /** Accept the invite of a friend. */
@@ -250,7 +256,10 @@ export interface StopWatchingMessage {
 export interface LobbyUpdateMessage {
   type: "lobby_update";
   online: number;
+  /** in Durak */
   searching: number;
+  /** in every game that somebody looks for */
+  searching_by_kind: Record<string, number>;
 }
 
 /** The player waits for a friend. */
@@ -259,6 +268,8 @@ export interface InviteMessage {
   code: string;
   /** the player has created the invite, and has not opened the link */
   host: boolean;
+  /** which game they will play */
+  kind: string;
 }
 
 /** The invite is over without a game. */

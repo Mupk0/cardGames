@@ -9,6 +9,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/store/storetest"
 )
 
@@ -24,7 +25,7 @@ func newBotService(t *testing.T) (*Service, *recorder, *storetest.Memory, string
 func searchFor(t *testing.T, repo *storetest.Memory, d time.Duration) string {
 	t.Helper()
 	id := repo.AddUser(1500)
-	if err := repo.LobbyUpsert(t.Context(), id, true); err != nil {
+	if err := repo.LobbyUpsert(t.Context(), id, true, games.Durak); err != nil {
 		t.Fatal(err)
 	}
 	repo.SetSearchStart(id, time.Now().Add(-d))
@@ -55,7 +56,7 @@ func TestBotIsOfferedOnceInASearch(t *testing.T) {
 
 	// The next search is another matter
 	for _, ready := range []bool{false, true} {
-		if err := repo.LobbyUpsert(ctx, id, ready); err != nil {
+		if err := repo.LobbyUpsert(ctx, id, ready, games.Durak); err != nil {
 			t.Fatal(err)
 		}
 		s.offerBot(ctx)

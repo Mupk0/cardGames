@@ -96,7 +96,7 @@ func TestGameHistory(t *testing.T) {
 	if user, err := repo.User(ctx, me); err != nil || user.Rating != 1500 || user.Wins != 0 {
 		t.Errorf("a game with a friend has changed the statistics: %+v, %v", user, err)
 	}
-	check(history(me, "", 1)[0], db.HistoryEntry{GameID: friendly.ID, LoserID: bob, Opponent: bobName})
+	check(history(me, "", 1)[0], db.HistoryEntry{GameID: friendly.ID, Kind: "durak", LoserID: bob, Opponent: bobName})
 	exec(`DELETE FROM games WHERE id = $1`, friendly.ID)
 
 	withBot := &db.GameModel{ID: "it-" + uuid.NewString(), Kind: "durak", CurrentPlayerID: me, PlayerIDs: []string{me, db.BotID}, Position: []byte(`{}`), Unrated: true}
@@ -122,9 +122,9 @@ func TestGameHistory(t *testing.T) {
 	if len(mine) != 2 {
 		t.Fatalf("history = %+v", mine)
 	}
-	check(mine[0], db.HistoryEntry{GameID: draw, FinishReason: "missed_turns", Opponent: bobName, RatingBefore: n(1524), RatingAfter: n(1524)})
-	check(mine[1], db.HistoryEntry{GameID: won, LoserID: bob, FinishReason: "give_up", Opponent: bobName, RatingBefore: n(1500), RatingAfter: n(1524)})
-	check(history(bob, "", 10)[1], db.HistoryEntry{GameID: won, LoserID: bob, FinishReason: "give_up", Opponent: myName, RatingBefore: n(1500), RatingAfter: n(1476)})
+	check(mine[0], db.HistoryEntry{GameID: draw, Kind: "durak", FinishReason: "missed_turns", Opponent: bobName, RatingBefore: n(1524), RatingAfter: n(1524)})
+	check(mine[1], db.HistoryEntry{GameID: won, Kind: "durak", LoserID: bob, FinishReason: "give_up", Opponent: bobName, RatingBefore: n(1500), RatingAfter: n(1524)})
+	check(history(bob, "", 10)[1], db.HistoryEntry{GameID: won, Kind: "durak", LoserID: bob, FinishReason: "give_up", Opponent: myName, RatingBefore: n(1500), RatingAfter: n(1476)})
 
 	if first := history(me, "", 1); len(first) != 1 || first[0].GameID != draw {
 		t.Errorf("first page = %+v", first)
@@ -138,11 +138,11 @@ func TestGameHistory(t *testing.T) {
 
 	// The opponent of a rematch, and what repeated wins bring
 	since := time.Now().Add(-time.Minute)
-	if id, rated, err := repo.LastOpponent(ctx, me, since); id != bob || !rated || err != nil {
-		t.Errorf("last opponent = %q, %t, %v", id, rated, err)
+	if last, err := repo.LastGame(ctx, me, since); last != (db.LastGame{OpponentID: bob, Kind: "durak", Rated: true}) || err != nil {
+		t.Errorf("last game = %+v, %v", last, err)
 	}
-	if id, _, err := repo.LastOpponent(ctx, me, time.Now().Add(time.Minute)); id != "" || err != nil {
-		t.Errorf("long ago: %q, %v", id, err)
+	if last, err := repo.LastGame(ctx, me, time.Now().Add(time.Minute)); last != (db.LastGame{}) || err != nil {
+		t.Errorf("long ago: %+v, %v", last, err)
 	}
 	change := func(id string) int64 {
 		t.Helper()
@@ -169,5 +169,5 @@ func TestGameHistory(t *testing.T) {
 	exec(`UPDATE games SET finish_reason = NULL WHERE id = $1`, draw)
 	exec(`UPDATE game_players SET rating_before = NULL, rating_after = NULL WHERE game_id = $1`, draw)
 	exec(`DELETE FROM game_players WHERE game_id = $1 AND player_id = $2`, draw, bob)
-	check(history(me, "", 1)[0], db.HistoryEntry{GameID: draw})
+	check(history(me, "", 1)[0], db.HistoryEntry{GameID: draw, Kind: "durak"})
 }

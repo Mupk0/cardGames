@@ -39,15 +39,15 @@ func TestGamesAreDescribedForThePlayer(t *testing.T) {
 	end := time.Date(2026, 12, 25, 15, 0, 0, 0, time.FixedZone("", 3*3600))
 	n := func(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: true} }
 	repo := &fakeRepo{entries: []db.HistoryEntry{
-		{GameID: "g4", FinishedAt: end, LoserID: "bob-id", FinishReason: "give_up", Opponent: "Bob", RatingBefore: n(1500), RatingAfter: n(1524)},
-		{GameID: "g3", FinishedAt: end, LoserID: "me", FinishReason: "cards", Opponent: "Bob"},
-		{GameID: "g2", FinishedAt: end},
+		{GameID: "g4", Kind: "durak", FinishedAt: end, LoserID: "bob-id", FinishReason: "give_up", Opponent: "Bob", RatingBefore: n(1500), RatingAfter: n(1524)},
+		{GameID: "g3", Kind: "durak", FinishedAt: end, LoserID: "me", FinishReason: "cards", Opponent: "Bob"},
+		{GameID: "g2", Kind: "other", FinishedAt: end},
 	}}
 	code, body := request(t, repo, http.MethodGet, "?before=g5", signedIn)
 	want := `{"status":"ok","data":{"games":[` +
-		`{"game_id":"g4","finished_at":"2026-12-25T12:00:00Z","outcome":"won","finish_reason":"give_up","opponent":"Bob","rating_before":1500,"rating_after":1524},` +
-		`{"game_id":"g3","finished_at":"2026-12-25T12:00:00Z","outcome":"lost","finish_reason":"cards","opponent":"Bob"},` +
-		`{"game_id":"g2","finished_at":"2026-12-25T12:00:00Z","outcome":"draw"}],"has_more":false}}`
+		`{"game_id":"g4","kind":"durak","finished_at":"2026-12-25T12:00:00Z","outcome":"won","finish_reason":"give_up","opponent":"Bob","rating_before":1500,"rating_after":1524},` +
+		`{"game_id":"g3","kind":"durak","finished_at":"2026-12-25T12:00:00Z","outcome":"lost","finish_reason":"cards","opponent":"Bob"},` +
+		`{"game_id":"g2","kind":"other","finished_at":"2026-12-25T12:00:00Z","outcome":"draw"}],"has_more":false}}`
 	if code != http.StatusOK || strings.TrimSpace(body) != want {
 		t.Errorf("%d %s\nwant %s", code, body, want)
 	}

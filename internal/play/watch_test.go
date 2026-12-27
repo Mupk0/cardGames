@@ -121,7 +121,7 @@ func TestWatchRefused(t *testing.T) {
 		if g.GameID == private {
 			t.Error("a private game is listed")
 		}
-		if g.GameID == id && (len(g.Players) != 2 || g.Players[0].Rating != 1500 || g.DeckSize != 1) {
+		if g.GameID == id && (len(g.Players) != 2 || g.Players[0].Rating != 1500 || g.DeckSize != 1 || g.Kind != "durak") {
 			t.Errorf("game = %+v", g)
 		}
 	}

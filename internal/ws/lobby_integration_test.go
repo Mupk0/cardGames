@@ -15,6 +15,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/game/durak"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
@@ -39,7 +40,7 @@ func createSearchers(t *testing.T, ratings ...int) []string {
 	ids := make([]string, 0, len(ratings))
 	for _, rating := range ratings {
 		id := createPlayer(t, rating)
-		if err := testDB.LobbyUpsert(context.Background(), id, true); err != nil {
+		if err := testDB.LobbyUpsert(context.Background(), id, true, games.Durak); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, id)
@@ -149,7 +150,7 @@ func TestReadyPlayersGetGame(t *testing.T) {
 func TestMatchmakingPairs(t *testing.T) {
 	t.Run("players who are not ready are skipped", func(t *testing.T) {
 		ids := createSearchers(t, 1500, 1500)
-		if err := testDB.LobbyUpsert(context.Background(), ids[1], false); err != nil {
+		if err := testDB.LobbyUpsert(context.Background(), ids[1], false, ""); err != nil {
 			t.Fatal(err)
 		}
 		if got := tryStartGames(t); len(got) != 0 {
@@ -179,7 +180,7 @@ func TestMatchmakingPairs(t *testing.T) {
 	})
 	t.Run("a player with an active game is removed from the lobby", func(t *testing.T) {
 		gameID, busy, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
-		if err := testDB.LobbyUpsert(context.Background(), busy, true); err != nil {
+		if err := testDB.LobbyUpsert(context.Background(), busy, true, games.Durak); err != nil {
 			t.Fatal(err)
 		}
 		ids := createSearchers(t, 1500, 1500)
@@ -238,7 +239,7 @@ func TestSearchTimeIsKeptUntilCancelled(t *testing.T) {
 	start, _ := lobbyEntry(t, id)
 	set := func(ready bool) time.Time {
 		t.Helper()
-		if err := testDB.LobbyUpsert(ctx, id, ready); err != nil {
+		if err := testDB.LobbyUpsert(ctx, id, ready, games.Durak); err != nil {
 			t.Fatal(err)
 		}
 		e, _ := lobbyEntry(t, id)
@@ -400,7 +401,7 @@ func TestMatchmakerPairsWaitingPlayers(t *testing.T) {
 		id := createPlayer(t, rating)
 		conns = append(conns, dial(t, url, id))
 		waitLobby(t, conns[i], i+1, i) // those before are already searching
-		if err := testDB.LobbyUpsert(ctx, id, true); err != nil {
+		if err := testDB.LobbyUpsert(ctx, id, true, games.Durak); err != nil {
 			t.Fatal(err)
 		}
 		// A difference of 200 is allowed after 30 seconds.

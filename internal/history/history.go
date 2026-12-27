@@ -22,6 +22,7 @@ type Repository interface {
 // Game is a finished game from the point of view of the player who asks.
 type Game struct {
 	GameID       string    `json:"game_id"`
+	Kind         string    `json:"kind" example:"durak"`
 	FinishedAt   time.Time `json:"finished_at"`
 	Outcome      string    `json:"outcome" enums:"won,lost,draw"`
 	FinishReason string    `json:"finish_reason,omitempty" enums:"cards,give_up,missed_turns"`
@@ -91,7 +92,7 @@ func Handler(repo Repository, authenticate func(*http.Request) (playerID string,
 }
 
 func newGame(e db.HistoryEntry, playerID string) Game {
-	g := Game{GameID: e.GameID, FinishedAt: e.FinishedAt.UTC(), Outcome: "won", FinishReason: e.FinishReason, Opponent: e.Opponent}
+	g := Game{GameID: e.GameID, Kind: e.Kind, FinishedAt: e.FinishedAt.UTC(), Outcome: "won", FinishReason: e.FinishReason, Opponent: e.Opponent}
 	switch e.LoserID {
 	case "":
 		g.Outcome = "draw"

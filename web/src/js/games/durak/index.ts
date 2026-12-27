@@ -11,6 +11,7 @@ import { renderDurak } from "./render";
 import { forgetSentMoves, movesOnTheWay, withSentMoves } from "./sentMoves";
 
 export const durak: GameModule = {
+  kind: "durak",
   applyState: (before, data) => {
     const next = {
       ...before,

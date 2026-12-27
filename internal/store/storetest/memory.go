@@ -264,7 +264,7 @@ func (m *Memory) ListRatedGames(_ context.Context, limit int) ([]db.ActiveGame, 
 		if g.Finished || g.Unrated {
 			continue
 		}
-		active := db.ActiveGame{ID: id, StartTime: g.StartTime, DeckSize: deckSize(g)}
+		active := db.ActiveGame{ID: id, Kind: g.Kind, StartTime: g.StartTime, DeckSize: deckSize(g)}
 		for _, id := range g.PlayerIDs {
 			active.Players = append(active.Players, db.ActivePlayer{Username: m.users[id].Username, Rating: m.users[id].Rating})
 		}
@@ -294,7 +294,7 @@ func (m *Memory) FilterFinishedGames(ctx context.Context, gameIDs []string) ([]s
 }
 
 // LobbyUpsert implements lobby.LobbyRepository.
-func (m *Memory) LobbyUpsert(_ context.Context, playerID string, ready bool) error {
+func (m *Memory) LobbyUpsert(_ context.Context, playerID string, ready bool, kind string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	user := m.users[playerID]
@@ -302,10 +302,10 @@ func (m *Memory) LobbyUpsert(_ context.Context, playerID string, ready bool) err
 		return errors.New("user does not exist")
 	}
 	e, exists := m.lobby[playerID]
-	if !exists || ready && !e.Ready {
+	if !exists || ready && (!e.Ready || e.Kind != kind) {
 		e.SearchStartedAt = time.Now()
 	}
-	e.PlayerID, e.Ready, e.Rating = playerID, ready, user.Rating
+	e.PlayerID, e.Ready, e.Kind, e.Rating = playerID, ready, kind, user.Rating
 	m.lobby[playerID] = e
 	return nil
 }
@@ -336,8 +336,8 @@ func plays(g *db.GameModel, playerID string) bool {
 	return slices.Contains(g.PlayerIDs, playerID)
 }
 
-// LastOpponent implements lobby.LobbyRepository.
-func (m *Memory) LastOpponent(_ context.Context, playerID string, since time.Time) (string, bool, error) {
+// LastGame implements lobby.LobbyRepository.
+func (m *Memory) LastGame(_ context.Context, playerID string, since time.Time) (db.LastGame, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, r := range slices.Backward(m.results) {
@@ -346,11 +346,11 @@ func (m *Memory) LastOpponent(_ context.Context, playerID string, since time.Tim
 		}
 		for _, id := range r.game.PlayerIDs {
 			if id != playerID {
-				return id, !r.game.Unrated, nil
+				return db.LastGame{OpponentID: id, Kind: r.game.Kind, Rated: !r.game.Unrated}, nil
 			}
 		}
 	}
-	return "", false, nil
+	return db.LastGame{}, nil
 }
 
 // SaveInvite implements lobby.LobbyRepository.

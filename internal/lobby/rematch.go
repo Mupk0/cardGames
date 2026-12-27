@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -19,7 +20,9 @@ const rematchAnswerTime = 5 * time.Second
 // rematch is an offer to play once more. Offers are kept in memory only: they end with the connection.
 type rematch struct {
 	from, to string
-	rated    bool // the same as the last game
+	// The same as in the last game
+	kind  string
+	rated bool
 }
 
 func (s *Service) sendRematch(ctx context.Context, playerID, status string) {
@@ -44,27 +47,27 @@ func (s *Service) OfferRematch(ctx context.Context, playerID string) {
 	}
 	if offer != nil {
 		s.removeRematch(offer)
-		if !s.startPair(ctx, offer.from, offer.to, offer.rated) {
+		if !s.startPair(ctx, offer.kind, offer.from, offer.to, offer.rated) {
 			s.sendRematch(ctx, offer.from, message.RematchStatusClosed)
 			s.refuseRematch(ctx, playerID)
 		}
 		return
 	}
 
-	opponentID, rated, err := s.lastOpponent(ctx, playerID)
+	last, err := s.lastGame(ctx, playerID)
 	if err != nil {
 		util.LogErrorContext(ctx, "Error offering a rematch", err, "player_id", playerID)
 		s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Could not offer a rematch; try again"))
 		return
 	}
-	if opponentID == "" {
+	if last.OpponentID == "" {
 		s.refuseRematch(ctx, playerID)
 		return
 	}
-	offer = &rematch{from: playerID, to: opponentID, rated: rated}
+	offer = &rematch{from: playerID, to: last.OpponentID, kind: last.Kind, rated: last.Rated}
 	s.rematches = append(s.rematches, offer)
 	s.sendRematch(ctx, playerID, message.RematchStatusOffered)
-	s.conns.Send(ctx, opponentID, message.Rematch{Type: message.TypeRematch, Status: message.RematchStatusReceived, Seconds: int(rematchAnswerTime / time.Second)})
+	s.conns.Send(ctx, last.OpponentID, message.Rematch{Type: message.TypeRematch, Status: message.RematchStatusReceived, Seconds: int(rematchAnswerTime / time.Second)})
 	time.AfterFunc(rematchAnswerTime, func() { s.expireRematch(offer) })
 }
 
@@ -92,21 +95,21 @@ func (s *Service) refuseRematch(ctx context.Context, playerID string) {
 	s.conns.SendError(ctx, playerID, apperr.New(apperr.RematchUnavailable, "Your opponent cannot play a rematch now"))
 }
 
-// lastOpponent returns "" if there is nobody to offer a rematch to: the opponent has left, or either of the
+// lastGame returns an empty value if there is nobody to offer a rematch to: the opponent has left, or either of the
 // two has played with somebody else since.
-func (s *Service) lastOpponent(ctx context.Context, playerID string) (opponentID string, rated bool, err error) {
+func (s *Service) lastGame(ctx context.Context, playerID string) (db.LastGame, error) {
 	since := time.Now().Add(-rematchTime)
-	opponentID, rated, err = s.repo.LastOpponent(ctx, playerID, since)
-	if err != nil || opponentID == "" {
-		return "", false, err
+	last, err := s.repo.LastGame(ctx, playerID, since)
+	if err != nil || last.OpponentID == "" {
+		return db.LastGame{}, err
 	}
-	if back, _, err := s.repo.LastOpponent(ctx, opponentID, since); err != nil || back != playerID {
-		return "", false, err
+	if back, err := s.repo.LastGame(ctx, last.OpponentID, since); err != nil || back.OpponentID != playerID {
+		return db.LastGame{}, err
 	}
-	if waiting, err := s.inLobby(ctx, opponentID); err != nil || !waiting {
-		return "", false, err
+	if waiting, err := s.inLobby(ctx, last.OpponentID); err != nil || !waiting {
+		return db.LastGame{}, err
 	}
-	return opponentID, rated, nil
+	return last, nil
 }
 
 // The functions below need invitesMutex.

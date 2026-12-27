@@ -1,17 +1,17 @@
 # Plan: a second game
 
-**This is a plan.** The border between Durak and the rest is ready on the server and in the client. The choice between games and the second game itself are not in the code yet.
+**This is a plan.** The border between Durak and the rest is ready on the server and in the client, and the lobby knows which game a player wants. The second game itself is not in the code yet, and players have nothing to choose from.
 
 | Step | What | Size | Depends on |
 |------|------|------|------------|
 | 1 | The rules of Durak and the shared card code in packages | done | — |
 | 2 | The position as one JSON value | done | — |
 | 3 | An interface between `internal/play` and the rules | done | — |
-| 4 | The kind of game in the lobby, invites, rematches and history | M | — |
-| 5 | A rating for each kind | M | 4 |
+| 4 | The kind of game in the lobby, invites, rematches and history | done | — |
+| 5 | A rating for each kind | M | — |
 | 6 | Messages of several games | M | — |
 | 7 | The border in the client | done, the rest is in step 8 | — |
-| 8 | The second game | L | 4, 5, 6 |
+| 8 | The second game | L | 5, 6 |
 
 After every step Durak works as before, and players see nothing new until step 8. A merge into `master` deploys the game, so each step must be ready for players on its own.
 
@@ -32,6 +32,9 @@ After every step Durak works as before, and players see nothing new until step 8
 - **Interface.** `internal/games` has `Engine` and `Position`. A new game is a new engine in `games.All`. `TestEveryEngine` then covers it, but it needs its own test that `View` hides the cards of others.
 - **Bot.** `Engine.BotMove` chooses a move from the same `View` that a player in its place gets. Every engine must have it.
 - **Client.** `web/src/js/games/durak` has everything of Durak, and the rest uses it through `GameModule`. The linter forbids other imports.
+- **Lobby.** `set_ready` and `create_invite` take an optional `kind`; the lobby and the invites store it. Only players who look for the same game are paired. A rematch is the same game as the last one, and the bot plays the one that the player looks for. The tests in `internal/lobby/kinds_test.go` use a made-up second game.
+- **Numbers of the lobby.** `searching_by_kind` in `lobby_update` counts the searching players of every game. The old `searching` counts Durak, so an open old page stays right.
+- **Lists.** `invite`, `games` and `GET /api/games` tell the `kind`. The client shows it nowhere yet.
 - **Guard.** `TestMessagesOfAGame` compares all the messages of a recorded game of Durak with a saved copy.
 
 Checked on paper: in Sixty-six, `CurrentPlayer` stays the same after a won trick and `RestartTurn` is true.
@@ -40,24 +43,13 @@ Checked on paper: in Sixty-six, `CurrentPlayer` stays the same after a won trick
 
 | Where | What |
 |-------|------|
-| `internal/lobby/lobby.go` | `startTwoPlayerGame` always starts Durak, also with a friend, in a rematch and with the bot |
 | `users.rating`, `wins`, `losses` | One rating for everything |
-| `internal/db/watch.go` | Reads the size of the deck from `position->'deck'` |
+| `internal/db/watch.go` | Reads the size of the deck from `position->'deck'`. Fine for Sixty-six. For a game without a deck `deck_size` has to become optional, and the engine must tell: Durak does not store an empty deck, so the position alone is not enough |
 | `schema/websocket.json` | The commands with moves, `game_state` and `watch_state`; `MissedAction` and the finish reason `cards` |
 | `internal/ws/router.go`, `internal/message` | The list of commands with moves and their checks |
 | `web/src/js/games/index.ts` | `currentModule` always returns Durak |
 | `web/index.html` | The buttons of moves, the info panel and the rules |
 | `web/src/js/gameUi/gameResult.ts` | The texts and the pause for a game that ended with an empty hand |
-
-## 4. The kind of game around a match
-
-- **Schema**: a new migration adds `kind TEXT NOT NULL DEFAULT 'durak'` to `lobby` and `invites`. With the default, the previous version of the server also works after the migration.
-- **Lobby**: `set_ready` gets an optional `kind`. Only players who look for the same game are paired. `searching` in `lobby_update` counts players of all games; decide whether to split it.
-- **Starting**: `startTwoPlayerGame` gets the kind from its callers.
-- **Invites**: `create_invite` gets an optional `kind`, and `invite` tells the guest which game it is.
-- **Rematch**: `LastOpponent` also returns the kind of the last game, as it does with `rated`.
-- **Bot**: `AcceptBot` starts the game that the player searches for.
-- **History and watching**: `game` in `GET /api/games` and in `games`. The size of the deck becomes optional.
 
 ## 5. Ratings
 
@@ -84,7 +76,7 @@ Step 6 has nothing to use it before step 8, so it can also be the first part of 
 - **Timeout**: the lowest legal card.
 - **Bot**: a simple one is enough: the cheapest card that wins a valuable trick, otherwise the lowest legal one. A new game has few players at first, so the bot matters more than in Durak.
 - **Client, the rest of the border**: `currentModule` chooses by kind; the buttons of moves, the info panel, the rules and the reasons of the result come from the module. `GameModule` was made from one game, so expect small changes to it.
-- **Client, the game**: a choice of game in the lobby, remembered in the browser; it also applies to the leaderboard. A table for tricks, the points, the rules in both languages. The new table needs both themes and phones.
+- **Client, the game**: a choice of game in the lobby, remembered in the browser and sent as `kind`; it also applies to the leaderboard and to the number of searching players. The name of the game in invites, in the history and in the list of games to watch. A table for tricks, the points, the rules in both languages. The new table needs both themes and phones.
 - **Name**: "Durak online" is in `index.html`, `offline.html`, `manifest.json` and both languages.
 - **Checks**: the rules, the test of hidden cards, games of the bot to the end, a game of two browsers, `make screenshots`.
 
@@ -94,9 +86,9 @@ Step 6 has nothing to use it before step 8, so it can also be the first part of 
 2. Does a game of Sixty-six have one deal, or several up to 7 points? One is simpler and matches the length of Durak. Several need a position that lasts between deals; the interface allows it.
 3. What is the site called when it has two games?
 
-Steps 4 and 5 do not depend on the answers.
+Step 5 does not depend on the answers.
 
 ## Later
 
 - Three and more players, partners.
-- Variants of Durak as separate kinds. They need steps 4 and 5, but not 6.
+- Variants of Durak as separate kinds. They need step 5, but not 6.

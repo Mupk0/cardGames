@@ -19,9 +19,9 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 	switch m.Type() {
 	case message.TypeSetReady:
 		// A player joins the lobby not ready; the search starts with this message
-		s.lobby.SetReady(ctx, playerID, m.Bool("ready"))
+		s.lobby.SetReady(ctx, playerID, m.Bool("ready"), m.String("kind"))
 	case message.TypeCreateInvite:
-		s.lobby.CreateInvite(ctx, playerID)
+		s.lobby.CreateInvite(ctx, playerID, m.String("kind"))
 	case message.TypeAcceptInvite:
 		s.lobby.AcceptInvite(ctx, playerID, m.String("code"))
 	case message.TypeCancelInvite:

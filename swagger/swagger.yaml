@@ -139,6 +139,9 @@ definitions:
         type: string
       game_id:
         type: string
+      kind:
+        example: durak
+        type: string
       opponent:
         type: string
       outcome:

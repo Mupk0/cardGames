@@ -76,7 +76,7 @@ const (
 
 // clientMessages lists the messages that clients may send, with their fields besides the type.
 var clientMessages = []clientMessage{
-	{name: TypeSetReady, fields: []clientField{{name: "ready"}}},
+	{name: TypeSetReady, fields: []clientField{{name: "ready"}, {name: "kind", optional: true}}},
 	{name: TypePlayCard, fields: []clientField{{name: "card"}, {name: "card_index", optional: true}, {name: "defending_card", optional: true}, {name: "attack_card", optional: true}}},
 	{name: TypeSelectDefence, fields: []clientField{{name: "card"}, {name: "attack_card"}}},
 	{name: TypeUnselectCard, fields: []clientField{{name: "card"}}},
@@ -84,7 +84,7 @@ var clientMessages = []clientMessage{
 	{name: TypeGetGameState, fields: []clientField{{name: "game_id", optional: true}}},
 	{name: TypeGiveUp},
 	{name: TypePickup},
-	{name: TypeCreateInvite},
+	{name: TypeCreateInvite, fields: []clientField{{name: "kind", optional: true}}},
 	{name: TypeAcceptInvite, fields: []clientField{{name: "code"}}},
 	{name: TypeCancelInvite},
 	{name: TypeOfferRematch},
@@ -121,6 +121,7 @@ type ListedPlayer struct {
 // ListedGame: A game that can be watched.
 type ListedGame struct {
 	GameID      string         `json:"game_id"`
+	Kind        string         `json:"kind"` // which game is played, for example "durak"
 	Players     []ListedPlayer `json:"players"`
 	DeckSize    int            `json:"deck_size"`
 	ElapsedTime int            `json:"elapsed_time"` // seconds
@@ -142,9 +143,10 @@ type UserInfoData struct {
 
 // LobbyUpdate: How many players are connected, and how many look for an opponent.
 type LobbyUpdate struct {
-	Type      string `json:"type"` // TypeLobbyUpdate
-	Online    int    `json:"online"`
-	Searching int    `json:"searching"`
+	Type            string         `json:"type"` // TypeLobbyUpdate
+	Online          int            `json:"online"`
+	Searching       int            `json:"searching"`         // in Durak
+	SearchingByKind map[string]int `json:"searching_by_kind"` // in every game that somebody looks for
 }
 
 // Invite: The player waits for a friend.
@@ -152,6 +154,7 @@ type Invite struct {
 	Type string `json:"type"` // TypeInvite
 	Code string `json:"code"`
 	Host bool   `json:"host"` // the player has created the invite, and has not opened the link
+	Kind string `json:"kind"` // which game they will play
 }
 
 // InviteClosed: The invite is over without a game.

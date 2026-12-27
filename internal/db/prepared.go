@@ -43,7 +43,7 @@ const (
 	sqlGetExpiredGames = `SELECT id FROM games WHERE finished = false AND turn_start_time <= $1`
 	sqlRestartTurns    = `UPDATE games SET turn_start_time = $1 WHERE finished = false AND turn_start_time < $1`
 	sqlLobbyList       = `
-		SELECT l.player_id, l.ready, l.search_started_at, u.rating
+		SELECT l.player_id, l.ready, l.kind, l.search_started_at, u.rating
 		FROM lobby l
 		INNER JOIN users u ON u.id = l.player_id
 		ORDER BY l.search_started_at ASC`
@@ -55,14 +55,14 @@ const (
 		ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, updated_at = now()
 		WHERE players.user_id IS NULL`
 	sqlLobbyUpsertRow = `
-		INSERT INTO lobby (player_id, ready, updated_at, search_started_at)
-		VALUES ($1, $2, now(), CASE WHEN $2 THEN now() ELSE now() END)
+		INSERT INTO lobby (player_id, ready, kind, updated_at, search_started_at)
+		VALUES ($1, $2, $3, now(), now())
 		ON CONFLICT (player_id) DO UPDATE SET
 			ready = EXCLUDED.ready,
+			kind = EXCLUDED.kind,
 			updated_at = now(),
 			search_started_at = CASE
-				WHEN EXCLUDED.ready AND NOT lobby.ready THEN now()
-				WHEN EXCLUDED.ready THEN lobby.search_started_at
+				WHEN EXCLUDED.ready AND (NOT lobby.ready OR lobby.kind <> EXCLUDED.kind) THEN now()
 				ELSE lobby.search_started_at
 			END`
 )

@@ -21,8 +21,14 @@ const (
 	inviteCodeLength = 12
 )
 
-// CreateInvite sends the player the code for a friend: a new one, or the one they already have.
-func (s *Service) CreateInvite(ctx context.Context, playerID string) {
+// CreateInvite sends the player the code for a friend: a new one, or the one they already have for a game of this
+// kind ("" is Durak).
+func (s *Service) CreateInvite(ctx context.Context, playerID, kind string) {
+	kind, err := s.knownKind(kind)
+	if err != nil {
+		s.conns.SendError(ctx, playerID, err)
+		return
+	}
 	s.invitesMutex.Lock()
 	defer s.invitesMutex.Unlock()
 	if err := s.stopSearch(ctx, playerID); err != nil {
@@ -31,9 +37,9 @@ func (s *Service) CreateInvite(ctx context.Context, playerID string) {
 	}
 	s.closeRematch(ctx, playerID)
 	in := s.inviteOf(playerID)
-	if in == nil || in.HostID != playerID {
+	if in == nil || in.HostID != playerID || in.Kind != kind {
 		s.leaveInvite(ctx, playerID)
-		in = &db.Invite{Code: rand.Text()[:inviteCodeLength], HostID: playerID, ExpiresAt: time.Now().Add(inviteLifetime)}
+		in = &db.Invite{Code: rand.Text()[:inviteCodeLength], HostID: playerID, Kind: kind, ExpiresAt: time.Now().Add(inviteLifetime)}
 		if err := s.repo.SaveInvite(ctx, *in); err != nil {
 			util.LogErrorContext(ctx, "Error saving an invite", err, "player_id", playerID)
 			s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Could not create the invite; try again"))
@@ -182,7 +188,7 @@ func (s *Service) removeInvite(ctx context.Context, in *db.Invite) {
 }
 
 func (s *Service) sendInvite(ctx context.Context, playerID string, in *db.Invite) {
-	s.conns.Send(ctx, playerID, message.Invite{Type: message.TypeInvite, Code: in.Code, Host: in.HostID == playerID})
+	s.conns.Send(ctx, playerID, message.Invite{Type: message.TypeInvite, Code: in.Code, Host: in.HostID == playerID, Kind: in.Kind})
 }
 
 // stopSearch makes sure that the player gets no other opponent. It fails if they are playing already.
@@ -192,7 +198,7 @@ func (s *Service) stopSearch(ctx context.Context, playerID string) error {
 	if err := s.checkNoActiveGame(ctx, playerID); err != nil {
 		return err
 	}
-	if err := s.repo.LobbyUpsert(ctx, playerID, false); err != nil {
+	if err := s.repo.LobbyUpsert(ctx, playerID, false, ""); err != nil {
 		util.LogErrorContext(ctx, "Error stopping the search", err, "player_id", playerID)
 		return apperr.New(apperr.ServerError, "Could not stop the search; try again")
 	}
@@ -202,7 +208,7 @@ func (s *Service) stopSearch(ctx context.Context, playerID string) error {
 // startInvited starts the game if both players are in the lobby, and reports whether it has done so. Otherwise
 // both keep the invite: the matchmaker tries again.
 func (s *Service) startInvited(ctx context.Context, in *db.Invite) bool {
-	if in.GuestID == "" || !s.startPair(ctx, in.HostID, in.GuestID, false) {
+	if in.GuestID == "" || !s.startPair(ctx, in.Kind, in.HostID, in.GuestID, false) {
 		return false
 	}
 	s.removeInvite(ctx, in)
@@ -210,8 +216,8 @@ func (s *Service) startInvited(ctx context.Context, in *db.Invite) bool {
 }
 
 // startPair starts a game of two players who have agreed on it, if both are in the lobby.
-func (s *Service) startPair(ctx context.Context, playerA, playerB string, rated bool) bool {
-	gameID, err := s.createPairGame(playerA, playerB, rated)
+func (s *Service) startPair(ctx context.Context, kind, playerA, playerB string, rated bool) bool {
+	gameID, err := s.createPairGame(kind, playerA, playerB, rated)
 	if err != nil {
 		util.LogErrorContext(ctx, "Error starting an agreed game", err, "player_a", playerA, "player_b", playerB)
 	}
@@ -223,7 +229,7 @@ func (s *Service) startPair(ctx context.Context, playerA, playerB string, rated 
 	return true
 }
 
-func (s *Service) createPairGame(playerA, playerB string, rated bool) (string, error) {
+func (s *Service) createPairGame(kind, playerA, playerB string, rated bool) (string, error) {
 	s.startGameMutex.Lock()
 	defer s.startGameMutex.Unlock()
 	ctx := context.Background() // games are started completely even during shutdown
@@ -235,7 +241,7 @@ func (s *Service) createPairGame(playerA, playerB string, rated bool) (string, e
 	if busy, err := s.anyPlayerHasActiveGame(ctx, playerA, playerB); err != nil || busy {
 		return "", err
 	}
-	return s.startTwoPlayerGame(ctx, playerA, playerB, rated)
+	return s.startTwoPlayerGame(ctx, kind, playerA, playerB, rated)
 }
 
 // inLobby reports whether the player is connected and not playing.
