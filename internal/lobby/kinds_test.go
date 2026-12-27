@@ -50,6 +50,18 @@ func TestOnlySearchersOfOneGameAreMatched(t *testing.T) {
 	})
 }
 
+func TestGameWithoutRating(t *testing.T) {
+	testKinds(t, func(t *inviteTest) {
+		ctx := t.Context()
+		t.s.SetReady(ctx, t.host, true, games.TwentyOne)
+		t.s.SetReady(ctx, t.guest, true, games.TwentyOne) // 1000 points of rating more
+		t.wantKind(1, games.TwentyOne)
+		if !t.load(t.r.games()[0]).Unrated {
+			t.Error("the game would change the rating of Durak")
+		}
+	})
+}
+
 func TestChangeOfGameStartsTheSearchAgain(t *testing.T) {
 	testKinds(t, func(t *inviteTest) {
 		ctx := t.Context()

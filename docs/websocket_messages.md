@@ -63,7 +63,7 @@ Only players who look for the same game are paired: by rating, every 2 seconds a
 
 ### Kinds of games
 
-`kind` is the name of a game. There is only `durak` now, and it is also meant when a client sends no `kind`. An unknown one gets `error` with the code `invalid_request`.
+`kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the other one is `twenty_one`. Twenty-one has no rating: its games change no ratings, wins and losses, cannot be watched, and the players are paired by the time they have waited. An unknown one gets `error` with the code `invalid_request`.
 
 ### Game with a friend
 
@@ -116,7 +116,14 @@ Only players who look for the same game are paired: by rating, every 2 seconds a
 
 **A card** is a rank (`2`–`10`, `J`, `Q`, `K`, `A`) and a suit (`S`, `H`, `D`, `C`): `AS`, `10H`. The game has no cards below `6`.
 
-These are the moves of Durak. `give_up` works in every game. A move that the game of the player does not have gets `wrong_game`.
+These are the moves of Durak; `give_up` works in every game. Twenty-one has its own:
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `take_card` | — | Take one more card. More than 21 points lose the deal at once. With 21 or two aces the error is `hand_complete` |
+| `stand` | — | Take no more cards. Then the dealer moves, and after the dealer the hands are compared |
+
+Out of turn the error is `not_your_turn`. A move that the game of the player does not have gets `wrong_game`.
 
 A successful move sends `game_state` to both players; choosing cards for the defence, only to the defender. Otherwise the player gets an error:
 
@@ -141,9 +148,10 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `type` | Fields | Description |
 |--------|--------|-------------|
 | `lobby_update` | `online`, `searching`, `searching_by_kind` | How many players are connected, including those who play, and how many look for an opponent. `searching_by_kind` counts them for every game, for example `{"durak": 2}`, without the games that nobody looks for; `searching` counts only Durak. Only for players in the lobby; changes within 150 ms are sent together |
-| `new_game` | `game_id` | A game has started; `game_state` follows |
-| `game_state` | [see below](#game_state) | The game as this player may see it |
-| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards. Follows the `game_state` with the result; not sent if the game has ended |
+| `new_game` | `game_id` | A game has started; its state follows |
+| `game_state` | [see below](#game_state) | The game of Durak as this player may see it |
+| `twenty_one_state` | [see below](#twenty_one_state) | The same for Twenty-one |
+| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards, `stand` — took no more cards in Twenty-one. Follows the state with the result; not sent if the game has ended |
 | `invite` | `code`, `host`, `kind` | The player waits for a friend to play the game `kind`. `host` is `true` for the creator of the link |
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
 | `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
@@ -180,7 +188,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | `max_missed_turns` | number | After so many the game is lost |
 | `finished` | boolean | |
 | `winner` | string | **The id of the loser**; the name is historical. Empty during the game and for a draw |
-| `finish_reason` | string? | `cards` — somebody has run out of cards, `give_up`, or `missed_turns`. Only in the last message of the game |
+| `finish_reason` | string? | `cards` — somebody has run out of cards, `deals` — somebody has won enough deals of Twenty-one, `give_up`, or `missed_turns`. Only in the last message of the game |
 
 ### Phases
 
@@ -190,6 +198,22 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 - `pickup`: the defender has nothing to beat with. Only the defender sees it; the attacker gets `defend`, because this would reveal something about the hand.
 - `finished`: the game is over.
 
+### `twenty_one_state`
+
+It has the fields of `TableState`, as `game_state` does, and these:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `hand` | string[] | The cards of the receiver. Of the opponent's cards only `hand_size` in `players` is sent |
+| `points` | number | The points of this hand; 22 are two aces, the best one |
+| `dealer_id` | string | Who deals. The other player moves first; when it is the dealer's turn, that player has stopped |
+| `deal` | number | The number of the deal, from 1 |
+| `won` | object | Player id → how many deals they have won |
+| `deals_to_win` | number | So many win the game |
+| `last_deal` | object? | The deal before this one: `dealer_id`, `winner_id` (here it is really the winner) and `hands` of both players with `player_id`, `cards` and `points`. Not sent in the first deal |
+
+The next deal begins in the same message that tells the end of the last one: `deal` grows, and `last_deal` has the open cards. The last deal of a game leaves `deal` as it is.
+
 ## In the code
 
 | What | Where |
@@ -198,7 +222,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | Types made from it by `make messages` | `internal/message/messages.gen.go`, `web/src/wsproto/messages.gen.ts` |
 | Connections, close codes, tickets | `internal/ws` |
 | Checks of client messages | `internal/message/message.go` |
-| `game_state` | `internal/games/durak.go` |
+| `game_state`, `twenty_one_state` | `internal/games/durak.go`, `internal/games/twentyone.go` |
 | Codec of the web client | `web/src/wsproto/index.ts` |
 
 To change the messages, edit the schema, run `make messages` and update this file. `make test` fails if the generated files are out of date, or if a message or a field is missing here.

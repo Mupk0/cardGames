@@ -1,6 +1,6 @@
 # Plan: a second game, Twenty-one
 
-**This is a plan.** The border between Durak and the rest is ready on the server and in the client, and the lobby knows which game a player wants. The second game, Twenty-one ("Очко"), has only its rules in the code, and players have nothing to choose from.
+**This is a plan.** The border between Durak and the rest is ready on the server and in the client, and the lobby knows which game a player wants. The second game, Twenty-one ("Очко"), works on the server, but the client cannot show it yet, so players have nothing to choose from.
 
 | Step | What | Size | Depends on |
 |------|------|------|------------|
@@ -8,7 +8,7 @@
 | 5 | Messages of several games | done | — |
 | 6 | The border in the client | done, the rest is in step 9 | — |
 | 7 | The rules of Twenty-one | done | — |
-| 8 | Twenty-one on the server: messages, engine, bot, games without a rating | M | 7 |
+| 8 | Twenty-one on the server: messages, engine, bot, games without a rating | done | 7 |
 | 9 | Twenty-one in the client | L | 8 |
 | 10 | A rating for each kind, after the game has been released | M | 9 |
 
@@ -45,17 +45,14 @@ Durak works as before after every step. Steps 7–9 are separate commits, but go
 - **Numbers of the lobby.** `searching_by_kind` in `lobby_update` counts the searching players of every game. The old `searching` counts Durak, so an open old page stays right.
 - **Lists.** `invite`, `games` and `GET /api/games` tell the `kind`. The client shows it nowhere yet.
 - **Messages.** `game_state` and `watch_state` belong to Durak. The fields that every game has are in the type `TableState`, which a message takes with `"includes"`; the server fills them with `games.Table.State`. A move of another game gets `wrong_game`.
+- **Twenty-one on the server.** The kind is `twenty_one`: `internal/games/twentyone.go` has the engine and the bot, and [websocket_messages.md](websocket_messages.md#twenty_one_state) describes the messages. The end of a deal and the next one come in one message, with the open hands in `last_deal`; then the bot waits longer (`Position.HasNews`).
+- **No rating.** `games.Rated` tells which kinds have one. A game of Twenty-one is stored with `rated = false`, also when the lobby has found the opponent. So it changes no ratings, wins and losses, is in the history, **cannot be watched**, and the players are paired by the time they have waited.
 - **Guard.** `TestMessagesOfAGame` compares all the messages of a recorded game of Durak with a saved copy.
-
-Checked on paper for Twenty-one: `CurrentPlayer` stays the same after a card is taken, the next deal is made inside `Move`, and `Result` counts the won deals. The interface needs no changes.
 
 ## What is still tied to Durak
 
 | Where | What | Step |
 |-------|------|------|
-| `schema/websocket.json` | The commands with moves; `MissedAction` and the finish reason `cards` | 8 |
-| `internal/ws/router.go`, `internal/message` | The list of commands with moves and their checks | 8 |
-| `internal/lobby` | Every pair found by the lobby plays a rated game and is chosen by the rating of Durak | 8 |
 | `web/src/js/games/index.ts` | `currentModule` always returns Durak. It is asked for two different things: the game on the table, and the one chosen in the lobby | 9 |
 | `web/src/gameTypes.ts`, `gameMessage.ts`, `state.ts` | `ServerGameStatePayload` is the message of Durak; the state has only the part `durak` | 9 |
 | `web/src/js/games/module.ts` | A module must have the rules of dragging cards | 9 |
@@ -64,25 +61,13 @@ Checked on paper for Twenty-one: `CurrentPlayer` stays the same after a card is 
 | `users.rating`, `wins`, `losses` | One rating for everything | 10 |
 | `internal/db/watch.go` | Reads the size of the deck from `position->'deck'`. It means little in Twenty-one: the list needs something else, for example the score | 10 |
 
-## 8. Server
-
-- **Rules**: `twentyone.State` has the moves `Take` and `Stand`. The end of a deal makes the next one in the same move and leaves both hands in `LastDeal`. On a timeout the engine calls `Stand`.
-- **Kind**: `twenty_one` in `games.All`, so `TestEveryEngine` covers it. A check of a decoded position, like `checkDurak`.
-- **Commands**: `take_card` and `stand`, without fields, in the schema, `message.Validate` and the router.
-- **State**: `twenty_one_state` with `TableState`, and besides it the own `hand`, the `dealer_id`, the number of the deal, the won deals of both, and `last_deal`: both hands, their points and who has won it. An old page ignores the message.
-- **Never sent**: the cards and the points of the opponent during a deal, and the deck. Everybody may see the number of cards and that a player has stopped. A test for it is a must.
-- **New values**: `stand` in `MissedAction`, `deals` in `FinishReason`.
-- **Bot**: it takes a card while it has fewer than 16 points, as the dealer fewer than 17. In the simulation these limits were about the best, and they need nothing that the bot may not know. It moves card by card, with the usual pause. After a new deal the pause must be longer, so that the player sees how the last one ended.
-- **No rating**: a game of Twenty-one is created with `rated = false`, also when the lobby has found the opponent. This already means that ratings, wins and losses stay the same, and a rematch is like the last game. It also means that the game **cannot be watched** and is not in that list. It is in the history, without a rating.
-- **Pairs**: whoever waits longest plays first, whatever the ratings: the rating of Durak says nothing here.
-- **Checks**: a saved copy of the messages of a whole game, as for Durak; games of two bots to the end; the integration tests.
-
 ## 9. Client
 
 - **The rest of the border, first and as its own commit**: the common code uses only `TableState`; the module is chosen by the type of the message; the buttons of moves, the info panel, the rules and the reasons of the result come from the module; dragging is optional. Durak must look the same: compare the screenshots.
 - **The lobby**: a choice of game, remembered in the browser and sent as `kind` in `set_ready` and `create_invite`. The number of searching players is that of the chosen game. The page of the guest says which game the invite is for.
 - **The table**: both hands, the points of one's own, the score of the game, who deals. Two buttons, "Take" and "Stop", also from the keyboard. No dragging, trump or cards on the table.
 - **The end of a deal**: both hands with their points and the winner stay in sight for a few seconds, although the next deal has begun. The time of the turn is running, so a tap skips it.
+- **New values**: the finish reason `deals` in the result and in the history, `stand` after a missed turn.
 - **The rest**: the rules in both languages, the texts of the news for screen readers, the name of the game in the history. The lobby says that the game has no rating.
 - **The name of the site**: "Durak online" is in `index.html`, `offline.html`, `manifest.json` and both languages.
 - **Checks**: both themes, phones, a game of two browsers and one with the bot, a page opened before the update, `make screenshots`. The label `minor` on the pull request.
@@ -91,6 +76,7 @@ Checked on paper for Twenty-one: `CurrentPlayer` stays the same after a card is 
 
 Only when the game is played. Nothing is lost by waiting: every game keeps its kind, and the rating of today becomes that of Durak. The games of Twenty-one played before do not count: everybody starts with 1500.
 
+- **Kinds**: `games.Rated` becomes true for Twenty-one.
 - **Schema**: a new migration adds `ratings (user_id, kind, rating, wins, losses)` and fills it from `users` as Durak. No row means 1500 and no games. The down migration copies Durak back. The old columns of `users` are dropped later, when a rollback is no longer needed.
 - **Results**: `ApplyMatchResultTx` still locks the rows of `users` in order, because a row in `ratings` may not exist yet. Repeated wins are counted within one kind. Games with a friend and with the bot change no rating, as now.
 - **Luck**: Twenty-one depends on luck more than Durak, so the changes of the rating should be smaller. Look at the games played by then.

@@ -12,6 +12,8 @@ const (
 	TypeGetGameState   = "get_game_state"  // Ask for game_state of one's own unfinished game.
 	TypeGiveUp         = "give_up"         // Lose the game.
 	TypePickup         = "pickup"          // Take the cards from the table.
+	TypeTakeCard       = "take_card"       // Take one more card in Twenty-one.
+	TypeStand          = "stand"           // Take no more cards in Twenty-one.
 	TypeCreateInvite   = "create_invite"   // Get a code for a friend.
 	TypeAcceptInvite   = "accept_invite"   // Accept the invite of a friend.
 	TypeCancelInvite   = "cancel_invite"   // Close one's own invite, or leave the one of a friend.
@@ -28,19 +30,20 @@ const (
 
 // Types of the messages from the server.
 const (
-	TypeLobbyUpdate  = "lobby_update"  // How many players are connected, and how many look for an opponent.
-	TypeInvite       = "invite"        // The player waits for a friend.
-	TypeInviteClosed = "invite_closed" // The invite is over without a game.
-	TypeRematch      = "rematch"       // News about a rematch offer.
-	TypeBotOffer     = "bot_offer"     // Nobody has been found for a while: the player may go on searching, or play with the bot.
-	TypeNewGame      = "new_game"      // A game has started; game_state follows.
-	TypeGameState    = "game_state"    // The game of Durak as the receiver may see it.
-	TypeTurnMissed   = "turn_missed"   // What was done for the player. Follows the game_state with the result.
-	TypeError        = "error"         // The last command has failed.
-	TypeUserInfo     = "user_info"     // The profile of the player.
-	TypeActiveGame   = "active_game"   // The unfinished game of the player.
-	TypeGames        = "games"         // Games to watch, the strongest players first.
-	TypeWatchState   = "watch_state"   // Somebody else's game, without anything that only one of the players knows.
+	TypeLobbyUpdate    = "lobby_update"     // How many players are connected, and how many look for an opponent.
+	TypeInvite         = "invite"           // The player waits for a friend.
+	TypeInviteClosed   = "invite_closed"    // The invite is over without a game.
+	TypeRematch        = "rematch"          // News about a rematch offer.
+	TypeBotOffer       = "bot_offer"        // Nobody has been found for a while: the player may go on searching, or play with the bot.
+	TypeNewGame        = "new_game"         // A game has started; game_state follows.
+	TypeGameState      = "game_state"       // The game of Durak as the receiver may see it.
+	TypeTwentyOneState = "twenty_one_state" // The game of Twenty-one as the receiver may see it. The dealer moves second.
+	TypeTurnMissed     = "turn_missed"      // What was done for the player. Follows the game_state with the result.
+	TypeError          = "error"            // The last command has failed.
+	TypeUserInfo       = "user_info"        // The profile of the player.
+	TypeActiveGame     = "active_game"      // The unfinished game of the player.
+	TypeGames          = "games"            // Games to watch, the strongest players first.
+	TypeWatchState     = "watch_state"      // Somebody else's game, without anything that only one of the players knows.
 )
 
 // Phase: The phase of a game as the receiver may see it.
@@ -54,6 +57,7 @@ const (
 // FinishReason: Why a game has ended.
 const (
 	FinishReasonCards       = "cards"        // somebody ran out of cards
+	FinishReasonDeals       = "deals"        // somebody won enough deals of Twenty-one
 	FinishReasonGiveUp      = "give_up"      // the loser gave up
 	FinishReasonMissedTurns = "missed_turns" // the loser, or both players in a draw, missed too many turns in a row
 )
@@ -64,6 +68,7 @@ const (
 	MissedActionDefend   = "defend"    // the cards chosen for the defence were played
 	MissedActionEndRound = "end_round" // nothing was thrown in, the round is over
 	MissedActionPickup   = "pickup"    // the cards on the table were picked up
+	MissedActionStand    = "stand"     // no more cards were taken in Twenty-one
 )
 
 // RematchStatus: What has become of a rematch offer.
@@ -84,6 +89,8 @@ var clientMessages = []clientMessage{
 	{name: TypeGetGameState, fields: []clientField{{name: "game_id", optional: true}}},
 	{name: TypeGiveUp},
 	{name: TypePickup},
+	{name: TypeTakeCard},
+	{name: TypeStand},
 	{name: TypeCreateInvite, fields: []clientField{{name: "kind", optional: true}}},
 	{name: TypeAcceptInvite, fields: []clientField{{name: "code"}}},
 	{name: TypeCancelInvite},
@@ -119,6 +126,20 @@ type TableState struct {
 	TurnTimeout     int      `json:"turn_timeout"`            // seconds a player has for a turn
 	MissedTurns     int      `json:"missed_turns"`            // how many turns in a row the receiver has missed
 	MaxMissedTurns  int      `json:"max_missed_turns"`        // after so many the game is lost
+}
+
+// DealHand: The cards of a player in a finished deal of Twenty-one.
+type DealHand struct {
+	PlayerID string   `json:"player_id"`
+	Cards    []string `json:"cards"`
+	Points   int      `json:"points"` // 22 for two aces, the best hand
+}
+
+// FinishedDeal: A finished deal of Twenty-one, when both players may see all the cards.
+type FinishedDeal struct {
+	DealerID string     `json:"dealer_id"`
+	WinnerID string     `json:"winner_id"` // the id of the player who has won it
+	Hands    []DealHand `json:"hands"`
 }
 
 // DefendedPair: A successful defence.
@@ -212,6 +233,19 @@ type GameState struct {
 	PendingDefence      map[string]string `json:"pending_defence"`       // attacking card -> the card chosen to beat it; sent to the defender only
 	LastDefendedPair    *DefendedPair     `json:"last_defended_pair,omitempty"`
 	LastTable           map[string]string `json:"last_table,omitempty"` // all the pairs, if a defence has just ended the round at once
+}
+
+// TwentyOneState: The game of Twenty-one as the receiver may see it. The dealer moves second.
+type TwentyOneState struct {
+	Type string `json:"type"` // TypeTwentyOneState
+	TableState
+	Hand       []string       `json:"hand"`   // the cards of the receiver
+	Points     int            `json:"points"` // of this hand
+	DealerID   string         `json:"dealer_id"`
+	Deal       int            `json:"deal"` // the number of the deal, from 1
+	Won        map[string]int `json:"won"`  // player id -> how many deals they have won
+	DealsToWin int            `json:"deals_to_win"`
+	LastDeal   *FinishedDeal  `json:"last_deal,omitempty"` // how the deal before this one has ended
 }
 
 // TurnMissed: What was done for the player. Follows the game_state with the result.

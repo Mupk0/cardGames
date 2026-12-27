@@ -132,6 +132,7 @@ definitions:
       finish_reason:
         enum:
         - cards
+        - deals
         - give_up
         - missed_turns
         type: string

@@ -35,6 +35,9 @@ type Position interface {
 	Timeout() (Effect, message.TurnMissed, error)
 	// Result reports whether the game is over by the rules, and why. loserID is empty for a draw.
 	Result() (loserID, reason string, over bool)
+	// HasNews reports whether the last move has ended a part of the game, so that the players have more than usual
+	// to look at. The bot waits longer then.
+	HasNews() bool
 	// View returns the message with the position as a player may see it, or a watcher if viewerID is "". It must
 	// not contain anything that this viewer may not know. The game may have been finished by something else than
 	// a move, see Table.Finished.
@@ -85,8 +88,12 @@ type Engines map[string]Engine
 
 // All returns the engines of all games.
 func All() Engines {
-	return Engines{Durak: durakEngine{}}
+	return Engines{Durak: durakEngine{}, TwentyOne: twentyOneEngine{}}
 }
+
+// Rated reports whether games of this kind change the ratings of the players, and are paired by them. There is one
+// rating so far, and it is that of Durak.
+func Rated(kind string) bool { return kind == Durak }
 
 // New starts a game of the given kind.
 func (e Engines) New(kind string, playerIDs []string) (Position, error) {

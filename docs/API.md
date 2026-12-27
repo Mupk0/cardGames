@@ -159,7 +159,7 @@ The finished games of the player, the latest first, 20 at a time. Games with the
 }
 ```
 
-- `kind`: which game it was; there is only `durak` now.
+- `kind`: which game it was: `durak` or `twenty_one`.
 - `outcome`: `won`, `lost` or `draw` for this player.
 - `finish_reason`: as in [`game_state`](websocket_messages.md#game_state).
 - `opponent` is absent if that account no longer exists.

@@ -12,6 +12,8 @@ export const CLIENT_MESSAGE_TYPES = {
   GET_GAME_STATE: "get_game_state",
   GIVE_UP: "give_up",
   PICKUP: "pickup",
+  TAKE_CARD: "take_card",
+  STAND: "stand",
   CREATE_INVITE: "create_invite",
   ACCEPT_INVITE: "accept_invite",
   CANCEL_INVITE: "cancel_invite",
@@ -34,6 +36,7 @@ export const SERVER_MESSAGE_TYPES = {
   BOT_OFFER: "bot_offer",
   NEW_GAME: "new_game",
   GAME_STATE: "game_state",
+  TWENTY_ONE_STATE: "twenty_one_state",
   TURN_MISSED: "turn_missed",
   ERROR: "error",
   USER_INFO: "user_info",
@@ -57,6 +60,8 @@ export type Phase =
 export type FinishReason =
   /** somebody ran out of cards */
   | "cards"
+  /** somebody won enough deals of Twenty-one */
+  | "deals"
   /** the loser gave up */
   | "give_up"
   /** the loser, or both players in a draw, missed too many turns in a row */
@@ -71,7 +76,9 @@ export type MissedAction =
   /** nothing was thrown in, the round is over */
   | "end_round"
   /** the cards on the table were picked up */
-  | "pickup";
+  | "pickup"
+  /** no more cards were taken in Twenty-one */
+  | "stand";
 
 /** What has become of a rematch offer. */
 export type RematchStatus =
@@ -114,6 +121,22 @@ export interface TableState {
   missed_turns: number;
   /** after so many the game is lost */
   max_missed_turns: number;
+}
+
+/** The cards of a player in a finished deal of Twenty-one. */
+export interface DealHand {
+  player_id: string;
+  cards: CardCode[];
+  /** 22 for two aces, the best hand */
+  points: number;
+}
+
+/** A finished deal of Twenty-one, when both players may see all the cards. */
+export interface FinishedDeal {
+  dealer_id: string;
+  /** the id of the player who has won it */
+  winner_id: string;
+  hands: DealHand[];
 }
 
 /** A successful defence. */
@@ -208,6 +231,16 @@ export interface GiveUpMessage {
 /** Take the cards from the table. */
 export interface PickupMessage {
   type: "pickup";
+}
+
+/** Take one more card in Twenty-one. */
+export interface TakeCardMessage {
+  type: "take_card";
+}
+
+/** Take no more cards in Twenty-one. */
+export interface StandMessage {
+  type: "stand";
 }
 
 /** Get a code for a friend. */
@@ -343,6 +376,23 @@ export interface GameStateMessage extends TableState {
   last_table?: Record<string, CardCode>;
 }
 
+/** The game of Twenty-one as the receiver may see it. The dealer moves second. */
+export interface TwentyOneStateMessage extends TableState {
+  type: "twenty_one_state";
+  /** the cards of the receiver */
+  hand: CardCode[];
+  /** of this hand */
+  points: number;
+  dealer_id: string;
+  /** the number of the deal, from 1 */
+  deal: number;
+  /** player id -> how many deals they have won */
+  won: Record<string, number>;
+  deals_to_win: number;
+  /** how the deal before this one has ended */
+  last_deal?: FinishedDeal;
+}
+
 /** What was done for the player. Follows the game_state with the result. */
 export interface TurnMissedMessage {
   type: "turn_missed";
@@ -392,6 +442,8 @@ export type ClientMessage =
   | GetGameStateMessage
   | GiveUpMessage
   | PickupMessage
+  | TakeCardMessage
+  | StandMessage
   | CreateInviteMessage
   | AcceptInviteMessage
   | CancelInviteMessage
@@ -414,6 +466,7 @@ export type ServerMessage =
   | BotOfferMessage
   | NewGameMessage
   | GameStateMessage
+  | TwentyOneStateMessage
   | TurnMissedMessage
   | ErrorMessage
   | UserInfoMessage

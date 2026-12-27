@@ -827,6 +827,7 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "cards",
+                        "deals",
                         "give_up",
                         "missed_turns"
                     ]

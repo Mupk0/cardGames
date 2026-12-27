@@ -15,6 +15,7 @@
       "doc": "Why a game has ended.",
       "values": [
         { "value": "cards", "doc": "somebody ran out of cards" },
+        { "value": "deals", "doc": "somebody won enough deals of Twenty-one" },
         { "value": "give_up", "doc": "the loser gave up" },
         { "value": "missed_turns", "doc": "the loser, or both players in a draw, missed too many turns in a row" }
       ]
@@ -26,7 +27,8 @@
         { "value": "attack", "doc": "the cards were played" },
         { "value": "defend", "doc": "the cards chosen for the defence were played" },
         { "value": "end_round", "doc": "nothing was thrown in, the round is over" },
-        { "value": "pickup", "doc": "the cards on the table were picked up" }
+        { "value": "pickup", "doc": "the cards on the table were picked up" },
+        { "value": "stand", "doc": "no more cards were taken in Twenty-one" }
       ]
     },
     {
@@ -66,6 +68,24 @@
         { "name": "turn_timeout", "type": "int", "doc": "seconds a player has for a turn" },
         { "name": "missed_turns", "type": "int", "doc": "how many turns in a row the receiver has missed" },
         { "name": "max_missed_turns", "type": "int", "doc": "after so many the game is lost" }
+      ]
+    },
+    {
+      "name": "DealHand",
+      "doc": "The cards of a player in a finished deal of Twenty-one.",
+      "fields": [
+        { "name": "player_id", "type": "string" },
+        { "name": "cards", "type": "card[]" },
+        { "name": "points", "type": "int", "doc": "22 for two aces, the best hand" }
+      ]
+    },
+    {
+      "name": "FinishedDeal",
+      "doc": "A finished deal of Twenty-one, when both players may see all the cards.",
+      "fields": [
+        { "name": "dealer_id", "type": "string" },
+        { "name": "winner_id", "type": "string", "doc": "the id of the player who has won it" },
+        { "name": "hands", "type": "DealHand[]" }
       ]
     },
     {
@@ -152,6 +172,8 @@
     },
     { "name": "give_up", "doc": "Lose the game." },
     { "name": "pickup", "doc": "Take the cards from the table." },
+    { "name": "take_card", "doc": "Take one more card in Twenty-one." },
+    { "name": "stand", "doc": "Take no more cards in Twenty-one." },
     {
       "name": "create_invite",
       "doc": "Get a code for a friend.",
@@ -229,6 +251,20 @@
         { "name": "pending_defence", "type": "map<card>", "doc": "attacking card -> the card chosen to beat it; sent to the defender only" },
         { "name": "last_defended_pair", "type": "DefendedPair", "optional": true },
         { "name": "last_table", "type": "map<card>", "optional": true, "doc": "all the pairs, if a defence has just ended the round at once" }
+      ]
+    },
+    {
+      "name": "twenty_one_state",
+      "doc": "The game of Twenty-one as the receiver may see it. The dealer moves second.",
+      "includes": "TableState",
+      "fields": [
+        { "name": "hand", "type": "card[]", "doc": "the cards of the receiver" },
+        { "name": "points", "type": "int", "doc": "of this hand" },
+        { "name": "dealer_id", "type": "string" },
+        { "name": "deal", "type": "int", "doc": "the number of the deal, from 1" },
+        { "name": "won", "type": "map<int>", "doc": "player id -> how many deals they have won" },
+        { "name": "deals_to_win", "type": "int" },
+        { "name": "last_deal", "type": "FinishedDeal", "optional": true, "doc": "how the deal before this one has ended" }
       ]
     },
     {

@@ -150,6 +150,8 @@ func (p durakPosition) Timeout() (Effect, message.TurnMissed, error) {
 	return Effect{RestartTurn: restart()}, missed, nil
 }
 
+func (p durakPosition) HasNews() bool { return false }
+
 func (p durakPosition) Result() (loserID, reason string, over bool) {
 	loserID, over = p.st.Result()
 	return loserID, message.FinishReasonCards, over

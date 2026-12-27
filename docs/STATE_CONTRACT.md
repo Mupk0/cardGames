@@ -13,7 +13,7 @@ The database is the only source of truth. Every action loads the game from it, c
 | `games.winner` | The id of the **loser**. Empty in an unfinished game; empty with `finished = true` is a draw |
 | `games.finish_reason` | `cards`, `give_up` or `missed_turns` |
 | `games.turn_start_time` | When the turn began, for the time limit |
-| `games.rated` | `false` for a game with a friend or the bot |
+| `games.rated` | `false` for a game with a friend or the bot, and for every game of Twenty-one, which has no rating yet |
 | `games.current_player` | A copy from the position, for the time limit; empty in a finished game |
 | `game_players.rating_before`, `rating_after` | Written together with the result, for the history |
 

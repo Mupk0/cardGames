@@ -25,7 +25,7 @@ type Game struct {
 	Kind         string    `json:"kind" example:"durak"`
 	FinishedAt   time.Time `json:"finished_at"`
 	Outcome      string    `json:"outcome" enums:"won,lost,draw"`
-	FinishReason string    `json:"finish_reason,omitempty" enums:"cards,give_up,missed_turns"`
+	FinishReason string    `json:"finish_reason,omitempty" enums:"cards,deals,give_up,missed_turns"`
 	Opponent     string    `json:"opponent,omitempty"`
 	RatingBefore *int64    `json:"rating_before,omitempty"`
 	RatingAfter  *int64    `json:"rating_after,omitempty"`

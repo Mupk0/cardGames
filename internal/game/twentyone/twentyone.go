@@ -74,6 +74,11 @@ func (s *State) deal(dealerID string) {
 	}
 }
 
+// IsNewDeal reports whether nobody has moved in this deal.
+func (s *State) IsNewDeal() bool {
+	return !s.DealersTurn && len(s.player(s.opponent(s.DealerID)).Hand) == startingCards
+}
+
 // Points returns the sum of the cards. Two aces are 22, but see IsTwoAces.
 func Points(hand []string) int {
 	sum := 0

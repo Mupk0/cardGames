@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 )
 
 func TestMaxRatingDelta(t *testing.T) {
@@ -25,8 +26,8 @@ func TestMaxRatingDelta(t *testing.T) {
 func TestPickMatchPair_closeRatings(t *testing.T) {
 	t0 := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := t0.Add(30 * time.Second)
-	a := db.LobbyEntry{PlayerID: "p1", Ready: true, SearchStartedAt: t0, Rating: 1500}
-	b := db.LobbyEntry{PlayerID: "p2", Ready: true, SearchStartedAt: t0.Add(time.Second), Rating: 1520}
+	a := db.LobbyEntry{PlayerID: "p1", Ready: true, Kind: games.Durak, SearchStartedAt: t0, Rating: 1500}
+	b := db.LobbyEntry{PlayerID: "p2", Ready: true, Kind: games.Durak, SearchStartedAt: t0.Add(time.Second), Rating: 1520}
 	gotA, gotB, ok := pickMatchPair([]db.LobbyEntry{a, b}, now)
 	if !ok {
 		t.Fatal("expected pair")
@@ -39,8 +40,8 @@ func TestPickMatchPair_closeRatings(t *testing.T) {
 func TestPickMatchPair_widensWithWait(t *testing.T) {
 	t0 := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := t0.Add(5 * time.Second) // maxDelta still 50 for first 10s
-	strong := db.LobbyEntry{PlayerID: "s", Ready: true, SearchStartedAt: t0, Rating: 1800}
-	weak := db.LobbyEntry{PlayerID: "w", Ready: true, SearchStartedAt: t0.Add(time.Second), Rating: 1500}
+	strong := db.LobbyEntry{PlayerID: "s", Ready: true, Kind: games.Durak, SearchStartedAt: t0, Rating: 1800}
+	weak := db.LobbyEntry{PlayerID: "w", Ready: true, Kind: games.Durak, SearchStartedAt: t0.Add(time.Second), Rating: 1500}
 	_, _, ok := pickMatchPair([]db.LobbyEntry{strong, weak}, now)
 	if ok {
 		t.Fatal("300 rating diff should not match within 50 delta")
@@ -55,9 +56,9 @@ func TestPickMatchPair_widensWithWait(t *testing.T) {
 
 func TestPickMatchPair_anyOpponentAfterMinute(t *testing.T) {
 	t0 := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	strong := db.LobbyEntry{PlayerID: "s", Ready: true, SearchStartedAt: t0, Rating: 2600}
-	weak := db.LobbyEntry{PlayerID: "w", Ready: true, SearchStartedAt: t0.Add(55 * time.Second), Rating: 1200}
-	closer := db.LobbyEntry{PlayerID: "c", Ready: true, SearchStartedAt: t0.Add(58 * time.Second), Rating: 1700}
+	strong := db.LobbyEntry{PlayerID: "s", Ready: true, Kind: games.Durak, SearchStartedAt: t0, Rating: 2600}
+	weak := db.LobbyEntry{PlayerID: "w", Ready: true, Kind: games.Durak, SearchStartedAt: t0.Add(55 * time.Second), Rating: 1200}
+	closer := db.LobbyEntry{PlayerID: "c", Ready: true, Kind: games.Durak, SearchStartedAt: t0.Add(58 * time.Second), Rating: 1700}
 	entries := []db.LobbyEntry{strong, weak, closer}
 	if _, _, ok := pickMatchPair(entries, t0.Add(59*time.Second)); ok {
 		t.Fatal("matched too far ratings before a minute has passed")
@@ -72,9 +73,9 @@ func TestPickMatchPair_tieBreakEarlierWait(t *testing.T) {
 	t0 := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := t0.Add(time.Hour)
 	// A is longest waiter; B and C same rating distance from A; B waited longer than C
-	a := db.LobbyEntry{PlayerID: "a", Ready: true, SearchStartedAt: t0, Rating: 1500}
-	c := db.LobbyEntry{PlayerID: "c", Ready: true, SearchStartedAt: t0.Add(2 * time.Minute), Rating: 1520}
-	b := db.LobbyEntry{PlayerID: "b", Ready: true, SearchStartedAt: t0.Add(time.Minute), Rating: 1520}
+	a := db.LobbyEntry{PlayerID: "a", Ready: true, Kind: games.Durak, SearchStartedAt: t0, Rating: 1500}
+	c := db.LobbyEntry{PlayerID: "c", Ready: true, Kind: games.Durak, SearchStartedAt: t0.Add(2 * time.Minute), Rating: 1520}
+	b := db.LobbyEntry{PlayerID: "b", Ready: true, Kind: games.Durak, SearchStartedAt: t0.Add(time.Minute), Rating: 1520}
 	gotA, gotB, ok := pickMatchPair([]db.LobbyEntry{a, b, c}, now)
 	if !ok {
 		t.Fatal("expected pair")
