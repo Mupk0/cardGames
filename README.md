@@ -69,6 +69,10 @@ cd web && npm install && npm run dev
 
 The integration and browser tests need `DATABASE_URL` with the migrations applied. `make help` lists all the commands.
 
+### Branches
+
+Work goes to `dev`, and `master` changes only through a pull request from `dev`. Run `make hooks` once after cloning: then git refuses to push to `master`. GitHub itself does not refuse it, but only a merged pull request from `dev` is [deployed](docs/DEPLOYMENT.md#updates-without-docker).
+
 ### Migrations
 
 `make migrate` runs [golang-migrate](https://github.com/golang-migrate/migrate) with `go run`, so there is nothing to install.

@@ -31,6 +31,10 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - In the client, change the state only with `setState`, `setGame` and, for the part of Durak, `setDurak`; the screen follows from it in `web/src/js/view.ts`. Never put data from the server into `innerHTML`.
 - In the client, take colours from the variables at the top of `web/src/styles.css`, which have values for both themes; the felt and everything on it stay dark in both.
 
+## Branches
+
+Never push to `master`, with or without force: it changes only through a pull request from `dev`, and a merge deploys the game. Do not skip the hook from `make hooks` with `--no-verify`.
+
 ## Changes that go together
 
 - WebSocket message: `schema/websocket.json`, `make messages`, the code of the server and the client, `docs/websocket_messages.md`. A new field of a client message also needs a check in `internal/message/message.go`.
