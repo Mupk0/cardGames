@@ -62,6 +62,11 @@ func checkDurak(st *durak.State) error {
 			cards = append(cards, defence)
 		}
 	}
+	for _, chosen := range []map[string]string{st.Defence, st.LastTable} {
+		for attackCard, defence := range chosen {
+			cards = append(cards, attackCard, defence)
+		}
+	}
 	for _, card := range []string{st.LastAttack, st.LastDefence} {
 		if card != "" {
 			cards = append(cards, card)
@@ -78,7 +83,7 @@ func (p durakPosition) CurrentPlayer() string { return p.st.CurrentPlayerID() }
 
 func (p durakPosition) Move(playerID string, command message.Message) (Effect, error) {
 	restart := p.watchTurn()
-	played := true
+	played, private := true, false
 	var err error
 	switch command.Type() {
 	case message.TypePlayCard:
@@ -89,8 +94,11 @@ func (p durakPosition) Move(playerID string, command message.Message) (Effect, e
 		// Selecting an attack card is not a turn: otherwise a player could stall the game forever
 		played = p.st.Phase != durak.PhaseAttack
 		_, err = p.st.PlayCard(playerID, card, command.String("attack_card"))
+	case message.TypeSelectDefence:
+		played, private = false, true
+		err = p.st.SelectDefence(playerID, command.String("card"), command.String("attack_card"))
 	case message.TypeUnselectCard:
-		played = false
+		played, private = false, p.st.Phase == durak.PhaseDefend
 		err = p.st.UnselectCard(playerID, command.String("card"))
 	case message.TypeEndTurn:
 		err = p.st.EndTurn(playerID)
@@ -102,7 +110,7 @@ func (p durakPosition) Move(playerID string, command message.Message) (Effect, e
 	if err != nil {
 		return Effect{}, err
 	}
-	return Effect{Played: played, RestartTurn: restart()}, nil
+	return Effect{Played: played, RestartTurn: restart(), Private: private}, nil
 }
 
 // watchTurn returns a function that reports whether the player to move now must get a full turn. So must the
@@ -114,7 +122,8 @@ func (p durakPosition) watchTurn() (restart func() bool) {
 	}
 }
 
-// Timeout attacks with the selected cards or the lowest one, ends the round after a defence, or picks up.
+// Timeout attacks with the selected cards or the lowest one, ends the round after a defence, beats with the chosen
+// cards if there are enough of them, or picks up.
 func (p durakPosition) Timeout() (Effect, message.TurnMissed, error) {
 	restart := p.watchTurn()
 	missed := message.TurnMissed{Action: message.MissedActionPickup, Cards: []string{}}
@@ -130,7 +139,10 @@ func (p durakPosition) Timeout() (Effect, message.TurnMissed, error) {
 			}
 		}
 	} else {
-		err = p.st.Pickup(p.st.DefenderID)
+		var played []string
+		if played, err = p.st.DefendOnTimeout(); len(played) > 0 {
+			missed.Action, missed.Cards = message.MissedActionDefend, played
+		}
 	}
 	if err != nil {
 		return Effect{}, message.TurnMissed{}, err
@@ -155,6 +167,7 @@ func (p durakPosition) View(viewerID string, table Table) any {
 		DeckSize:        len(p.st.Deck),
 		TableCards:      map[string]string{},
 		PendingAttacks:  []string{},
+		PendingDefence:  map[string]string{},
 		Players:         slices.Clone(table.Players),
 		Finished:        table.Finished,
 		Winner:          table.LoserID,
@@ -182,6 +195,9 @@ func (p durakPosition) View(viewerID string, table Table) any {
 	if p.st.LastAttack != "" && p.st.LastDefence != "" {
 		msg.LastDefendedPair = &message.DefendedPair{AttackCard: p.st.LastAttack, DefendCard: p.st.LastDefence}
 	}
+	if len(p.st.Table) == 0 {
+		msg.LastTable = p.st.LastTable
+	}
 	if table.Finished {
 		return msg
 	}
@@ -197,6 +213,10 @@ func (p durakPosition) View(viewerID string, table Table) any {
 	msg.PendingAttacksCount = len(p.st.Pending)
 	if viewerID == p.st.AttackerID {
 		msg.PendingAttacks = append(msg.PendingAttacks, p.st.Pending...)
+	}
+	// The others do not learn about these at all: they say something about the hand
+	if viewerID == p.st.DefenderID {
+		maps.Copy(msg.PendingDefence, p.st.Defence)
 	}
 	return msg
 }

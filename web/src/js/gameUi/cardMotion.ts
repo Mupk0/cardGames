@@ -94,6 +94,14 @@ export function noteDrop(card: string, x: number, y: number): void {
   drop = { card, x, y, at: performance.now() };
 }
 
+/** Where the card has just been dropped, once; null if it was not dragged. */
+function takeDropPlace(card: string, { width }: Place): Place | null {
+  if (drop?.card !== card || performance.now() - drop.at >= DROP_VALID_MS) return null;
+  const { x, y } = drop;
+  drop = null;
+  return { x, y, width };
+}
+
 /**
  * How long to show the table before the result covers it: until the cards of the last move have arrived,
  * and a moment to look at them. 0 if the game has not ended with a move.
@@ -320,14 +328,21 @@ export function withCardMotion(game: MotionGame, rebuild: () => void): void {
     if (before.hand.includes(card) && !flights.has(card)) slide(after.elements.get(card)!, before.places.get(card)!);
   }
   const now = performance.now();
-  plan.returned.forEach((card, i) =>
-    fly(card, after.elements.get(card)!, { from: before.places.get(card)!, startAt: now + i * STEP_MS, faceDown: false })
-  );
+  for (const card of after.selected) {
+    if (!before.selected.includes(card)) continue;
+    const place = before.places.get(card)!;
+    const from = takeDropPlace(card, place);
+    if (from) fly(card, after.elements.get(card)!, { from, startAt: now, faceDown: false });
+    else if (!flights.has(card)) slide(after.elements.get(card)!, place);
+  }
+  plan.returned.forEach((card, i) => {
+    const place = before.places.get(card)!;
+    const from = takeDropPlace(card, place) ?? place;
+    fly(card, after.elements.get(card)!, { from, startAt: now + i * STEP_MS, faceDown: false });
+  });
   plan.mine.forEach((card, i) => {
     const place = before.places.get(card)!;
-    const dropped = drop?.card === card && now - drop.at < DROP_VALID_MS ? drop : null;
-    const from = dropped ? { x: dropped.x, y: dropped.y, width: place.width } : place;
-    if (dropped) drop = null;
+    const from = takeDropPlace(card, place) ?? place;
     // Selected cards move together to their places on the table
     const delay = before.selected.includes(card) ? 0 : i * STEP_MS;
     fly(card, after.elements.get(card)!, { from, startAt: now + delay, faceDown: false });

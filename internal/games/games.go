@@ -42,6 +42,7 @@ type Position interface {
 type Effect struct {
 	Played      bool // it counts as a turn, so the player has not left the game
 	RestartTurn bool // whoever is to move now gets a full turn
+	Private     bool // nobody else may notice the move, not even that there was one
 }
 
 // Table is what play knows about a game of any kind.

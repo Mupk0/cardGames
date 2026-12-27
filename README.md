@@ -71,7 +71,7 @@ The integration and browser tests need `DATABASE_URL` with the migrations applie
 
 ### Branches
 
-Work goes to `dev`, and `master` changes only through a pull request from `dev`. Run `make hooks` once after cloning: then git refuses to push to `master`. GitHub itself does not refuse it, but only a merged pull request from `dev` is [deployed](docs/DEPLOYMENT.md#updates-without-docker).
+Work goes to `dev`, and `master` changes only through a pull request from `dev`. Run `make hooks` once after cloning: then git refuses to push to `master`. GitHub itself does not refuse it, but only a merged pull request from `dev` that has passed CI is [deployed](docs/DEPLOYMENT.md#updates-without-docker).
 
 ### Migrations
 

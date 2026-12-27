@@ -1687,8 +1687,12 @@ button:disabled {
         --card-width: min(26cqw, 63px);
         --card-height: calc(min(26cqw, 63px) / 0.7);
     }
-    /* The form for a new player is longer: leave it the room */
-    .auth-card:has(#registerForm:not(.hidden)) :is(.lobby-fan, .auth-intro__text) {
+    /* The form for a new player is longer: smaller cards leave it the room */
+    .auth-card:has(#registerForm:not(.hidden)) .lobby-fan {
+        --card-width: min(26cqw, 36px);
+        --card-height: calc(min(26cqw, 36px) / 0.7);
+    }
+    .auth-card:has(#registerForm:not(.hidden)) .auth-intro__text {
         display: none;
     }
 }
@@ -1885,13 +1889,17 @@ button:disabled {
         font-size: var(--font-xs);
     }
 }
-/* The longer form of a new player takes the place of the cards, in two columns */
+/* The longer form of a new player takes two columns, and the cards become smaller */
 @media (orientation: landscape) and (max-height: 560px) and (min-width: 560px) {
     .auth-card:has(#registerForm:not(.hidden)) {
-        grid-template-columns: minmax(0, 1fr);
-        max-width: 640px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+        gap: var(--spacing-md);
     }
-    .auth-card:has(#registerForm:not(.hidden)) .auth-intro {
+    /* On the smallest phones the hint takes two lines */
+    #registerForm .field-hint {
+        line-height: 1.05;
+    }
+    .auth-card:has(#registerForm:not(.hidden)) :is(.auth-intro__title, .auth-intro__text) {
         display: none;
     }
     #registerForm:not(.hidden) {

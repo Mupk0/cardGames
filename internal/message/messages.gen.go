@@ -6,8 +6,9 @@ package message
 const (
 	TypeSetReady       = "set_ready"       // Start or stop looking for an opponent.
 	TypePlayCard       = "play_card"       // Select a card for an attack, throw one in, or beat attack_card.
+	TypeSelectDefence  = "select_defence"  // Choose a card to beat attack_card with. end_turn plays the chosen cards.
 	TypeUnselectCard   = "unselect_card"   // Take a selected card back.
-	TypeEndTurn        = "end_turn"        // Put the selected cards on the table, or say "Done".
+	TypeEndTurn        = "end_turn"        // Put the selected cards on the table, beat the attack with the chosen ones, or say "Done".
 	TypeGetGameState   = "get_game_state"  // Ask for game_state of one's own unfinished game.
 	TypeGiveUp         = "give_up"         // Lose the game.
 	TypePickup         = "pickup"          // Take the cards from the table.
@@ -60,6 +61,7 @@ const (
 // MissedAction: What was done for a player who has run out of time.
 const (
 	MissedActionAttack   = "attack"    // the cards were played
+	MissedActionDefend   = "defend"    // the cards chosen for the defence were played
 	MissedActionEndRound = "end_round" // nothing was thrown in, the round is over
 	MissedActionPickup   = "pickup"    // the cards on the table were picked up
 )
@@ -76,6 +78,7 @@ const (
 var clientMessages = []clientMessage{
 	{name: TypeSetReady, fields: []clientField{{name: "ready"}}},
 	{name: TypePlayCard, fields: []clientField{{name: "card"}, {name: "card_index", optional: true}, {name: "defending_card", optional: true}, {name: "attack_card", optional: true}}},
+	{name: TypeSelectDefence, fields: []clientField{{name: "card"}, {name: "attack_card"}}},
 	{name: TypeUnselectCard, fields: []clientField{{name: "card"}}},
 	{name: TypeEndTurn},
 	{name: TypeGetGameState, fields: []clientField{{name: "game_id", optional: true}}},
@@ -189,6 +192,7 @@ type GameState struct {
 	TableCards          map[string]string `json:"table_cards"`           // attacking card -> the card that has beaten it, or an empty string
 	PendingAttacks      []string          `json:"pending_attacks"`       // selected but not yet played cards; sent to the attacker only
 	PendingAttacksCount int               `json:"pending_attacks_count"` // the number of selected cards; sent to both players
+	PendingDefence      map[string]string `json:"pending_defence"`       // attacking card -> the card chosen to beat it; sent to the defender only
 	Players             []Player          `json:"players"`
 	Finished            bool              `json:"finished"`
 	Winner              string            `json:"winner"`                  // the id of the LOSER; empty during the game and for a draw
@@ -199,6 +203,7 @@ type GameState struct {
 	MissedTurns         int               `json:"missed_turns"`            // how many turns in a row the receiver has missed
 	MaxMissedTurns      int               `json:"max_missed_turns"`        // after so many the game is lost
 	LastDefendedPair    *DefendedPair     `json:"last_defended_pair,omitempty"`
+	LastTable           map[string]string `json:"last_table,omitempty"` // all the pairs, if a defence has just ended the round at once
 }
 
 // TurnMissed: What was done for the player. Follows the game_state with the result.

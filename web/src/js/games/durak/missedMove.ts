@@ -14,6 +14,8 @@ export function missedMoveText({ action, cards = [] }: Incoming<TurnMissedMessag
     case "attack": {
       return t("game.missed.attack", { cards: cards.map((card) => cardName(card)).join(", ") });
     }
+    case "defend":
+      return t("game.missed.defend", { cards: cards.map((card) => cardName(card)).join(", ") });
     case "pickup":
       return t("game.missed.pickup");
     case "end_round":

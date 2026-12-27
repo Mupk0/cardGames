@@ -48,12 +48,14 @@ const implicitTLSPort = "465"
 type SMTP struct {
 	addr, host, port   string
 	username, password string
+	hello              string
 	from               *mail.Address
 	tls                *tls.Config
 }
 
 // NewSMTP returns a sender for the mail server at addr (host:port). Without a username it does not sign in.
-func NewSMTP(addr, username, password, from string) (*SMTP, error) {
+// hello is the domain by which the game introduces itself: "localhost" looks like spam.
+func NewSMTP(addr, username, password, from, hello string) (*SMTP, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, fmt.Errorf("address of the mail server: %w", err)
@@ -63,7 +65,7 @@ func NewSMTP(addr, username, password, from string) (*SMTP, error) {
 		return nil, fmt.Errorf("address of the sender: %w", err)
 	}
 	return &SMTP{
-		addr: addr, host: host, port: port, username: username, password: password, from: sender,
+		addr: addr, host: host, port: port, username: username, password: password, hello: hello, from: sender,
 		tls: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12},
 	}, nil
 }
@@ -92,6 +94,9 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 func (s *SMTP) deliver(conn net.Conn, m Message) error {
 	c, err := smtp.NewClient(conn, s.host)
 	if err != nil {
+		return err
+	}
+	if err := c.Hello(s.hello); err != nil {
 		return err
 	}
 	if s.port != implicitTLSPort {

@@ -30,8 +30,13 @@ func (s *Service) Move(ctx context.Context, playerID string, command message.Mes
 		return
 	}
 
-	if _, err := s.applyMove(ctx, gameState, playerID, command); err != nil {
+	effect, err := s.applyMove(ctx, gameState, playerID, command)
+	if err != nil {
 		s.conns.SendError(ctx, playerID, err)
+		return
+	}
+	if effect.Private {
+		s.sendState(ctx, playerID, gameState)
 		return
 	}
 	s.broadcastState(ctx, gameState)

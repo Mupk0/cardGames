@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -288,7 +289,11 @@ const overdueGrace = 30 * time.Second
 // newMailer returns nil if the server cannot send letters. Outside production they go to the log.
 func newMailer(cfg *util.Config) (mail.Sender, error) {
 	if cfg.SMTPAddr != "" {
-		return mail.NewSMTP(cfg.SMTPAddr, cfg.SMTPUsername, cfg.SMTPPassword, cfg.MailFrom)
+		site, err := url.Parse(cfg.PublicURL)
+		if err != nil {
+			return nil, err
+		}
+		return mail.NewSMTP(cfg.SMTPAddr, cfg.SMTPUsername, cfg.SMTPPassword, cfg.MailFrom, site.Hostname())
 	}
 	if cfg.TestEnvironment {
 		return mail.Log{}, nil

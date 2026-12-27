@@ -2,7 +2,7 @@ import { cardLabel } from "../../gameUi/cardKeyboard";
 import { state } from "../../state";
 import type { GameModule } from "../module";
 import { timeBeatenCards } from "./beatenCards";
-import { drop, dropProblem } from "./drop";
+import { drop, dropProblem, staysOnTable, takeBack } from "./drop";
 import { applyDurakState } from "./message";
 import { missedMoveText } from "./missedMove";
 import { endTurn, pickUp } from "./moves";
@@ -30,5 +30,7 @@ export const durak: GameModule = {
     spoken ? missedMoveText(message, (card) => cardLabel(card, state.gameState.durak.trumpSuit)) : missedMoveText(message),
   dropProblem,
   drop,
+  staysOnTable,
+  takeBack,
   buttons: { endTurnBtn: () => void endTurn(), pickUpBtn: () => void pickUp() },
 };

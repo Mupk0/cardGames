@@ -1,8 +1,9 @@
 name: CI
 
+# Not on master: it gets only what has passed in a pull request, and deploy.yml checks that
 on:
   push:
-    branches: [main, master, dev]
+    branches: [dev]
   pull_request:
 
 permissions:
@@ -239,6 +240,7 @@ jobs:
           printf '#!/bin/sh\nexit 1\n' > broken/server
           if tar -cz -C broken . | ./update; then exit 1; fi
           test "$(readlink /opt/cardsgo/current)" = "$before"
+          grep ' returned ' /opt/cardsgo/last-update
           curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "$SITE/ready"
       - name: Next release and restoring a backup
         run: |
@@ -255,23 +257,34 @@ jobs:
       - name: Alerts
         run: |
           node --test deploy/vps/alerts.test.mjs
+          key=$(sudo sed -n 's/^set .* \([0-9a-f]*\);$/\1/p' /etc/nginx/snippets/cardsgo-status-key.conf)
+          test "${#key}" = 64
+          for wrong in '' 'Bearer' 'Bearer ' "Bearer ${key}0" "$key"; do
+            test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: $wrong" "$SITE/status")" = 404
+          done
           sudo systemctl stop cardsgo-monitor.timer
           # reset-failed: systemd limits how often a unit starts. The disk of the machine of CI may really be almost full.
           look() {
             sudo systemctl reset-failed cardsgo-monitor
             sudo systemctl start cardsgo-monitor
             echo "--- $1"
-            curl -fsSk "$SITE/status" | tee status
+            curl -fsSk -H "Authorization: Bearer $key" "$SITE/status" | tee status
             jq -r '.problems[].id | select(startswith("disk") | not)' status > ids
           }
+          sudo rm -f /var/lib/cardsgo-monitor/stats.tried # the first try was before the tables
           look "everything is fine"
           test ! -s ids
           test $(($(date +%s) - $(jq .time status))) -lt 30
+          jq -e '.info.running and .info.database and .info.started > 0 and .info.disk_free > 0 and .info.memory_free > 0 and
+            .info.backup_size > 0 and .info.games_active == 0 and (.info.version | length) > 7' status
+          jq -e '.stats.day | .games == 0 and .new_users == 1' status
+          jq -e '.update.result == "installed" and .update.version == .info.version' status
           sudo systemctl kill -s KILL cardsgo
           sleep 1
           curl -fsSk -o /dev/null --retry 15 --retry-delay 1 --retry-all-errors "$SITE/ready"
           look "a crash"
           test "$(cat ids)" = crash
+          jq -e '.problems[] | select(.id == "crash") | .value == 1' status
           sudo mv /var/backups/cardsgo /var/backups/moved
           look "no backups"
           grep -x backup ids
@@ -281,6 +294,7 @@ jobs:
           if grep -x game ids; then exit 1; fi
           look "the second minute"
           grep -x game ids
+          jq -e '(.info.running | not) and .info.database and .info.games_active == null' status
           before=$(cat status)
           sudo flock /run/lock/cardsgo-update.lock sleep 5 &
           sleep 1

@@ -3,7 +3,7 @@
 import type { CardCode } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
 import { state } from "../../state";
-import { playCard } from "./moves";
+import { playCard, unselectCard as takeBack } from "./moves";
 import { attackContext, attackProblem, canBeat, getPlayerTurnFlags } from "./rules";
 
 export function dropProblem(card: CardCode, attackCard: string | null): string | null {
@@ -22,6 +22,13 @@ export function dropProblem(card: CardCode, attackCard: string | null): string |
   return problem && t(problem.key, problem.params);
 }
 
+export function staysOnTable(card: CardCode, attackCard: string | null): boolean {
+  const { pendingAttacks, pendingDefence } = state.gameState.durak;
+  return pendingAttacks.includes(card) || (attackCard !== null && pendingDefence[attackCard] === card);
+}
+
 export function drop(card: CardCode, attackCard: string | null): void {
   void playCard(card, attackCard);
 }
+
+export { takeBack };

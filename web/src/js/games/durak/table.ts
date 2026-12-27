@@ -1,6 +1,7 @@
 import type { CardCode, TableCards } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
 import { createCardElement, createFaceDownCardElement } from "../../cards";
+import { makeCardDraggable } from "../../dragDrop";
 import { cardLabel, makeCardButton } from "../../gameUi/cardKeyboard";
 import { createDeck, createDiscard } from "../../gameUi/deck";
 import { unselectCard } from "./moves";
@@ -8,6 +9,8 @@ import { unselectCard } from "./moves";
 export interface GameTablePatchSlice {
   tableCardsToRender: TableCards;
   pendingAttacks: CardCode[];
+  /** Attacking card -> the player's card that will beat it at the end of the turn */
+  pendingDefence: Record<CardCode, CardCode>;
   /** Opponent's selected cards, shown face down */
   hiddenPendingCount: number;
   trumpCard: string | null;
@@ -20,6 +23,15 @@ export interface GameTablePatchSlice {
   isMyDefendTurn: boolean;
   hasPendingAttacks: boolean;
   hasCommittedCards: boolean;
+}
+
+/** A card of the player that has not been played yet: a click or dragging it off the table takes it back. */
+function createSelectedCard(card: CardCode, trumpSuit: string | null): HTMLElement {
+  const el = createCardElement(card, trumpSuit);
+  el.classList.add("card--selected");
+  makeCardButton(el, t("game.takeBack", { card: cardLabel(card, trumpSuit) }), () => unselectCard(card));
+  makeCardDraggable(el, card, "table");
+  return el;
 }
 
 /** Rebuild deck/trump + pending + committed table DOM from a state slice. */
@@ -55,10 +67,16 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
         pair.appendChild(defendCardEl);
       } else if (slice.isMyDefendTurn && !slice.finished) {
         pair.classList.add("droppable-attack-zone");
-        pair.dataset.label = t("game.beatHere");
+        const chosen = slice.pendingDefence[attackCard];
+        if (!chosen) pair.dataset.label = t("game.beatHere");
         attackCardEl.classList.add("droppable-attack-card");
         attackCardEl.setAttribute("data-attack-card", attackCard);
         pair.dataset.dropTarget = attackCard;
+        if (chosen) {
+          const chosenEl = createSelectedCard(chosen, slice.trumpSuit);
+          chosenEl.classList.add("defend-card-overlay");
+          pair.appendChild(chosenEl);
+        }
       }
       row.appendChild(pair);
     });
@@ -69,10 +87,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
     const row = document.createElement("div");
     row.className = "board-cards-row board-card-area--pending";
     slice.pendingAttacks.forEach((card) => {
-      const cardEl = createCardElement(card, slice.trumpSuit);
-      cardEl.classList.add("card--selected");
-      makeCardButton(cardEl, t("game.takeBack", { card: cardLabel(card, slice.trumpSuit) }), () => unselectCard(card));
-      row.appendChild(cardEl);
+      row.appendChild(createSelectedCard(card, slice.trumpSuit));
     });
     for (let i = 0; i < slice.hiddenPendingCount; i++) {
       row.appendChild(createFaceDownCardElement());

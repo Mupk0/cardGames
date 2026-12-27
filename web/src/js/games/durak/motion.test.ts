@@ -27,7 +27,7 @@ describe("durakMotion", () => {
     const table = (pairCards: number, beating: number) => {
       vi.stubGlobal("document", {
         querySelectorAll: (selector: string) =>
-          Array(selector.endsWith(".table-card-pair .card") ? pairCards : selector.endsWith(".defend-card-overlay") ? beating : 0).fill({}),
+          Array(selector.includes(".table-card-pair .card") ? pairCards : selector.includes(".defend-card-overlay") ? beating : 0).fill({}),
       });
       return durakMotion(game("g1", "a", "b")).findCards().discarding;
     };

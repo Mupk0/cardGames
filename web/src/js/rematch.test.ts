@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleActiveGame, handleError, handleNewGame, toggleSearch } from "./lobby";
 import { showError, showWarning } from "./notifications";
-import { closeResult, declineRematch, handleRematch, offerRematch } from "./rematch";
+import { closeResult, declineRematch, handleRematch, offerRematch, renderRematch } from "./rematch";
 import { resetState, setState, state } from "./state";
 
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() }));
@@ -58,6 +58,17 @@ describe("a rematch", () => {
     handleError({ code: "rematch_unavailable", message: "" });
     expect(state.rematch).toBe("closed");
     expect(showError).not.toHaveBeenCalled();
+  });
+
+  it("can be offered again after a refusal", () => {
+    const button = { disabled: false, textContent: "", classList: { toggle: vi.fn() } };
+    vi.spyOn(document, "getElementById").mockImplementation((id) => (id === "rematchBtn" ? (button as unknown as HTMLElement) : null));
+    for (const [status, disabled] of [["offered", true], ["closed", false]] as const) {
+      handleRematch({ status });
+      renderRematch(false);
+      expect(button.disabled).toBe(disabled);
+    }
+    vi.restoreAllMocks();
   });
 
   it("is taken back when the result is closed, but the offer of the opponent stays", () => {

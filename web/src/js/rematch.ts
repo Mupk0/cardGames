@@ -72,7 +72,8 @@ export function renderRematch(lobby: boolean): void {
   setText("rematchStatus", status && possible ? t(status) : "");
   setText("rematchBtn", t(rematch === "received" ? "rematch.accept" : "rematch.offer"));
   const button = document.getElementById("rematchBtn") as HTMLButtonElement | null;
-  if (button) button.disabled = rematch === "offered" || rematch === "closed";
+  // After a refusal it can be offered again, also to an opponent who has left for the lobby or is searching
+  if (button) button.disabled = rematch === "offered";
   button?.classList.toggle("btn--countdown", rematch === "received");
   setVisible("rematchBtn", rematch !== "expired" && possible);
   setVisible("rematchNotice", lobby && rematch === "received");

@@ -220,6 +220,10 @@ func playCard(ctx context.Context, s *Service, playerID, card, attackCard string
 	s.Move(ctx, playerID, command)
 }
 
+func selectDefence(ctx context.Context, s *Service, playerID, card, attackCard string) {
+	s.Move(ctx, playerID, message.Message{"type": message.TypeSelectDefence, "card": card, "attack_card": attackCard})
+}
+
 func unselectCard(ctx context.Context, s *Service, playerID, card string) {
 	s.Move(ctx, playerID, message.Message{"type": message.TypeUnselectCard, "card": card})
 }

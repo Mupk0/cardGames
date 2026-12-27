@@ -147,31 +147,29 @@
 .draggable-card {
     cursor: grab;
 }
-.card-dragging .draggable-card {
-    cursor: grabbing;
+.card-dragging,
+.card-dragging * {
+    cursor: grabbing !important;
 }
-/* Not `visibility: hidden`: Chrome cancels a drag whose source disappears */
+/* Without the pointer it is not lifted either: the place it goes back to is the usual one */
 .card.card-drag-source-hidden {
     opacity: 0;
+    pointer-events: none;
 }
-/* The finger moves the card and not the page; a long press opens no menu */
-.hand .draggable-card {
+/* The pointer moves the card and neither the page nor a selection; a long press opens no menu */
+.draggable-card {
     touch-action: none;
     -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
 }
-/* The card under the finger, see dragDrop.ts */
+/* The card under the pointer, see dragDrop.ts */
 .touch-drag-image {
     position: fixed;
     z-index: 100;
     top: 0;
     left: 0;
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-    pointer-events: none;
-}
-/* Clone for DataTransfer.setDragImage: must be in the document, but out of sight */
-.drag-custom-image {
-    position: absolute;
-    top: -1000px;
     pointer-events: none;
 }
 
@@ -619,6 +617,13 @@
     background: rgba(242, 193, 78, 0.35);
     border: 2px solid var(--accent);
 }
+/* The place is taken, unless this very card is being dragged away */
+.droppable-attack-zone:has(.card--selected:not(.card-drag-source-hidden))::after {
+    display: none;
+}
+.drag-over-zone .card--selected {
+    outline: 3px solid var(--accent);
+}
 .card.target-choice {
     cursor: pointer;
     outline: 3px solid var(--color-info);
@@ -650,10 +655,16 @@
 .hand .hand-card--dimmed {
     filter: brightness(0.62);
 }
-.hand .hand-card--playable:hover,
 .hand .hand-card--chosen {
     --lift: 22px;
     z-index: 10;
+}
+/* A finger leaves the last touched card in the state of :hover */
+@media (hover: hover) {
+    .hand .hand-card--playable:hover {
+        --lift: 22px;
+        z-index: 10;
+    }
 }
 .hand-break {
     display: none;
@@ -992,9 +1003,13 @@
     .hand .hand-card--playable {
         --lift: 8px;
     }
-    .hand .hand-card--playable:hover,
     .hand .hand-card--chosen {
         --lift: 12px;
+    }
+    @media (hover: hover) {
+        .hand .hand-card--playable:hover {
+            --lift: 12px;
+        }
     }
     .player-avatar {
         width: 36px;

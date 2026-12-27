@@ -41,7 +41,7 @@ const SHOTS = [
   "auth-new-password", "invite-guest-signin",
   "lobby", "player-menu", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
-  "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-must-pick-up", "game-all-beaten",
+  "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
   "game-throw-in", "game-table-full", "game-middle", "game-deck-empty", "game-opponent-no-cards",
   "game-menu", "game-info", "give-up-dialog", "player-menu-in-game", "game-four-colors",
   "missed-turn", "missed-turn-last-warning", "watch-list", "watch-game", "watch-result",
@@ -359,6 +359,13 @@ async function playToTheEnd(players, shot) {
     const choices = await playable.count();
     const pairs = await me.locator("#tableCards .table-card-pair").count();
     if (!(await me.locator(".opponent-hand .card").count())) await shot(me, "game-opponent-no-cards");
+
+    // There is a card for every attacking one: the defence is over when the turn is ended
+    if ((await me.locator("#tableCards .droppable-attack-zone").count()) && (await me.locator("#endTurnBtn").isVisible())) {
+      await shot(me, "game-defend-ready");
+      await click(me.locator("#endTurnBtn"));
+      continue;
+    }
 
     if (await me.locator("#pickUpBtn").isVisible()) {
       if (!choices) {

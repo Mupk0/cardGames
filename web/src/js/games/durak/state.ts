@@ -5,6 +5,7 @@ export type SentMove =
   | { type: "attack"; card: CardCode }
   | { type: "unselect"; card: CardCode }
   | { type: "defend"; card: CardCode; attackCard: CardCode }
+  | { type: "endDefence"; cards: CardCode[] }
   | { type: "endTurn"; cards: CardCode[] };
 
 /** What only Durak has. The rest of the game is in GameStateShape. */
@@ -21,6 +22,8 @@ export interface DurakState {
   tableCards: TableCards;
   pendingAttacks: CardCode[];
   pendingAttacksCount: number;
+  /** Attacking card -> the player's card chosen to beat it; it is played at the end of the turn */
+  pendingDefence: Record<CardCode, CardCode>;
   showBeatenCards: boolean;
   beatenCardsSnapshot: TableCards | null;
   lastDefendedPair: LastDefendedPair | null;
@@ -41,6 +44,7 @@ export function emptyDurakState(): DurakState {
     tableCards: {},
     pendingAttacks: [],
     pendingAttacksCount: 0,
+    pendingDefence: {},
     showBeatenCards: false,
     beatenCardsSnapshot: null,
     lastDefendedPair: null,

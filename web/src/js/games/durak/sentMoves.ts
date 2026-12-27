@@ -52,9 +52,10 @@ function isConfirmed({ hand, durak }: GameStateShape, move: SentMove): boolean {
     case "attack":
       return !hand.includes(move.card) || durak.pendingAttacks.includes(move.card);
     case "unselect":
-      return !durak.pendingAttacks.includes(move.card);
+      return !durak.pendingAttacks.includes(move.card) && !Object.values(durak.pendingDefence).includes(move.card);
     case "defend":
-      return !hand.includes(move.card);
+      return durak.pendingDefence[move.attackCard] === move.card || !hand.includes(move.card);
+    case "endDefence":
     case "endTurn":
       return !move.cards.some((card) => hand.includes(card));
   }
@@ -63,7 +64,8 @@ function isConfirmed({ hand, durak }: GameStateShape, move: SentMove): boolean {
 /** The game after the move, or null if the move is impossible. */
 function afterMove(game: GameStateShape, move: SentMove, playerId: string): GameStateShape | null {
   const { hand, durak } = game;
-  const { tableCards, pendingAttacks } = durak;
+  const { tableCards, pendingAttacks, pendingDefence } = durak;
+  const defenceWithout = (card: CardCode) => Object.fromEntries(Object.entries(pendingDefence).filter(([, chosen]) => chosen !== card));
   const without = (cards: readonly CardCode[]) => hand.filter((card) => !cards.includes(card));
   const attacking = durak.attackerId === playerId;
   switch (move.type) {
@@ -77,10 +79,17 @@ function afterMove(game: GameStateShape, move: SentMove, playerId: string): Game
       // Thrown in: it goes straight to the table
       return { ...game, hand: without([move.card]), durak: { ...durak, tableCards: { ...tableCards, [move.card]: "" } } };
     case "unselect":
-      return { ...game, durak: { ...durak, pendingAttacks: pendingAttacks.filter((card) => card !== move.card) } };
+      return {
+        ...game,
+        durak: { ...durak, pendingAttacks: pendingAttacks.filter((card) => card !== move.card), pendingDefence: defenceWithout(move.card) },
+      };
     case "defend":
       if (!hand.includes(move.card) || tableCards[move.attackCard] !== "") return null;
-      return { ...game, hand: without([move.card]), durak: { ...durak, tableCards: { ...tableCards, [move.attackCard]: move.card } } };
+      // The card stays in the hand until the end of the turn, like the ones selected for an attack
+      return { ...game, durak: { ...durak, pendingDefence: { ...defenceWithout(move.card), [move.attackCard]: move.card } } };
+    case "endDefence":
+      if (attacking || durak.phase !== "defend" || !move.cards.every((card) => hand.includes(card))) return null;
+      return { ...game, hand: without(move.cards), durak: { ...durak, tableCards: { ...tableCards, ...pendingDefence }, pendingDefence: {} } };
     case "endTurn":
       if (!attacking || durak.phase !== "attack") return null;
       return {

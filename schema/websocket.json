@@ -24,6 +24,7 @@
       "doc": "What was done for a player who has run out of time.",
       "values": [
         { "value": "attack", "doc": "the cards were played" },
+        { "value": "defend", "doc": "the cards chosen for the defence were played" },
         { "value": "end_round", "doc": "nothing was thrown in, the round is over" },
         { "value": "pickup", "doc": "the cards on the table were picked up" }
       ]
@@ -110,11 +111,19 @@
       ]
     },
     {
+      "name": "select_defence",
+      "doc": "Choose a card to beat attack_card with. end_turn plays the chosen cards.",
+      "fields": [
+        { "name": "card", "type": "card" },
+        { "name": "attack_card", "type": "card" }
+      ]
+    },
+    {
       "name": "unselect_card",
       "doc": "Take a selected card back.",
       "fields": [{ "name": "card", "type": "card" }]
     },
-    { "name": "end_turn", "doc": "Put the selected cards on the table, or say \"Done\"." },
+    { "name": "end_turn", "doc": "Put the selected cards on the table, beat the attack with the chosen ones, or say \"Done\"." },
     {
       "name": "get_game_state",
       "doc": "Ask for game_state of one's own unfinished game.",
@@ -191,6 +200,7 @@
         { "name": "table_cards", "type": "map<card>", "doc": "attacking card -> the card that has beaten it, or an empty string" },
         { "name": "pending_attacks", "type": "card[]", "doc": "selected but not yet played cards; sent to the attacker only" },
         { "name": "pending_attacks_count", "type": "int", "doc": "the number of selected cards; sent to both players" },
+        { "name": "pending_defence", "type": "map<card>", "doc": "attacking card -> the card chosen to beat it; sent to the defender only" },
         { "name": "players", "type": "Player[]" },
         { "name": "finished", "type": "bool" },
         { "name": "winner", "type": "string", "doc": "the id of the LOSER; empty during the game and for a draw" },
@@ -200,7 +210,8 @@
         { "name": "turn_timeout", "type": "int", "doc": "seconds a player has for a turn" },
         { "name": "missed_turns", "type": "int", "doc": "how many turns in a row the receiver has missed" },
         { "name": "max_missed_turns", "type": "int", "doc": "after so many the game is lost" },
-        { "name": "last_defended_pair", "type": "DefendedPair", "optional": true }
+        { "name": "last_defended_pair", "type": "DefendedPair", "optional": true },
+        { "name": "last_table", "type": "map<card>", "optional": true, "doc": "all the pairs, if a defence has just ended the round at once" }
       ]
     },
     {

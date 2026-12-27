@@ -26,6 +26,7 @@ export function applyDurakState(game: DurakState, data: ServerGameStatePayload):
     phase: data.phase || game.phase,
     pendingAttacks: data.pending_attacks ?? game.pendingAttacks,
     pendingAttacksCount: data.pending_attacks_count ?? game.pendingAttacksCount,
+    pendingDefence: data.pending_defence ?? game.pendingDefence,
   };
   if (data.trump_card) {
     next.trumpCard = data.trump_card;
@@ -35,7 +36,7 @@ export function applyDurakState(game: DurakState, data: ServerGameStatePayload):
   if (data.players && data.table_cards && data.deck_size !== undefined) {
     next.discardSize = countDiscarded(data.players, data.table_cards, data.deck_size);
   }
-  if (data.finished) Object.assign(next, { pendingAttacks: [], pendingAttacksCount: 0 } satisfies Partial<DurakState>);
+  if (data.finished) Object.assign(next, { pendingAttacks: [], pendingAttacksCount: 0, pendingDefence: {} } satisfies Partial<DurakState>);
   return next;
 }
 
@@ -49,7 +50,7 @@ function applyTable(game: DurakState, next: DurakState, data: ServerGameStatePay
     next.tableCards = data.table_cards;
     if (Object.keys(game.tableCards).length > 0 && Object.keys(data.table_cards).length === 0) {
       const pair = next.lastDefendedPair;
-      const beaten = pair ? { ...game.tableCards, [pair.attackCard]: pair.defendCard } : game.tableCards;
+      const beaten = data.last_table ?? (pair ? { ...game.tableCards, [pair.attackCard]: pair.defendCard } : game.tableCards);
       next.lastDefendedPair = null;
       // Otherwise the defender has picked the cards up: they disappear at once. So do beaten cards
       // that both players have already seen, while the attacker could throw in more

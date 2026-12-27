@@ -8,12 +8,22 @@ trap '' PIPE HUP
 root=/opt/cardsgo
 say() { echo "$@" || true; }
 
+# record RESULT: cardsgo-monitor shows it, and alerts.gs tells about it in Telegram
+version=
+record() {
+	if echo "$(date +%s) $1 $version" > "$root/last-update.new"; then
+		chmod 644 "$root/last-update.new"
+		mv "$root/last-update.new" "$root/last-update" || true
+	fi
+}
+
 exec 9> /run/lock/cardsgo-update.lock
 flock --wait 600 9
 
 free=$(df --output=avail -m "$root" | tail -1)
 if [ "$free" -lt 500 ]; then
 	say "Only $free MB are free on the disk: 500 are needed"
+	record untouched
 	exit 1
 fi
 
@@ -32,12 +42,15 @@ finish() {
 			if [ -n "$previous" ]; then
 				use "$previous"
 				systemctl start cardsgo
+				record returned
 				say "The update failed. The previous version is started again: $previous"
 			else
 				rm -f "$root/current"
+				record down
 				say "The update failed, and there is no previous version"
 			fi
 		else
+			record untouched
 			say "The update failed. The game was not touched"
 		fi
 		rm -rf "$release"
@@ -61,7 +74,8 @@ for file in server migrate web/dist/index.html migrations/000001_initial_schema.
 		exit 1
 	fi
 done
-say "Installing $(head -c 100 "$release/VERSION")"
+version=$(head -1 "$release/VERSION" | head -c 100)
+say "Installing $version"
 
 # Stopped before the backup and the migrations: a move saved by the old version in between could be lost
 stopped=yes
@@ -80,6 +94,7 @@ for _ in $(seq 30); do
 		stopped=
 		# Three versions are enough to return to
 		find "$root/releases" -mindepth 1 -maxdepth 1 -type d | sort | head -n -3 | xargs -r rm -rf
+		record installed
 		say "The new version works"
 		exit 0
 	fi

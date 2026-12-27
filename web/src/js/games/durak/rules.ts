@@ -1,6 +1,7 @@
 import type { TableCards } from "../../../gameTypes";
 import { CardValueOrder, parseCard } from "../../cards";
 import type { GameStateShape } from "../../state";
+import type { DurakState } from "./state";
 
 // The rules as far as the client needs them for hints. The server checks every move.
 
@@ -64,6 +65,11 @@ export function listUndefendedAttackCards(
     return Object.entries(tableCards)
         .filter(([, defendCard]) => !defendCard)
         .map(([attackCard]) => attackCard);
+}
+
+/** The attack that has neither been beaten nor has a card chosen for it. */
+export function listUncoveredAttackCards({ tableCards, pendingDefence }: Pick<DurakState, "tableCards" | "pendingDefence">): string[] {
+    return listUndefendedAttackCards(tableCards).filter((card) => !pendingDefence[card]);
 }
 
 // canBeat checks if a defending card can beat an attacking card (matches backend logic)

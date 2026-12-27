@@ -23,7 +23,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - The database is the source of truth. Save moves only with `saveMove`, end games only with `finishGame`.
 - Hold the lock of the game from loading until the state is saved and sent. It is not reentrant. Under it call `sendState`, elsewhere `SendState`.
 - `internal/game` knows nothing about the database or network, and `internal/play` nothing about the rules: `internal/games` connects them.
-- The server checks every move. Never send a player or a watcher the hands of others, the cards selected for an attack, or that the defender has nothing to beat with.
+- The server checks every move. Never send a player or a watcher the hands of others, the cards selected for an attack or a defence, or that the defender has nothing to beat with.
 - Every saved action adds a row to `game_events`, in the same transaction. It has the hands of both players: never send it to clients.
 - `games.winner` holds the id of the **loser**.
 - Only one server instance is supported.
@@ -33,7 +33,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 
 ## Branches
 
-Never push to `master`, with or without force: it changes only through a pull request from `dev`, and a merge deploys the game. Do not skip the hook from `make hooks` with `--no-verify`.
+Never push to `master`, with or without force: it changes only through a pull request from `dev`, and a merge deploys the game. Merge only after CI passes: it does not run on `master`. Do not skip the hook from `make hooks` with `--no-verify`.
 
 ## Changes that go together
 

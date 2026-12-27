@@ -102,6 +102,15 @@ func TestValidateUnselectCardMessage(t *testing.T) {
 	}
 }
 
+func TestValidateSelectDefence(t *testing.T) {
+	for _, m := range []Message{{"attack_card": "7H"}, {}, {"attack_card": ""}, {"attack_card": "XX"}, {"attack_card": "7H", "card_index": 1.0}} {
+		m["type"], m["card"] = "select_defence", "10H"
+		if err, want := Validate(m), len(m) == 3 && m["attack_card"] == "7H"; (err == nil) != want {
+			t.Errorf("%v: %v", m, err)
+		}
+	}
+}
+
 func TestValidate_unknownType(t *testing.T) {
 	err := Validate(Message{"type": "nope"})
 	if err == nil {

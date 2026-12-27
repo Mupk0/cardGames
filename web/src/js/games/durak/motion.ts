@@ -6,13 +6,14 @@ import { bottomPlayerId, type GameStateShape, state } from "../../state";
 const find = (selector: string) => [...document.querySelectorAll<HTMLElement>(`#tableCards ${selector}`)];
 
 function findCards(): TableElements {
-  const table = find(".table-card-pair .card");
+  // The cards chosen for the defence are selected too: they have not been played yet
+  const table = find(".table-card-pair .card:not(.card--selected)");
   return {
     table,
     selected: find(".card--selected"),
     hidden: find(".board-card-area--pending .face-down"),
     // When every attack is beaten; otherwise the defender takes the cards
-    discarding: table.length === 2 * find(".defend-card-overlay").length,
+    discarding: table.length === 2 * find(".defend-card-overlay:not(.card--selected)").length,
   };
 }
 

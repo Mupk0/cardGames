@@ -89,27 +89,38 @@ A rule about a metric that does not exist never fires and gives no error, so add
 
 ## Without Docker
 
-`cardsgo-monitor` looks at the game every minute and writes its state to a file, which nginx shows at `https://<domain>/games/status`. The page is public and has no data of players. The script [alerts.gs](../deploy/vps/alerts.gs) works at Google Apps Script, reads the page every 5 minutes and sends messages to Telegram, so the server needs no access to Telegram. It also notices what the server cannot tell about itself: the machine, nginx, DNS or the certificate does not work.
+`cardsgo-monitor` looks at the game every minute and writes its state to a file, which nginx shows at `https://<domain>/games/status` only to requests with the right key; all others get 404. It has no data of single players, only their number. The script [alerts.gs](../deploy/vps/alerts.gs) works at Google Apps Script, reads the page every 5 minutes and sends messages to Telegram, so the server needs no access to Telegram. The messages are in Russian. It also notices what the server cannot tell about itself: the machine, nginx, DNS or the certificate does not work.
 
-1. On the server, run `install.sh` again from a fresh copy of `deploy`, then `systemctl restart cardsgo` and `nginx -t && systemctl reload nginx`. `https://<domain>/games/status` must show `"problems":[]`, or the problems that there are.
+1. On the server, run `install.sh` again from a fresh copy of `deploy`, then `systemctl restart cardsgo` and `nginx -t && systemctl reload nginx`. `install.sh` creates the key of the page in `/etc/nginx/snippets/cardsgo-status-key.conf` and does not change it later. Print it, and check that the page shows `"problems":[]`, or the problems that there are:
+
+   ```bash
+   key=$(sudo sed -n 's/^set .* \([0-9a-f]*\);$/\1/p' /etc/nginx/snippets/cardsgo-status-key.conf); echo "$key"
+   curl -H "Authorization: Bearer $key" https://<domain>/games/status
+   ```
+
 2. Create a bot with [@BotFather](https://t.me/BotFather) and send it any message. `setup` takes the chat of the last message, so do this right before step 5.
 3. At [script.google.com](https://script.google.com) create a project and replace its code with `alerts.gs`. In **Project Settings** set your time zone.
-4. There, in **Script properties**, add `STATUS_URL` (`https://<domain>/games/status`) and `BOT_TOKEN`. Keep the token only there.
-5. In the editor choose the function `setup` and press **Run**. Google asks for access to other sites and to the schedule of the script. The bot must write that the alerts are on.
+4. There, in **Script properties**, add `STATUS_URL` (`https://<domain>/games/status`), `STATUS_KEY` (the key from step 1) and `BOT_TOKEN`. Keep the token only there.
+5. In the editor choose the function `setup` and press **Run**. Google asks for access to other sites and to the schedule of the script. The bot must write that the alerts are on and send the summary.
 6. Try it: `systemctl stop cardsgo`, wait for the message for up to 10 minutes, then `systemctl start cardsgo`.
 
-A critical problem is repeated every hour, a warning every 12 hours, and there is a message when it is over. Every day after 10:00 comes "Everything is fine", if it is so. **If neither it nor a problem has come, the alerts themselves do not work:** look at **Executions** in the project.
+**To update a script that already works:** run `install.sh` as in step 1, but do not reload nginx yet. Add `STATUS_KEY`, replace the code and save it; the schedule stays. Then reload nginx: from that moment the page needs the key. To change the key, delete its file and do the same.
+
+A critical problem is repeated every hour, a warning every 12 hours, and there is a message when it is over. A message says since when the problem lasts and what to check. Only critical problems and failed updates come with a sound. There is also a message after every update of the game.
+
+Every day after 10:00 comes a summary: open problems and those of the last day, the games and the players of the last 24 hours compared with the 24 hours before, the disk, the memory, the backup and the version. **If it has not come, the alerts themselves do not work:** look at **Executions** in the project.
 
 | Message | When | What to do |
 |---------|------|------------|
-| 🔴 The site does not answer | Three attempts in a minute have failed | Open the site, then the panel of the hosting; `systemctl status nginx` |
-| 🔴 The server has stopped checking itself | The state is older than 5 minutes; also during a very long update | `systemctl status cardsgo-monitor.timer`, `journalctl -u cardsgo-monitor` |
-| 🔴 The game or its database does not answer | Two checks in a row | `systemctl status cardsgo postgresql@16-main`, `journalctl -u cardsgo -n 100` |
-| 🔴 A game could not be saved | In the last 10 minutes | As for `SaveErrors` [above](#alerts) |
-| 🔴 The server did not move for a player | Two checks in a row | As for `GamesStuck` [above](#alerts) |
-| 🔴 🟡 Disk | Less than 10% or 20% is free | `df -h /`, `du -xh / --max-depth=3 \| sort -rh \| head` |
-| 🟡 Memory | Less than 15% together with swap is free | `free -h`, `systemctl status cardsgo` |
-| 🟡 No backup | For 26 hours | `systemctl start cardsgo-backup`, `journalctl -u cardsgo-backup` |
-| 🟡 A crash, a bug, a letter was not sent | In the last 30 minutes | `journalctl -u cardsgo -o cat \| grep -E "WARN\|ERROR"` |
+| 🔴 Сайт не отвечает | Three attempts in a minute have failed | With the code 404 check `STATUS_URL` and `STATUS_KEY`. Open the site, then the panel of the hosting; `systemctl status nginx` |
+| 🔴 Сервер перестал проверять себя | The state is older than 5 minutes; also during a very long update | `systemctl status cardsgo-monitor.timer`, `journalctl -u cardsgo-monitor` |
+| 🔴 Игра или её база не отвечает | Two checks in a row | `systemctl status cardsgo postgresql@16-main`, `journalctl -u cardsgo -n 100` |
+| 🔴 Не удалось сохранить партию | In the last 10 minutes | As for `SaveErrors` [above](#alerts) |
+| 🔴 Сервер не сходил за игрока | Two checks in a row | As for `GamesStuck` [above](#alerts) |
+| 🔴 🟡 Диск | Less than 10% or 20% is free | `df -h /`, `du -xh / --max-depth=3 \| sort -rh \| head` |
+| 🟡 Память | Less than 15% together with swap is free | `free -h`, `systemctl status cardsgo` |
+| 🟡 Нет бэкапа | For 26 hours | `systemctl start cardsgo-backup`, `journalctl -u cardsgo-backup` |
+| 🟡 Игра упала, ошибка в коде, письмо не отправлено | In the last 30 minutes | `journalctl -u cardsgo -o cat \| grep -E "WARN\|ERROR"` |
+| 🔴 Обновление не удалось | The new version did not start or could not be installed | The log of the job Deploy on GitHub, `journalctl -u cardsgo -n 100` |
 
 During an update the state is not changed.
