@@ -265,6 +265,7 @@
   "serverError.email_taken": "Этот email уже занят. Войдите или укажите другой.",
   "serverError.email_unavailable": "Этот сервер не умеет отправлять письма.",
   "serverError.invalid_credentials": "Неверное имя пользователя или пароль.",
+  "serverError.too_many_logins": "Слишком много попыток войти в этот аккаунт. Повторите через {{minutes}} минут или задайте новый пароль по почте.",
   "serverError.password_required": "Введите пароль.",
   "serverError.password_too_long": "Максимальная длина пароля: {{max}} (символы кириллицы считаются за два).",
   "serverError.password_too_short": "Минимальная длина пароля: {{min}} символов.",

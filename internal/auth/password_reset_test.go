@@ -111,7 +111,7 @@ func TestForgotPasswordLimitsLettersToOneAddress(t *testing.T) {
 }
 
 func TestPasswordResetErrors(t *testing.T) {
-	const reset = `(?s)DELETE FROM password_resets.*DELETE FROM refresh_tokens.*UPDATE users SET password_hash.*pg_notify`
+	const reset = `DELETE FROM password_resets`
 	valid := `{"token":"raw","password":"new-password"}`
 	for _, tt := range []struct {
 		name, body string
@@ -131,7 +131,9 @@ func TestPasswordResetErrors(t *testing.T) {
 	} {
 		a, mock := mockAccounts(t)
 		if tt.err != nil {
+			mock.ExpectBegin()
 			mock.ExpectQuery(reset).WillReturnError(tt.err)
+			mock.ExpectRollback()
 		}
 		h := NewHandlers(a, testJWT, CookieOptions{})
 		status, code := call(func(w http.ResponseWriter, r *http.Request) { tt.h(h, w, r) }, tt.body)

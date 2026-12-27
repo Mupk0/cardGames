@@ -5,9 +5,10 @@ What protects accounts, games and the server, and where it is in the code. The s
 ## Accounts and sessions
 
 - **Passwords** are hashed with bcrypt, cost 12; a weaker hash is replaced at the next login. An unknown username takes as long to check as a wrong password, so the response time does not reveal who is registered (`internal/auth/user.go`).
+- **Guessing the password** of one account from many addresses is limited to 10 attempts in 15 minutes, on top of the limit per address. The addresses where the account is used do not count, so failed logins cannot lock its owner out; from a new address the owner can always sign in after setting a new password by email (`login_limit.go`).
 - **Access tokens** live for 15 minutes and only in the memory of the web client. They carry the number of the session, which a login and a logout change, so old tokens stop working at once (`internal/auth/jwt.go`, `session.go`).
 - The current session number is cached for 30 seconds. Other processes learn about changes through PostgreSQL `NOTIFY` (`session_listener.go`); without it, and after a manual change in the database, the delay is up to 30 seconds.
-- **Refresh tokens** are stored as SHA-256 hashes and change on every use. The replaced one works for one more minute, in case the answer was lost; a login or a logout revokes it immediately (`refresh.go`).
+- **Refresh tokens** are stored as SHA-256 hashes and change on every use. The replaced one works for one more minute, in case the answer was lost; a login, a logout or a password reset revokes it immediately (`refresh.go`). They and the exchange of a token lock the row of the user first, so a token issued at the same moment does not survive (`session.go`).
 - **A forgotten password** is replaced by a link from a letter (`password_reset.go`). Its secret works once and for an hour, is stored as a SHA-256 hash and ends all sessions of the account. It is after `#` in the link, so it does not get into the logs of servers. The address of the site is taken from the settings, not from the request, which could be forged.
 - **Who is registered** is not revealed by `/api/forgot-password`: the account is looked up after the answer. The registration does tell that a name or an email is taken.
 - **Letters** go only over an encrypted connection, up to 3 in 15 minutes to one address (`internal/mail`).

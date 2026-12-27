@@ -265,6 +265,7 @@
   "serverError.email_taken": "This email is already in use. Log in or enter another one.",
   "serverError.email_unavailable": "This server cannot send letters.",
   "serverError.invalid_credentials": "Wrong username or password.",
+  "serverError.too_many_logins": "Too many attempts to sign in to this account. Try again in {{minutes}} minutes or set a new password by email.",
   "serverError.password_required": "Enter a password.",
   "serverError.password_too_long": "Maximum password length: {{max}} characters.",
   "serverError.password_too_short": "Minimum password length: {{min}} characters.",

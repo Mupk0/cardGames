@@ -77,6 +77,8 @@ Errors: `400` with a code such as `username_taken`, `email_invalid`, `email_take
 
 Takes `username`, `password` and optional `use_cookie`; answers `200` with the same `data`. Wrong credentials: `401`, `invalid_credentials`.
 
+One username also has its own limit: 10 attempts in 15 minutes from all addresses together, then `429` with the code `too_many_logins` and `minutes` in `params`. It is the same for names that do not exist. An address where the account has been used in the last 30 days, or where its password has just been reset, is not limited by it. The server keeps these addresses in memory, so after a restart they become known again with the next request that signs in or renews the session.
+
 A login ends the previous session of the account: its tokens stop working, and its WebSocket is closed with the code 4003.
 
 ### `POST /api/forgot-password`

@@ -230,6 +230,7 @@ func (a *Accounts) upgradePasswordHash(ctx context.Context, user *User, password
 		util.LogErrorContext(ctx, "Could not upgrade the password hash", err, "user_id", user.ID)
 		return
 	}
+	user.PasswordHash = hash
 	a.InvalidateUserCache(user.ID)
 }
 

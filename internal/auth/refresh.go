@@ -56,70 +56,76 @@ func (a *Accounts) insertRefreshToken(ctx context.Context, e execer, userID stri
 	return raw, nil
 }
 
-// RotateRefreshToken validates raw and issues a new refresh token (rotation). The old one expires
-// replacedTokenTTL after its first use; using it again does not prolong that.
-func (a *Accounts) RotateRefreshToken(ctx context.Context, raw string) (userID string, newRaw string, err error) {
-	if raw == "" {
-		return "", "", fmt.Errorf("%w: empty", ErrInvalidRefreshToken)
-	}
-	ctx, cancel := a.db.WithTimeout(ctx)
-	defer cancel()
-
-	tx, err := a.conn.BeginTx(ctx, nil)
-	if err != nil {
-		return "", "", err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var uid string
-	var exp time.Time
-	err = tx.QueryRowContext(ctx,
-		`UPDATE refresh_tokens SET expires_at = LEAST(expires_at, $2) WHERE token_hash = $1 RETURNING user_id, expires_at`,
-		hashToken(raw), time.Now().UTC().Add(replacedTokenTTL),
-	).Scan(&uid, &exp)
-	if err == sql.ErrNoRows {
-		return "", "", fmt.Errorf("%w: unknown or revoked", ErrInvalidRefreshToken)
+// lockTokenOwner locks the row of the user who has the refresh token, see changeSession. The token itself has to be
+// checked after that: it may have been revoked while the lock was awaited.
+func lockTokenOwner(ctx context.Context, tx *sql.Tx, raw string) (userID string, sid int64, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT id, auth_session_id FROM users
+		WHERE id = (SELECT user_id FROM refresh_tokens WHERE token_hash = $1) FOR NO KEY UPDATE`, hashToken(raw)).Scan(&userID, &sid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, fmt.Errorf("%w: unknown or revoked", ErrInvalidRefreshToken)
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("refresh token lookup: %w", err)
+		return "", 0, fmt.Errorf("lock the owner of a refresh token: %w", err)
 	}
-	if time.Now().UTC().After(exp) {
-		return "", "", fmt.Errorf("%w: expired", ErrInvalidRefreshToken)
-	}
-
-	newRaw, err = a.insertRefreshToken(ctx, tx, uid)
-	if err != nil {
-		return "", "", err
-	}
-	if err := tx.Commit(); err != nil {
-		return "", "", err
-	}
-	return uid, newRaw, nil
+	return userID, sid, nil
 }
 
-// RevokeAllRefreshTokensForUser removes all refresh tokens of a user.
-func (a *Accounts) RevokeAllRefreshTokensForUser(ctx context.Context, userID string) error {
-	ctx, cancel := a.db.WithTimeout(ctx)
-	defer cancel()
-	_, err := a.conn.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE user_id = $1`, userID)
-	return err
+// RotateRefreshToken validates raw and issues a new refresh token (rotation). The old one expires
+// replacedTokenTTL after its first use; using it again does not prolong that. sid is the session of the new token:
+// reading it later could give the number of a newer session, which the owner of raw has no right to.
+func (a *Accounts) RotateRefreshToken(ctx context.Context, raw string) (userID string, sid int64, newRaw string, err error) {
+	if raw == "" {
+		return "", 0, "", fmt.Errorf("%w: empty", ErrInvalidRefreshToken)
+	}
+	err = a.inTx(ctx, func(ctx context.Context, tx *sql.Tx) (err error) {
+		if userID, sid, err = lockTokenOwner(ctx, tx, raw); err != nil {
+			return err
+		}
+		var exp time.Time
+		err = tx.QueryRowContext(ctx,
+			`UPDATE refresh_tokens SET expires_at = LEAST(expires_at, $2) WHERE token_hash = $1 RETURNING expires_at`,
+			hashToken(raw), time.Now().UTC().Add(replacedTokenTTL),
+		).Scan(&exp)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: revoked", ErrInvalidRefreshToken)
+		}
+		if err != nil {
+			return fmt.Errorf("refresh token lookup: %w", err)
+		}
+		if time.Now().UTC().After(exp) {
+			return fmt.Errorf("%w: expired", ErrInvalidRefreshToken)
+		}
+		newRaw, err = a.insertRefreshToken(ctx, tx, userID)
+		return err
+	})
+	if err != nil {
+		return "", 0, "", err
+	}
+	return userID, sid, newRaw, nil
 }
 
 // EndSession ends the session of a refresh token: all refresh and access tokens of the user are revoked,
 // because the replaced refresh tokens may still be valid. It returns "" if the token is unknown or expired:
 // it has been replaced, revoked or ended by a newer login.
 func (a *Accounts) EndSession(ctx context.Context, raw string) (userID string, err error) {
-	ctx, cancel := a.db.WithTimeout(ctx)
-	defer cancel()
-	userID, _, err = a.changeSession(ctx, `WITH t AS (
-			SELECT user_id FROM refresh_tokens WHERE token_hash = $1 AND expires_at > $2
-		), d AS (
-			DELETE FROM refresh_tokens USING t WHERE refresh_tokens.user_id = t.user_id
-		), u AS (
-			UPDATE users SET auth_session_id = auth_session_id + 1, updated_at = now() FROM t WHERE users.id = t.user_id
-			RETURNING users.id, users.auth_session_id
-		)`+notifySession, hashToken(raw), time.Now().UTC())
-	if errors.Is(err, sql.ErrNoRows) {
+	userID, _, err = a.changeSession(ctx, func(ctx context.Context, tx *sql.Tx) (string, int64, error) {
+		userID, _, err := lockTokenOwner(ctx, tx, raw)
+		if err != nil {
+			return "", 0, err
+		}
+		var valid bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM refresh_tokens WHERE token_hash = $1 AND expires_at > $2)`,
+			hashToken(raw), time.Now().UTC()).Scan(&valid); err != nil {
+			return userID, 0, fmt.Errorf("refresh token lookup: %w", err)
+		}
+		if !valid {
+			return "", 0, ErrInvalidRefreshToken
+		}
+		sid, err := nextSession(ctx, tx, `UPDATE users SET auth_session_id = auth_session_id + 1, updated_at = now()
+			WHERE id = $1 RETURNING auth_session_id`, userID)
+		return userID, sid, err
+	})
+	if errors.Is(err, ErrInvalidRefreshToken) {
 		return "", nil
 	}
 	if err != nil {

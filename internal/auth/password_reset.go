@@ -58,17 +58,15 @@ func (a *Accounts) ResetPassword(ctx context.Context, raw, password string) (use
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errResetPassword, err)
 	}
-	ctx, cancel := a.db.WithTimeout(ctx)
-	defer cancel()
-	userID, _, err = a.changeSession(ctx, `WITH r AS (
-			DELETE FROM password_resets WHERE token_hash = $1 AND expires_at > $2 RETURNING user_id
-		), d AS (
-			DELETE FROM refresh_tokens USING r WHERE refresh_tokens.user_id = r.user_id
-		), u AS (
-			UPDATE users SET password_hash = $3, auth_session_id = auth_session_id + 1, updated_at = now()
-			FROM r WHERE users.id = r.user_id
-			RETURNING users.id, users.auth_session_id
-		)`+notifySession, hashToken(raw), time.Now().UTC(), hash)
+	userID, _, err = a.changeSession(ctx, func(ctx context.Context, tx *sql.Tx) (userID string, sid int64, err error) {
+		if err := tx.QueryRowContext(ctx, `DELETE FROM password_resets WHERE token_hash = $1 AND expires_at > $2 RETURNING user_id`,
+			hashToken(raw), time.Now().UTC()).Scan(&userID); err != nil {
+			return "", 0, err
+		}
+		sid, err = nextSession(ctx, tx, `UPDATE users SET password_hash = $2, auth_session_id = auth_session_id + 1, updated_at = now()
+			WHERE id = $1 RETURNING auth_session_id`, userID, hash)
+		return userID, sid, err
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrInvalidPasswordReset
 	}
@@ -259,6 +257,8 @@ func (h *Handlers) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		util.LogErrorContext(ctx, "Password reset: user lookup failed", err, "user_id", userID)
 	} else {
 		data.Username = user.Username
+		// Whoever has the mailbox may sign in now, even if somebody else is guessing the password
+		h.logins.remember(user.Username, util.RequestIP(r))
 	}
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(JSONResponse{Status: "ok", Data: data})

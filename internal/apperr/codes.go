@@ -16,6 +16,7 @@ const (
 	EmailTaken         = "email_taken"
 	EmailUnavailable   = "email_unavailable"
 	InvalidCredentials = "invalid_credentials"
+	TooManyLogins      = "too_many_logins" // minutes
 	PasswordRequired   = "password_required"
 	PasswordTooLong    = "password_too_long"  // max
 	PasswordTooShort   = "password_too_short" // min

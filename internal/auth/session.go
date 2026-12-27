@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -14,33 +15,79 @@ const sessionCacheTTL = 30 * time.Second
 // sessionsChannel is the PostgreSQL channel for "<user id> <new session id>", see ListenSessions.
 const sessionsChannel = "cardsgo_sessions"
 
-// notifySession completes a query whose CTE "u" returns the changed id and auth_session_id of a user.
-const notifySession = ` SELECT id, auth_session_id, pg_notify('` + sessionsChannel + `', id || ' ' || auth_session_id)::text FROM u`
-
-// BumpAuthSessionID increments the user's auth session counter (invalidates older JWTs) and returns the new value.
-func (a *Accounts) BumpAuthSessionID(ctx context.Context, userID string) (int64, error) {
-	ctx, cancel := a.db.WithTimeout(ctx)
-	defer cancel()
-	_, sid, err := a.changeSession(ctx, `WITH u AS (
-			UPDATE users SET auth_session_id = auth_session_id + 1, updated_at = now() WHERE id = $1
-			RETURNING id, auth_session_id
-		)`+notifySession, userID)
+// StartSession ends the session of a user who has just signed in and starts a new one. It returns its number for
+// the access token and its first refresh token. The user is the one from AuthenticateUser: if the password has
+// changed since it was checked, the error is ErrInvalidCredentials.
+func (a *Accounts) StartSession(ctx context.Context, user *User) (sid int64, refresh string, err error) {
+	_, sid, err = a.changeSession(ctx, func(ctx context.Context, tx *sql.Tx) (string, int64, error) {
+		sid, err := nextSession(ctx, tx, `UPDATE users SET auth_session_id = auth_session_id + 1, updated_at = now()
+			WHERE id = $1 AND password_hash = $2 RETURNING auth_session_id`, user.ID, user.PasswordHash)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", 0, ErrInvalidCredentials
+		}
+		if err != nil {
+			return user.ID, 0, err
+		}
+		refresh, err = a.insertRefreshToken(ctx, tx, user.ID)
+		return user.ID, sid, err
+	})
 	if err != nil {
-		a.cache.removeSession(userID) // the update may have been applied anyway
-		return 0, fmt.Errorf("bump auth session: %w", err)
+		return 0, "", fmt.Errorf("start session: %w", err)
 	}
-	return sid, nil
+	return sid, refresh, nil
 }
 
-// changeSession executes a query that ends with notifySession and updates the cache.
-func (a *Accounts) changeSession(ctx context.Context, query string, args ...any) (userID string, sid int64, err error) {
-	var notified sql.NullString
-	if err := a.conn.QueryRowContext(ctx, query, args...).Scan(&userID, &sid, &notified); err != nil {
+// changeSession runs change in a transaction and updates the cache. change returns the user as soon as it is known.
+//
+// Everything that creates or revokes refresh tokens of an existing session must first lock the row of the user,
+// and only then read or delete the tokens in another statement: a statement does not see what was committed after
+// its start, so a token issued at the same moment would survive.
+func (a *Accounts) changeSession(ctx context.Context, change func(context.Context, *sql.Tx) (userID string, sid int64, err error)) (userID string, sid int64, err error) {
+	err = a.inTx(ctx, func(ctx context.Context, tx *sql.Tx) (err error) {
+		userID, sid, err = change(ctx, tx)
+		return err
+	})
+	if err != nil {
+		if userID != "" {
+			a.cache.removeSession(userID) // the change may have been applied anyway
+		}
 		return "", 0, err
 	}
-	a.cache.setSession(userID, sid)
-	a.InvalidateUserCache(userID)
+	if userID != "" {
+		a.cache.setSession(userID, sid)
+		a.InvalidateUserCache(userID)
+	}
 	return userID, sid, nil
+}
+
+// inTx commits what fn has done unless it returns an error.
+func (a *Accounts) inTx(ctx context.Context, fn func(context.Context, *sql.Tx) error) error {
+	ctx, cancel := a.db.WithTimeout(ctx)
+	defer cancel()
+	tx, err := a.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// nextSession executes an update of the user $1 that returns the new auth_session_id. It revokes the refresh
+// tokens of the user and tells other processes about the change.
+func nextSession(ctx context.Context, tx *sql.Tx, update, userID string, args ...any) (sid int64, err error) {
+	if err := tx.QueryRowContext(ctx, update, append([]any{userID}, args...)...).Scan(&sid); err != nil {
+		return 0, fmt.Errorf("change auth session: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE user_id = $1`, userID); err != nil {
+		return 0, fmt.Errorf("revoke refresh tokens: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT pg_notify($1, $2)`, sessionsChannel, fmt.Sprintf("%s %d", userID, sid)); err != nil {
+		return 0, fmt.Errorf("notify about the session: %w", err)
+	}
+	return sid, nil
 }
 
 // GetAuthSessionID returns the current auth_session_id for the user from the database.

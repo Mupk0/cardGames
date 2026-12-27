@@ -238,7 +238,7 @@ const docTemplate = `{
         },
         "/api/login": {
             "post": {
-                "description": "Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP.",
+                "description": "Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP, and 10 in 15 minutes per username from addresses where the account has not been used.",
                 "consumes": [
                     "application/json"
                 ],
@@ -281,6 +281,12 @@ const docTemplate = `{
                     },
                     "405": {
                         "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
                         "schema": {
                             "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }

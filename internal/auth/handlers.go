@@ -4,8 +4,10 @@ package auth
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -23,6 +25,7 @@ type Handlers struct {
 	accounts *Accounts
 	jwt      *JWTService
 	cookies  CookieOptions
+	logins   *loginLimiter
 	resets   *passwordResets // nil if the server cannot send letters
 	// TestEnvironment tells the web client to show what players do not need. Set it before serving.
 	TestEnvironment bool
@@ -33,7 +36,7 @@ func NewHandlers(accounts *Accounts, jwt *JWTService, cookies CookieOptions) *Ha
 	if cookies.SameSite == 0 {
 		cookies.SameSite = http.SameSiteStrictMode
 	}
-	return &Handlers{accounts: accounts, jwt: jwt, cookies: cookies}
+	return &Handlers{accounts: accounts, jwt: jwt, cookies: cookies, logins: newLoginLimiter()}
 }
 
 // Register handles user registration requests.
@@ -108,13 +111,14 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.logins.remember(user.Username, util.RequestIP(r))
 	h.writeSession(w, r, http.StatusCreated, "register", user, token, refreshRaw, req.UseCookie)
 }
 
 // Login handles user login requests.
 //
 //	@Summary		Login
-//	@Description	Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP.
+//	@Description	Authenticates with username/password and returns a JWT. Rate limit: 5 requests/minute per IP, and 10 in 15 minutes per username from addresses where the account has not been used.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -123,6 +127,7 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 //	@Failure		400		{object}	apperr.Response
 //	@Failure		401		{object}	apperr.Response
 //	@Failure		405		{object}	apperr.Response
+//	@Failure		429		{object}	apperr.Response
 //	@Failure		500		{object}	apperr.Response
 //	@Router			/api/login [post]
 func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
@@ -149,11 +154,20 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ip := util.RequestIP(r)
+	if !h.logins.allow(req.Username, ip) {
+		util.LogWarnContext(r.Context(), "Too many logins to one account", "ip", ip)
+		minutes := int(loginWindow / time.Minute)
+		apperr.Write(w, http.StatusTooManyRequests, apperr.With(apperr.TooManyLogins, apperr.Params{"minutes": minutes},
+			fmt.Sprintf("too many attempts to sign in to this account; try again in %d minutes or set a new password by email", minutes)))
+		return
+	}
+
 	// Authenticate user
 	user, err := h.accounts.AuthenticateUser(r.Context(), req.Username, req.Password)
 	if errors.Is(err, ErrInvalidCredentials) {
 		// The entered username is not logged: people sometimes type the password there.
-		util.LogWarnContext(r.Context(), "Login failed", "ip", util.RequestIP(r))
+		util.LogWarnContext(r.Context(), "Login failed", "ip", ip)
 		apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.InvalidCredentials, "Invalid credentials"))
 		return
 	}
@@ -164,30 +178,22 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if err := h.accounts.RevokeAllRefreshTokensForUser(ctx, user.ID); err != nil {
-		util.LogErrorContext(r.Context(), "Error revoking refresh tokens on login", err, "user_id", user.ID)
-		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to issue session"))
+	sid, refreshRaw, err := h.accounts.StartSession(ctx, user)
+	if errors.Is(err, ErrInvalidCredentials) { // the password was changed a moment ago
+		apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.InvalidCredentials, "Invalid credentials"))
 		return
 	}
-
-	sid, err := h.accounts.BumpAuthSessionID(ctx, user.ID)
 	if err != nil {
-		util.LogErrorContext(r.Context(), "Error bumping auth session on login", err, "user_id", user.ID)
+		util.LogErrorContext(r.Context(), "Error starting a session on login", err, "user_id", user.ID)
 		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to issue session"))
 		return
 	}
+	h.logins.remember(user.Username, ip)
 
 	token, err := h.jwt.GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Error generating token during login", err, "user_id", user.ID, "username", user.Username)
 		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to generate token"))
-		return
-	}
-
-	refreshRaw, err := h.accounts.CreateRefreshToken(ctx, user.ID)
-	if err != nil {
-		util.LogErrorContext(r.Context(), "Error creating refresh token during login", err, "user_id", user.ID)
-		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to issue session"))
 		return
 	}
 
@@ -227,7 +233,7 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
-	userID, newRefresh, err := h.accounts.RotateRefreshToken(ctx, raw)
+	userID, sid, newRefresh, err := h.accounts.RotateRefreshToken(ctx, raw)
 	if errors.Is(err, ErrInvalidRefreshToken) {
 		// The cookie is not cleared: another tab may have just replaced it with a valid one.
 		util.LogWarnContext(ctx, "Refresh refused", "ip", util.RequestIP(r), "reason", err)
@@ -247,13 +253,6 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sid, err := h.accounts.GetAuthSessionID(ctx, user.ID)
-	if err != nil {
-		util.LogErrorContext(r.Context(), "Refresh: auth session lookup failed", err, "user_id", user.ID)
-		apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Failed to generate token"))
-		return
-	}
-
 	access, err := h.jwt.GenerateToken(user.ID, user.Username, sid)
 	if err != nil {
 		util.LogErrorContext(r.Context(), "Refresh: access token generation failed", err, "user_id", user.ID)
@@ -261,6 +260,7 @@ func (h *Handlers) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.logins.remember(user.Username, util.RequestIP(r))
 	h.writeSession(w, r, http.StatusOK, "refresh", user, access, newRefresh, useCookie)
 }
 

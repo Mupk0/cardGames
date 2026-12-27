@@ -28,9 +28,11 @@ const (
 	insertRefresh = `INSERT INTO refresh_tokens`
 	selectUser    = `SELECT id, username, .* FROM users WHERE`
 	deleteAll     = `DELETE FROM refresh_tokens WHERE user_id`
+	lockOwner     = `(?s)SELECT id, auth_session_id FROM users.*FROM refresh_tokens WHERE token_hash.*FOR NO KEY UPDATE`
 	replaceToken  = `UPDATE refresh_tokens SET expires_at = .* WHERE token_hash`
-	bumpSession   = `UPDATE users SET auth_session_id = auth_session_id \+ 1, updated_at = now\(\) WHERE`
-	endSession    = `(?s)FROM refresh_tokens WHERE token_hash.*DELETE FROM refresh_tokens.*UPDATE users SET auth_session_id.*pg_notify`
+	checkToken    = `SELECT EXISTS .* FROM refresh_tokens`
+	bumpSession   = `(?s)UPDATE users SET .*auth_session_id = auth_session_id \+ 1, updated_at = now\(\)\s+WHERE`
+	notify        = `SELECT pg_notify`
 )
 
 // mockAccounts returns accounts with a mock connection; at the end all expected queries must have been made.
@@ -58,8 +60,19 @@ func sessionRow(id int64) *sqlmock.Rows {
 	return sqlmock.NewRows([]string{"auth_session_id"}).AddRow(id)
 }
 
-func changedRow(userID string, id int64) *sqlmock.Rows {
-	return sqlmock.NewRows([]string{"id", "auth_session_id", "pg_notify"}).AddRow(userID, id, "")
+func ownerRow(userID string, id int64) *sqlmock.Rows {
+	return sqlmock.NewRows([]string{"id", "auth_session_id"}).AddRow(userID, id)
+}
+
+func existsRow(exists bool) *sqlmock.Rows {
+	return sqlmock.NewRows([]string{"exists"}).AddRow(exists)
+}
+
+// expectNextSession expects the queries of nextSession.
+func expectNextSession(m sqlmock.Sqlmock, id int64) {
+	m.ExpectQuery(bumpSession).WillReturnRows(sessionRow(id))
+	m.ExpectExec(deleteAll).WillReturnResult(sqlmock.NewResult(0, 1))
+	m.ExpectExec(notify).WillReturnResult(sqlmock.NewResult(0, 1))
 }
 
 func TestHandlersReportServerErrors(t *testing.T) {
@@ -73,7 +86,7 @@ func TestHandlersReportServerErrors(t *testing.T) {
 		return sqlmock.NewRows([]string{"created_at", "updated_at"}).AddRow(time.Now(), time.Now())
 	}
 	stored := func(expires time.Time) *sqlmock.Rows {
-		return sqlmock.NewRows([]string{"user_id", "expires_at"}).AddRow(uid, expires)
+		return sqlmock.NewRows([]string{"expires_at"}).AddRow(expires)
 	}
 	valid := time.Now().Add(time.Hour)
 	ok := sqlmock.NewResult(0, 1)
@@ -108,20 +121,31 @@ func TestHandlersReportServerErrors(t *testing.T) {
 		{"login: unknown user", (*Handlers).Login, credentials, func(m sqlmock.Sqlmock) {
 			m.ExpectQuery(selectUser).WillReturnError(sql.ErrNoRows)
 		}, 401},
-		{"login: revoke tokens", (*Handlers).Login, credentials, func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(selectUser).WillReturnRows(userRow(uid, "player", password))
-			m.ExpectExec(deleteAll).WillReturnError(errDB)
-		}, 500},
 		{"login: new session", (*Handlers).Login, credentials, func(m sqlmock.Sqlmock) {
 			m.ExpectQuery(selectUser).WillReturnRows(userRow(uid, "player", password))
-			m.ExpectExec(deleteAll).WillReturnResult(ok)
+			m.ExpectBegin()
 			m.ExpectQuery(bumpSession).WillReturnError(errDB)
+			m.ExpectRollback()
+		}, 500},
+		{"login: password changed meanwhile", (*Handlers).Login, credentials, func(m sqlmock.Sqlmock) {
+			m.ExpectQuery(selectUser).WillReturnRows(userRow(uid, "player", password))
+			m.ExpectBegin()
+			m.ExpectQuery(bumpSession).WillReturnError(sql.ErrNoRows)
+			m.ExpectRollback()
+		}, 401},
+		{"login: revoke tokens", (*Handlers).Login, credentials, func(m sqlmock.Sqlmock) {
+			m.ExpectQuery(selectUser).WillReturnRows(userRow(uid, "player", password))
+			m.ExpectBegin()
+			m.ExpectQuery(bumpSession).WillReturnRows(sessionRow(2))
+			m.ExpectExec(deleteAll).WillReturnError(errDB)
+			m.ExpectRollback()
 		}, 500},
 		{"login: refresh token", (*Handlers).Login, credentials, func(m sqlmock.Sqlmock) {
 			m.ExpectQuery(selectUser).WillReturnRows(userRow(uid, "player", password))
-			m.ExpectExec(deleteAll).WillReturnResult(ok)
-			m.ExpectQuery(bumpSession).WillReturnRows(changedRow(uid, 2))
+			m.ExpectBegin()
+			expectNextSession(m, 2)
 			m.ExpectExec(insertRefresh).WillReturnError(errDB)
+			m.ExpectRollback() // the previous session stays
 		}, 500},
 
 		// 401 makes the client sign out, so it is only for tokens that are really invalid.
@@ -130,50 +154,61 @@ func TestHandlersReportServerErrors(t *testing.T) {
 		}, 500},
 		{"refresh: lookup", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 1))
 			m.ExpectQuery(replaceToken).WillReturnError(errDB)
 			m.ExpectRollback()
 		}, 500},
 		{"refresh: unknown token", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnError(sql.ErrNoRows)
+			m.ExpectRollback()
+		}, 401},
+		{"refresh: owner", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnError(errDB)
+			m.ExpectRollback()
+		}, 500},
+		{"refresh: revoked meanwhile", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 1))
 			m.ExpectQuery(replaceToken).WillReturnError(sql.ErrNoRows)
 			m.ExpectRollback()
 		}, 401},
 		{"refresh: expired token", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 1))
 			m.ExpectQuery(replaceToken).WillReturnRows(stored(time.Now().Add(-time.Hour)))
 			m.ExpectRollback()
 		}, 401},
 		{"refresh: new token", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 1))
 			m.ExpectQuery(replaceToken).WillReturnRows(stored(valid))
 			m.ExpectExec(insertRefresh).WillReturnError(errDB)
 			m.ExpectRollback() // the old token stays valid
 		}, 500},
 		{"refresh: commit", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 1))
 			m.ExpectQuery(replaceToken).WillReturnRows(stored(valid))
 			m.ExpectExec(insertRefresh).WillReturnResult(ok)
 			m.ExpectCommit().WillReturnError(errDB)
 		}, 500},
 		{"refresh: user", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 1))
 			m.ExpectQuery(replaceToken).WillReturnRows(stored(valid))
 			m.ExpectExec(insertRefresh).WillReturnResult(ok)
 			m.ExpectCommit()
 			m.ExpectQuery(selectUser).WillReturnError(errDB)
 		}, 500},
-		{"refresh: session", (*Handlers).Refresh, token, func(m sqlmock.Sqlmock) {
-			m.ExpectBegin()
-			m.ExpectQuery(replaceToken).WillReturnRows(stored(valid))
-			m.ExpectExec(insertRefresh).WillReturnResult(ok)
-			m.ExpectCommit()
-			m.ExpectQuery(selectUser).WillReturnRows(userRow(uid, "player", password))
-			m.ExpectQuery(selectSession).WillReturnError(errDB)
-		}, 500},
-
 		// The cookie must stay: otherwise the user cannot repeat the logout and the token remains valid.
 		{"logout: delete", (*Handlers).Logout, token, func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(endSession).WillReturnError(errDB)
+			m.ExpectBegin()
+			m.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 1))
+			m.ExpectQuery(checkToken).WillReturnRows(existsRow(true))
+			m.ExpectQuery(bumpSession).WillReturnError(errDB)
+			m.ExpectRollback()
 		}, 500},
 	}
 	for _, tt := range tests {
@@ -241,8 +276,11 @@ func TestFailedSessionChangeClearsCache(t *testing.T) {
 	uid := uuid.NewString()
 	a, mock := mockAccounts(t)
 	a.cache.setSession(uid, 1)
-	mock.ExpectQuery(bumpSession).WillReturnError(errDB) // the server may have applied it before the failure
-	if _, err := a.BumpAuthSessionID(t.Context(), uid); !errors.Is(err, errDB) {
+	mock.ExpectBegin()
+	expectNextSession(mock, 2)
+	mock.ExpectExec(insertRefresh).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit().WillReturnError(errDB) // the server may have applied it before the failure
+	if _, _, err := a.StartSession(t.Context(), &User{ID: uid}); !errors.Is(err, errDB) {
 		t.Errorf("error = %v", err)
 	}
 	if _, found := a.cache.getSession(uid); found {
@@ -348,16 +386,28 @@ func TestLogoutEndsSession(t *testing.T) {
 	a, mock := mockAccounts(t)
 	uid := uuid.NewString()
 	a.cache.setSession(uid, 1)
-	mock.ExpectQuery(endSession).WillReturnRows(changedRow(uid, 2))
+	mock.ExpectBegin()
+	mock.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 1))
+	mock.ExpectQuery(checkToken).WillReturnRows(existsRow(true))
+	expectNextSession(mock, 2)
+	mock.ExpectCommit()
 	if got, err := a.EndSession(t.Context(), "raw"); err != nil || got != uid {
 		t.Fatalf("%q, %v", got, err)
 	}
 	if a.ValidateAccessSession(t.Context(), uid, 1) == nil {
 		t.Error("access tokens work after the logout")
 	}
-	mock.ExpectQuery(endSession).WillReturnError(sql.ErrNoRows)
-	if got, err := a.EndSession(t.Context(), "used"); err != nil || got != "" {
-		t.Errorf("unknown token: %q, %v", got, err)
+	mock.ExpectBegin()
+	mock.ExpectQuery(lockOwner).WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
+	mock.ExpectBegin()
+	mock.ExpectQuery(lockOwner).WillReturnRows(ownerRow(uid, 3))
+	mock.ExpectQuery(checkToken).WillReturnRows(existsRow(false)) // a newer login must not be ended
+	mock.ExpectRollback()
+	for _, token := range []string{"unknown", "revoked meanwhile"} {
+		if got, err := a.EndSession(t.Context(), token); err != nil || got != "" {
+			t.Errorf("%s token: %q, %v", token, got, err)
+		}
 	}
 }
 
