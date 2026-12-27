@@ -1,9 +1,34 @@
 // The only place that knows which games there are.
 
+import { state } from "../state";
 import { durak } from "./durak";
 import type { GameModule } from "./module";
 
-/** The game that is being played. There is only one kind so far. */
+export type { GameModule };
+
+const modules: readonly GameModule[] = [durak];
+
+/** Durak for a kind that this page does not know: the server may be newer. */
+function moduleOf(kind: string): GameModule {
+  return modules.find((m) => m.kind === kind) ?? durak;
+}
+
+/** The game on the table. */
 export function currentModule(): GameModule {
-  return durak;
+  return moduleOf(state.gameState.kind);
+}
+
+/** The game that the player has chosen in the lobby. */
+export function chosenModule(): GameModule {
+  return moduleOf(state.chosenKind);
+}
+
+/** The game that sends such messages about its state, if there is one. */
+export function moduleOfMessage(type: string | undefined): GameModule | undefined {
+  return modules.find((m) => m.messages.some((name) => name === type));
+}
+
+/** Call after a change of the game. The game that has just left the table is told too: it may have timers. */
+export function gameChanged(): void {
+  for (const m of modules) m.stateChanged();
 }

@@ -1,4 +1,16 @@
-import type { CardCode, LastDefendedPair, TableCards } from "../../../gameTypes";
+import type { CardCode, Incoming, ServerTableState } from "../../../gameTypes";
+import type { GameStateMessage, TableState } from "../../../wsproto/messages.gen";
+
+/** The fields of `game_state` and `watch_state`. */
+export type DurakMessage = ServerTableState & Omit<Incoming<GameStateMessage>, keyof TableState | "type">;
+
+/** attack_card -> defend_card (empty string = not defended yet) */
+export type TableCards = GameStateMessage["table_cards"];
+
+export interface LastDefendedPair {
+  attackCard: CardCode;
+  defendCard: CardCode;
+}
 
 /** A move of the player that has been sent to the server. */
 export type SentMove =

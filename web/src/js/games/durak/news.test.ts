@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyGameState } from "../../gameMessage";
+import { applyGameState as apply } from "../../gameMessage";
 import { emptyGameState, type GameStateShape } from "../../state";
 import { moveNews } from "./news";
-import { type DurakState, emptyDurakState } from "./state";
+import { type DurakMessage, type DurakState, emptyDurakState } from "./state";
 
 vi.mock("../../accessibility", () => ({ announce: vi.fn(), speak: vi.fn() }));
 
@@ -10,6 +10,8 @@ const game = (change: Partial<DurakState>, common: Partial<GameStateShape> = {})
   ...emptyGameState(), open: true, gameId: "g1", ...common,
   durak: { ...emptyDurakState(), trumpSuit: "S", attackerId: "other", defenderId: "me", ...change },
 });
+
+const applyGameState = (before: GameStateShape, data: DurakMessage, now: number) => apply(before, data, now);
 
 describe("moveNews", () => {
   it("names both players to those who watch", () => {

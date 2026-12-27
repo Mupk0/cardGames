@@ -11,6 +11,8 @@ export interface GameStateShape {
   /** The game of other players: the player only looks on */
   watching: boolean;
   gameId: string | null;
+  /** The kind of the game, as in the messages of the lobby */
+  kind: string;
   hand: CardCode[];
   currentPlayer: string | null;
   players: GamePlayer[];
@@ -42,6 +44,8 @@ export interface AppStateShape {
   /** The server is not in production */
   testEnvironment: boolean;
   authToken: string;
+  /** The kind of game that the player wants to play next */
+  chosenKind: string;
   isSearchingForGame: boolean;
   /** The player waits for a friend: as the host, who sends the link, or as the one who has opened it */
   invite: { code: string; host: boolean } | null;
@@ -60,6 +64,7 @@ export function emptyGameState(): GameStateShape {
     open: false,
     watching: false,
     gameId: null,
+    kind: "durak",
     hand: [],
     currentPlayer: null,
     players: [],
@@ -88,6 +93,7 @@ function emptyState(): AppStateShape {
     username: "",
     testEnvironment: false,
     authToken: "",
+    chosenKind: "durak",
     isSearchingForGame: false,
     invite: null,
     openedInvite: "",

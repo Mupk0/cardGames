@@ -6,10 +6,10 @@
 |------|------|------|------------|
 | 1–4 | Rules in packages, the position as JSON, the interface of engines, the kind of game in the lobby | done | — |
 | 5 | Messages of several games | done | — |
-| 6 | The border in the client | done, the rest is in step 9 | — |
+| 6 | The border in the client | done | — |
 | 7 | The rules of Twenty-one | done | — |
 | 8 | Twenty-one on the server: messages, engine, bot, games without a rating | done | 7 |
-| 9 | Twenty-one in the client | L | 8 |
+| 9 | Twenty-one in the client | M | 6, 8 |
 | 10 | A rating for each kind, after the game has been released | M | 9 |
 
 Durak works as before after every step. Steps 7–9 are separate commits, but go to `master` in one pull request: a merge deploys the game, and a server that knows Twenty-one without a client that shows it would let an invite lead to an empty table.
@@ -40,7 +40,8 @@ Durak works as before after every step. Steps 7–9 are separate commits, but go
 - **Storage.** `games.position` holds the whole position and `games.kind` the game, see [STATE_CONTRACT.md](STATE_CONTRACT.md). The log `game_events` also keeps whole positions, so a new game needs no changes there.
 - **Interface.** `internal/games` has `Engine` and `Position`. A new game is a new engine in `games.All`. `TestEveryEngine` then covers it, but it needs its own test that `View` hides the cards of others.
 - **Bot.** `Engine.BotMove` chooses a move from the same `View` that a player in its place gets. Every engine must have it.
-- **Client.** `web/src/js/games/durak` has everything of Durak, and the rest uses it through `GameModule`. The linter forbids other imports.
+- **Client.** `web/src/js/games/durak` has everything of Durak, and the rest uses it through `GameModule` (`games/module.ts`). The linter forbids other imports. The buttons of the moves, the information panel, the rules and the reasons of the result are data of the module, which `gameUi/gameParts.ts` puts on the page; dragging cards is optional.
+- **Two games in the state.** `gameState.kind` is the game on the table: it follows from the type of the message (`GameModule.messages`). `chosenKind` is the one that the player wants to play next; nothing changes it yet. The common code knows only the fields of `TableState`.
 - **Lobby.** `set_ready` and `create_invite` take an optional `kind`; the lobby and the invites store it. Only players who look for the same game are paired. A rematch is the same game as the last one, and the bot plays the one that the player looks for. The tests in `internal/lobby/kinds_test.go` use a made-up second game.
 - **Numbers of the lobby.** `searching_by_kind` in `lobby_update` counts the searching players of every game. The old `searching` counts Durak, so an open old page stays right.
 - **Lists.** `invite`, `games` and `GET /api/games` tell the `kind`. The client shows it nowhere yet.
@@ -53,18 +54,13 @@ Durak works as before after every step. Steps 7–9 are separate commits, but go
 
 | Where | What | Step |
 |-------|------|------|
-| `web/src/js/games/index.ts` | `currentModule` always returns Durak. It is asked for two different things: the game on the table, and the one chosen in the lobby | 9 |
-| `web/src/gameTypes.ts`, `gameMessage.ts`, `state.ts` | `ServerGameStatePayload` is the message of Durak; the state has only the part `durak` | 9 |
-| `web/src/js/games/module.ts` | A module must have the rules of dragging cards | 9 |
-| `web/index.html` | The buttons of moves, the info panel and the rules | 9 |
-| `web/src/js/gameUi/gameResult.ts` | The texts and the pause for a game that ended with an empty hand | 9 |
 | `users.rating`, `wins`, `losses` | One rating for everything | 10 |
 | `internal/db/watch.go` | Reads the size of the deck from `position->'deck'`. It means little in Twenty-one: the list needs something else, for example the score | 10 |
 
 ## 9. Client
 
-- **The rest of the border, first and as its own commit**: the common code uses only `TableState`; the module is chosen by the type of the message; the buttons of moves, the info panel, the rules and the reasons of the result come from the module; dragging is optional. Durak must look the same: compare the screenshots.
-- **The lobby**: a choice of game, remembered in the browser and sent as `kind` in `set_ready` and `create_invite`. The number of searching players is that of the chosen game. The page of the guest says which game the invite is for.
+- **The module**: `web/src/js/games/twentyone` in the list of `games/index.ts`, its part of the state in `state.ts`, and `twenty_one_state` in `messages.ts`, which goes to `updateGameState`.
+- **The lobby**: a choice of game that sets `chosenKind`, remembered in the browser and sent as `kind` in `set_ready` and `create_invite`. The number of searching players is that of the chosen game. The page of the guest says which game the invite is for.
 - **The table**: both hands, the points of one's own, the score of the game, who deals. Two buttons, "Take" and "Stop", also from the keyboard. No dragging, trump or cards on the table.
 - **The end of a deal**: both hands with their points and the winner stay in sight for a few seconds, although the next deal has begun. The time of the turn is running, so a tap skips it.
 - **New values**: the finish reason `deals` in the result and in the history, `stand` after a missed turn.

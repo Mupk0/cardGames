@@ -1,6 +1,6 @@
 // A game with the bot. The server offers it, once in a search, when nobody has been found for a while.
 
-import type { GamePlayer, ServerGameStatePayload } from "../gameTypes";
+import type { GamePlayer, ServerTableState } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "../wsproto/messages.gen";
 import { setVisible } from "./dom";
@@ -32,7 +32,7 @@ export function renderBotOffer(): void {
 }
 
 /** The name of the bot is translated: the one from the server is for other clients. */
-export function withBotName(data: ServerGameStatePayload): ServerGameStatePayload {
+export function withBotName(data: ServerTableState): ServerTableState {
   if (!data.players?.some((p) => p.bot)) return data;
   return { ...data, players: data.players.map((p) => (p.bot ? { ...p, username: t("bot.name") } : p)) };
 }

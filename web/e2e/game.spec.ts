@@ -1595,6 +1595,7 @@ test("a new player can read the rules and is warned about missed turns", async (
   await choose(page, "rules");
   await expect(rules).toBeVisible();
   await expect(rules).toContainText("36 cards");
+  await expect(rules.locator("h4")).toHaveCount(10);
   await page.locator("#rulesDoneBtn").click();
   await expect(rules).toBeHidden();
 

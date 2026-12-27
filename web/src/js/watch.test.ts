@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ServerGameStatePayload } from "../gameTypes";
 import { describeWatched, resultReason } from "./gameUi/gameResult";
 import { updateGameState } from "./game";
+import type { DurakMessage } from "./games/durak/state";
 import { handleActiveGame, handleError, handleNewGame } from "./lobby";
 import { bottomPlayerId, currentScreen, resetState, setState, state } from "./state";
 import { stopGameTimer } from "./timers";
@@ -25,7 +25,7 @@ function connect(): FakeWebSocket {
   return socket;
 }
 
-const message = (change: ServerGameStatePayload = {}): ServerGameStatePayload => ({
+const message = (change: DurakMessage = {}): DurakMessage => ({
   game_id: "g1", hand: [], trump_card: "6S", table_cards: {}, deck_size: 24, phase: "attack",
   current_player: "a", attacker_id: "a", defender_id: "b",
   players: [{ id: "a", username: "Ann", hand_size: 6 }, { id: "b", username: "Bob", hand_size: 6 }], ...change,

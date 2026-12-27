@@ -57,7 +57,6 @@ function showScreen(): void {
   const online = state.lobby?.online ?? 0; // not known during a game
   setVisible("onlineStat", online > 0);
   setText("onlineCount", String(online));
-  if (state.gameState.gameId) setText("gameId", state.gameState.gameId);
 }
 
 /** How many players look for an opponent. */

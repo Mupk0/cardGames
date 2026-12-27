@@ -1,6 +1,6 @@
 import { cardLabel } from "../../gameUi/cardKeyboard";
 import { state } from "../../state";
-import type { GameModule } from "../module";
+import { GAME_ID, GAME_TIME, type GameModule, STATUS } from "../module";
 import { timeBeatenCards } from "./beatenCards";
 import { drop, dropProblem, staysOnTable, takeBack } from "./drop";
 import { applyDurakState } from "./message";
@@ -9,10 +9,12 @@ import { endTurn, pickUp } from "./moves";
 import { moveNews } from "./news";
 import { renderDurak } from "./render";
 import { forgetSentMoves, movesOnTheWay, withSentMoves } from "./sentMoves";
+import type { DurakMessage } from "./state";
 
 export const durak: GameModule = {
   kind: "durak",
-  applyState: (before, data) => {
+  messages: ["game_state", "watch_state"],
+  applyState: (before, data: DurakMessage) => {
     const next = {
       ...before,
       hand: data.hand ?? before.hand,
@@ -29,9 +31,24 @@ export const durak: GameModule = {
   news: moveNews,
   missedMoveText: (message, spoken) =>
     spoken ? missedMoveText(message, (card) => cardLabel(card, state.gameState.durak.trumpSuit)) : missedMoveText(message),
-  dropProblem,
-  drop,
-  staysOnTable,
-  takeBack,
-  buttons: { endTurnBtn: () => void endTurn(), pickUpBtn: () => void pickUp() },
+  dropRules: { dropProblem, drop, staysOnTable, takeBack },
+  buttons: [
+    { id: "endTurnBtn", label: "game.endTurnBtn", move: () => void endTurn() },
+    { id: "pickUpBtn", label: "game.pickUpBtn", move: () => void pickUp() },
+  ],
+  info: [
+    STATUS,
+    { id: "gamePhase", label: "game.labelPhase" },
+    { id: "trumpSuit", label: "game.labelTrumpSuit" },
+    { id: "round", label: "game.labelRound" },
+    GAME_TIME,
+    { id: "deckSize", label: "game.labelDeck" },
+    { id: "attacker", label: "game.labelAttacker" },
+    { id: "defender", label: "game.labelDefender" },
+    GAME_ID,
+  ],
+  rules: ["goal", "cards", "attack", "defend", "throwIn", "beaten", "draw", "time", "rating", "controls"].map((name) => `rules.${name}`),
+  finishReasons: {
+    cards: { won: "game.result.wonCards", lost: "game.result.lostCards", draw: "game.result.drawCards" },
+  },
 };

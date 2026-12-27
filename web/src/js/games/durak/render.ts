@@ -1,4 +1,4 @@
-import type { CardCode, GamePlayer, TableCards } from "../../../gameTypes";
+import type { CardCode, GamePlayer } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
 import { withCardMotion } from "../../gameUi/cardMotion";
 import { type CardUse, type HandView, patchHand } from "../../gameUi/patchHand";
@@ -17,6 +17,7 @@ import {
   listUndefendedAttackCards,
   type PlayerTurnFlags,
 } from "./rules";
+import type { TableCards } from "./state";
 import { type GameTablePatchSlice, patchGameTableFromSlice } from "./table";
 
 /** The cards selected for the attack are on the table already, although the server counts them in the hand. */

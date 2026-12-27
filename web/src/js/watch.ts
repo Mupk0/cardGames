@@ -1,11 +1,11 @@
 // Watching the games of other players: a list to choose from, then the table without the cards in the hands.
 
-import type { Incoming, ServerGameStatePayload } from "../gameTypes";
+import type { Incoming, ServerTableState } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type GamesMessage, type ListedGame } from "../wsproto/messages.gen";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { applyGameState } from "./gameMessage";
-import { currentModule } from "./games";
+import { gameChanged } from "./games";
 import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
 import { reportNews } from "./gameUi/moveNews";
 import { showWarning } from "./notifications";
@@ -90,7 +90,7 @@ export function resumeWatching(): boolean {
   return true;
 }
 
-export function handleWatchState(data: ServerGameStatePayload): void {
+export function handleWatchState(data: ServerTableState): void {
   if (!data.game_id || data.game_id !== chosen) return;
   const { watching, gameId } = state.gameState;
   if (gameId && !watching) return; // the player's own game has begun
@@ -98,7 +98,7 @@ export function handleWatchState(data: ServerGameStatePayload): void {
   batch(() => {
     if (gameId !== data.game_id) dismissGameResult();
     setState({ gameState: applyGameState(before, data, Date.now()) });
-    currentModule().stateChanged();
+    gameChanged();
   });
   reportNews(before, state.gameState, state.playerId);
   if (!data.finished) {
@@ -128,7 +128,7 @@ function leaveTable(): void {
   stopGameTimer();
   batch(() => {
     setState({ gameState: emptyGameState() });
-    currentModule().stateChanged();
+    gameChanged();
   });
 }
 

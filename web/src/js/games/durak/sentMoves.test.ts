@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ServerGameStatePayload } from "../../../gameTypes";
+import type { DurakMessage } from "./state";
 
 vi.stubGlobal("WebSocket", class { static OPEN = 1; });
 vi.stubGlobal("localStorage", { getItem: () => null });
@@ -17,11 +17,11 @@ const connect = () =>
   setState({ socket: { readyState: 1, send: (raw: string) => sent.push(JSON.parse(raw)) } as unknown as WebSocket });
 
 /** A state of the server. */
-function receive(hand: string[], table: Record<string, string>, extra: Partial<ServerGameStatePayload> = {}): void {
+function receive(hand: string[], table: Record<string, string>, extra: Partial<DurakMessage> = {}): void {
   updateGameState({
     game_id: "g1", hand, table_cards: table, trump_card: "6D", pending_attacks: [], pending_attacks_count: 0,
     players: [{ id: "me", hand_size: hand.length }, { id: "other", hand_size: 6 }], deck_size: 10, ...extra,
-  } as ServerGameStatePayload);
+  } as DurakMessage);
 }
 const attacking = { attacker_id: "me", defender_id: "other", current_player: "me", phase: "attack" };
 const opponentDefends = { ...attacking, current_player: "other", phase: "defend" };

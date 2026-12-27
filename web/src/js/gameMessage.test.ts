@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyGameState } from "./gameMessage";
-import { emptyGameState } from "./state";
+import { applyGameState as apply } from "./gameMessage";
+import type { DurakMessage } from "./games/durak/state";
+import { emptyGameState, type GameStateShape } from "./state";
 
 const NOW = 1_000_000;
+const applyGameState = (game: GameStateShape, data: DurakMessage, now: number) => apply(game, data, now);
 const playing = { ...emptyGameState(), open: true, gameId: "g1", currentPlayer: "me", gameStartTime: 5 };
 
 // The part of Durak is also in games/durak/message.test.ts and beatenCards.test.ts

@@ -25,8 +25,8 @@ import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { acceptBot, declineBot } from "./js/bot";
 import { giveUp } from "./js/game";
 import { currentModule } from "./js/games";
-import { focusHand } from "./js/gameUi/cardKeyboard";
 import { endCardMotion } from "./js/gameUi/cardMotion";
+import { openRules } from "./js/gameUi/gameParts";
 import { renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
@@ -164,7 +164,7 @@ for (const id of ["rulesBtn", "gameRulesBtn"]) {
   bindClick(id, () => {
     // First, so that the dialog returns the focus to the menu button
     closeMenu(id === "rulesBtn" ? "userInfo" : "gameMenu");
-    setDialogOpen("rulesDialog", true);
+    openRules();
   });
 }
 for (const id of ["rulesCloseBtn", "rulesDoneBtn"]) {
@@ -190,12 +190,6 @@ bindClick("giveUpConfirmBtn", () => {
   setDialogOpen("giveUpDialog", false);
   void giveUp();
 });
-for (const [id, move] of Object.entries(currentModule().buttons)) {
-  bindClick(id, () => {
-    move();
-    focusHand(); // the button is about to disappear
-  });
-}
 bindClick("playAgainBtn", () => {
   playAgain();
 });
@@ -242,7 +236,7 @@ window.addEventListener("load", () => {
   subscribe(renderView);
   renderView();
   initFormValidation();
-  initDragAndDrop(currentModule);
+  initDragAndDrop(() => currentModule().dropRules);
   readInviteLink();
   if (readResetLink()) {
     chooseAuthForm("reset"); // not the game of whoever is signed in here
