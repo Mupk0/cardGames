@@ -1,5 +1,5 @@
 // Tells the player that it is their turn even if the game is in another tab: the page title changes, and
-// a short sound is played unless it is turned off.
+// a short sound is played if the player has turned it on.
 
 import { t } from "../i18n/i18n";
 import { state } from "./state";
@@ -10,7 +10,7 @@ let myTurn = false;
 let audio: AudioContext | null = null;
 
 function soundOn(): boolean {
-  return localStorage.getItem(STORAGE_KEY) !== "off";
+  return localStorage.getItem(STORAGE_KEY) === "on";
 }
 
 /** Browsers allow sound only after the player has touched the page. */

@@ -1,7 +1,7 @@
 // Shows offline.html instead of the error of the browser when the game is opened without a network.
 // Nothing else is kept: the page must always be fresh, and a game needs the server anyway.
 
-const CACHE = "offline-1"; // change the number together with the files
+const CACHE = "offline-2"; // change the number together with the files
 const FILES = ["/offline.html", "/offline.css", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {

@@ -457,10 +457,10 @@ test("players do not see the journal, and the choice of sound is remembered", as
   await expect(page.locator("#logSection")).toHaveCount(0); // only `npm run dev` has it
 
   const sound = page.locator("#turnSoundBtn");
-  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
   await sound.click();
   await page.reload();
-  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the whole game fits on the screen and can be played from the keyboard", async ({ browser }) => {
@@ -1436,18 +1436,22 @@ test("the state of the connection is only shown in a test environment", async ({
   await expect(page.locator("#connectionStatus")).toBeHidden();
 });
 
-test("the theme follows the system until the player chooses one", async ({ browser }) => {
+test("the theme is dark until the player chooses another one", async ({ browser }) => {
   const page = await openClient(browser, { colorScheme: "light" });
   const html = page.locator("html");
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await expect(html).toHaveAttribute("data-theme", "light");
-  expect(await background()).toBe("rgb(241, 245, 242)");
-  await page.emulateMedia({ colorScheme: "dark" });
   await expect(html).toHaveAttribute("data-theme", "dark");
   expect(await background()).toBe("rgb(12, 42, 32)");
 
   await register(page);
   await page.locator("#userInfo summary").click();
+  await expect(page.locator('[data-theme-choice="dark"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-theme-choice="system"]').click();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  expect(await background()).toBe("rgb(241, 245, 242)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveAttribute("data-theme", "dark");
+
   const light = page.locator('[data-theme-choice="light"]');
   await light.click();
   await expect(light).toHaveAttribute("aria-pressed", "true");

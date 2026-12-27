@@ -32,29 +32,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("follows the system until the player chooses a theme", () => {
-  initTheme();
-  expect(root.dataset.theme).toBe("dark");
+it("is dark until the player chooses another theme", () => {
   systemLight = true;
-  systemChanged();
-  expect(root.dataset.theme).toBe("light");
-  setTheme("dark");
-  systemChanged();
+  initTheme();
+  expect(themeChoice()).toBe("dark");
   expect(root.dataset.theme).toBe("dark");
   setTheme("system");
+  expect(root.dataset.theme).toBe("light");
+  systemLight = false;
+  systemChanged();
+  expect(root.dataset.theme).toBe("dark");
+  setTheme("light");
+  systemChanged();
   expect(root.dataset.theme).toBe("light");
 });
 
 it("takes an unknown saved value for no choice", () => {
   saved.cardsgo_theme = "purple";
-  expect(themeChoice()).toBe("system");
+  expect(themeChoice()).toBe("dark");
 });
 
 it("the early script chooses the same theme", () => {
   const early = new Function(readFileSync(new URL("../../public/theme.js", import.meta.url), "utf8"));
-  for (const choice of ["system", "light", "dark"] as const) {
+  for (const choice of [null, "system", "light", "dark"] as const) {
     for (systemLight of [true, false]) {
-      setTheme(choice);
+      saved = {};
+      if (choice) setTheme(choice);
+      else initTheme();
       const theme = root.dataset.theme;
       root.dataset.theme = "";
       early();

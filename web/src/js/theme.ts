@@ -1,4 +1,4 @@
-// The light and the dark theme. Until the player chooses one in their menu, the game follows the system.
+// The light and the dark theme. The game is dark until the player chooses another theme in their menu.
 // public/theme.js sets the first theme before the page is drawn: keep the key and the rule the same there.
 
 export type ThemeChoice = "system" | "light" | "dark";
@@ -11,7 +11,7 @@ const systemIsLight = () => window.matchMedia("(prefers-color-scheme: light)");
 
 export function themeChoice(): ThemeChoice {
   const saved = localStorage.getItem(STORAGE_KEY);
-  return saved === "light" || saved === "dark" ? saved : "system";
+  return saved === "light" || saved === "system" ? saved : "dark";
 }
 
 function render(): void {

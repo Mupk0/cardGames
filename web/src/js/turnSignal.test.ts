@@ -65,6 +65,7 @@ describe("turn signal", () => {
   });
 
   it("sounds once per turn, and only after the page has been touched", () => {
+    saved.cardsgo_turn_sound = "on";
     turn("me");
     expect(notes).toBe(0);
     listeners.pointerdown();
@@ -74,13 +75,17 @@ describe("turn signal", () => {
     expect(notes).toBe(2);
   });
 
-  it("can be silenced, and the choice is remembered", () => {
+  it("is silent until the player turns the sound on, and the choice is remembered", () => {
     listeners.pointerdown();
-    signal.toggleTurnSound();
     turn("me");
     expect(notes).toBe(0);
-    expect(saved).toEqual({ cardsgo_turn_sound: "off" });
     signal.toggleTurnSound();
     expect(notes).toBe(2); // a sample
+    expect(saved).toEqual({ cardsgo_turn_sound: "on" });
+    signal.toggleTurnSound();
+    turn("other");
+    turn("me");
+    expect(notes).toBe(2);
+    expect(saved).toEqual({ cardsgo_turn_sound: "off" });
   });
 });

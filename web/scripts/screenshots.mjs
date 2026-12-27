@@ -130,16 +130,17 @@ async function capture(browser, base, device) {
   }
 
   async function shotInLight(page, name) {
-    await page.emulateMedia({ colorScheme: "light" });
+    const setTheme = (theme) =>
+      page.evaluate((choice) => document.querySelector(`[data-theme-choice="${choice}"]`).click(), theme);
+    await setTheme("light");
     await shot(page, name, { delay: 400 });
-    await page.emulateMedia({ colorScheme: "dark" });
+    await setTheme("dark");
   }
 
   let visitors = 0;
   async function open(url = base) {
     const context = await browser.newContext({
       ...contextOptions,
-      colorScheme: "dark",
       locale: FOR_README ? "en-US" : "ru-RU",
       extraHTTPHeaders: { "X-Forwarded-For": `10.0.0.${++visitors}` },
     });
