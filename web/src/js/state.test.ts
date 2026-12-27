@@ -59,5 +59,7 @@ describe("currentScreen", () => {
     expect(currentScreen(state)).toBe("game");
     setGame({ finished: true, gameId: null });
     expect(currentScreen(state)).toBe("result");
+    setState({ otherTab: true });
+    expect(currentScreen(state)).toBe("otherTab");
   });
 });

@@ -34,6 +34,8 @@ export interface AppStateShape {
   /** The socket changes its own `readyState` silently, so the connection is noted here */
   connected: boolean;
   sessionExpired: boolean;
+  /** The player has opened the game in another tab. This one does not connect until they ask for it */
+  otherTab: boolean;
   gameState: GameStateShape;
   playerId: string;
   username: string;
@@ -80,6 +82,7 @@ function emptyState(): AppStateShape {
     socket: null,
     connected: false,
     sessionExpired: false,
+    otherTab: false,
     gameState: emptyGameState(),
     playerId: "",
     username: "",
@@ -145,16 +148,20 @@ export function bottomPlayerId({ playerId, gameState }: ReadonlyState): string {
   return gameState.watching ? (gameState.players[0]?.id ?? "") : playerId;
 }
 
-export type Screen = "auth" | "lobby" | "searching" | "inviting" | "rejoin" | "game" | "result";
+export type Screen = "auth" | "otherTab" | "lobby" | "searching" | "inviting" | "rejoin" | "game" | "result";
 
 /** What the player sees. Nothing else decides it. */
-export function currentScreen({ playerId, gameState, isSearchingForGame, invite }: ReadonlyState): Screen {
+export function currentScreen({ playerId, otherTab, gameState, isSearchingForGame, invite }: ReadonlyState): Screen {
   if (!playerId) return "auth";
+  if (otherTab) return "otherTab";
   if (gameState.open) return gameState.finished ? "result" : "game";
   if (gameState.gameId) return "rejoin";
   if (invite) return "inviting";
   return isSearchingForGame ? "searching" : "lobby";
 }
+
+/** Another one after every load of the page. */
+const TAB_ID = `${Date.now()}-${Math.random()}`;
 
 /**
  * Remembers who is signed in, not how: the access token is kept in memory only, so that a script injected
@@ -176,7 +183,26 @@ export const session = {
     return true;
   },
 
+  /** This tab plays from now on: the one that the player has opened last. */
+  claimTab(): void {
+    localStorage.setItem("activeTab", TAB_ID);
+  },
+
+  /** Whether somebody has opened the game or signed in in another tab since then. */
+  claimedByOtherTab(): boolean {
+    const tab = localStorage.getItem("activeTab");
+    return !!tab && tab !== TAB_ID;
+  },
+
+  /**
+   * The same, but only for this player. The server tells about it only those who are connected, not a tab
+   * that has lost its connection or sleeps in the background of a phone.
+   */
+  inOtherTab(): boolean {
+    return session.claimedByOtherTab() && localStorage.getItem("playerId") === state.playerId;
+  },
+
   clear(): void {
-    for (const key of ["playerId", "username"]) localStorage.removeItem(key);
+    for (const key of ["playerId", "username", "activeTab"]) localStorage.removeItem(key);
   },
 };

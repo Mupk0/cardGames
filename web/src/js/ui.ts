@@ -56,7 +56,7 @@ let wasConnected = false;
 export function syncConnectionBadge(): void {
     const statusEl = document.getElementById("connectionStatus");
     if (!statusEl) return;
-    const { connected, isSearchingForGame } = state;
+    const { connected, isSearchingForGame, otherTab } = state;
     const text = !connected
         ? t("connection.statusDisconnected")
         : t(isSearchingForGame ? "connection.statusSearching" : "connection.statusConnected");
@@ -65,8 +65,8 @@ export function syncConnectionBadge(): void {
     statusEl.classList.toggle("hidden", !state.testEnvironment);
     statusEl.classList.toggle("ready", connected);
     statusEl.classList.toggle("searching", connected && isSearchingForGame);
-    document.querySelector(".app-header")?.classList.toggle("app-header--offline", !connected && !!state.playerId);
-    if (wasConnected !== connected && state.playerId) announce(text); // the menu is usually closed
+    document.querySelector(".app-header")?.classList.toggle("app-header--offline", !connected && !otherTab && !!state.playerId);
+    if (wasConnected !== connected && state.playerId) announce(otherTab ? t("otherTab.title") : text); // the menu is usually closed
     wasConnected = connected;
     statusEl.classList.toggle("waiting", !connected);
 }

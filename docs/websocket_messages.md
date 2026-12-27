@@ -20,7 +20,7 @@ What comes first:
 - **An unfinished game exists**: `game_state`. There is no `new_game`, because the game is not new.
 - **Otherwise** the player enters the lobby, not searching, and gets `lobby_update`. If they wait for a friend, `invite` comes too.
 
-A player has one connection; a newer one replaces it. After a game both players are in the lobby again. A lost connection stops the search: send `set_ready` again after reconnecting.
+A player has one connection; a newer one replaces it, and the old one is closed with the code 4004 or 4003. A game in progress goes on in the new connection. After a game both players are in the lobby again. A lost connection stops the search: send `set_ready` again after reconnecting.
 
 ### Limits
 
@@ -43,6 +43,7 @@ The server sends pings and expects pongs; browsers answer them by themselves. Me
 | 4001 | The access token has expired | Refresh the session, then reconnect |
 | 4002 | Too many messages. Warnings with the code `rate_limited` come first | Slow down |
 | 4003 | The session has ended: a new login or a logout | Do not reconnect; ask to sign in |
+| 4004 | The same session has opened a newer connection, usually in another tab | Do not reconnect until the player asks, or the tabs will replace each other forever |
 
 A client that does not read its messages in time is disconnected without a code. After any reconnection the server sends the current state. A browser needs a new ticket each time.
 

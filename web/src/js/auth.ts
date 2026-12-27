@@ -23,7 +23,7 @@ import {
     validateRegisterForm,
     validateUsername
 } from "./validation";
-import { connectWebSocket } from "./websocket";
+import { playInThisTab } from "./websocket";
 
 /** The logout request in progress: a new login must wait, or the late response would drop its cookie. */
 let pendingSignOut: Promise<void> = Promise.resolve();
@@ -35,7 +35,7 @@ function enter(user: { token: string; user_id: string; username: string; test_en
     scheduleAccessTokenRefresh();
     log(t(journalKey));
     showSuccess(t(messageKey));
-    void connectWebSocket();
+    playInThisTab();
 }
 
 export async function register() {
@@ -123,6 +123,7 @@ export function signOut(): void {
         reportSignOutFailure
     );
     logout();
+    session.clear(); // even if another tab plays: its session ends too
 }
 
 /** Switches between the forms of a visitor. */
@@ -274,6 +275,6 @@ export function restoreSession(): void {
     if (session.load()) {
         log(t("journal.restoringSession"));
         setState({ sessionExpired: false });
-        void connectWebSocket(); // gets an access token first
+        playInThisTab(); // gets an access token first
     }
 }

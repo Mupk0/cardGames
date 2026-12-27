@@ -47,6 +47,10 @@
   "auth.resetFailed": "Could not change the password: {{message}}",
   "auth.loadingReset": "Saving...",
 
+  "otherTab.title": "The game is open in another tab",
+  "otherTab.text": "Only one tab can play. If you go on here, the other one will be disconnected.",
+  "otherTab.playHere": "Play here",
+
   "connection.heading": "New game",
   "connection.activeGameTitle": "Active Game Found!",
   "connection.activeGameDesc": "You have an active game. Click \"Rejoin Game\" to continue playing.",

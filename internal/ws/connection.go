@@ -26,6 +26,9 @@ const (
 	CloseCodeRateLimited = 4002
 	// CloseCodeSessionReplaced is sent when the session has ended: the user logged out or signed in elsewhere.
 	CloseCodeSessionReplaced = 4003
+	// CloseCodeOpenedElsewhere is sent when the same session has opened a newer connection, usually in another
+	// tab. The client must not reconnect by itself, or the tabs would take the connection from each other forever.
+	CloseCodeOpenedElsewhere = 4004
 )
 
 // closeReason explains to the client why the server ends the connection.
@@ -105,18 +108,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.lobby.Join(ctx, playerID)
 	}
-	s.serve(ctx, socket, playerID)
+	s.serve(ctx, socket, playerID, conn.ID)
 }
 
-// closeReplaced closes a connection that gave way to another one of the player. If it belongs to an older
-// login, the client is told so and must not reconnect.
+// closeReplaced closes a connection that gave way to another one of the player. The client is told whether the
+// other one belongs to a newer login or to the same one. In both cases it must not reconnect by itself.
 func (s *Server) closeReplaced(ctx context.Context, old *hub.Conn, olderLogin bool) {
 	if olderLogin {
 		old.SendError(ctx, sessionReplaced.err)
 		old.CloseWithCode(sessionReplaced.code, sessionReplaced.text)
 		return
 	}
-	old.Close()
+	old.CloseWithCode(CloseCodeOpenedElsewhere, "Opened elsewhere")
 }
 
 // checkAccess returns why the player's connection must be closed, or nil if the access token and the
@@ -153,7 +156,7 @@ func (s *Server) disconnect(ctx context.Context, playerID string, reason *closeR
 }
 
 // serve reads messages and sends pings until the connection is closed.
-func (s *Server) serve(ctx context.Context, socket *websocket.Conn, playerID string) {
+func (s *Server) serve(ctx context.Context, socket *websocket.Conn, playerID string, connID int64) {
 	ticker := time.NewTicker(s.cfg.pingPeriod())
 	defer ticker.Stop()
 
@@ -164,7 +167,7 @@ func (s *Server) serve(ctx context.Context, socket *websocket.Conn, playerID str
 	}()
 	go func() {
 		defer close(done)
-		if !telemetry.Protect(ctx, "websocket messages", func() { s.readMessages(ctx, socket, playerID) }) {
+		if !telemetry.Protect(ctx, "websocket messages", func() { s.readMessages(ctx, socket, playerID, connID) }) {
 			// The client reconnects and receives the saved state
 			_ = socket.WriteControl(websocket.CloseMessage,
 				websocket.FormatCloseMessage(websocket.CloseInternalServerErr, "Internal error"), time.Now().Add(s.cfg.WriteWait))
@@ -214,8 +217,8 @@ func (s *Server) readMessage(socket *websocket.Conn) ([]byte, error) {
 	return raw, nil
 }
 
-// readMessages checks and executes client messages one after another.
-func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playerID string) {
+// readMessages checks and executes client messages one after another, until the connection is closed or replaced.
+func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playerID string, connID int64) {
 	var limiter *rate.Limiter
 	if s.cfg.MessagesPerSec > 0 {
 		limiter = rate.NewLimiter(rate.Limit(s.cfg.MessagesPerSec), s.cfg.messageBurst())
@@ -229,6 +232,9 @@ func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playe
 				util.LogErrorContext(ctx, "WebSocket read error", err, "player_id", playerID)
 			}
 			return
+		}
+		if conn := s.hub.Get(playerID); conn == nil || conn.ID != connID {
+			return // a message sent just before the client learned that the connection has been replaced
 		}
 		ctx := util.WithAction(ctx, action)
 
