@@ -87,19 +87,6 @@ if ! grep -q '^METRICS_ADDR=' /etc/cardsgo/env; then
 	printf '\n# For cardsgo-monitor\nMETRICS_ADDR=127.0.0.1:9090\n' >> /etc/cardsgo/env
 	echo "The metrics are turned on. They will work after: systemctl restart cardsgo"
 fi
-if [ ! -f /etc/cardsgo/monitor ]; then
-	(
-		umask 077
-		cat > /etc/cardsgo/monitor <<'EOF'
-# Addresses of the checks at the service of alerts, see docs/MONITORING.md. An empty one is skipped.
-MARK_GAME=
-MARK_SAVES=
-MARK_RESOURCES=
-MARK_BACKUP=
-MARK_ERRORS=
-EOF
-	)
-fi
 
 install -m 755 update.sh /usr/local/sbin/cardsgo-update
 install -m 755 backup.sh /usr/local/sbin/cardsgo-backup
@@ -120,6 +107,7 @@ fi
 
 if [ -n "$path" ] && [ -d /etc/nginx/snippets ]; then
 	sed "s#/games#$path#g" ../nginx/cardsgo-path.conf > /etc/nginx/snippets/cardsgo-path.conf
-	echo "Now add to the server block of $origin in nginx: include snippets/cardsgo-path.conf;"
+	echo "Now add to the server block of $origin in nginx, if it is not there yet: include snippets/cardsgo-path.conf;"
+	echo "Then: nginx -t && systemctl reload nginx"
 fi
 echo "Ready for the first release"

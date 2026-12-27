@@ -4,7 +4,6 @@ Description=State of Durak online
 [Service]
 Type=oneshot
 User=cardsgo
-EnvironmentFile=/etc/cardsgo/monitor
 StateDirectory=cardsgo-monitor
 ExecStart=/usr/local/sbin/cardsgo-monitor
 TimeoutStartSec=55

@@ -254,45 +254,36 @@ jobs:
           curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "$SITE/ready"
       - name: Alerts
         run: |
-          cat > marks.py <<'EOF'
-          import http.server
-          class Marks(http.server.BaseHTTPRequestHandler):
-              def do_POST(self):
-                  text = self.rfile.read(int(self.headers["Content-Length"])).decode()
-                  with open("marks", "a") as f: f.write(f"{self.path} {text}\n")
-                  self.send_response(200); self.end_headers()
-          http.server.HTTPServer(("127.0.0.1", 9999), Marks).serve_forever()
-          EOF
-          python3 marks.py 2> /dev/null &
+          node --test deploy/vps/alerts.test.mjs
           sudo systemctl stop cardsgo-monitor.timer
-          for name in game saves resources backup errors; do echo "MARK_${name^^}=http://127.0.0.1:9999/$name"; done | sudo tee /etc/cardsgo/monitor
-          look() { rm -f marks; touch marks; sudo systemctl start cardsgo-monitor; echo "--- $1"; cat marks; }
-          sleep 2
+          look() { sudo systemctl start cardsgo-monitor; echo "--- $1"; curl -fsSk "$SITE/status" | tee status; jq -r '.problems[].id' status > ids; }
           look "everything is fine"
-          test "$(sort marks | tr '\n' ' ')" = '/backup ok /errors ok /game ok /resources ok /saves ok '
+          test ! -s ids
+          test $(($(date +%s) - $(jq .time status))) -lt 30
           sudo systemctl kill -s KILL cardsgo
           sleep 1
           curl -fsSk -o /dev/null --retry 15 --retry-delay 1 --retry-all-errors "$SITE/ready"
           look "a crash"
-          grep '^/errors/fail .*crashed' marks
-          grep '^/game ok' marks
+          test "$(cat ids)" = crash
           sudo mv /var/backups/cardsgo /var/backups/moved
           look "no backups"
-          grep '^/backup/fail' marks
+          grep -x backup ids
           sudo mv /var/backups/moved /var/backups/cardsgo
           sudo systemctl stop cardsgo
           look "the first minute without the game"
-          if grep '^/game' marks; then exit 1; fi
+          if grep -x game ids; then exit 1; fi
           look "the second minute"
-          grep '^/game/fail' marks
+          grep -x game ids
+          before=$(cat status)
           sudo flock /run/lock/cardsgo-update.lock sleep 5 &
           sleep 1
           look "during an update"
-          test ! -s marks
+          test "$(cat status)" = "$before"
+          wait
           sudo systemctl start cardsgo
-          sleep 6
+          curl -fsSk -o /dev/null --retry 15 --retry-delay 1 --retry-all-errors "$SITE/ready"
           look "the game is back"
-          grep '^/game ok' marks
+          if grep -x game ids; then exit 1; fi
       - name: Memory
         run: systemctl show cardsgo postgresql@16-main -p Id -p MemoryCurrent -p MemoryPeak
       - if: failure()

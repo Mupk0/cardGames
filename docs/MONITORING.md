@@ -89,30 +89,27 @@ A rule about a metric that does not exist never fires and gives no error, so add
 
 ## Without Docker
 
-`cardsgo-monitor` looks at the game every minute and marks the result at a service like Healthchecks.io. The service sends the alerts, for example to Telegram, so the server needs no access to Telegram. If the marks stop, it sends an alert too: then the machine or its network is down.
+`cardsgo-monitor` looks at the game every minute and writes its state to a file, which nginx shows at `https://<domain>/games/status`. The page is public and has no data of players. The script [alerts.gs](../deploy/vps/alerts.gs) works at Google Apps Script, reads the page every 5 minutes and sends messages to Telegram, so the server needs no access to Telegram. It also notices what the server cannot tell about itself: the machine, nginx, DNS or the certificate does not work.
 
-1. Register at the service and connect Telegram there.
-2. Create five checks with a period of 1 minute:
+1. On the server, run `install.sh` again from a fresh copy of `deploy`, then `systemctl restart cardsgo` and `nginx -t && systemctl reload nginx`. `https://<domain>/games/status` must show `"problems":[]`, or the problems that there are.
+2. Create a bot with [@BotFather](https://t.me/BotFather) and send it any message. `setup` takes the chat of the last message, so do this right before step 5.
+3. At [script.google.com](https://script.google.com) create a project and replace its code with `alerts.gs`. In **Project Settings** set your time zone.
+4. There, in **Script properties**, add `STATUS_URL` (`https://<domain>/games/status`) and `BOT_TOKEN`. Keep the token only there.
+5. In the editor choose the function `setup` and press **Run**. Google asks for access to other sites and to the schedule of the script. The bot must write that the alerts are on.
+6. Try it: `systemctl stop cardsgo`, wait for the message for up to 10 minutes, then `systemctl start cardsgo`.
 
-   | Check | Grace time | Variable |
-   |-------|-----------|----------|
-   | 🔴 Game | 3 minutes | `MARK_GAME` |
-   | 🔴 Saving | 1 hour | `MARK_SAVES` |
-   | 🔴 Disk and memory | 1 hour | `MARK_RESOURCES` |
-   | 🟡 Backup | 1 hour | `MARK_BACKUP` |
-   | 🟡 Errors | 1 hour | `MARK_ERRORS` |
+A critical problem is repeated every hour, a warning every 12 hours, and there is a message when it is over. Every day after 10:00 comes "Everything is fine", if it is so. **If neither it nor a problem has come, the alerts themselves do not work:** look at **Executions** in the project.
 
-   A failure is reported at once and does not wait for the grace time. It is long so that one message comes and not five when the machine is down.
-3. Write the addresses of the checks into `/etc/cardsgo/monitor` on the server. They are read at the next run. Keep them secret: whoever knows an address can mark a check.
-4. Try it: `systemctl stop cardsgo`, wait for the message in 2–3 minutes, then `systemctl start cardsgo`.
-5. The checks are made from the inside. Nginx, DNS and the certificate are covered only by an external check of `https://<domain>/games/ready`.
+| Message | When | What to do |
+|---------|------|------------|
+| 🔴 The site does not answer | Three attempts in a minute have failed | Open the site, then the panel of the hosting; `systemctl status nginx` |
+| 🔴 The server has stopped checking itself | The state is older than 5 minutes; also during a very long update | `systemctl status cardsgo-monitor.timer`, `journalctl -u cardsgo-monitor` |
+| 🔴 The game or its database does not answer | Two checks in a row | `systemctl status cardsgo postgresql@16-main`, `journalctl -u cardsgo -n 100` |
+| 🔴 A game could not be saved | In the last 10 minutes | As for `SaveErrors` [above](#alerts) |
+| 🔴 The server did not move for a player | Two checks in a row | As for `GamesStuck` [above](#alerts) |
+| 🔴 🟡 Disk | Less than 10% or 20% is free | `df -h /`, `du -xh / --max-depth=3 \| sort -rh \| head` |
+| 🟡 Memory | Less than 15% together with swap is free | `free -h`, `systemctl status cardsgo` |
+| 🟡 No backup | For 26 hours | `systemctl start cardsgo-backup`, `journalctl -u cardsgo-backup` |
+| 🟡 A crash, a bug, a letter was not sent | In the last 30 minutes | `journalctl -u cardsgo -o cat \| grep -E "WARN\|ERROR"` |
 
-| Check | Fails when | What to do |
-|-------|------------|------------|
-| Game | The game or its database does not answer for 2 minutes | `systemctl status cardsgo postgresql@16-main`, `journalctl -u cardsgo -n 100` |
-| Saving | A game was not saved in the last 10 minutes, or a turn ended more than 30 seconds ago and the server has not moved for the player | As for `SaveErrors` and `GamesStuck` [above](#alerts) |
-| Disk and memory | Less than 15% of the disk, or of the memory together with swap, is free | `df -h /`, `du -xh / --max-depth=3 \| sort -rh \| head`, `free -h` |
-| Backup | No backup for 26 hours | `systemctl start cardsgo-backup`, `journalctl -u cardsgo-backup` |
-| Errors | In the last 30 minutes the game crashed, had a `Panic recovered` in the log or could not send a letter | `journalctl -u cardsgo -o cat \| grep -E "WARN\|ERROR"` |
-
-The reason is in the text of the failed mark at the service and in `journalctl -u cardsgo-monitor`. During an update nothing is marked.
+During an update the state is not changed.
