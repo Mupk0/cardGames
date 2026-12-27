@@ -1,4 +1,4 @@
-.PHONY: messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: game-log messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -102,6 +102,7 @@ clean-db: ## Clean database (drops all tables) - WARNING: This will delete all d
 	@echo "⚠️  WARNING: This will drop all tables in the database!"
 	@echo "Dropping all tables..."
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS refresh_tokens CASCADE;" 2>/dev/null || true
+	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS game_events CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS game_players CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS lobby CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS invites CASCADE;" 2>/dev/null || true
@@ -126,6 +127,10 @@ migrate-version: ## Show current migration version (golang-migrate)
 migrate-status: ## List tables (psql)
 	@echo "Checking database schema..."
 	@psql "$(DATABASE_URL)" -c "\dt" || echo "Database not accessible"
+
+game-log: ## Everything that happened in a game, with the hands: make game-log GAME=<id>
+	@test -n "$(GAME)" || { echo "Usage: make game-log GAME=<id>"; exit 1; }
+	@psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1 -v game="$(GAME)" -f deploy/game-log.sql
 
 dev: ## Run in development mode with auto-reload (requires air: go install github.com/cosmtrek/air@latest)
 	@if command -v air > /dev/null; then \

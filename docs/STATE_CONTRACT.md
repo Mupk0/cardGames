@@ -19,6 +19,17 @@ The database is the only source of truth. Every action loads the game from it, c
 
 The position of Durak is `durak.State`. **Its JSON names are a storage format**: add fields, but do not rename them, because games in progress have them. `TestSavedDurakFormat` checks this. A finished game keeps its last position, so whether a game is over is in `games.finished`, not in the phase.
 
+`game_events` is the log of every game: a row for its start and for each saved action, with the player, the fields of the command and the whole position after it. `action` is one of:
+
+| Action | Meaning |
+|--------|---------|
+| `start` | The game was dealt |
+| `play_card`, `unselect_card`, `end_turn`, `pickup` | The command of a player |
+| `timeout` | The server moved for the player; `details` say what it did |
+| `give_up`, `missed_turns` | The game ended without a move |
+
+The log is for looking for errors and analysing games ([how to read it](DEPLOYMENT.md#log-of-a-game)); the server never reads it. Rejected moves are not in it. It has the hands of both players, so never send it to clients. Deleting a game deletes its log.
+
 Invites are stored too and survive a restart. The lobby is stored, but cleared at startup.
 
 ## Only in memory
@@ -33,8 +44,8 @@ Losing this in a restart does not harm a game:
 ## Rules for the code
 
 1. **The rules do not know about the database, and `internal/play` does not know the rules.** The rules are in `internal/game/<kind>`. An engine in `internal/games` connects them with the commands and messages, and `play` works with any `games.Position`. Only its `View` decides what a player or a watcher may see.
-2. **Save moves only with `saveMove`** (`internal/play/moves.go`), before sending the state. It also restarts the turn timer when the engine asks for it (`games.Effect`). If the move decides the game, it calls `finishGame`, so the move and the result are one transaction.
-3. **End games only with `finishGame`** (`internal/play/state.go`): it saves the final state, wins, losses and ratings in one transaction. A finished game cannot be changed: saving it again returns `db.ErrGameFinished`, so the result counts once.
+2. **Save moves only with `saveMove`** (`internal/play/moves.go`), before sending the state, together with the event for `game_events`. It also restarts the turn timer when the engine asks for it (`games.Effect`). If the move decides the game, it calls `finishGame`, so the move and the result are one transaction.
+3. **End games only with `finishGame`** (`internal/play/state.go`): it saves the final state, the last event, wins, losses and ratings in one transaction. A finished game cannot be changed: saving it again returns `db.ErrGameFinished`, so the result counts once.
 4. **Hold the lock of the game during the whole action** (`internal/play/game_lock.go`), from loading until the state is saved and sent: `lockPlayerGame` for moves, `tryLockGame` for timeouts. The lock is not reentrant and works within one process.
 5. **Call `sendState` only under this lock** and with the game exactly as it was loaded or saved. Elsewhere use `SendState`, which takes the lock itself.
 6. **If saving fails, drop the changed copy.** What is in the database is still valid, and the player can repeat the move.

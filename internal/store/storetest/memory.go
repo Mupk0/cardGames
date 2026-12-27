@@ -23,11 +23,18 @@ type Memory struct {
 	users    map[string]*auth.User
 	sessions map[string]int64
 	games    map[string]*db.GameModel
+	events   map[string][]Event // by game
 	lobby    map[string]db.LobbyEntry
 	invites  map[string]db.Invite // by host
 	results  []result             // finished games, the latest last
 	blocked  map[string]chan struct{}
 	queries  chan struct{} // not nil while FilterFinishedGames is blocked
+}
+
+// Event is a saved event with the position after it, as in the table game_events.
+type Event struct {
+	db.GameEvent
+	Position json.RawMessage
 }
 
 type result struct {
@@ -41,6 +48,7 @@ func NewMemory() *Memory {
 		users:    make(map[string]*auth.User),
 		sessions: make(map[string]int64),
 		games:    make(map[string]*db.GameModel),
+		events:   make(map[string][]Event),
 		lobby:    make(map[string]db.LobbyEntry),
 		invites:  make(map[string]db.Invite),
 		blocked:  make(map[string]chan struct{}),
@@ -148,17 +156,18 @@ func (m *Memory) CreateGame(_ context.Context, game *db.GameModel) error {
 		return fmt.Errorf("game %s already exists", game.ID)
 	}
 	m.games[game.ID] = clone(game)
+	m.addEvent(game, db.GameEvent{Action: db.EventStart})
 	return nil
 }
 
 // SaveGame implements play.GameRepository.
-func (m *Memory) SaveGame(ctx context.Context, game *db.GameModel) error {
-	return m.save(ctx, game, func() {})
+func (m *Memory) SaveGame(ctx context.Context, game *db.GameModel, event db.GameEvent) error {
+	return m.save(ctx, game, event, func() {})
 }
 
 // FinishGame implements play.GameRepository.
-func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
-	return m.save(ctx, game, func() {
+func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string) error {
+	return m.save(ctx, game, event, func() {
 		defer func() { m.results = append(m.results, result{clone(game), time.Now()}) }()
 		if game.Unrated || loserID == "" || len(game.PlayerIDs) != 2 {
 			return
@@ -181,7 +190,7 @@ func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, loserID str
 	})
 }
 
-func (m *Memory) save(ctx context.Context, game *db.GameModel, extra func()) error {
+func (m *Memory) save(ctx context.Context, game *db.GameModel, event db.GameEvent, extra func()) error {
 	m.mu.Lock()
 	blocked := m.blocked[game.ID]
 	m.mu.Unlock()
@@ -195,8 +204,21 @@ func (m *Memory) save(ctx context.Context, game *db.GameModel, extra func()) err
 		return fmt.Errorf("save game: %w", db.ErrGameFinished)
 	}
 	m.games[game.ID] = clone(game)
+	m.addEvent(game, event)
 	extra()
 	return nil
+}
+
+// addEvent must be called with m.mu locked.
+func (m *Memory) addEvent(game *db.GameModel, event db.GameEvent) {
+	m.events[game.ID] = append(m.events[game.ID], Event{event, slices.Clone(game.Position)})
+}
+
+// Events returns what has happened in a game, in order.
+func (m *Memory) Events(gameID string) []Event {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.events[gameID])
 }
 
 // GetActiveGameForPlayer implements play.GameRepository and lobby.LobbyRepository.

@@ -55,7 +55,7 @@ func TestGameHistory(t *testing.T) {
 	finish := func(loser, reason string) string {
 		g := newGame()
 		g.Finished, g.WinnerID, g.FinishReason = true, loser, reason
-		if err := repo.FinishGame(ctx, g, loser); err != nil {
+		if err := repo.FinishGame(ctx, g, db.GameEvent{Action: "test"}, loser); err != nil {
 			t.Fatal(err)
 		}
 		if loaded, err := repo.LoadGame(ctx, g.ID); err != nil || loaded.FinishReason != reason {
@@ -90,7 +90,7 @@ func TestGameHistory(t *testing.T) {
 		t.Fatalf("game = %+v, %v", friendly, err)
 	}
 	friendly.Finished, friendly.WinnerID = true, bob
-	if err := repo.FinishGame(ctx, friendly, bob); err != nil {
+	if err := repo.FinishGame(ctx, friendly, db.GameEvent{Action: "test"}, bob); err != nil {
 		t.Fatal(err)
 	}
 	if user, err := repo.User(ctx, me); err != nil || user.Rating != 1500 || user.Wins != 0 {

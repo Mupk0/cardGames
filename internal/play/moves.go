@@ -2,7 +2,10 @@ package play
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
@@ -33,7 +36,11 @@ func (s *Service) Move(ctx context.Context, playerID string, command message.Mes
 		s.conns.SendError(ctx, playerID, err)
 		return
 	}
-	finished, err := s.saveMove(ctx, gameState, effect)
+	event, err := commandEvent(playerID, command)
+	finished := false
+	if err == nil {
+		finished, err = s.saveMove(ctx, gameState, effect, event)
+	}
 	if err != nil {
 		if !errors.Is(err, db.ErrGameFinished) {
 			util.LogErrorContext(ctx, "Error saving move", err, "player_id", playerID, "game_id", gameID, "action", action)
@@ -49,9 +56,24 @@ func (s *Service) Move(ctx context.Context, playerID string, command message.Mes
 	s.broadcastState(ctx, gameState)
 }
 
-// saveMove stores a game after a move. If the move has decided the game, the result is saved in the same
-// transaction: a decided game must not stay unfinished.
-func (s *Service) saveMove(ctx context.Context, g *game, effect games.Effect) (finished bool, err error) {
+// commandEvent describes a command of a player for the log of the game.
+func commandEvent(playerID string, command message.Message) (db.GameEvent, error) {
+	event := db.GameEvent{Action: command.Type(), PlayerID: playerID}
+	fields := maps.Clone(command)
+	delete(fields, "type")
+	if len(fields) == 0 {
+		return event, nil
+	}
+	var err error
+	if event.Details, err = json.Marshal(fields); err != nil {
+		return db.GameEvent{}, fmt.Errorf("encode the command %s: %w", event.Action, err)
+	}
+	return event, nil
+}
+
+// saveMove stores a game after a move, and the event that describes the move. If the move has decided the
+// game, the result is saved in the same transaction: a decided game must not stay unfinished.
+func (s *Service) saveMove(ctx context.Context, g *game, effect games.Effect, event db.GameEvent) (finished bool, err error) {
 	if err := g.storePosition(); err != nil {
 		return false, err
 	}
@@ -59,9 +81,9 @@ func (s *Service) saveMove(ctx context.Context, g *game, effect games.Effect) (f
 		g.TurnStartTime = time.Now().UTC()
 	}
 	if loserID, reason, over := g.position.Result(); over {
-		return true, s.finishGame(ctx, g, loserID, reason)
+		return true, s.finishGame(ctx, g, loserID, reason, event)
 	}
-	return false, s.repo.SaveGame(ctx, g.GameModel)
+	return false, s.repo.SaveGame(ctx, g.GameModel, event)
 }
 
 // broadcastState is sendState for all players of the game, and for those who watch it.

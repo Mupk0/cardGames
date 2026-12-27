@@ -24,6 +24,8 @@ func loadStats(t *testing.T, userID string) stats {
 
 func deleteGame(string) {}
 
+func loadEvents(_ *testing.T, gameID string) []storetest.Event { return repo.Events(gameID) }
+
 // blockSaves makes every attempt to save the game wait until release is called; reading still works.
 func blockSaves(t *testing.T, gameID string) (release func()) {
 	release = repo.BlockSaves(gameID)

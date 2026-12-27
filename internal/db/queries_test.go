@@ -26,6 +26,7 @@ const (
 	reInsGame    = `INSERT INTO games`
 	reUpdGame    = `UPDATE games SET`
 	reInsHands   = `INSERT INTO game_players`
+	reInsEvent   = `INSERT INTO game_events`
 	reLoadGame   = `SELECT kind, position`
 )
 
@@ -165,7 +166,7 @@ func TestInvalidIDsDoNotReachTheDatabase(t *testing.T) {
 		"load": loadErr, "active": activeErr,
 		"upsert": d.LobbyUpsert(ctx, "bad", true),
 		"remove": d.LobbyRemove(ctx, "bad"),
-		"save":   d.SaveGame(ctx, &GameModel{ID: "bad id"}),
+		"save":   d.SaveGame(ctx, &GameModel{ID: "bad id"}, testEvent),
 	} {
 		if err == nil {
 			t.Errorf("%s: want an error", name)
@@ -175,6 +176,8 @@ func TestInvalidIDsDoNotReachTheDatabase(t *testing.T) {
 		t.Errorf("no games: %v, %v", ids, err)
 	}
 }
+
+var testEvent = GameEvent{Action: "test"}
 
 func testGame() *GameModel {
 	return &GameModel{ID: "game-1", Kind: "durak", PlayerIDs: []string{uidA, uidB}, Position: []byte(`{"round":1}`), CurrentPlayerID: uidA}
@@ -192,9 +195,12 @@ func TestIncompleteGameIsNotSaved(t *testing.T) {
 	} {
 		g := testGame()
 		change(g)
-		if d.SaveGame(t.Context(), g) == nil {
+		if d.SaveGame(t.Context(), g, testEvent) == nil {
 			t.Errorf("%s: want an error", name)
 		}
+	}
+	if d.SaveGame(t.Context(), testGame(), GameEvent{}) == nil {
+		t.Error("no action: want an error")
 	}
 }
 
@@ -204,7 +210,7 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 		mock.ExpectBegin()
 		mock.ExpectExec(reUpdGame).WillReturnError(errDB)
 		mock.ExpectRollback()
-		if err := d.SaveGame(t.Context(), testGame()); !errors.Is(err, errDB) {
+		if err := d.SaveGame(t.Context(), testGame(), testEvent); !errors.Is(err, errDB) {
 			t.Errorf("error = %v", err)
 		}
 	})
@@ -212,7 +218,7 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 	t.Run("begin", func(t *testing.T) {
 		d, mock := mockDB(t)
 		mock.ExpectBegin().WillReturnError(errDB)
-		if err := d.SaveGame(t.Context(), testGame()); !errors.Is(err, errDB) {
+		if err := d.SaveGame(t.Context(), testGame(), testEvent); !errors.Is(err, errDB) {
 			t.Errorf("error = %v", err)
 		}
 	})
@@ -221,7 +227,17 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 		mock.ExpectBegin()
 		mock.ExpectExec(reUpdGame).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectRollback()
-		if err := d.SaveGame(t.Context(), testGame()); !errors.Is(err, ErrGameFinished) {
+		if err := d.SaveGame(t.Context(), testGame(), testEvent); !errors.Is(err, ErrGameFinished) {
+			t.Errorf("error = %v", err)
+		}
+	})
+	t.Run("event", func(t *testing.T) {
+		d, mock := mockDB(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(reUpdGame).WillReturnResult(done)
+		mock.ExpectExec(reInsEvent).WillReturnError(errDB)
+		mock.ExpectRollback()
+		if err := d.SaveGame(t.Context(), testGame(), testEvent); !errors.Is(err, errDB) {
 			t.Errorf("error = %v", err)
 		}
 	})
@@ -229,8 +245,9 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 		d, mock := mockDB(t)
 		mock.ExpectBegin()
 		mock.ExpectExec(reUpdGame).WillReturnResult(done)
+		mock.ExpectExec(reInsEvent).WillReturnResult(done)
 		mock.ExpectRollback()
-		if err := d.SaveGameWith(t.Context(), testGame(), func(*sql.Tx) error { return errDB }); !errors.Is(err, errDB) {
+		if err := d.SaveGameWith(t.Context(), testGame(), testEvent, func(*sql.Tx) error { return errDB }); !errors.Is(err, errDB) {
 			t.Errorf("error = %v", err)
 		}
 	})
@@ -238,8 +255,9 @@ func TestSaveGameRollsBackOnError(t *testing.T) {
 		d, mock := mockDB(t)
 		mock.ExpectBegin()
 		mock.ExpectExec(reUpdGame).WillReturnResult(done)
+		mock.ExpectExec(reInsEvent).WillReturnResult(done)
 		mock.ExpectCommit().WillReturnError(errDB)
-		if err := d.SaveGame(t.Context(), testGame()); !errors.Is(err, errDB) {
+		if err := d.SaveGame(t.Context(), testGame(), testEvent); !errors.Is(err, errDB) {
 			t.Errorf("error = %v", err)
 		}
 	})
@@ -341,7 +359,7 @@ func TestGameLookupErrors(t *testing.T) {
 func TestCreateGame(t *testing.T) {
 	d, mock := mockDB(t)
 	mock.ExpectBegin()
-	for _, step := range []string{reInsGame, reInsPlayers, reInsHands} { // the order of foreign keys
+	for _, step := range []string{reInsGame, reInsPlayers, reInsHands, reInsEvent} { // the order of foreign keys
 		mock.ExpectExec(step).WillReturnResult(done)
 	}
 	mock.ExpectCommit()

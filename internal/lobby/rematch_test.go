@@ -27,7 +27,7 @@ func (t *inviteTest) finish(gameID, loser string) {
 	t.Helper()
 	g := t.load(gameID)
 	g.Finished, g.WinnerID = true, loser
-	if err := t.repo.FinishGame(t.Context(), g, loser); err != nil {
+	if err := t.repo.FinishGame(t.Context(), g, db.GameEvent{Action: "test"}, loser); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range g.PlayerIDs {

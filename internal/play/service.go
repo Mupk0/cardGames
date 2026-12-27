@@ -18,11 +18,11 @@ import (
 type GameRepository interface {
 	// LoadGame returns a copy that the caller may change.
 	LoadGame(ctx context.Context, gameID string) (*db.GameModel, error)
-	// SaveGame updates a game. Saving over a finished game returns db.ErrGameFinished.
-	SaveGame(ctx context.Context, game *db.GameModel) error
+	// SaveGame updates a game and adds the event that has changed it to its log. Saving over a finished game returns db.ErrGameFinished.
+	SaveGame(ctx context.Context, game *db.GameModel, event db.GameEvent) error
 	// FinishGame is SaveGame for a finished game. Player statistics are updated together with it or not
 	// at all; an empty loserID means a draw, which does not change them.
-	FinishGame(ctx context.Context, game *db.GameModel, loserID string) error
+	FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string) error
 	// GetActiveGameForPlayer returns "" if the player has no unfinished game.
 	GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error)
 	// GetExpiredGames returns unfinished games whose turn started at or before startedBefore.

@@ -68,7 +68,7 @@ func TestSavedGameIsLoadedUnchanged(t *testing.T) {
 		t.Errorf("loaded %+v\nsaved  %+v", got, want)
 	}
 	want.Position = []byte(`{"round": 3}`)
-	if err := testDB.SaveGame(t.Context(), want); err != nil {
+	if err := testDB.SaveGame(t.Context(), want, testEvent); err != nil {
 		t.Fatal(err)
 	}
 	if got := load(t, want.ID); !reflect.DeepEqual(got, want) {
@@ -88,11 +88,11 @@ func TestFinishedGameCannotBeChanged(t *testing.T) {
 		t.Errorf("active game = %q, %v", id, err)
 	}
 	g.Finished, g.WinnerID = true, loser
-	if err := testDB.SaveGame(t.Context(), g); err != nil {
+	if err := testDB.SaveGame(t.Context(), g, testEvent); err != nil {
 		t.Fatal(err)
 	}
 	g.Finished, g.WinnerID, g.Position = false, "", []byte(`{}`)
-	if err := testDB.SaveGame(t.Context(), g); !errors.Is(err, ErrGameFinished) {
+	if err := testDB.SaveGame(t.Context(), g, testEvent); !errors.Is(err, ErrGameFinished) {
 		t.Errorf("error = %v, want ErrGameFinished", err)
 	}
 	if got := load(t, g.ID); !got.Finished || got.WinnerID != loser || string(got.Position) != string(want) {
@@ -106,7 +106,7 @@ func TestFinishedGameCannotBeChanged(t *testing.T) {
 func TestGameLookups(t *testing.T) {
 	g, finished := storedGame(t), storedGame(t)
 	finished.Finished = true
-	if err := testDB.SaveGame(t.Context(), finished); err != nil {
+	if err := testDB.SaveGame(t.Context(), finished, testEvent); err != nil {
 		t.Fatal(err)
 	}
 	for limit, want := range map[time.Duration]bool{999 * time.Hour: false, 1001 * time.Hour: true} {
@@ -130,7 +130,7 @@ func TestGameLookups(t *testing.T) {
 func TestListRatedGames(t *testing.T) {
 	g, finished, friendly := storedGame(t), storedGame(t), storedGame(t)
 	finished.Finished = true
-	if err := testDB.SaveGame(t.Context(), finished); err != nil {
+	if err := testDB.SaveGame(t.Context(), finished, testEvent); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := testDB.Conn().Exec(`UPDATE games SET rated = false WHERE id = $1`, friendly.ID); err != nil {
@@ -162,7 +162,7 @@ func TestRestartTurnsQuery(t *testing.T) {
 	expired, future, finished := storedGame(t), storedGame(t), storedGame(t)
 	old, now := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond), time.Now().UTC().Truncate(time.Microsecond)
 	finished.Finished = true
-	if err := testDB.SaveGame(t.Context(), finished); err != nil {
+	if err := testDB.SaveGame(t.Context(), finished, testEvent); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := testDB.conn.Begin()

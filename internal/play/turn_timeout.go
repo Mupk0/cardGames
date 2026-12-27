@@ -2,8 +2,10 @@ package play
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -103,8 +105,12 @@ func (s *Service) handleTurnTimeout(ctx context.Context, gameID string, gameStat
 
 	var finished bool
 	effect, missed, err := gameState.position.Timeout()
+	event := db.GameEvent{Action: db.EventTimeout, PlayerID: absentID}
 	if err == nil {
-		finished, err = s.saveMove(ctx, gameState, effect)
+		event.Details, err = json.Marshal(map[string]any{"action": missed.Action, "cards": missed.Cards})
+	}
+	if err == nil {
+		finished, err = s.saveMove(ctx, gameState, effect, event)
 	}
 	if err != nil {
 		util.LogErrorContext(ctx, "Error ending an expired turn", err, "game_id", gameID)
@@ -136,7 +142,8 @@ func (s *Service) finishAbandonedGame(ctx context.Context, gameState *game, gs *
 	if bothAbsent {
 		loserID = ""
 	}
-	if err := s.finishGame(ctx, gameState, loserID, message.FinishReasonMissedTurns); err != nil {
+	event := db.GameEvent{Action: message.FinishReasonMissedTurns, PlayerID: absentID}
+	if err := s.finishGame(ctx, gameState, loserID, message.FinishReasonMissedTurns, event); err != nil {
 		util.LogErrorContext(ctx, "Error saving an abandoned game", err, "game_id", gameState.ID, "loser_id", loserID)
 		return
 	}

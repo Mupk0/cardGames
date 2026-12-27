@@ -81,3 +81,19 @@ CREATE TABLE game_players (
 );
 
 CREATE INDEX idx_game_players_player_game ON game_players(player_id, game_id);
+
+-- Everything that has happened in a game, to look for errors and analyse games. The server only writes it.
+CREATE TABLE game_events (
+    game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    -- 'start', the command of a player, 'timeout' when the server moved for them, 'give_up' or 'missed_turns'
+    action TEXT NOT NULL,
+    -- Whose action it is; empty for the start
+    player_id TEXT NOT NULL DEFAULT '',
+    -- The fields of the command, or what the server has done on a timeout
+    details JSONB,
+    -- games.position after the action, with the hands: never send it to players
+    position JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (game_id, seq)
+);

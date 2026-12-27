@@ -20,6 +20,12 @@ const (
 
 	sqlInsertGamePlayers = `INSERT INTO game_players (game_id, player_id) SELECT $1, unnest($2::text[])`
 
+	// The transaction has already written the row of the game, and so locked it: the numbers cannot repeat
+	sqlInsertEvent = `
+		INSERT INTO game_events (game_id, seq, action, player_id, details, position)
+		SELECT id, (SELECT COALESCE(max(seq), 0) + 1 FROM game_events WHERE game_id = $1), $2, $3, $4::jsonb, position
+		FROM games WHERE id = $1`
+
 	sqlUpdateGame = `
 		UPDATE games SET
 			position = $2, current_player = $3, winner = $4, finished = $5, turn_start_time = $6,

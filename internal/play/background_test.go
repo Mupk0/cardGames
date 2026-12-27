@@ -33,18 +33,18 @@ func (r *failingRepo) LoadGame(ctx context.Context, id string) (*db.GameModel, e
 	return r.GameRepository.LoadGame(ctx, id)
 }
 
-func (r *failingRepo) SaveGame(ctx context.Context, g *db.GameModel) error {
+func (r *failingRepo) SaveGame(ctx context.Context, g *db.GameModel, event db.GameEvent) error {
 	if r.save {
 		return errDatabase
 	}
-	return r.GameRepository.SaveGame(ctx, g)
+	return r.GameRepository.SaveGame(ctx, g, event)
 }
 
-func (r *failingRepo) FinishGame(ctx context.Context, g *db.GameModel, loserID string) error {
+func (r *failingRepo) FinishGame(ctx context.Context, g *db.GameModel, event db.GameEvent, loserID string) error {
 	if r.finish {
 		return errDatabase
 	}
-	return r.GameRepository.FinishGame(ctx, g, loserID)
+	return r.GameRepository.FinishGame(ctx, g, event, loserID)
 }
 
 func (r *failingRepo) GetActiveGameForPlayer(ctx context.Context, id string) (string, error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/store"
+	"github.com/Mupk0/cardsGo/internal/store/storetest"
 	"github.com/google/uuid"
 )
 
@@ -57,6 +58,32 @@ func loadStats(t *testing.T, userID string) (s stats) {
 }
 
 func deleteGame(gameID string) { _, _ = testDB.Conn().Exec(`DELETE FROM games WHERE id = $1`, gameID) }
+
+func loadEvents(t *testing.T, gameID string) (events []storetest.Event) {
+	t.Helper()
+	rows, err := testDB.Conn().Query(`SELECT seq, action, player_id, details, position FROM game_events WHERE game_id = $1 ORDER BY seq`, gameID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var seq int
+		var e storetest.Event
+		var details, position []byte
+		if err := rows.Scan(&seq, &e.Action, &e.PlayerID, &details, &position); err != nil {
+			t.Fatal(err)
+		}
+		if seq != len(events)+1 {
+			t.Errorf("event %d has the number %d", len(events)+1, seq)
+		}
+		e.Details, e.Position = details, position
+		events = append(events, e)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return events
+}
 
 // blockSaves makes every attempt to save the game wait until release is called; reading still works.
 func blockSaves(t *testing.T, gameID string) (release func()) {

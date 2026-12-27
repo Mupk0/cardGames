@@ -104,6 +104,19 @@ type GameModel struct {
 	TurnStartTime   time.Time // when the current player's turn started, UTC
 }
 
+// GameEvent is an action in a game. It is saved together with the position after it, see the table game_events.
+type GameEvent struct {
+	Action   string          // the command of the player or one of the constants below
+	PlayerID string          // whose action it is; empty for the start
+	Details  json.RawMessage // a JSON object, or nil
+}
+
+// Actions that are not commands of players. A game that ends without a move has its finish reason as the action.
+const (
+	EventStart   = "start"
+	EventTimeout = "timeout" // the server has moved for the player
+)
+
 // validateIDs checks the ids of a game and its players before saving and after loading.
 func validateIDs(g *GameModel) error {
 	if err := util.ValidateGameID(g.ID); err != nil {
@@ -126,25 +139,26 @@ func validateIDs(g *GameModel) error {
 // ErrGameFinished is returned when saving a game that is already finished in the database.
 var ErrGameFinished = errors.New("game is already finished")
 
-// CreateGame saves a new game together with rows for its players, who must be registered users.
+// CreateGame saves a new game together with rows for its players, who must be registered users, and the first event.
 func (d *DB) CreateGame(ctx context.Context, game *GameModel) error {
-	return d.saveGame(ctx, game, true, nil)
+	return d.saveGame(ctx, game, GameEvent{Action: EventStart}, true, nil)
 }
 
-// SaveGame updates the state of a game: everything but its kind, players and start.
+// SaveGame updates the state of a game: everything but its kind, players and start. The event is what has
+// changed the game; it is added in the same transaction.
 // A finished game is immutable: saving over it returns ErrGameFinished and changes nothing. The same
 // error is returned for a game that does not exist.
-func (d *DB) SaveGame(ctx context.Context, game *GameModel) error {
-	return d.saveGame(ctx, game, false, nil)
+func (d *DB) SaveGame(ctx context.Context, game *GameModel, event GameEvent) error {
+	return d.saveGame(ctx, game, event, false, nil)
 }
 
 // SaveGameWith is SaveGame with an extra step that runs in the same transaction after the game is
 // written. If inTx fails, the game is not saved either.
-func (d *DB) SaveGameWith(ctx context.Context, game *GameModel, inTx func(tx *sql.Tx) error) error {
-	return d.saveGame(ctx, game, false, inTx)
+func (d *DB) SaveGameWith(ctx context.Context, game *GameModel, event GameEvent, inTx func(tx *sql.Tx) error) error {
+	return d.saveGame(ctx, game, event, false, inTx)
 }
 
-func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx func(tx *sql.Tx) error) error {
+func (d *DB) saveGame(ctx context.Context, game *GameModel, event GameEvent, create bool, inTx func(tx *sql.Tx) error) error {
 	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
 
@@ -153,6 +167,9 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 	}
 	if game.Kind == "" || len(game.Position) == 0 {
 		return fmt.Errorf("cannot save game (gameID=%s): no kind or position", game.ID)
+	}
+	if event.Action == "" {
+		return fmt.Errorf("cannot save game (gameID=%s): no action in the event", game.ID)
 	}
 
 	tx, err := d.conn.BeginTx(ctx, nil)
@@ -193,6 +210,11 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, create bool, inTx fu
 		if _, err := tx.ExecContext(ctx, sqlInsertGamePlayers, game.ID, ids); err != nil {
 			return fmt.Errorf("save game: insert players of the game (gameID=%s): %w", game.ID, err)
 		}
+	}
+
+	details := sql.NullString{String: string(event.Details), Valid: len(event.Details) > 0}
+	if _, err := tx.ExecContext(ctx, sqlInsertEvent, game.ID, event.Action, event.PlayerID, details); err != nil {
+		return fmt.Errorf("save game: write event (gameID=%s): %w", game.ID, err)
 	}
 
 	if inTx != nil {

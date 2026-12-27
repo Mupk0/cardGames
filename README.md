@@ -60,6 +60,7 @@ cd web && npm install && npm run dev
 | `make go-verify`, `make web-verify` | The Go and client checks of CI: formatting, linters, types, tests, build |
 | `make messages` | Updates the types of the WebSocket messages, for Go and TypeScript, from `schema/websocket.json` |
 | `make swagger` | Updates the OpenAPI description, served at `/swagger/` outside production |
+| `make game-log GAME=<id>` | Everything that happened in a game, move by move |
 | `make screenshots` | Pictures of every screen ([docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)) |
 | `make load-test` | Simulated players; only for a disposable database |
 

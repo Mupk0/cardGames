@@ -205,7 +205,7 @@ func loadForPlay(t *testing.T, gameID string) *game {
 
 func saveGame(t *testing.T, g *durakGame) {
 	t.Helper()
-	if err := repo.SaveGame(context.Background(), g.model(t)); err != nil {
+	if err := repo.SaveGame(context.Background(), g.model(t), db.GameEvent{Action: "test"}); err != nil {
 		t.Fatal(err)
 	}
 }

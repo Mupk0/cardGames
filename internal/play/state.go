@@ -157,15 +157,17 @@ func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*ga
 // finishGame marks the game as finished and saves it together with player statistics in a single
 // transaction, then drops the in-memory state. An empty loserID means a draw: statistics are unchanged.
 //
+// The event is what has ended the game: a move, giving up or missed turns.
+//
 // When several handlers finish the same game at once, only the first one succeeds; the others get
 // db.ErrGameFinished and must not broadcast a result.
-func (s *Service) finishGame(ctx context.Context, g *game, loserID, reason string) error {
+func (s *Service) finishGame(ctx context.Context, g *game, loserID, reason string, event db.GameEvent) error {
 	g.Finished = true
 	g.FinishReason = reason
 	g.WinnerID = loserID // the column is called so, but holds the loser
 	g.CurrentPlayerID = ""
 
-	err := s.repo.FinishGame(ctx, g.GameModel, loserID)
+	err := s.repo.FinishGame(ctx, g.GameModel, event, loserID)
 	if err == nil {
 		telemetry.GamesFinished.Inc()
 		util.LogInfoContext(ctx, "Game finished", "game_id", g.ID, "loser_id", loserID, "reason", reason)

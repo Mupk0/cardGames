@@ -784,10 +784,10 @@ func TestFinishedGameCannotBeOverwritten(t *testing.T) {
 	ctx := context.Background()
 	gameID, attacker, _ := createGame(t, []string{"6S"}, []string{"7S"}, nil)
 	stale := loadForPlay(t, gameID)
-	if err := svc.finishGame(ctx, loadForPlay(t, gameID), attacker, message.FinishReasonGiveUp); err != nil {
+	if err := svc.finishGame(ctx, loadForPlay(t, gameID), attacker, message.FinishReasonGiveUp, db.GameEvent{Action: "test"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.saveMove(ctx, stale, games.Effect{}); !errors.Is(err, db.ErrGameFinished) {
+	if _, err := svc.saveMove(ctx, stale, games.Effect{}, db.GameEvent{Action: "test"}); !errors.Is(err, db.ErrGameFinished) {
 		t.Fatalf("err = %v, want ErrGameFinished", err)
 	}
 	if g := loadGame(t, gameID); !g.Finished || g.WinnerID != attacker {

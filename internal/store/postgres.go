@@ -32,18 +32,18 @@ func (p *Postgres) CreateGame(ctx context.Context, game *db.GameModel) error {
 }
 
 // SaveGame implements play.GameRepository.
-func (p *Postgres) SaveGame(ctx context.Context, game *db.GameModel) error {
-	return p.db.SaveGame(ctx, game)
+func (p *Postgres) SaveGame(ctx context.Context, game *db.GameModel, event db.GameEvent) error {
+	return p.db.SaveGame(ctx, game, event)
 }
 
 // FinishGame implements play.GameRepository: the game and the statistics are written in one transaction.
 // An unrated game has no effect on the statistics.
-func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, loserID string) error {
+func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string) error {
 	if game.Unrated {
-		return p.db.SaveGame(ctx, game)
+		return p.db.SaveGame(ctx, game, event)
 	}
 	var userIDs []string
-	err := p.db.SaveGameWith(ctx, game, func(tx *sql.Tx) error {
+	err := p.db.SaveGameWith(ctx, game, event, func(tx *sql.Tx) error {
 		var err error
 		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, game.ID, game.PlayerIDs, loserID)
 		return err

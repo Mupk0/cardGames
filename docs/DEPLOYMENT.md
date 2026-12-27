@@ -109,6 +109,32 @@ In the code use the functions of `internal/util/logger.go`; those with `Context`
 util.LogInfoContext(ctx, "Player joined lobby", "player_id", playerID)
 ```
 
+### Log of a game
+
+The table `game_events` has every saved action of every game with the position after it ([STATE_CONTRACT.md](STATE_CONTRACT.md#in-the-database)). To see a game move by move, take its `game_id` from the log of the server:
+
+```bash
+make game-log GAME=<id>
+```
+
+With Docker Compose:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d cardgame -v game=<id> < deploy/game-log.sql
+```
+
+The last games of a player:
+
+```sql
+SELECT g.id, g.created_at, g.finish_reason
+FROM games g JOIN game_players gp ON gp.game_id = g.id JOIN users u ON u.id = gp.player_id
+WHERE u.username = 'NAME' ORDER BY g.created_at DESC LIMIT 20;
+```
+
+Moves refused by the rules are not in the table, but in the log of the server with `LOG_LEVEL=debug` (`Move rejected`).
+
+The table is never cleaned and grows with every move. Its size is `SELECT pg_size_pretty(pg_total_relation_size('game_events'));`. Old rows can be deleted: the games do not need them.
+
 ### Errors of the web client
 
 Unexpected errors in players' browsers appear in the log as `Client error` with `category`, `client_message`, `stack` and `browser`. No third-party service is involved.
