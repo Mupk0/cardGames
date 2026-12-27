@@ -6,8 +6,6 @@ Run **one** instance of the server. Connections, game locks and limits live in i
 
 ### First start
 
-> **Before the first deployment** return to the usual order of migrations: from then on, a change of the schema is a new pair of files, and the initial one is not edited any more. See [Migrations](../README.md#migrations).
-
 You need Linux with Docker and Compose, about 2 GB of memory for the build, nginx and a certificate for the domain.
 
 1. Clone the repository on the server and create `.env`:

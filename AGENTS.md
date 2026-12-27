@@ -40,7 +40,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - Field of `durak.State`: its JSON name is a storage format, so never rename one; `checkDurak` if it holds cards, and `savedDurak` in the test.
 - Metric used by an alert: `deploy/monitoring/prometheus/alerts.yml` with its test, `deploy/monitoring/check-metrics.sh`, `docs/MONITORING.md`; then `make alerts-check`.
 - Environment variable: `docs/CONFIGURATION.md`, and `.env.example` if it is a main one.
-- Schema: until the first deployment, edit `migrations/000001_initial_schema.up.sql` (and the down file for a new table) and add no new files, see [Migrations](README.md#migrations).
+- Schema: a new pair of files in `migrations`, up and down, with the next number; never edit the existing ones, see [Migrations](README.md#migrations). Add a new table to the target `clean-db` in the `Makefile`.
 
 ## Style
 

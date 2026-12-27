@@ -72,13 +72,13 @@ The integration and browser tests need `DATABASE_URL` with the migrations applie
 
 `make migrate` runs [golang-migrate](https://github.com/golang-migrate/migrate) with `go run`, so there is nothing to install.
 
-**Until the first deployment** the whole schema is in one pair of files, `migrations/000001_initial_schema.up.sql` and `.down.sql`. Change the schema there and add no new files. `make migrate` does not notice such a change in a database that already has this migration, so recreate the tables. This **deletes all the data** of the database in `DATABASE_URL`:
+Every change of the schema is a new pair of files with the next number, `migrations/NNNNNN_name.up.sql` and `NNNNNN_name.down.sql`. Never edit a migration that has been released: a database that already has it does not notice the change.
+
+To start again with an empty local database, recreate the tables. This **deletes all the data** of the database in `DATABASE_URL`:
 
 ```bash
 make clean-db migrate
 ```
-
-**Before the first deployment** return to the usual order, because a database on a server cannot be recreated: every change of the schema is a new pair of files `NNNNNN_name.up.sql` and `NNNNNN_name.down.sql`, and released files are never edited. Replace this section and the rule about the schema in [AGENTS.md](AGENTS.md) then, and remove the reminder from [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## How it works
 
