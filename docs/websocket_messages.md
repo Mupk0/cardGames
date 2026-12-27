@@ -73,6 +73,17 @@ Players are paired by rating every 2 seconds and whenever the lobby changes. The
 - The game does not change ratings, wins and losses.
 - Errors: `invite_not_found` (expired, cancelled or used), `invite_taken` (another guest is waiting), `already_in_game`.
 
+### Game with the bot
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `accept_bot` | — | Stop the search and play with the bot. The game starts at once |
+
+- The server sends `bot_offer` once in every search, when it has lasted for a minute (`BOT_OFFER_DELAY`) and there is still no opponent. To refuse, send nothing: the search goes on.
+- The game does not change ratings, wins and losses, cannot be watched and is not in the history. There is no rematch.
+- The bot has the same time for a turn and knows only what a player in its place would.
+- If there is no offer or the game cannot start, the error is `bot_unavailable`, and the search goes on.
+
 ### Rematch
 
 | `type` | Fields | Description |
@@ -127,6 +138,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `end_round` — said "Done", `pickup` — took the cards. Follows the `game_state` with the result; not sent if the game has ended |
 | `invite` | `code`, `host` | The player waits for a friend. `host` is `true` for the creator of the link |
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
+| `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
 | `rematch` | `status`, `seconds` | `offered` — the offer is sent; `received` — the opponent offers a rematch and waits for `seconds`; `closed` — the opponent has refused or cannot play; `expired` — the player has not answered in time |
 | `games` | `games`: `game_id`, `players` (`username`, `rating`), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
 | `watch_state` | as in `game_state` | Somebody else's game. `hand` and `pending_attacks` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
@@ -139,7 +151,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | Field | Type | Description |
 |-------|------|-------------|
 | `game_id` | string | |
-| `players` | array | `id`, `username`, `hand_size` |
+| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others |
 | `hand` | string[] | The cards of the receiver |
 | `round` | number | |
 | `current_player`, `attacker_id`, `defender_id` | string | Ids of players |

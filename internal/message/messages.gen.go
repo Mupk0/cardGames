@@ -16,6 +16,7 @@ const (
 	TypeCancelInvite   = "cancel_invite"   // Close one's own invite, or leave the one of a friend.
 	TypeOfferRematch   = "offer_rematch"   // Offer another game to the last opponent, or accept their offer.
 	TypeDeclineRematch = "decline_rematch" // Refuse the offer, or take one's own back.
+	TypeAcceptBot      = "accept_bot"      // Stop the search and play with the bot, after bot_offer.
 	TypeLeaveLobby     = "leave_lobby"     // Leave the lobby.
 	TypeGetUserInfo    = "get_user_info"   // Ask for user_info.
 	TypeGetActiveGame  = "get_active_game" // Ask for active_game.
@@ -30,6 +31,7 @@ const (
 	TypeInvite       = "invite"        // The player waits for a friend.
 	TypeInviteClosed = "invite_closed" // The invite is over without a game.
 	TypeRematch      = "rematch"       // News about a rematch offer.
+	TypeBotOffer     = "bot_offer"     // Nobody has been found for a while: the player may go on searching, or play with the bot.
 	TypeNewGame      = "new_game"      // A game has started; game_state follows.
 	TypeGameState    = "game_state"    // The game as the receiver may see it.
 	TypeTurnMissed   = "turn_missed"   // What was done for the player. Follows the game_state with the result.
@@ -84,6 +86,7 @@ var clientMessages = []clientMessage{
 	{name: TypeCancelInvite},
 	{name: TypeOfferRematch},
 	{name: TypeDeclineRematch},
+	{name: TypeAcceptBot},
 	{name: TypeLeaveLobby},
 	{name: TypeGetUserInfo},
 	{name: TypeGetActiveGame},
@@ -96,7 +99,8 @@ var clientMessages = []clientMessage{
 type Player struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
-	HandSize int    `json:"hand_size"` // the number of cards; the cards themselves are never sent to others
+	HandSize int    `json:"hand_size"`     // the number of cards; the cards themselves are never sent to others
+	Bot      bool   `json:"bot,omitempty"` // the server plays for them; only then the field is sent
 }
 
 // DefendedPair: A successful defence.
@@ -157,6 +161,11 @@ type Rematch struct {
 	Type    string `json:"type"`              // TypeRematch
 	Status  string `json:"status"`            // see RematchStatus
 	Seconds int    `json:"seconds,omitempty"` // left to accept the offer, only for "received"
+}
+
+// BotOffer: Nobody has been found for a while: the player may go on searching, or play with the bot.
+type BotOffer struct {
+	Type string `json:"type"` // TypeBotOffer
 }
 
 // NewGame: A game has started; game_state follows.

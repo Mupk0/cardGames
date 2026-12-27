@@ -15,6 +15,9 @@ type Engine interface {
 	New(playerIDs []string) (Position, error)
 	// Decode returns a position from its JSON, which it checks.
 	Decode(data []byte) (Position, error)
+	// BotMove returns the next command of a bot whose turn it is. It gets only the View for the bot, and never the
+	// position: so the bot cannot know more than a player in its place.
+	BotMove(view any) (message.Message, error)
 }
 
 // Position is a game in progress. It is decoded for every action. After an error drop it: it may have changed.
@@ -80,6 +83,15 @@ func (e Engines) Decode(kind string, data []byte) (Position, error) {
 		return nil, err
 	}
 	return engine.Decode(data)
+}
+
+// BotMove returns the command of a bot in a game of the given kind, see Engine.
+func (e Engines) BotMove(kind string, view any) (message.Message, error) {
+	engine, err := e.engine(kind)
+	if err != nil {
+		return nil, err
+	}
+	return engine.BotMove(view)
 }
 
 func (e Engines) engine(kind string) (Engine, error) {

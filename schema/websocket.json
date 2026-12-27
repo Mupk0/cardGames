@@ -46,7 +46,8 @@
       "fields": [
         { "name": "id", "type": "string" },
         { "name": "username", "type": "string" },
-        { "name": "hand_size", "type": "int", "doc": "the number of cards; the cards themselves are never sent to others" }
+        { "name": "hand_size", "type": "int", "doc": "the number of cards; the cards themselves are never sent to others" },
+        { "name": "bot", "type": "bool", "optional": true, "doc": "the server plays for them; only then the field is sent" }
       ]
     },
     {
@@ -130,6 +131,7 @@
     { "name": "cancel_invite", "doc": "Close one's own invite, or leave the one of a friend." },
     { "name": "offer_rematch", "doc": "Offer another game to the last opponent, or accept their offer." },
     { "name": "decline_rematch", "doc": "Refuse the offer, or take one's own back." },
+    { "name": "accept_bot", "doc": "Stop the search and play with the bot, after bot_offer." },
     { "name": "leave_lobby", "doc": "Leave the lobby." },
     { "name": "get_user_info", "doc": "Ask for user_info." },
     { "name": "get_active_game", "doc": "Ask for active_game." },
@@ -167,6 +169,7 @@
         { "name": "seconds", "type": "int", "optional": true, "doc": "left to accept the offer, only for \"received\"" }
       ]
     },
+    { "name": "bot_offer", "doc": "Nobody has been found for a while: the player may go on searching, or play with the bot." },
     {
       "name": "new_game",
       "doc": "A game has started; game_state follows.",

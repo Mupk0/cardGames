@@ -41,10 +41,11 @@ type Config struct {
 	PongWait       time.Duration // a connection without pongs is closed after this time
 	MaxMessageSize int64         // of an incoming message, in bytes
 	TurnTimeout    time.Duration
-	MessagesPerSec float64 // average rate of incoming messages per connection, 0 = no limit
-	MessageBurst   int     // 0 = derived from MessagesPerSec
-	MaxConnPerIP   int     // 0 = no limit
-	Compression    bool    // compress large messages if the client supports it
+	BotOfferDelay  time.Duration // a search without an opponent before the bot is offered, 0 = never
+	MessagesPerSec float64       // average rate of incoming messages per connection, 0 = no limit
+	MessageBurst   int           // 0 = derived from MessagesPerSec
+	MaxConnPerIP   int           // 0 = no limit
+	Compression    bool          // compress large messages if the client supports it
 }
 
 // pingPeriod must be less than PongWait.
@@ -89,7 +90,7 @@ func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repos
 		OnFinished: func(ctx context.Context, playerID string) { s.lobby.Join(ctx, playerID) },
 	})
 	s.lobby = lobby.New(lobby.Config{
-		Repo: repo, Engines: engines, Connections: s.hub, Games: s.games, Tasks: s.tasks,
+		Repo: repo, Engines: engines, Connections: s.hub, Games: s.games, Tasks: s.tasks, BotOfferDelay: cfg.BotOfferDelay,
 	})
 	return s
 }

@@ -30,12 +30,13 @@ const sqlGameHistory = `
 	FROM game_players gp
 	INNER JOIN games g ON g.id = gp.game_id AND g.finished_at IS NOT NULL
 	WHERE gp.player_id = $1
+		AND NOT EXISTS (SELECT 1 FROM game_players bot WHERE bot.game_id = g.id AND bot.player_id = '` + BotID + `')
 		AND ($2 = '' OR (g.finished_at, g.id) < (SELECT last.finished_at, last.id FROM games last WHERE last.id = $2))
 	ORDER BY g.finished_at DESC, g.id DESC
 	LIMIT $3`
 
 // GameHistory returns up to limit finished games of the player, the latest first. If before is not empty,
-// only games that ended earlier than that game are returned.
+// only games that ended earlier than that game are returned. Games with the bot are left out.
 func (d *DB) GameHistory(ctx context.Context, playerID, before string, limit int) ([]HistoryEntry, error) {
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return nil, fmt.Errorf("game history: %w", err)

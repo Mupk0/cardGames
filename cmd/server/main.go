@@ -127,6 +127,7 @@ func main() {
 		PongWait:       cfg.WebSocketPongWait,
 		MaxMessageSize: cfg.WebSocketMaxMessageSize,
 		TurnTimeout:    cfg.TurnTimeoutDuration,
+		BotOfferDelay:  cfg.BotOfferDelay,
 		MessagesPerSec: cfg.WSMaxMessagesPerSec,
 		MessageBurst:   cfg.WSMessageBurst,
 		MaxConnPerIP:   cfg.WSMaxConnPerIP,

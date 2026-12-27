@@ -36,6 +36,7 @@ func (s *Service) runMatchmaker(ctx context.Context) {
 				s.closeExpiredInvites(ctx)
 				s.retryInvites(ctx)
 				s.startMatches(ctx)
+				s.offerBot(ctx) // to those who still have no opponent
 				s.closeStaleRematches(ctx)
 			})
 		}

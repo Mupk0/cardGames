@@ -30,6 +30,7 @@ const (
 
 	// Finding a game
 	AlreadyInGame      = "already_in_game"
+	BotUnavailable     = "bot_unavailable"
 	GameFinished       = "game_finished"
 	GameNotFound       = "game_not_found"
 	InviteNotFound     = "invite_not_found"

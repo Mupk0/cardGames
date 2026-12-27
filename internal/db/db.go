@@ -139,7 +139,7 @@ func validateIDs(g *GameModel) error {
 // ErrGameFinished is returned when saving a game that is already finished in the database.
 var ErrGameFinished = errors.New("game is already finished")
 
-// CreateGame saves a new game together with rows for its players, who must be registered users, and the first event.
+// CreateGame saves a new game together with rows for its players, who must be registered users or BotID, and the first event.
 func (d *DB) CreateGame(ctx context.Context, game *GameModel) error {
 	return d.saveGame(ctx, game, GameEvent{Action: EventStart}, true, nil)
 }

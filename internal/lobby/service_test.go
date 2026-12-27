@@ -62,6 +62,8 @@ func (r *recorder) Send(_ context.Context, playerID string, msg any) {
 		r.code = m.Code
 	case message.Rematch:
 		r.invites = append(r.invites, playerID+" rematch "+m.Status)
+	case message.BotOffer:
+		r.invites = append(r.invites, playerID+" bot")
 	case message.InviteClosed:
 		r.invites = append(r.invites, playerID+" closed")
 	}

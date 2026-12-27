@@ -18,8 +18,7 @@ import (
 // Move carries out a command of a player in their active game. The rules are in the engine of the game; this
 // function loads and saves the game and sends the result.
 func (s *Service) Move(ctx context.Context, playerID string, command message.Message) {
-	action := command.Type()
-	gameState, gameID, unlock := s.lockPlayerGame(ctx, playerID)
+	gameState, _, unlock := s.lockPlayerGame(ctx, playerID)
 	if gameState == nil {
 		s.conns.SendError(ctx, playerID, apperr.New(apperr.NoActiveGame, "You are not in any active game"))
 		return
@@ -30,11 +29,21 @@ func (s *Service) Move(ctx context.Context, playerID string, command message.Mes
 		return
 	}
 
+	if _, err := s.applyMove(ctx, gameState, playerID, command); err != nil {
+		s.conns.SendError(ctx, playerID, err)
+		return
+	}
+	s.broadcastState(ctx, gameState)
+}
+
+// applyMove carries out and saves a command of a player or the bot. The returned error is for the player. The
+// caller must hold the game lock, and send the state after success.
+func (s *Service) applyMove(ctx context.Context, gameState *game, playerID string, command message.Message) (games.Effect, error) {
+	gameID, action := gameState.ID, command.Type()
 	effect, err := gameState.position.Move(playerID, command)
 	if err != nil {
 		util.LogDebugContext(ctx, "Move rejected", "player_id", playerID, "game_id", gameID, "action", action, "reason", err.Error())
-		s.conns.SendError(ctx, playerID, err)
-		return
+		return effect, err
 	}
 	event, err := commandEvent(playerID, command)
 	finished := false
@@ -45,15 +54,14 @@ func (s *Service) Move(ctx context.Context, playerID string, command message.Mes
 		if !errors.Is(err, db.ErrGameFinished) {
 			util.LogErrorContext(ctx, "Error saving move", err, "player_id", playerID, "game_id", gameID, "action", action)
 		}
-		s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Error saving game state"))
-		return
+		return effect, apperr.New(apperr.ServerError, "Error saving game state")
 	}
 	util.LogInfoContext(ctx, "Move played", "player_id", playerID, "game_id", gameID, "action", action, "next_player", gameState.CurrentPlayerID)
 
 	if effect.Played && !finished {
 		s.inMemory(gameID).recordPlayedTurn(playerID)
 	}
-	s.broadcastState(ctx, gameState)
+	return effect, nil
 }
 
 // commandEvent describes a command of a player for the log of the game.
@@ -86,10 +94,11 @@ func (s *Service) saveMove(ctx context.Context, g *game, effect games.Effect, ev
 	return false, s.repo.SaveGame(ctx, g.GameModel, event)
 }
 
-// broadcastState is sendState for all players of the game, and for those who watch it.
+// broadcastState is sendState for all players of the game, and for those who watch it. If it is the turn of the bot, it moves soon.
 func (s *Service) broadcastState(ctx context.Context, gameState *game) {
 	for _, id := range gameState.PlayerIDs {
 		s.sendState(ctx, id, gameState)
 	}
 	s.sendToWatchers(ctx, gameState)
+	s.scheduleBot(gameState)
 }

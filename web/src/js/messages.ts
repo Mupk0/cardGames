@@ -1,6 +1,7 @@
 // Passes the messages of the server to the modules that they are for.
 
 import { SERVER_MESSAGE_TYPES, type ServerMessage } from "../wsproto/messages.gen";
+import { handleBotOffer } from "./bot";
 import { handleTurnMissed, updateGameState } from "./game";
 import { handleInvite, handleInviteClosed } from "./invite";
 import { handleActiveGame, handleError, handleNewGame, handleUserInfo } from "./lobby";
@@ -21,6 +22,9 @@ export function handleMessage(data: ServerMessage): void {
       break;
     case SERVER_MESSAGE_TYPES.REMATCH:
       handleRematch(data);
+      break;
+    case SERVER_MESSAGE_TYPES.BOT_OFFER:
+      handleBotOffer();
       break;
     case SERVER_MESSAGE_TYPES.NEW_GAME:
       handleNewGame(data.game_id);

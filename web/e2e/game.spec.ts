@@ -241,6 +241,45 @@ test("the search can be cancelled", async ({ browser }) => {
   await expect(button).toHaveClass(/search-btn--default/);
 });
 
+test("the bot is offered to a player who finds nobody, and the search goes on after a refusal", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const offer = page.locator("#botOffer");
+  const search = page.locator("#searchBtn");
+  await search.click();
+  await expect(offer).toBeHidden();
+  await expect(offer).toBeVisible({ timeout: 15_000 }); // BOT_OFFER_DELAY
+  await page.locator("#declineBotBtn").click();
+  await expect(offer).toBeHidden();
+  await expect(search).toHaveClass(/search-btn--cancel/);
+  await page.waitForTimeout(3000); // the server looks at the lobby every 2 seconds
+  await expect(offer).toBeHidden();
+
+  // The next search
+  await search.click();
+  await search.click();
+  await expect(offer).toBeVisible({ timeout: 15_000 });
+  await page.locator("#acceptBotBtn").click();
+  await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  await expect(offer).toBeHidden();
+  await expect(page.locator("#gameSection")).toContainText("Bot");
+
+  // The bot answers: with its own attack, or to the one of the player
+  const myAttack = page.locator("#hand .draggable-card");
+  const table = page.locator("#gameSection .table-cards .card, #tableCards .card");
+  await expect.poll(async () => (await myAttack.count()) + (await table.count())).toBeGreaterThan(0);
+
+  await giveUp(page);
+  await expect(page.locator("#gameResult")).toBeVisible();
+  await expect(page.locator("#rematchBtn")).toBeHidden();
+  await expect(page.locator("#playAgainBtn")).toBeVisible();
+  await expect(page.locator("#userLosses")).toHaveText("0");
+  await page.locator("#closeResultBtn").click();
+  await choose(page, "history");
+  await expect(page.locator("#historyStatus")).not.toBeEmpty();
+  await expect(page.locator("#historyList li")).toHaveCount(0);
+});
+
 async function inviteLink(host: Page): Promise<string> {
   const field = host.locator("#inviteLink");
   await expect(field).toHaveValue(/\/\?invite=[A-Z2-7]{12}$/);

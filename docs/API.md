@@ -134,7 +134,7 @@ If the client and the API are on **different sites**, set `COOKIE_SAMESITE=none`
 
 ### `GET /api/games`
 
-The finished games of the player, the latest first, 20 at a time. For the next page pass the last `game_id` as `?before=`.
+The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. For the next page pass the last `game_id` as `?before=`.
 
 ```json
 {

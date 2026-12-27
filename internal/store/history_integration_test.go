@@ -99,6 +99,22 @@ func TestGameHistory(t *testing.T) {
 	check(history(me, "", 1)[0], db.HistoryEntry{GameID: friendly.ID, LoserID: bob, Opponent: bobName})
 	exec(`DELETE FROM games WHERE id = $1`, friendly.ID)
 
+	withBot := &db.GameModel{ID: "it-" + uuid.NewString(), Kind: "durak", CurrentPlayerID: me, PlayerIDs: []string{me, db.BotID}, Position: []byte(`{}`), Unrated: true}
+	if err := repo.CreateGame(ctx, withBot); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { exec(`DELETE FROM games WHERE id = $1`, withBot.ID) })
+	withBot.Finished, withBot.WinnerID = true, db.BotID
+	if err := repo.FinishGame(ctx, withBot, db.GameEvent{Action: "test"}, db.BotID); err != nil {
+		t.Fatal(err)
+	}
+	if user, err := repo.User(ctx, me); err != nil || user.Rating != 1500 || user.Wins != 0 {
+		t.Errorf("a game with the bot has changed the statistics: %+v, %v", user, err)
+	}
+	if entries := history(me, "", 10); len(entries) != 0 {
+		t.Errorf("a game with the bot is in the history: %+v", entries)
+	}
+
 	won, draw := finish(bob, "give_up"), finish("", "missed_turns")
 	newGame() // not finished: not in the history
 

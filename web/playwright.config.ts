@@ -30,6 +30,7 @@ export default defineConfig({
       ALLOWED_ORIGINS: baseURL,
       SMTP_ADDR: `127.0.0.1:${MAIL_PORT}`,
       MAIL_FROM: "game@example.com",
+      BOT_OFFER_DELAY: "5",
       TRUST_PROXY: "1", // every player has their own address, see e2e/players.ts
     },
   },

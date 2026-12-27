@@ -16,7 +16,8 @@ const (
 		INSERT INTO games (id, position, current_player, winner, finished, turn_start_time, kind, created_at, rated)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
 
-	sqlInsertPlayers = `INSERT INTO players (id, user_id) SELECT id, id FROM unnest($1::text[]) AS id ON CONFLICT (id) DO NOTHING`
+	// The bot has no account
+	sqlInsertPlayers = `INSERT INTO players (id, user_id) SELECT id, NULLIF(id, '` + BotID + `') FROM unnest($1::text[]) AS id ON CONFLICT (id) DO NOTHING`
 
 	sqlInsertGamePlayers = `INSERT INTO game_players (game_id, player_id) SELECT $1, unnest($2::text[])`
 

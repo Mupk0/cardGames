@@ -12,7 +12,7 @@ Real-time one-on-one games of [durak](https://en.wikipedia.org/wiki/Durak), the 
 
 ## Features
 
-- Matchmaking by Elo rating, rematches, and private games with a friend by a link
+- Matchmaking by Elo rating, rematches, private games with a friend by a link, and a bot when nobody is found
 - Leaderboard, game history, and watching rated games without seeing the hands
 - Resetting a forgotten password by email
 - Reconnection to an unfinished game, even after a restart of the server
@@ -97,8 +97,8 @@ cmd/wsgen         generator of the message types
 schema            the WebSocket messages, the source of their types
 internal/game     cards and the rules of Durak, without a database or network
 internal/games    engines: connect the rules of a game with commands and messages
-internal/play     games: moves, timeouts, giving up, watching
-internal/lobby    matchmaking, invites, rematches
+internal/play     games: moves of players and the bot, timeouts, giving up, watching
+internal/lobby    matchmaking, invites, rematches, the offer of the bot
 internal/ws       WebSocket connections and message routing
 internal/auth     accounts, tokens, sessions, password resets
 internal/mail     letters over SMTP

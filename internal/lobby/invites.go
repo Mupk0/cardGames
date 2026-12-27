@@ -232,7 +232,7 @@ func (s *Service) createPairGame(playerA, playerB string, rated bool) (string, e
 			return "", err
 		}
 	}
-	if busy, err := s.eitherPlayerHasActiveGame(ctx, playerA, playerB); err != nil || busy {
+	if busy, err := s.anyPlayerHasActiveGame(ctx, playerA, playerB); err != nil || busy {
 		return "", err
 	}
 	return s.startTwoPlayerGame(ctx, playerA, playerB, rated)

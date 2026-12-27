@@ -53,6 +53,8 @@ type Config struct {
 	Connections Connections
 	Games       Games
 	Tasks       *tasks.Group
+	// BotOfferDelay is how long a player searches before a game with the bot is offered. 0 = never
+	BotOfferDelay time.Duration
 }
 
 // Service manages waiting players and starts games for them.
@@ -66,6 +68,10 @@ type Service struct {
 	startGameMutex sync.Mutex // prevents concurrent game starts
 	matchmakerOnce sync.Once
 
+	botOfferDelay time.Duration
+	// botOffers holds the start of the search in which a player has been offered the bot. Guarded by startGameMutex.
+	botOffers map[string]time.Time
+
 	invitesMutex sync.Mutex   // guards invites and rematches; locked before startGameMutex
 	invites      []*db.Invite // the same as in the repository
 	rematches    []*rematch
@@ -78,7 +84,10 @@ type Service struct {
 
 // New creates a service. The periodic matchmaking is started separately.
 func New(cfg Config) *Service {
-	return &Service{repo: cfg.Repo, engines: cfg.Engines, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks}
+	return &Service{
+		repo: cfg.Repo, engines: cfg.Engines, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks,
+		botOfferDelay: cfg.BotOfferDelay, botOffers: make(map[string]time.Time),
+	}
 }
 
 // Join adds a connected player to the lobby. Players join not ready.

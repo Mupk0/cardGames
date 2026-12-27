@@ -34,6 +34,7 @@ export function handleNewGame(gameId: string) {
         setState({
             isSearchingForGame: false,
             rematch: null,
+            botOffer: null,
             lobby: null,
             gameState: { ...emptyGameState(), open: true, gameId, gameStartTime: Date.now() },
         });
@@ -143,7 +144,9 @@ export function toggleSearch() {
 /** Starts the search. Without a connection it begins as soon as there is one, see handleActiveGame. */
 function doStartSearch() {
     dismissGameResult();
-    setState({ isSearchingForGame: true, rematch: null });
+    // An offer ends with its connection, but a refusal is for the whole search
+    const botOffer = state.botOffer === "declined" ? "declined" : null;
+    setState({ isSearchingForGame: true, rematch: null, botOffer });
     if (sendMessage({ type: "set_ready", ready: true })) {
         searchSocket = state.socket;
         log(t("journal.searchStarted"));
@@ -165,7 +168,7 @@ export function stopSearch() {
 
 /** Shows that there is no search. The server is not told about it. */
 function resetSearch(): void {
-    setState({ isSearchingForGame: false, lobby: null });
+    setState({ isSearchingForGame: false, lobby: null, botOffer: null });
 }
 
 export async function rejoinGame() {

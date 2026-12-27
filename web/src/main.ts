@@ -22,6 +22,7 @@ import {
 } from "./js/auth";
 import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
+import { acceptBot, declineBot } from "./js/bot";
 import { giveUp } from "./js/game";
 import { currentModule } from "./js/games";
 import { focusHand } from "./js/gameUi/cardKeyboard";
@@ -133,6 +134,8 @@ bindClick("rejoinGameBtn", () => {
 bindClick("searchBtn", () => {
   void toggleSearch();
 });
+bindClick("acceptBotBtn", acceptBot);
+bindClick("declineBotBtn", declineBot);
 bindClick("rematchBtn", offerRematch);
 bindClick("acceptRematchBtn", offerRematch);
 bindClick("inviteBtn", () => {

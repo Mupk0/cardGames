@@ -22,6 +22,8 @@ type GameState struct {
 	// missedTurns counts consecutive timeouts per player. It is not persisted: after a server restart
 	// players get a fresh chance to return.
 	missedTurns map[string]int
+	// botThinks is true while a move of the bot is scheduled
+	botThinks bool
 }
 
 func (gs *GameState) missedTurnCount(playerID string) int {

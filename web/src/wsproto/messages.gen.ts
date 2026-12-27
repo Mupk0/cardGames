@@ -16,6 +16,7 @@ export const CLIENT_MESSAGE_TYPES = {
   CANCEL_INVITE: "cancel_invite",
   OFFER_REMATCH: "offer_rematch",
   DECLINE_REMATCH: "decline_rematch",
+  ACCEPT_BOT: "accept_bot",
   LEAVE_LOBBY: "leave_lobby",
   GET_USER_INFO: "get_user_info",
   GET_ACTIVE_GAME: "get_active_game",
@@ -29,6 +30,7 @@ export const SERVER_MESSAGE_TYPES = {
   INVITE: "invite",
   INVITE_CLOSED: "invite_closed",
   REMATCH: "rematch",
+  BOT_OFFER: "bot_offer",
   NEW_GAME: "new_game",
   GAME_STATE: "game_state",
   TURN_MISSED: "turn_missed",
@@ -85,6 +87,8 @@ export interface Player {
   username: string;
   /** the number of cards; the cards themselves are never sent to others */
   hand_size: number;
+  /** the server plays for them; only then the field is sent */
+  bot?: boolean;
 }
 
 /** A successful defence. */
@@ -196,6 +200,11 @@ export interface DeclineRematchMessage {
   type: "decline_rematch";
 }
 
+/** Stop the search and play with the bot, after bot_offer. */
+export interface AcceptBotMessage {
+  type: "accept_bot";
+}
+
 /** Leave the lobby. */
 export interface LeaveLobbyMessage {
   type: "leave_lobby";
@@ -253,6 +262,11 @@ export interface RematchMessage {
   status: RematchStatus;
   /** left to accept the offer, only for "received" */
   seconds?: number;
+}
+
+/** Nobody has been found for a while: the player may go on searching, or play with the bot. */
+export interface BotOfferMessage {
+  type: "bot_offer";
 }
 
 /** A game has started; game_state follows. */
@@ -353,6 +367,7 @@ export type ClientMessage =
   | CancelInviteMessage
   | OfferRematchMessage
   | DeclineRematchMessage
+  | AcceptBotMessage
   | LeaveLobbyMessage
   | GetUserInfoMessage
   | GetActiveGameMessage
@@ -366,6 +381,7 @@ export type ServerMessage =
   | InviteMessage
   | InviteClosedMessage
   | RematchMessage
+  | BotOfferMessage
   | NewGameMessage
   | GameStateMessage
   | TurnMissedMessage

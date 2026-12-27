@@ -3,6 +3,7 @@
 import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type RematchMessage } from "../wsproto/messages.gen";
+import { hasBot } from "./bot";
 import { setText, setVisible } from "./dom";
 import { dismissGameResult } from "./gameUi/gameResult";
 import { showWarning } from "./notifications";
@@ -66,12 +67,13 @@ const STATUS = { offered: "rematch.offered", received: "rematch.received", close
 /** `lobby`: the player sees the lobby, not the result of the game. */
 export function renderRematch(lobby: boolean): void {
   const { rematch } = state;
+  const possible = !state.gameState.watching && !hasBot(state.gameState.players);
   const status = rematch && STATUS[rematch];
-  setText("rematchStatus", status && !state.gameState.watching ? t(status) : "");
+  setText("rematchStatus", status && possible ? t(status) : "");
   setText("rematchBtn", t(rematch === "received" ? "rematch.accept" : "rematch.offer"));
   const button = document.getElementById("rematchBtn") as HTMLButtonElement | null;
   if (button) button.disabled = rematch === "offered" || rematch === "closed";
   button?.classList.toggle("btn--countdown", rematch === "received");
-  setVisible("rematchBtn", rematch !== "expired" && !state.gameState.watching);
+  setVisible("rematchBtn", rematch !== "expired" && possible);
   setVisible("rematchNotice", lobby && rematch === "received");
 }

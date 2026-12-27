@@ -47,6 +47,8 @@ export interface AppStateShape {
   openedInvite: string;
   /** Another game with the last opponent: offered by the player or by the opponent, impossible, or not accepted in time */
   rematch: RematchStatus | null;
+  /** A game with the bot: offered in this search, or refused until the next one */
+  botOffer: "offered" | "declined" | null;
   /** Players in the lobby, as the server last reported; null if it has not yet */
   lobby: { online: number; searching: number } | null;
 }
@@ -87,6 +89,7 @@ function emptyState(): AppStateShape {
     invite: null,
     openedInvite: "",
     rematch: null,
+    botOffer: null,
     lobby: null,
   };
 }

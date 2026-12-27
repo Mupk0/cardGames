@@ -66,6 +66,7 @@ type Service struct {
 	conns       Connections
 	tasks       *tasks.Group
 	turnTimeout time.Duration
+	botDelay    time.Duration
 	onFinished  func(ctx context.Context, playerID string)
 
 	// states is the in-memory state of games by game ID
@@ -102,6 +103,7 @@ func New(cfg Config) *Service {
 		conns:        cfg.Connections,
 		tasks:        cfg.Tasks,
 		turnTimeout:  cfg.TurnTimeout,
+		botDelay:     botDelay,
 		onFinished:   cfg.OnFinished,
 		timeoutSlots: make(chan struct{}, 8),
 	}
@@ -130,6 +132,7 @@ func (s *Service) Resume(ctx context.Context, playerID string) bool {
 	}
 	util.LogInfoContext(ctx, "Player connected to active game", "player_id", playerID, "game_id", gameID)
 	s.sendState(ctx, playerID, gameState)
+	s.scheduleBot(gameState) // it may have been its turn when the server stopped
 	return true
 }
 

@@ -319,6 +319,16 @@
                 <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
                 <button type="button" id="acceptRematchBtn" class="btn btn--primary btn--countdown" data-i18n="rematch.accept">Accept the rematch</button>
             </div>
+            <div id="botOffer" class="bot-offer hidden">
+                <div role="status">
+                    <strong data-i18n="bot.offer">Nobody has been found yet. Play with the bot?</strong>
+                    <p class="invite__text" data-i18n="bot.note">The game will not change your rating.</p>
+                </div>
+                <div class="bot-offer__buttons">
+                    <button type="button" id="acceptBotBtn" class="btn btn--primary" data-i18n="bot.accept">Play with the bot</button>
+                    <button type="button" id="declineBotBtn" class="btn btn--outline" data-i18n="bot.decline">Keep searching</button>
+                </div>
+            </div>
             <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">New game</button>
             <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
         </section>
@@ -346,7 +356,7 @@
                 <h4 data-i18n="rules.time.title">Time</h4>
                 <p data-i18n="rules.time.text">The ring around the avatar shows the time left. When it runs out, the game moves for you: it plays the cards you have chosen or the lowest one, picks up the cards, or says “Done”. Three missed turns in a row lose the game.</p>
                 <h4 data-i18n="rules.rating.title">Rating</h4>
-                <p data-i18n="rules.rating.text">It grows when you win and falls when you lose. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link do not change it. Other players may watch rated games, but they do not see the cards in the hands.</p>
+                <p data-i18n="rules.rating.text">It grows when you win and falls when you lose. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link and with the bot do not change it. Other players may watch rated games, but they do not see the cards in the hands.</p>
                 <h4 data-i18n="rules.controls.title">How to play a card</h4>
                 <p data-i18n="rules.controls.text">Tap it or drag it to the table. To take a chosen card back before the turn ends, tap it on the table.</p>
                 <div class="dialog__actions">

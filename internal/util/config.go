@@ -34,6 +34,7 @@ type Config struct {
 	WebSocketPongWait       time.Duration // Time allowed to read next pong message (default: 60s)
 	WebSocketMaxMessageSize int64         // Maximum message size allowed from peer in bytes (default: 512)
 	TurnTimeoutDuration     time.Duration // Maximum time a player has for their turn (default: 30s)
+	BotOfferDelay           time.Duration // How long a player searches before the bot is offered; 0 = never (default: 60s)
 	// WebSocket message rate (token bucket per connection; 0 = disabled)
 	WSMaxMessagesPerSec float64
 	WSMessageBurst      int
@@ -236,6 +237,11 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		}
 	}
 
+	botOfferDelay, err := envInt(getenv, "BOT_OFFER_DELAY", 60, 0)
+	if err != nil {
+		return nil, err
+	}
+
 	wsMaxMsgPerSec := 20.0
 	if v := strings.TrimSpace(getenv("WS_MAX_MESSAGES_PER_SEC")); v != "" {
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 {
@@ -315,6 +321,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		WebSocketPongWait:       wsPongWait,
 		WebSocketMaxMessageSize: wsMaxMessageSize,
 		TurnTimeoutDuration:     turnTimeoutDuration,
+		BotOfferDelay:           time.Duration(botOfferDelay) * time.Second,
 		WSMaxMessagesPerSec:     wsMaxMsgPerSec,
 		WSMessageBurst:          wsMsgBurst,
 		WSMaxConnPerIP:          wsMaxConnPerIP,

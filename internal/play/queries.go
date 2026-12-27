@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -51,6 +52,7 @@ func (s *Service) SendState(ctx context.Context, playerID, gameID string) {
 		return
 	}
 	s.sendState(ctx, playerID, gameState)
+	s.scheduleBot(gameState)
 }
 
 // sendState sends the current game state to a specific player.
@@ -87,9 +89,16 @@ func (s *Service) table(ctx context.Context, g *game) games.Table {
 		table.TurnElapsedTime = secondsSince(g.TurnStartTime)
 	}
 	for _, id := range g.PlayerIDs {
-		table.Players = append(table.Players, message.Player{ID: id, Username: s.players.Username(ctx, id)})
+		table.Players = append(table.Players, s.player(ctx, id))
 	}
 	return table
+}
+
+func (s *Service) player(ctx context.Context, id string) message.Player {
+	if id == db.BotID {
+		return message.Player{ID: id, Username: "Bot", Bot: true}
+	}
+	return message.Player{ID: id, Username: s.players.Username(ctx, id)}
 }
 
 // secondsSince returns 0 if the time is not set or in the future.

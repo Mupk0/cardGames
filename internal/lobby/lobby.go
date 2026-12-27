@@ -50,7 +50,7 @@ func (s *Service) TryStartGames() ([]string, error) {
 			break
 		}
 
-		busy, err := s.eitherPlayerHasActiveGame(ctx, pa.PlayerID, pb.PlayerID)
+		busy, err := s.anyPlayerHasActiveGame(ctx, pa.PlayerID, pb.PlayerID)
 		if err != nil {
 			return started, err
 		}
@@ -68,11 +68,11 @@ func (s *Service) TryStartGames() ([]string, error) {
 	return started, nil
 }
 
-// eitherPlayerHasActiveGame returns true if any of the two players is already in a non-finished game.
+// anyPlayerHasActiveGame returns true if any of the players is already in a non-finished game.
 // Every such player is removed from the lobby so they cannot be matched until the game ends.
-func (s *Service) eitherPlayerHasActiveGame(ctx context.Context, playerA, playerB string) (bool, error) {
+func (s *Service) anyPlayerHasActiveGame(ctx context.Context, playerIDs ...string) (bool, error) {
 	removed := false
-	for _, pid := range []string{playerA, playerB} {
+	for _, pid := range playerIDs {
 		gid, err := s.repo.GetActiveGameForPlayer(ctx, pid)
 		if err != nil {
 			return false, fmt.Errorf("active game check (playerID=%s): %w", pid, err)

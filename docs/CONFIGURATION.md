@@ -53,6 +53,7 @@ The server sends letters with links for a new password. Without `SMTP_ADDR` it d
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `TURN_TIMEOUT_DURATION` | 30 | Time for a turn |
+| `BOT_OFFER_DELAY` | 60 | How long a player looks for an opponent before a game with the bot is offered; `0` is never |
 | `WS_MAX_MESSAGE_SIZE` | 512 | Bytes in a client message |
 | `WS_MAX_MESSAGES_PER_SEC` | 20 | Messages per second from one connection; `0` is no limit |
 | `WS_MESSAGE_BURST` | 40 | How many may come at once |

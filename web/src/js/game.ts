@@ -5,6 +5,7 @@ import type { Incoming, ServerGameStatePayload } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import type { TurnMissedMessage } from "../wsproto/messages.gen";
 import { speak } from "./accessibility";
+import { withBotName } from "./bot";
 import { ErrorCategory, withErrorHandling } from "./errorHandler";
 import { applyGameState } from "./gameMessage";
 import { currentModule } from "./games";
@@ -20,7 +21,8 @@ import { batch, emptyGameState, setState, state } from "./state";
 import { startGameTimer, stopGameTimer } from "./timers";
 import { log } from "./utils";
 
-const updateGameStateInternal = (data: ServerGameStatePayload) => {
+const updateGameStateInternal = (message: ServerGameStatePayload) => {
+    const data = withBotName(message);
     // The own game takes the place of the one that has been watched
     const before = state.gameState.watching ? emptyGameState() : state.gameState;
     batch(() => {
