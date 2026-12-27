@@ -105,7 +105,7 @@ func (p durakPosition) Move(playerID string, command message.Message) (Effect, e
 	case message.TypePickup:
 		err = p.st.Pickup(playerID)
 	default:
-		err = apperr.New(apperr.InvalidRequest, fmt.Sprintf("%q is not a move in this game", command.Type()))
+		err = wrongGame(command)
 	}
 	if err != nil {
 		return Effect{}, err
@@ -157,26 +157,16 @@ func (p durakPosition) Result() (loserID, reason string, over bool) {
 
 func (p durakPosition) View(viewerID string, table Table) any {
 	msg := &message.GameState{
-		Type:            message.TypeGameState,
-		GameID:          table.GameID,
-		Hand:            []string{},
-		Round:           p.st.Round,
-		CurrentPlayer:   table.CurrentPlayer,
-		Phase:           durak.PhaseFinished.String(),
-		TrumpCard:       p.st.TrumpCard,
-		DeckSize:        len(p.st.Deck),
-		TableCards:      map[string]string{},
-		PendingAttacks:  []string{},
-		PendingDefence:  map[string]string{},
-		Players:         slices.Clone(table.Players),
-		Finished:        table.Finished,
-		Winner:          table.LoserID,
-		FinishReason:    table.FinishReason,
-		ElapsedTime:     table.ElapsedTime,
-		TurnElapsedTime: table.TurnElapsedTime,
-		TurnTimeout:     table.TurnTimeout,
-		MissedTurns:     table.MissedTurns,
-		MaxMissedTurns:  table.MaxMissedTurns,
+		Type:           message.TypeGameState,
+		TableState:     table.State(),
+		Hand:           []string{},
+		Round:          p.st.Round,
+		Phase:          durak.PhaseFinished.String(),
+		TrumpCard:      p.st.TrumpCard,
+		DeckSize:       len(p.st.Deck),
+		TableCards:     map[string]string{},
+		PendingAttacks: []string{},
+		PendingDefence: map[string]string{},
 	}
 	if viewerID == "" {
 		msg.Type = message.TypeWatchState

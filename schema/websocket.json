@@ -52,6 +52,23 @@
       ]
     },
     {
+      "name": "TableState",
+      "doc": "What the state of a game of any kind has.",
+      "fields": [
+        { "name": "game_id", "type": "string" },
+        { "name": "players", "type": "Player[]" },
+        { "name": "current_player", "type": "string" },
+        { "name": "finished", "type": "bool" },
+        { "name": "winner", "type": "string", "doc": "the id of the LOSER; empty during the game and for a draw" },
+        { "name": "finish_reason", "type": "FinishReason", "optional": true, "doc": "only in the last message of a game" },
+        { "name": "elapsed_time", "type": "int", "doc": "seconds since the start of the game" },
+        { "name": "turn_elapsed_time", "type": "int", "doc": "seconds since the start of the turn" },
+        { "name": "turn_timeout", "type": "int", "doc": "seconds a player has for a turn" },
+        { "name": "missed_turns", "type": "int", "doc": "how many turns in a row the receiver has missed" },
+        { "name": "max_missed_turns", "type": "int", "doc": "after so many the game is lost" }
+      ]
+    },
+    {
       "name": "DefendedPair",
       "doc": "A successful defence.",
       "fields": [
@@ -196,12 +213,11 @@
     },
     {
       "name": "game_state",
-      "doc": "The game as the receiver may see it.",
+      "doc": "The game of Durak as the receiver may see it.",
+      "includes": "TableState",
       "fields": [
-        { "name": "game_id", "type": "string" },
         { "name": "hand", "type": "card[]", "doc": "the cards of the receiver; empty for a watcher" },
         { "name": "round", "type": "int" },
-        { "name": "current_player", "type": "string" },
         { "name": "attacker_id", "type": "string" },
         { "name": "defender_id", "type": "string" },
         { "name": "phase", "type": "Phase", "doc": "\"defend\" instead of \"pickup\" for everybody but the defender" },
@@ -211,15 +227,6 @@
         { "name": "pending_attacks", "type": "card[]", "doc": "selected but not yet played cards; sent to the attacker only" },
         { "name": "pending_attacks_count", "type": "int", "doc": "the number of selected cards; sent to both players" },
         { "name": "pending_defence", "type": "map<card>", "doc": "attacking card -> the card chosen to beat it; sent to the defender only" },
-        { "name": "players", "type": "Player[]" },
-        { "name": "finished", "type": "bool" },
-        { "name": "winner", "type": "string", "doc": "the id of the LOSER; empty during the game and for a draw" },
-        { "name": "finish_reason", "type": "FinishReason", "optional": true, "doc": "only in the last message of a game" },
-        { "name": "elapsed_time", "type": "int", "doc": "seconds since the start of the game" },
-        { "name": "turn_elapsed_time", "type": "int", "doc": "seconds since the start of the turn" },
-        { "name": "turn_timeout", "type": "int", "doc": "seconds a player has for a turn" },
-        { "name": "missed_turns", "type": "int", "doc": "how many turns in a row the receiver has missed" },
-        { "name": "max_missed_turns", "type": "int", "doc": "after so many the game is lost" },
         { "name": "last_defended_pair", "type": "DefendedPair", "optional": true },
         { "name": "last_table", "type": "map<card>", "optional": true, "doc": "all the pairs, if a defence has just ended the round at once" }
       ]

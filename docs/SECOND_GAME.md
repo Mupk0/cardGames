@@ -9,9 +9,9 @@
 | 3 | An interface between `internal/play` and the rules | done | — |
 | 4 | The kind of game in the lobby, invites, rematches and history | done | — |
 | 5 | A rating for each kind | M | — |
-| 6 | Messages of several games | M | — |
+| 6 | Messages of several games | done, the messages of the new game are in step 8 | — |
 | 7 | The border in the client | done, the rest is in step 8 | — |
-| 8 | The second game | L | 5, 6 |
+| 8 | The second game | L | 5 |
 
 After every step Durak works as before, and players see nothing new until step 8. A merge into `master` deploys the game, so each step must be ready for players on its own.
 
@@ -35,6 +35,7 @@ After every step Durak works as before, and players see nothing new until step 8
 - **Lobby.** `set_ready` and `create_invite` take an optional `kind`; the lobby and the invites store it. Only players who look for the same game are paired. A rematch is the same game as the last one, and the bot plays the one that the player looks for. The tests in `internal/lobby/kinds_test.go` use a made-up second game.
 - **Numbers of the lobby.** `searching_by_kind` in `lobby_update` counts the searching players of every game. The old `searching` counts Durak, so an open old page stays right.
 - **Lists.** `invite`, `games` and `GET /api/games` tell the `kind`. The client shows it nowhere yet.
+- **Messages.** `game_state` and `watch_state` belong to Durak. The fields that every game has are in the type `TableState`, which a message takes with `"includes"`; the server fills them with `games.Table.State`. A move of another game gets `wrong_game`.
 - **Guard.** `TestMessagesOfAGame` compares all the messages of a recorded game of Durak with a saved copy.
 
 Checked on paper: in Sixty-six, `CurrentPlayer` stays the same after a won trick and `RestartTurn` is true.
@@ -59,20 +60,10 @@ Checked on paper: in Sixty-six, `CurrentPlayer` stays the same after a won trick
 - **Profile**: `user_info` gets `ratings`, a list by kind. The old fields stay and mean Durak.
 - The store in memory (`internal/store/storetest`) changes together with PostgreSQL.
 
-## 6. Messages
-
-- Moves stay flat messages, as `message.Validate` and the metrics expect. The router already passes every move to the engine; it needs only the new types.
-- `play_card` is common; `select_defence`, `unselect_card`, `end_turn` and `pickup` belong to Durak. Sixty-six adds `close_stock`, `exchange_trump`, `declare_marriage` and `claim_win`.
-- `game_state` and `watch_state` stay those of Durak. Another game has its own pair, for example `sixty_six_state` and `sixty_six_watch_state`: TypeScript then knows the fields by the type, and an old page ignores them.
-- `cmd/wsgen` learns `"includes": "TableState"` for the common fields, which `games.Table` has now: an embedded struct in Go, `extends` in TypeScript. The JSON of Durak stays the same. `same_as` is not enough: it repeats all the fields of a message.
-- `turn_missed` and `finish_reason` get values for the new game, for example `play` and `points`.
-- A new error code `wrong_game` for a command of another game.
-
-Step 6 has nothing to use it before step 8, so it can also be the first part of that step.
-
 ## 8. Sixty-six
 
 - **Rules** in `internal/game/sixtysix`, without a database: 24 cards, 6 in a hand, tricks, drawing, following suit when the stock is closed or empty, marriages, the exchange of the trump nine, 66 points.
+- **Messages**: moves stay flat, as `message.Validate` and the metrics expect. `play_card` is common; new are `close_stock`, `exchange_trump`, `declare_marriage` and `claim_win`, also in the router. The state has its own pair, `sixty_six_state` and `sixty_six_watch_state`, with `TableState` in it: TypeScript then knows the fields by the type, and an old page ignores them. `turn_missed` and `finish_reason` get new values, for example `play` and `points`.
 - **Timeout**: the lowest legal card.
 - **Bot**: a simple one is enough: the cheapest card that wins a valuable trick, otherwise the lowest legal one. A new game has few players at first, so the bot matters more than in Durak.
 - **Client, the rest of the border**: `currentModule` chooses by kind; the buttons of moves, the info panel, the rules and the reasons of the result come from the module. `GameModule` was made from one game, so expect small changes to it.
@@ -91,4 +82,4 @@ Step 5 does not depend on the answers.
 ## Later
 
 - Three and more players, partners.
-- Variants of Durak as separate kinds. They need step 5, but not 6.
+- Variants of Durak as separate kinds. They need step 5 and can share the messages of Durak.

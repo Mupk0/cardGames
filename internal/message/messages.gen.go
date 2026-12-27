@@ -34,7 +34,7 @@ const (
 	TypeRematch      = "rematch"       // News about a rematch offer.
 	TypeBotOffer     = "bot_offer"     // Nobody has been found for a while: the player may go on searching, or play with the bot.
 	TypeNewGame      = "new_game"      // A game has started; game_state follows.
-	TypeGameState    = "game_state"    // The game as the receiver may see it.
+	TypeGameState    = "game_state"    // The game of Durak as the receiver may see it.
 	TypeTurnMissed   = "turn_missed"   // What was done for the player. Follows the game_state with the result.
 	TypeError        = "error"         // The last command has failed.
 	TypeUserInfo     = "user_info"     // The profile of the player.
@@ -104,6 +104,21 @@ type Player struct {
 	Username string `json:"username"`
 	HandSize int    `json:"hand_size"`     // the number of cards; the cards themselves are never sent to others
 	Bot      bool   `json:"bot,omitempty"` // the server plays for them; only then the field is sent
+}
+
+// TableState: What the state of a game of any kind has.
+type TableState struct {
+	GameID          string   `json:"game_id"`
+	Players         []Player `json:"players"`
+	CurrentPlayer   string   `json:"current_player"`
+	Finished        bool     `json:"finished"`
+	Winner          string   `json:"winner"`                  // the id of the LOSER; empty during the game and for a draw
+	FinishReason    string   `json:"finish_reason,omitempty"` // only in the last message of a game
+	ElapsedTime     int      `json:"elapsed_time"`            // seconds since the start of the game
+	TurnElapsedTime int      `json:"turn_elapsed_time"`       // seconds since the start of the turn
+	TurnTimeout     int      `json:"turn_timeout"`            // seconds a player has for a turn
+	MissedTurns     int      `json:"missed_turns"`            // how many turns in a row the receiver has missed
+	MaxMissedTurns  int      `json:"max_missed_turns"`        // after so many the game is lost
 }
 
 // DefendedPair: A successful defence.
@@ -180,13 +195,12 @@ type NewGame struct {
 	GameID string `json:"game_id"`
 }
 
-// GameState: The game as the receiver may see it.
+// GameState: The game of Durak as the receiver may see it.
 type GameState struct {
-	Type                string            `json:"type"` // TypeGameState or TypeWatchState
-	GameID              string            `json:"game_id"`
+	Type string `json:"type"` // TypeGameState or TypeWatchState
+	TableState
 	Hand                []string          `json:"hand"` // the cards of the receiver; empty for a watcher
 	Round               int               `json:"round"`
-	CurrentPlayer       string            `json:"current_player"`
 	AttackerID          string            `json:"attacker_id"`
 	DefenderID          string            `json:"defender_id"`
 	Phase               string            `json:"phase"` // "defend" instead of "pickup" for everybody but the defender
@@ -196,15 +210,6 @@ type GameState struct {
 	PendingAttacks      []string          `json:"pending_attacks"`       // selected but not yet played cards; sent to the attacker only
 	PendingAttacksCount int               `json:"pending_attacks_count"` // the number of selected cards; sent to both players
 	PendingDefence      map[string]string `json:"pending_defence"`       // attacking card -> the card chosen to beat it; sent to the defender only
-	Players             []Player          `json:"players"`
-	Finished            bool              `json:"finished"`
-	Winner              string            `json:"winner"`                  // the id of the LOSER; empty during the game and for a draw
-	FinishReason        string            `json:"finish_reason,omitempty"` // only in the last message of a game
-	ElapsedTime         int               `json:"elapsed_time"`            // seconds since the start of the game
-	TurnElapsedTime     int               `json:"turn_elapsed_time"`       // seconds since the start of the turn
-	TurnTimeout         int               `json:"turn_timeout"`            // seconds a player has for a turn
-	MissedTurns         int               `json:"missed_turns"`            // how many turns in a row the receiver has missed
-	MaxMissedTurns      int               `json:"max_missed_turns"`        // after so many the game is lost
 	LastDefendedPair    *DefendedPair     `json:"last_defended_pair,omitempty"`
 	LastTable           map[string]string `json:"last_table,omitempty"` // all the pairs, if a defence has just ended the round at once
 }

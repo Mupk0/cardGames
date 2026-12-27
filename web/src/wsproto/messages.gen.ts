@@ -94,6 +94,28 @@ export interface Player {
   bot?: boolean;
 }
 
+/** What the state of a game of any kind has. */
+export interface TableState {
+  game_id: string;
+  players: Player[];
+  current_player: string;
+  finished: boolean;
+  /** the id of the LOSER; empty during the game and for a draw */
+  winner: string;
+  /** only in the last message of a game */
+  finish_reason?: FinishReason;
+  /** seconds since the start of the game */
+  elapsed_time: number;
+  /** seconds since the start of the turn */
+  turn_elapsed_time: number;
+  /** seconds a player has for a turn */
+  turn_timeout: number;
+  /** how many turns in a row the receiver has missed */
+  missed_turns: number;
+  /** after so many the game is lost */
+  max_missed_turns: number;
+}
+
 /** A successful defence. */
 export interface DefendedPair {
   attack_card: CardCode;
@@ -296,14 +318,12 @@ export interface NewGameMessage {
   game_id: string;
 }
 
-/** The game as the receiver may see it. */
-export interface GameStateMessage {
+/** The game of Durak as the receiver may see it. */
+export interface GameStateMessage extends TableState {
   type: "game_state";
-  game_id: string;
   /** the cards of the receiver; empty for a watcher */
   hand: CardCode[];
   round: number;
-  current_player: string;
   attacker_id: string;
   defender_id: string;
   /** "defend" instead of "pickup" for everybody but the defender */
@@ -318,22 +338,6 @@ export interface GameStateMessage {
   pending_attacks_count: number;
   /** attacking card -> the card chosen to beat it; sent to the defender only */
   pending_defence: Record<string, CardCode>;
-  players: Player[];
-  finished: boolean;
-  /** the id of the LOSER; empty during the game and for a draw */
-  winner: string;
-  /** only in the last message of a game */
-  finish_reason?: FinishReason;
-  /** seconds since the start of the game */
-  elapsed_time: number;
-  /** seconds since the start of the turn */
-  turn_elapsed_time: number;
-  /** seconds a player has for a turn */
-  turn_timeout: number;
-  /** how many turns in a row the receiver has missed */
-  missed_turns: number;
-  /** after so many the game is lost */
-  max_missed_turns: number;
   last_defended_pair?: DefendedPair;
   /** all the pairs, if a defence has just ended the round at once */
   last_table?: Record<string, CardCode>;

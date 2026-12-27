@@ -5,7 +5,9 @@ package games
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/message"
 )
 
@@ -25,7 +27,8 @@ type Position interface {
 	json.Marshaler
 	// CurrentPlayer returns whose turn it is.
 	CurrentPlayer() string
-	// Move carries out a command of a player. A move against the rules returns an *apperr.Error.
+	// Move carries out a command of a player. A move against the rules returns an *apperr.Error, and a command of
+	// another game wrongGame.
 	Move(playerID string, command message.Message) (Effect, error)
 	// Timeout moves for the current player, who has run out of time, and returns what was done: the action and
 	// the cards.
@@ -58,6 +61,23 @@ type Table struct {
 	ElapsedTime, TurnElapsedTime, TurnTimeout int
 	// MissedTurns is how many turns in a row the viewer has missed
 	MissedTurns, MaxMissedTurns int
+}
+
+// State returns the fields that the messages with the state of any game share.
+func (t Table) State() message.TableState {
+	return message.TableState{
+		GameID:          t.GameID,
+		Players:         slices.Clone(t.Players),
+		CurrentPlayer:   t.CurrentPlayer,
+		Finished:        t.Finished,
+		Winner:          t.LoserID, // the field is called so, but holds the loser
+		FinishReason:    t.FinishReason,
+		ElapsedTime:     t.ElapsedTime,
+		TurnElapsedTime: t.TurnElapsedTime,
+		TurnTimeout:     t.TurnTimeout,
+		MissedTurns:     t.MissedTurns,
+		MaxMissedTurns:  t.MaxMissedTurns,
+	}
 }
 
 // Engines are the known games by kind.
@@ -93,6 +113,11 @@ func (e Engines) BotMove(kind string, view any) (message.Message, error) {
 		return nil, err
 	}
 	return engine.BotMove(view)
+}
+
+// wrongGame is the error for a command that the game of the player does not have.
+func wrongGame(command message.Message) error {
+	return apperr.New(apperr.WrongGame, fmt.Sprintf("%q is not a move in this game", command.Type()))
 }
 
 func (e Engines) engine(kind string) (Engine, error) {

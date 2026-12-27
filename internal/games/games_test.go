@@ -47,7 +47,7 @@ func TestEveryEngine(t *testing.T) {
 		}
 
 		var appErr *apperr.Error
-		if _, err := p.Move(p.CurrentPlayer(), message.Message{"type": "no_such_move"}); !errors.As(err, &appErr) {
+		if _, err := p.Move(p.CurrentPlayer(), message.Message{"type": "no_such_move"}); !errors.As(err, &appErr) || appErr.Code != apperr.WrongGame {
 			t.Errorf("%s: foreign command: %v", kind, err)
 		}
 		if effect, _, err := p.Timeout(); err != nil || effect.Played || !effect.RestartTurn {

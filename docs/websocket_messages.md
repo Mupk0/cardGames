@@ -116,6 +116,8 @@ Only players who look for the same game are paired: by rating, every 2 seconds a
 
 **A card** is a rank (`2`–`10`, `J`, `Q`, `K`, `A`) and a suit (`S`, `H`, `D`, `C`): `AS`, `10H`. The game has no cards below `6`.
 
+These are the moves of Durak. `give_up` works in every game. A move that the game of the player does not have gets `wrong_game`.
+
 A successful move sends `game_state` to both players; choosing cards for the defence, only to the defender. Otherwise the player gets an error:
 
 ```json
@@ -153,6 +155,8 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `error` | `code`, `message`, `params` | As in [HTTP answers](API.md#response-format) |
 
 ### `game_state`
+
+The state of a game of Durak. The fields `game_id`, `players`, `current_player`, `finished`, `winner`, `finish_reason` and those about time and missed turns are the same for every kind of game: they are in the type `TableState` of the schema.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -198,6 +202,8 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | Codec of the web client | `web/src/wsproto/index.ts` |
 
 To change the messages, edit the schema, run `make messages` and update this file. `make test` fails if the generated files are out of date, or if a message or a field is missing here.
+
+A message of the server may have `"includes": "TableState"`: then it has the fields of this type besides its own. `"same_as"` repeats another message.
 
 A field in the schema has a `name`, a `type`, and may have a `doc` and `optional`. The types are:
 

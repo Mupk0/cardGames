@@ -36,6 +36,7 @@ type object struct {
 	Name, Doc string
 	Fields    []field
 	SameAs    string `json:"same_as"` // a message before this one, which has the same fields
+	Includes  string // one of the types, whose fields the message has besides its own
 }
 
 // field has one of the types below, the name of an enum or an object, or a type with a suffix or a prefix:
@@ -147,9 +148,26 @@ func (s *schema) check() error {
 			return fmt.Errorf("%s: same_as is only for messages of the server", o.Name)
 		}
 	}
+	parts := map[string]object{}
+	for _, o := range s.Types {
+		parts[o.Name] = o
+	}
+	for _, o := range slices.Concat(s.Types, s.Client) {
+		if o.Includes != "" {
+			return fmt.Errorf("%s: includes is only for messages of the server", o.Name)
+		}
+	}
+	for _, o := range s.Server {
+		if _, ok := parts[o.Includes]; o.Includes != "" && (!ok || o.SameAs != "") {
+			return fmt.Errorf("%s: includes needs one of the types, and no same_as", o.Name)
+		}
+	}
 	checkFields := func(objects []object, builtin map[string]string) error {
 		for _, o := range objects {
 			seen := map[string]bool{"type": true}
+			for _, f := range parts[o.Includes].Fields {
+				seen[f.Name] = true
+			}
 			for _, f := range o.Fields {
 				if f.Name == "" || seen[f.Name] {
 					return fmt.Errorf("%s: the field %q is empty, reserved or used twice", o.Name, f.Name)
@@ -273,6 +291,9 @@ func (s *schema) goCode() []byte {
 			}
 			p("\n")
 		}
+		if o.Includes != "" {
+			p("%s\n", o.Includes)
+		}
 		for _, f := range o.Fields {
 			tag := f.Name
 			if f.Optional {
@@ -347,6 +368,9 @@ func (s *schema) tsCode() []byte {
 		if o.SameAs != "" {
 			p("export type %s = Omit<%sMessage, \"type\"> & { type: %q };\n\n", name, pascal(o.SameAs), o.Name)
 			return
+		}
+		if o.Includes != "" {
+			name += " extends " + o.Includes
 		}
 		p("export interface %s {\n", name)
 		if isMessage {

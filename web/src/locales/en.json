@@ -310,6 +310,7 @@
   "serverError.not_your_defence": "It is not your turn to defend.",
   "serverError.attack_full": "{{count}} cards per attack at most.",
   "serverError.too_many_cards": "More cards than the defender has ({{count}}).",
+  "serverError.wrong_game": "This move belongs to another game.",
   "serverError.wrong_phase": "Not possible now.",
 
   "journal.connecting": "🔌 Connecting to the server...",
