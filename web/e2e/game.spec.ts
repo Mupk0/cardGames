@@ -661,10 +661,15 @@ test("a window that shrinks during the deal does not scroll", async ({ browser }
   // The last cards of the opponent are still waiting at the deck
   const moving = () => page.evaluate(() => document.getAnimations().filter((a) => a.id === "card-move").length);
   expect(await moving()).toBeGreaterThan(0);
+  // Counted right after the client has handled the event: a slow browser sends it late, and flights end by themselves
+  await page.evaluate(() => {
+    window.addEventListener("resize", () => {
+      if (innerHeight !== 320) return;
+      document.body.dataset.moving ??= String(document.getAnimations().filter((a) => a.id === "card-move").length);
+    });
+  });
   await page.setViewportSize({ width: 568, height: 320 });
-  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(320);
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done))); // the resize event comes before it
-  expect(await moving()).toBe(0);
+  await expect(page.locator("body")).toHaveAttribute("data-moving", "0");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(320);
 });
 
