@@ -1609,6 +1609,9 @@ button:disabled {
     font-size: var(--font-lg);
     font-weight: bold;
 }
+.lobby #playHereBtn {
+    margin: var(--spacing-sm) 0 0;
+}
 .lobby #searchBtn.search-btn--cancel {
     min-width: 0;
     padding: 12px var(--spacing-2xl);

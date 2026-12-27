@@ -681,7 +681,9 @@ test("a trump card that beats several cards asks which one", async ({ browser })
     ws.onMessage((raw) => {
       const message = JSON.parse(String(raw));
       sent.push(message);
-      if (message.type !== "get_active_game") return;
+      // Every move is refused: the card returns to the hand with the state that the client asks for
+      if (message.type === "play_card") ws.send(JSON.stringify({ type: "error", code: "server_error", message: "Refused" }));
+      if (!["get_active_game", "get_game_state"].includes(message.type)) return;
       ws.send(
         JSON.stringify({
           type: "game_state", game_id: "g1", finished: false, hand: ["2S", "9H"], round: 0, deck_size: 0,
@@ -714,10 +716,12 @@ test("a trump card that beats several cards asks which one", async ({ browser })
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect.poll(played).toEqual(["2S>7C"]);
+  await expect(trump).toBeVisible();
 
   await trump.click();
   await targets.first().click();
   await expect.poll(played).toEqual(["2S>7C", "2S>7H"]);
+  await expect(trump).toBeVisible();
 
   // Only one card can be beaten: no question
   await page.locator('#hand [data-card="9H"]').click();
@@ -823,6 +827,9 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   await page.mouse.move(to.x + to.width / 2, to.y + 10, { steps: 5 });
   await page.mouse.up();
   await expect.poll(() => sent).toEqual(["play_card 7D", "play_card 8D"]);
+  // It is on the table before the server answers, and does not appear in the hand again
+  await expect(page.locator('#tableCards [data-card="8D"]')).toHaveCount(1);
+  await expect(page.locator('#hand [data-card="8D"]')).toHaveCount(0);
   await page.mouse.move(to.x, to.y + 40, { steps: 3 });
   await expect(page.locator(".drag-custom-image")).toHaveCount(0);
 
@@ -981,7 +988,8 @@ test("cards can be dragged with a finger on a phone on its side", async ({ brows
   await page.waitForTimeout(600); // a late "click" would play another card or take this one back
   expect(sent).toEqual(["8C"]);
 
-  // Attack
+  // Attack, after the card has been selected and taken back
+  send(true, ["7D", "8C", "QH"], {}, { pending_attacks: ["8C"], pending_attacks_count: 1 });
   send(true, ["7D", "8C", "QH"], {});
   const queen = await card("QH");
   const board = await middle("#tableCards .board");
@@ -1092,6 +1100,106 @@ test("the game goes on after a reload and a lost connection", async ({ browser }
 
   await attacker.locator("#endTurnBtn").click();
   await expect(defender.locator("#tableCards .table-card-pair")).toHaveCount(1);
+});
+
+/** Counts the connections of a page. */
+function countConnections(page: Page): () => number {
+  let n = 0;
+  page.on("websocket", () => n++);
+  return () => n;
+}
+
+test("the game is played only in the tab that was opened last", async ({ browser }) => {
+  const pages = await startGame(browser);
+  const [first, opponent] = await byRole(pages);
+  await expect(first.locator("#otherTabSection")).toBeHidden();
+  const firstConnections = countConnections(first);
+
+  const second = await first.context().newPage();
+  const secondConnections = countConnections(second);
+  await second.goto("/");
+  await expect(second.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  await expect(first.locator("#otherTabSection")).toBeVisible();
+  for (const id of ["gameSection", "lobbySection", "reconnectBtn", "inviteBtn"]) {
+    await expect(first.locator(`#${id}`)).toBeHidden(); // no moves here
+  }
+
+  // Neither time nor the network nor a look at the tab brings the first one back
+  for (const event of ["online", "visibilitychange"]) {
+    await first.evaluate((name) => (name === "online" ? window : document).dispatchEvent(new Event(name)), event);
+  }
+  await first.waitForTimeout(5_000); // the first attempt to reconnect used to come after 3 seconds
+  expect(firstConnections()).toBe(0);
+  expect(secondConnections()).toBe(1);
+
+  await second.locator("#hand .draggable-card").first().click();
+  await second.locator("#endTurnBtn").click();
+  await expect(opponent.locator("#tableCards .table-card-pair")).toHaveCount(1);
+
+  // The player goes on in the first tab, and the second one gives way in the same manner
+  await first.locator("#playHereBtn").click();
+  await expect(first.locator("#hand .card")).toHaveCount(HAND_SIZE - 1);
+  await expect(first.locator("#tableCards .table-card-pair")).toHaveCount(1);
+  await expect(second.locator("#otherTabSection")).toBeVisible();
+  await second.waitForTimeout(4_000);
+  expect(firstConnections()).toBe(1);
+  expect(secondConnections()).toBe(1);
+
+  // A reload is a new tab: it takes the game
+  await second.reload();
+  await expect(second.locator("#hand .card")).toHaveCount(HAND_SIZE - 1);
+  await expect(first.locator("#otherTabSection")).toBeVisible();
+  await expect(opponent.locator("#gameResult")).toBeHidden(); // nobody has lost
+});
+
+test("a tab without a connection does not take the game from a newer one", async ({ browser }) => {
+  const first = await openClient(browser);
+  let online = true;
+  let current: WebSocketRoute | undefined;
+  let server: WebSocketRoute | undefined;
+  await first.routeWebSocket(/\/ws/, (ws) => {
+    if (!online) return void ws.close({ code: 4500 });
+    current = ws;
+    server = ws.connectToServer();
+  });
+  await first.reload(); // the route works only for a page loaded after it
+  await register(first);
+  online = false;
+  await server?.close();
+  await current?.close({ code: 4500, reason: "connection lost" });
+  await expect(first.locator("#reconnectBtn")).toBeVisible();
+
+  const second = await first.context().newPage();
+  const connections = countConnections(second);
+  await second.goto("/");
+  await expect(second.locator("#connectionStatus")).toHaveClass(/ready/);
+  online = true;
+  await expect(first.locator("#otherTabSection")).toBeVisible({ timeout: 15_000 });
+  await second.waitForTimeout(4_000);
+  await expect(second.locator("#connectionStatus")).toHaveClass(/ready/);
+  expect(connections()).toBe(1);
+});
+
+test("a login in one tab does not sign it out when the other one is disconnected", async ({ browser }) => {
+  const first = await openClient(browser);
+  const second = await first.context().newPage();
+  await second.goto("/"); // shows the sign-in form, because nobody has signed in yet
+  const username = await register(first);
+  await second.locator("#loginUsername").fill(username);
+  await second.locator("#loginPassword").fill(PASSWORD);
+  await second.locator("#loginBtn").click();
+  await expect(second.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expect(first.locator("#loginForm")).toBeVisible(); // its session has ended
+  await second.reload();
+  await expect(second.locator("#currentUsername")).toHaveText(username);
+  await expect(second.locator("#connectionStatus")).toHaveClass(/ready/);
+
+  // A logout in a tab that has given way ends the session as well
+  await first.reload();
+  await expect(second.locator("#otherTabSection")).toBeVisible();
+  await choose(second, "logout");
+  await second.reload();
+  await expect(second.locator("#loginForm")).toBeVisible();
 });
 
 test("cards fly between the deck, the table and the hands", async ({ browser }) => {

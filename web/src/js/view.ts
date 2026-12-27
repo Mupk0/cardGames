@@ -33,7 +33,8 @@ function showScreen(): void {
   const screen = currentScreen(state);
   const playing = screen === "game" || screen === "result";
   setVisible("authSection", screen === "auth");
-  setVisible("lobbySection", screen !== "auth"); // during a game CSS hides it: it has nothing to offer
+  setVisible("otherTabSection", screen === "otherTab");
+  setVisible("lobbySection", screen !== "auth" && screen !== "otherTab"); // during a game CSS hides it: it has nothing to offer
   setVisible("gameSection", playing);
   setVisible("activeGameNotice", screen === "rejoin");
 

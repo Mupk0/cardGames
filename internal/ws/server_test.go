@@ -95,6 +95,7 @@ type lobbyMessage struct {
 	Message   string
 	GameID    string `json:"game_id"`
 	Code      string
+	Phase     string
 	Online    int
 	Searching int
 }
@@ -295,6 +296,65 @@ func TestReplacedSessionIsClosed(t *testing.T) {
 	wantClosed(t, second, CloseCodeSessionReplaced)
 	send(t, third, `{"type":"set_ready","ready":true}`)
 	waitLobby(t, third, 1, 1)
+}
+
+func TestOnlyTheNewestConnectionPlays(t *testing.T) {
+	repo := storetest.NewMemory()
+	_, url := startServer(t, testConfig, repo)
+	conns := map[string]*websocket.Conn{}
+	for range 2 {
+		id := repo.AddUser(1500)
+		conns[id] = dial(t, url, id)
+		send(t, conns[id], `{"type":"set_ready","ready":true}`)
+	}
+	var state message.GameState
+	for _, c := range conns {
+		state = nextGame(t, c)
+	}
+	attacker, defender := state.AttackerID, state.DefenderID
+
+	// The second tab gets the game, and the first one is told why it is disconnected
+	second := dial(t, url, attacker)
+	resumed := readState(t, second)
+	if resumed.GameID != state.GameID || resumed.Finished {
+		t.Fatalf("state in the second tab = %+v", resumed)
+	}
+	wantClosed(t, conns[attacker], CloseCodeOpenedElsewhere)
+
+	// The first tab can take the game back, and the game goes on
+	first := dial(t, url, attacker)
+	resumed = readState(t, first)
+	wantClosed(t, second, CloseCodeOpenedElsewhere)
+	send(t, first, `{"type":"play_card","card":"`+resumed.Hand[0]+`"}`)
+	send(t, first, `{"type":"end_turn"}`)
+	readUntil(t, conns[defender], "the attack", func(m lobbyMessage) bool { return m.Type == "game_state" && m.Phase != "attack" })
+}
+
+// A move that was on its way when the connection was replaced must not be made.
+func TestReplacedConnectionIsNotServed(t *testing.T) {
+	repo := storetest.NewMemory()
+	srv, url := startServer(t, testConfig, repo)
+	id := repo.AddUser(1500)
+	watcher, old := dial(t, url, repo.AddUser(1500)), dial(t, url, id)
+	waitLobby(t, watcher, 2, 0)
+
+	// The moment after a newer connection has been registered and before the old one is closed
+	accepted := make(chan *websocket.Conn, 1)
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := srv.upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+		}
+		accepted <- c
+	}))
+	defer other.Close()
+	dial(t, "ws"+strings.TrimPrefix(other.URL, "http"), id)
+	srv.hub.Add(id, <-accepted, "", 1, "")
+
+	send(t, old, `{"type":"set_ready","ready":true}`)
+	wantClosed(t, old, websocket.CloseAbnormalClosure)
+	send(t, watcher, `{"type":"set_ready","ready":true}`)
+	waitLobby(t, watcher, 2, 1)
 }
 
 func TestExpiredTokenClosesConnection(t *testing.T) {

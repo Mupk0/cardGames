@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   resetRetryState: vi.fn(),
   retryConnection: vi.fn(),
   logout: vi.fn(),
+  giveWayToOtherTab: vi.fn(),
   refreshSession: vi.fn(),
   fetch: vi.fn(),
 }));
@@ -23,7 +24,7 @@ vi.mock("./websocketRetry", () => ({
   retryConnection: mocks.retryConnection,
 }));
 
-vi.mock("./logout", () => ({ logout: mocks.logout }));
+vi.mock("./logout", () => ({ logout: mocks.logout, giveWayToOtherTab: mocks.giveWayToOtherTab }));
 vi.mock("./tokens", () => ({ refreshSession: mocks.refreshSession, setTokenRenewalHandler: vi.fn() }));
 
 vi.mock("../env", () => ({
@@ -31,7 +32,14 @@ vi.mock("../env", () => ({
   gameWebSocketUrl: (ticket: string) => `ws://test.example/ws?ticket=${encodeURIComponent(ticket)}`,
 }));
 
-import { connectWebSocket, setConnectionHandlers } from "./websocket";
+import {
+  connectWebSocket,
+  playInThisTab,
+  reconnectAfterOffline,
+  reconnectNow,
+  reconnectWebSocketAfterAccessRefresh,
+  setConnectionHandlers,
+} from "./websocket";
 
 const OPEN = 1;
 const CONNECTING = 0;
@@ -64,12 +72,19 @@ class MockWebSocket {
   close(): void {}
 }
 
+const storage = new Map<string, string>();
+
 const ticketResponse = () => new Response(JSON.stringify({ status: "ok", data: { ticket: "t1" } }));
 
 describe("connectWebSocket (mocked WebSocket)", () => {
   beforeAll(() => {
     vi.stubGlobal("WebSocket", MockWebSocket);
     vi.stubGlobal("fetch", mocks.fetch);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
     // `connectWebSocket` calls `log` → `document.getElementById`; node test env has no DOM.
     vi.stubGlobal(
       "document",
@@ -83,7 +98,9 @@ describe("connectWebSocket (mocked WebSocket)", () => {
 
   beforeEach(async () => {
     resetState();
+    storage.clear();
     vi.clearAllMocks();
+    mocks.giveWayToOtherTab.mockImplementation(() => setState({ otherTab: true, socket: null, connected: false }));
     MockWebSocket.last = null;
     setState({ playerId: "p1", authToken: "tok" });
     setConnectionHandlers({ onMessage: mocks.onMessage, onReconnectFailed: mocks.onReconnectFailed });
@@ -121,6 +138,88 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     const onFailure = mocks.retryConnection.mock.calls[0][2];
     onFailure();
     expect(mocks.onReconnectFailed).toHaveBeenCalledTimes(1);
+  });
+
+  describe("when the game is opened in another tab", () => {
+    const close = (code: number) => {
+      MockWebSocket.last!.readyState = MockWebSocket.CLOSED;
+      MockWebSocket.last!.onclose?.({ code, type: "close", reason: "" } as CloseEvent);
+    };
+    const openOtherTab = () => {
+      storage.set("playerId", "p1");
+      storage.set("activeTab", "another tab");
+    };
+    /** Everything that connects without being asked by the player. */
+    const reconnectByItself = async () => {
+      reconnectNow();
+      reconnectAfterOffline();
+      reconnectWebSocketAfterAccessRefresh();
+      await connectWebSocket();
+    };
+
+    beforeEach(() => mocks.fetch.mockClear());
+
+    it("gives way once and does not come back by itself", async () => {
+      close(4004);
+      expect(mocks.giveWayToOtherTab).toHaveBeenCalledTimes(1);
+      expect(mocks.retryConnection).not.toHaveBeenCalled();
+      expect(mocks.logout).not.toHaveBeenCalled();
+
+      await reconnectByItself();
+      expect(mocks.fetch).not.toHaveBeenCalled();
+      expect(mocks.giveWayToOtherTab).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives way even if it had no connection at that moment", async () => {
+      close(1006);
+      expect(mocks.retryConnection).toHaveBeenCalledTimes(1);
+      openOtherTab();
+      mocks.retryConnection.mock.calls[0][0](); // the next attempt
+      expect(mocks.giveWayToOtherTab).toHaveBeenCalledTimes(1);
+      await reconnectByItself();
+      expect(mocks.fetch).not.toHaveBeenCalled();
+    });
+
+    it("gives way if the other tab is opened while this one is connecting", async () => {
+      close(1006);
+      const last = MockWebSocket.last;
+      const connecting = connectWebSocket();
+      openOtherTab();
+      await connecting;
+      expect(MockWebSocket.last).toBe(last);
+      expect(state.otherTab).toBe(true);
+    });
+
+    it("takes the game back when the player asks", async () => {
+      openOtherTab();
+      close(4004);
+      const last = MockWebSocket.last;
+      playInThisTab();
+      expect(state.otherTab).toBe(false);
+      await vi.waitFor(() => expect(state.connected).toBe(true));
+      expect(MockWebSocket.last).not.toBe(last);
+      expect(storage.get("activeTab")).not.toBe("another tab");
+      close(1006); // a usual loss of the connection
+      expect(mocks.retryConnection).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not give way to its own newer connection", async () => {
+      const old = MockWebSocket.last!;
+      old.readyState = 2; // closing
+      await connectWebSocket();
+      expect(MockWebSocket.last).not.toBe(old);
+      old.onclose?.({ code: 4004, type: "close", reason: "" } as CloseEvent);
+      expect(mocks.giveWayToOtherTab).not.toHaveBeenCalled();
+    });
+
+    it("does not give way to another account", async () => {
+      openOtherTab();
+      storage.set("playerId", "p2");
+      close(1006);
+      await connectWebSocket();
+      expect(mocks.giveWayToOtherTab).not.toHaveBeenCalled();
+      expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("when a ticket is refused", () => {

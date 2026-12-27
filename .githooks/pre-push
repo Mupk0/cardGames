@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stops a push to master by mistake: master changes only through a pull request from dev.
+# Turned on by `make hooks`. Git gives a line for every pushed ref.
+while read -r _ _ remote_ref _; do
+	if [ "$remote_ref" = refs/heads/master ]; then
+		echo "Do not push to master: push to dev and open a pull request from dev to master." >&2
+		exit 1
+	fi
+done

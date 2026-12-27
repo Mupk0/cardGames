@@ -122,6 +122,7 @@ export function handleError(data: ServerError) {
         // The server is not looking for an opponent, so the player must not go on waiting
         resetSearch();
     }
+    currentModule().moveRefused();
     showError(text);
 }
 

@@ -1,4 +1,4 @@
-.PHONY: release alerts-check game-log messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: hooks release alerts-check game-log messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -28,6 +28,10 @@ setup: ## Setup database and run migrations
 		createdb cardgame 2>/dev/null || true; \
 		$(MAKE) migrate; \
 	fi
+
+hooks: ## Turn on the git hooks of the project, once per clone: no pushes to master
+	@git config core.hooksPath .githooks
+	@echo "Git hooks are on: .githooks"
 
 swagger: ## Regenerate OpenAPI docs (swagger/swagger.json, swagger/swagger.yaml)
 	@go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g ./cmd/server/main.go -o ./swagger --parseDependency --parseInternal

@@ -50,7 +50,7 @@ export function clearAccessTokenRefreshSchedule(): void {
 
 export function scheduleAccessTokenRefresh(): void {
     clearAccessTokenRefreshSchedule();
-    if (!state.authToken || state.sessionExpired) {
+    if (!state.authToken || state.sessionExpired || state.otherTab) {
         return;
     }
     const expMs = parseJwtExpMs(state.authToken);

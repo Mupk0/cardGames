@@ -39,7 +39,7 @@ function hudSlice(gs: GameStateShape, { isMyDefendTurn, canThrowIn }: PlayerTurn
     // The beaten cards are only shown: the moves and the buttons depend on the real table
     hasCommittedCards: Object.keys(tableCards).length > 0,
     hasCardToThrowIn: canThrowIn && gs.hand.some((card) => !attackProblem(card, attackContext(gs))),
-    hasNothingToBeatWith: isMyDefendTurn && !gs.hand.some((card) => canBeatAnyAttackCard(card, unbeaten, trumpSuit)),
+    hasNothingToBeatWith: isMyDefendTurn && unbeaten.length > 0 && !gs.hand.some((card) => canBeatAnyAttackCard(card, unbeaten, trumpSuit)),
   };
 }
 

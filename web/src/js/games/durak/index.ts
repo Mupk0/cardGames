@@ -8,10 +8,22 @@ import { missedMoveText } from "./missedMove";
 import { endTurn, pickUp } from "./moves";
 import { moveNews } from "./news";
 import { renderDurak } from "./render";
+import { forgetSentMoves, movesOnTheWay, withSentMoves } from "./sentMoves";
 
 export const durak: GameModule = {
-  applyState: (before, data) => ({ durak: applyDurakState(before.durak, data) }),
+  applyState: (before, data) => {
+    const next = {
+      ...before,
+      hand: data.hand ?? before.hand,
+      finished: data.finished ?? before.finished,
+      durak: applyDurakState(before.durak, data),
+    };
+    const sameGame = !data.game_id || data.game_id === before.gameId;
+    const { hand, durak } = withSentMoves(next, sameGame ? movesOnTheWay(before) : [], state.playerId);
+    return { hand, durak };
+  },
   stateChanged: timeBeatenCards,
+  moveRefused: forgetSentMoves,
   render: renderDurak,
   news: moveNews,
   missedMoveText: (message, spoken) =>

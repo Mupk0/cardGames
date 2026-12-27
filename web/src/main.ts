@@ -46,7 +46,7 @@ import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
 import { initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
 import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
 import { renderView } from "./js/view";
-import { reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
+import { playInThisTab, reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
 
 // The journal is for debugging: players see notifications instead. Without the panel log() does nothing.
 if (import.meta.env.PROD) document.getElementById("logSection")?.remove();
@@ -175,6 +175,7 @@ for (const id of ["rulesCloseBtn", "rulesDoneBtn"]) {
 bindClick("reconnectBtn", () => {
   reconnectNow();
 });
+bindClick("playHereBtn", playInThisTab);
 bindClick("turnSoundBtn", () => {
   toggleTurnSound();
 });

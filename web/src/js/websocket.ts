@@ -5,9 +5,9 @@ import { apiUrl, gameWebSocketUrl } from "../env";
 import { t } from "../i18n/i18n";
 import type { ServerMessage } from "../wsproto/messages.gen";
 import { handleError, ErrorCategory, ErrorSeverity } from "./errorHandler";
-import { logout } from "./logout";
+import { giveWayToOtherTab, logout } from "./logout";
 import { isConnected, sendMessage } from "./socket";
-import { setState, state } from "./state";
+import { session, setState, state } from "./state";
 import { refreshSession, setTokenRenewalHandler } from "./tokens";
 import { log } from "./utils";
 import { resetRetryState, retryConnection } from "./websocketRetry";
@@ -82,6 +82,24 @@ export function reconnectAfterOffline(): void {
   reconnectNow();
 }
 
+/** Connects because the player has opened the page, signed in or asked to play here. Other tabs give way. */
+export function playInThisTab(): void {
+  session.claimTab();
+  setState({ otherTab: false });
+  resetRetryState();
+  void connectWebSocket();
+}
+
+/** Every connection but that of playInThisTab is automatic, and must not take the game from a newer tab. */
+function gaveWay(): boolean {
+  if (!state.otherTab && session.inOtherTab()) {
+    console.debug("🗂️ The game is open in another tab");
+    resetRetryState();
+    giveWayToOtherTab();
+  }
+  return state.otherTab;
+}
+
 let requestingTicket = false;
 
 type TicketResult = { ticket: string } | "unauthorized" | "unavailable";
@@ -132,7 +150,7 @@ function endExpiredSession(): void {
 }
 
 function scheduleReconnect(): void {
-  if (!state.playerId || state.sessionExpired) {
+  if (!state.playerId || state.sessionExpired || state.otherTab) {
     return;
   }
   retryConnection(
@@ -161,6 +179,7 @@ export async function connectWebSocket(): Promise<void> {
     console.debug("⚠️ Cannot connect: not signed in");
     return;
   }
+  if (gaveWay()) return;
 
   if (state.socket && state.socket.readyState === WebSocket.OPEN) {
     console.debug("✅ Already connected to server");
@@ -193,6 +212,7 @@ export async function connectWebSocket(): Promise<void> {
   if (state.playerId !== playerId) {
     return connectWebSocket(); // another account signed in meanwhile
   }
+  if (gaveWay()) return; // opened meanwhile
   if (result === "unauthorized") {
     endExpiredSession();
     return;
@@ -243,6 +263,15 @@ export async function connectWebSocket(): Promise<void> {
     console.debug(`code: ${event.code} type: ${event.type} reason: ${event.reason}`);
     log(t("journal.disconnected"));
     noteConnection(); // a search goes on after reconnecting, see handleActiveGame
+
+    if (event.code === 4004) {
+      console.debug("🗂️ The game has been opened in another tab (4004)");
+      reconnectAfterAccessTokenRefresh = false;
+      if (state.socket !== socket) return; // this tab has a newer connection itself
+      resetRetryState();
+      giveWayToOtherTab();
+      return;
+    }
 
     if (takeReconnectAfterAccessTokenRefresh()) {
       console.debug("🔁 Reconnecting after access token refresh");

@@ -47,6 +47,10 @@
   "auth.resetFailed": "Не удалось сменить пароль: {{message}}",
   "auth.loadingReset": "Сохранение...",
 
+  "otherTab.title": "Игра открыта в другой вкладке",
+  "otherTab.text": "Играть можно только в одной вкладке. Если продолжить здесь, другая отключится.",
+  "otherTab.playHere": "Играть здесь",
+
   "connection.heading": "Новая игра",
   "connection.activeGameTitle": "Найдена активная партия!",
   "connection.activeGameDesc": "У вас есть незавершённая игра. Нажмите «Вернуться в игру», чтобы продолжить.",
