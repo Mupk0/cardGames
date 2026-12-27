@@ -12,7 +12,7 @@ Durations are whole numbers of seconds. Switches are turned on with `true`, `yes
 | `DATABASE_URL` | PostgreSQL. For a remote host `sslmode=disable` is refused, unless `DB_ALLOW_PLAINTEXT=true` says that the network is trusted |
 | `JWT_SECRET` | The key of access tokens, at least 32 characters: `openssl rand -hex 32`. Outside production the default is random at every start |
 
-Behind an HTTPS proxy also set `HTTPS_ONLY`, `TRUST_PROXY` and `ALLOWED_ORIGINS`.
+Behind an HTTPS proxy also set `HTTPS_ONLY`, `TRUST_PROXY` and `ALLOWED_ORIGINS`. Without the [mail settings](#mail) players cannot reset a forgotten password.
 
 ## HTTP and sessions
 
@@ -27,6 +27,17 @@ Behind an HTTPS proxy also set `HTTPS_ONLY`, `TRUST_PROXY` and `ALLOWED_ORIGINS`
 | `REFRESH_TOKEN_TTL` | 604800 | Lifetime of a refresh token, 7 days |
 | `JWT_SECRET_PREVIOUS` | — | The previous key, while tokens signed with it are still in use |
 | `MAX_REQUEST_BODY_SIZE` | 1048576 | Bytes in a request body |
+
+## Mail
+
+The server sends letters with links for a new password. Without `SMTP_ADDR` it does not: in production `/api/forgot-password` answers `503`, elsewhere the letters are written to the log.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SMTP_ADDR` | off | The mail server, `host:port`. On port 465 the connection is encrypted from the start, on others with STARTTLS. Without encryption only a server on `localhost` is accepted |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | — | If the mail server needs them |
+| `MAIL_FROM` | — | The sender, for example `Durak online <game@example.com>`. Required with `SMTP_ADDR` |
+| `PUBLIC_URL` | the first of `ALLOWED_ORIGINS` | The address of the web client for the links |
 
 ## Database
 

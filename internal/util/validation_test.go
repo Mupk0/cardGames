@@ -99,3 +99,20 @@ func TestValidatePassword(t *testing.T) {
 		t.Fatal("want error for too-long password")
 	}
 }
+
+func TestValidateEmail(t *testing.T) {
+	for _, email := range []string{"a@example.com", "first.last+tag@mail.example.co.uk", "a@xn--80ak6aa92e.com"} {
+		if err := ValidateEmail(email); err != nil {
+			t.Errorf("%q: %v", email, err)
+		}
+	}
+	for _, email := range []string{"", "a", "a@", "@example.com", "a@example", "a b@example.com", "a@example.com\r\nBcc: b@example.com",
+		"a@-example.com", "Bob <a@example.com>", "a@example.com,b@example.com", strings.Repeat("a", 250) + "@example.com"} {
+		if ValidateEmail(email) == nil {
+			t.Errorf("%q was accepted", email)
+		}
+	}
+	if got := NormalizeEmail(" User@Example.COM\t"); got != "user@example.com" {
+		t.Errorf("normalized = %q", got)
+	}
+}

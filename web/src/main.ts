@@ -9,7 +9,17 @@ import "./game.css";
 import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsproto/messages.gen";
 import { initDragAndDrop } from "./js/dragDrop";
-import { chooseAuthForm, initFormValidation, login, register, restoreSession, signOut } from "./js/auth";
+import {
+  chooseAuthForm,
+  initFormValidation,
+  login,
+  register,
+  readResetLink,
+  requestPasswordReset,
+  resetPassword,
+  restoreSession,
+  signOut,
+} from "./js/auth";
 import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { giveUp } from "./js/game";
@@ -76,6 +86,16 @@ bindClick("registerBtn", () => {
 });
 bindClick("openLoginBtn", () => {
   chooseAuthForm("login");
+});
+bindClick("openForgotBtn", () => {
+  chooseAuthForm("forgot");
+  document.getElementById("forgotEmail")?.focus();
+});
+bindClick("forgotBtn", () => {
+  void requestPasswordReset();
+});
+bindClick("resetBtn", () => {
+  void resetPassword();
 });
 bindClick("logoutBtn", () => {
   closeMenu("userInfo");
@@ -182,7 +202,9 @@ bindClick("closeResultBtn", () => {
 
 for (const [submit, ids] of [
   [login, ["loginUsername", "loginPassword"]],
-  [register, ["regUsername", "regPassword"]],
+  [register, ["regUsername", "regEmail", "regPassword"]],
+  [requestPasswordReset, ["forgotEmail"]],
+  [resetPassword, ["newPassword"]],
 ] as const) {
   for (const id of ids) {
     document.getElementById(id)?.addEventListener("keypress", (e) => {
@@ -218,11 +240,20 @@ window.addEventListener("load", () => {
   initFormValidation();
   initDragAndDrop(currentModule);
   readInviteLink();
+  if (readResetLink()) {
+    chooseAuthForm("reset"); // not the game of whoever is signed in here
+    return;
+  }
   restoreSession();
   if (state.openedInvite && !state.playerId) chooseAuthForm("register"); // most friends are new here
 });
 
 
+
+// A link from a letter put into the address of an open page does not load it again
+window.addEventListener("hashchange", () => {
+  if (readResetLink()) location.reload();
+});
 
 window.addEventListener("resize", endCardMotion);
 

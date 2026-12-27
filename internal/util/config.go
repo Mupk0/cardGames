@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"os"
 	"strconv"
@@ -48,6 +49,12 @@ type Config struct {
 	// Access and refresh token lifetimes
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
+	// Mail server for password resets. Without SMTPAddr letters are not sent
+	SMTPAddr     string
+	SMTPUsername string
+	SMTPPassword string
+	MailFrom     string // Sender of the letters: an address, with or without a name
+	PublicURL    string // Address of the web client for links in letters, without a slash at the end
 }
 
 // oldDefaultJWTSecret used to be the built-in secret.
@@ -266,6 +273,25 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		}
 	}
 
+	smtpAddr := strings.TrimSpace(getenv("SMTP_ADDR"))
+	mailFrom := strings.TrimSpace(getenv("MAIL_FROM"))
+	publicURL := strings.TrimSpace(getenv("PUBLIC_URL"))
+	if publicURL == "" {
+		publicURL = allowedOrigins[0]
+	}
+	publicURL = strings.TrimRight(publicURL, "/")
+	if smtpAddr != "" {
+		if _, _, err := net.SplitHostPort(smtpAddr); err != nil {
+			return nil, fmt.Errorf("invalid SMTP_ADDR format: must be in format host:port, got: %s", smtpAddr)
+		}
+		if _, err := mail.ParseAddress(mailFrom); err != nil {
+			return nil, fmt.Errorf("MAIL_FROM must be an email address when SMTP_ADDR is set, got: %q", mailFrom)
+		}
+		if u, err := url.Parse(publicURL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return nil, fmt.Errorf("invalid PUBLIC_URL (by default the first of ALLOWED_ORIGINS): must start with http:// or https://, got: %q", publicURL)
+		}
+	}
+
 	return &Config{
 		DatabaseURL:             dbURL,
 		HTTPAddr:                httpAddr,
@@ -294,6 +320,11 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		WSMaxConnPerIP:          wsMaxConnPerIP,
 		AccessTokenTTL:          accessTTL,
 		RefreshTokenTTL:         refreshTTL,
+		SMTPAddr:                smtpAddr,
+		SMTPUsername:            getenv("SMTP_USERNAME"),
+		SMTPPassword:            getenv("SMTP_PASSWORD"),
+		MailFrom:                mailFrom,
+		PublicURL:               publicURL,
 	}, nil
 }
 

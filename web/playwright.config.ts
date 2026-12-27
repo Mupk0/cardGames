@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { MAIL_PORT } from "./e2e/mailbox";
 
 // The tests need a database with migrations (DATABASE_URL) and a built client: see `make test-e2e`.
 const port = 18080;
@@ -27,6 +28,8 @@ export default defineConfig({
     env: {
       HTTP_ADDR: `127.0.0.1:${port}`,
       ALLOWED_ORIGINS: baseURL,
+      SMTP_ADDR: `127.0.0.1:${MAIL_PORT}`,
+      MAIL_FROM: "game@example.com",
       TRUST_PROXY: "1", // every player has their own address, see e2e/players.ts
     },
   },

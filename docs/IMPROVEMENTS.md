@@ -21,6 +21,7 @@ Sessions already work across servers, through `LISTEN/NOTIFY`. Decide by the met
 
 ## Product
 
+- Confirming the email with a link. Now a player who made a mistake in it cannot reset the password, and there is no way to change the email.
 - Variants of the game: another deck or hand size, no throwing in, throwing in after the defender picks up.
 - Games for 3–6 players. Matchmaking, ratings and the order of players, which the database does not guarantee now, have to change.
 - A computer opponent.

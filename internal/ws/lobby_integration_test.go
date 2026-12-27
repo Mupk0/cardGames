@@ -275,6 +275,7 @@ func signIn(t *testing.T, h http.HandlerFunc, body map[string]string) (token, re
 func TestSignInElsewhereEndsConnection(t *testing.T) {
 	_, url := newServer(t)
 	creds := map[string]string{"username": "it_" + strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "_"), "password": "test-password"}
+	creds["email"] = creds["username"] + "@example.com"
 	token, _, userID := signIn(t, testAuth.Register, creds)
 	t.Cleanup(func() {
 		_ = testDB.LobbyRemove(context.Background(), userID)
@@ -329,6 +330,7 @@ func TestConnectionRequiresValidToken(t *testing.T) {
 
 func TestConnectWithTicket(t *testing.T) {
 	creds := map[string]string{"username": "it_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16], "password": "correct-password"}
+	creds["email"] = creds["username"] + "@example.com"
 	srv, url := newServer(t)
 	token, _, userID := signIn(t, testAuth.Register, creds)
 	t.Cleanup(func() { _, _ = testDB.Conn().Exec(`DELETE FROM users WHERE id = $1`, userID) })

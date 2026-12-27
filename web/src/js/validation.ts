@@ -39,6 +39,20 @@ export function validateUsername(username: string) {
     return { isValid: true, message: '' };
 }
 
+/** The same as emailRegex in internal/util/validation.go. */
+const EMAIL = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+
+export function validateEmail(email: string) {
+    const trimmed = email.trim();
+    if (!trimmed) {
+        return { isValid: false, message: t("validation.emailRequired") };
+    }
+    if (trimmed.length > 254 || !EMAIL.test(trimmed)) {
+        return { isValid: false, message: t("validation.emailInvalid") };
+    }
+    return { isValid: true, message: '' };
+}
+
 /**
  * Validates password and calculates strength
  * @param {string} password - Password to validate
@@ -238,31 +252,31 @@ export function validateLoginForm() {
     };
 }
 
+/** Validates a field where the player chooses a password, and shows how strong it is. */
+export function validateNewPassword(fieldId: string) {
+    const validation = validatePassword(inputValue(fieldId));
+    showFieldError(fieldId, validation.message);
+    updatePasswordStrength(fieldId, validation.strength);
+    return validation;
+}
+
 /**
  * Validates register form
  * @returns {object} Validation result with isValid and errors
  */
 export function validateRegisterForm() {
-    const username = inputValue("regUsername").trim();
-    const password = inputValue("regPassword");
-    
-    const usernameValidation = validateUsername(username);
-    const passwordValidation = validatePassword(password);
+    const usernameValidation = validateUsername(inputValue("regUsername"));
+    const emailValidation = validateEmail(inputValue("regEmail"));
+    const passwordValidation = validateNewPassword("regPassword");
     
     showFieldError('regUsername', usernameValidation.message);
-    showFieldError('regPassword', passwordValidation.message);
-    
-    // Update password strength indicator
-    if (password) {
-        updatePasswordStrength('regPassword', passwordValidation.strength);
-    } else {
-        updatePasswordStrength('regPassword', null);
-    }
+    showFieldError('regEmail', emailValidation.message);
     
     return {
-        isValid: usernameValidation.isValid && passwordValidation.isValid,
+        isValid: usernameValidation.isValid && emailValidation.isValid && passwordValidation.isValid,
         errors: {
             username: usernameValidation.message,
+            email: emailValidation.message,
             password: passwordValidation.message
         }
     };

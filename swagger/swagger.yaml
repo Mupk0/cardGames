@@ -39,6 +39,15 @@ definitions:
         example: ok
         type: string
     type: object
+  internal_auth.ForgotPasswordRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      locale:
+        example: en
+        type: string
+    type: object
   internal_auth.JSONResponse:
     properties:
       data:
@@ -80,6 +89,28 @@ definitions:
         type: boolean
       username:
         example: player_one
+        type: string
+    type: object
+  internal_auth.ResetPasswordData:
+    properties:
+      username:
+        example: player_one
+        type: string
+    type: object
+  internal_auth.ResetPasswordRequest:
+    properties:
+      password:
+        example: secretpass
+        type: string
+      token:
+        type: string
+    type: object
+  internal_auth.ResetPasswordResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_auth.ResetPasswordData'
+      status:
+        example: ok
         type: string
     type: object
   internal_clienterrors.Report:
@@ -216,6 +247,42 @@ paths:
       summary: Report a client error
       tags:
       - client
+  /api/forgot-password:
+    post:
+      consumes:
+      - application/json
+      description: 'Sends a letter with a link to the email of an account. The answer
+        is the same whether or not there is such an account. Rate limit: 5 requests/minute
+        per IP, shared with /api/reset-password.'
+      parameters:
+      - description: Email of the account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.JSONResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Ask for a link for a new password
+      tags:
+      - auth
   /api/games:
     get:
       description: 'Returns 20 finished games of the player, the latest first. Requires
@@ -449,6 +516,42 @@ paths:
           schema:
             $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: Register a new user
+      tags:
+      - auth
+  /api/reset-password:
+    post:
+      consumes:
+      - application/json
+      description: 'Sets a new password with the token from the letter and ends the
+        session of the account. The token works once and for an hour. Rate limit:
+        5 requests/minute per IP, shared with /api/forgot-password.'
+      parameters:
+      - description: Token and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.ResetPasswordResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Set a new password
       tags:
       - auth
   /api/ws-ticket:

@@ -65,7 +65,7 @@ func changedRow(userID string, id int64) *sqlmock.Rows {
 func TestHandlersReportServerErrors(t *testing.T) {
 	const (
 		password    = "correct-password"
-		credentials = `{"username":"player","password":"` + password + `","use_cookie":true}`
+		credentials = `{"username":"player","email":"player@example.com","password":"` + password + `","use_cookie":true}`
 		token       = `{"refresh_token":"raw","use_cookie":true}`
 	)
 	uid := uuid.NewString()

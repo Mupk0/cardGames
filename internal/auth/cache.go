@@ -28,12 +28,11 @@ type cachedSessionEntry struct {
 
 // userCache provides thread-safe caching for user lookups with TTL.
 type userCache struct {
-	mu              sync.RWMutex
-	usersByID       map[string]*cachedUserEntry
-	usersByUsername map[string]*cachedUserEntry
-	playerToUserID  map[string]*cachedUserIDEntry
-	sessions        map[string]cachedSessionEntry
-	defaultTTL      time.Duration
+	mu             sync.RWMutex
+	usersByID      map[string]*cachedUserEntry
+	playerToUserID map[string]*cachedUserIDEntry
+	sessions       map[string]cachedSessionEntry
+	defaultTTL     time.Duration
 }
 
 // isExpired checks if a cache entry has expired.
@@ -43,11 +42,10 @@ func isExpired(expiresAt time.Time) bool {
 
 func newUserCache(ttl time.Duration) *userCache {
 	return &userCache{
-		usersByID:       make(map[string]*cachedUserEntry),
-		usersByUsername: make(map[string]*cachedUserEntry),
-		playerToUserID:  make(map[string]*cachedUserIDEntry),
-		sessions:        make(map[string]cachedSessionEntry),
-		defaultTTL:      ttl,
+		usersByID:      make(map[string]*cachedUserEntry),
+		playerToUserID: make(map[string]*cachedUserIDEntry),
+		sessions:       make(map[string]cachedSessionEntry),
+		defaultTTL:     ttl,
 	}
 }
 
@@ -67,7 +65,7 @@ func (c *userCache) getUserByIDFromCache(userID string) (*User, bool) {
 	return &userCopy, true
 }
 
-// setUserInCache stores a user in the cache by both ID and username.
+// setUserInCache stores a user in the cache by ID.
 func (c *userCache) setUserInCache(user *User) {
 	now := time.Now()
 	expiresAt := now.Add(c.defaultTTL)
@@ -81,7 +79,6 @@ func (c *userCache) setUserInCache(user *User) {
 		expiresAt: expiresAt,
 	}
 	c.usersByID[user.ID] = entry
-	c.usersByUsername[user.Username] = entry
 }
 
 // GetUserByIDCached retrieves a user by ID from cache or database.
@@ -99,41 +96,6 @@ func (a *Accounts) GetUserByIDCached(ctx context.Context, userID string) (*User,
 	}
 
 	// Cache the result
-	a.cache.setUserInCache(user)
-	return user, nil
-}
-
-// getUserByUsernameFromCache retrieves a user from the cache by username.
-// Returns the user and true if found and not expired, nil and false otherwise.
-func (c *userCache) getUserByUsernameFromCache(username string) (*User, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	entry, exists := c.usersByUsername[username]
-	if !exists || isExpired(entry.expiresAt) {
-		return nil, false
-	}
-
-	// Return a copy to avoid mutation
-	userCopy := *entry.user
-	return &userCopy, true
-}
-
-// GetUserByUsernameCached retrieves a user by username from cache or database.
-// If the user is not in cache or expired, it queries the database and caches the result.
-func (a *Accounts) GetUserByUsernameCached(ctx context.Context, username string) (*User, error) {
-	// Try cache first
-	if user, found := a.cache.getUserByUsernameFromCache(username); found {
-		return user, nil
-	}
-
-	// Cache miss or expired - query database
-	user, err := a.GetUserByUsername(ctx, username)
-	if err != nil {
-		return nil, fmt.Errorf("get user by username cached (username=%s): %w", username, err)
-	}
-
-	// Cache the result (by both ID and username)
 	a.cache.setUserInCache(user)
 	return user, nil
 }
@@ -182,18 +144,12 @@ func (a *Accounts) GetUserIDFromPlayerIDCached(ctx context.Context, playerID str
 	return userID, nil
 }
 
-// removeUserFromCache removes a user from all cache maps by ID.
+// removeUserFromCache removes a user from the cache by ID.
 func (c *userCache) removeUserFromCache(userID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if entry, exists := c.usersByID[userID]; exists {
-		delete(c.usersByID, userID)
-		// Also remove from username cache if it exists
-		if entry.user != nil {
-			delete(c.usersByUsername, entry.user.Username)
-		}
-	}
+	delete(c.usersByID, userID)
 }
 
 // InvalidateUserCache removes a user from the cache by ID.
@@ -245,13 +201,6 @@ func (c *userCache) cleanupExpiredEntries() {
 	for id, entry := range c.usersByID {
 		if isExpired(entry.expiresAt) {
 			delete(c.usersByID, id)
-		}
-	}
-
-	// Clean up expired users by username
-	for username, entry := range c.usersByUsername {
-		if isExpired(entry.expiresAt) {
-			delete(c.usersByUsername, username)
 		}
 	}
 

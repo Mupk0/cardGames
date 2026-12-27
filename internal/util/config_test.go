@@ -203,3 +203,28 @@ func TestLoadConfigFromEnv_onlyInDevelopment(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigFromEnv_mail(t *testing.T) {
+	load := func(env map[string]string) (*Config, error) {
+		return loadConfigFromEnv(func(k string) string { return env[k] })
+	}
+	cfg, err := load(map[string]string{
+		"SMTP_ADDR": "mail.example.com:587", "MAIL_FROM": "Durak <game@example.com>",
+		"ALLOWED_ORIGINS": "https://game.example.com, https://other.example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PublicURL != "https://game.example.com" {
+		t.Errorf("PublicURL = %q, want the first origin", cfg.PublicURL)
+	}
+	for name, env := range map[string]map[string]string{
+		"SMTP_ADDR":  {"SMTP_ADDR": "mail.example.com", "MAIL_FROM": "game@example.com"},
+		"MAIL_FROM":  {"SMTP_ADDR": "mail.example.com:587"},
+		"PUBLIC_URL": {"SMTP_ADDR": "mail.example.com:587", "MAIL_FROM": "game@example.com", "PUBLIC_URL": "game.example.com"},
+	} {
+		if _, err := load(env); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("wrong %s: %v", name, err)
+		}
+	}
+}

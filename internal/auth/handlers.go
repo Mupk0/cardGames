@@ -23,6 +23,7 @@ type Handlers struct {
 	accounts *Accounts
 	jwt      *JWTService
 	cookies  CookieOptions
+	resets   *passwordResets // nil if the server cannot send letters
 	// TestEnvironment tells the web client to show what players do not need. Set it before serving.
 	TestEnvironment bool
 }
@@ -64,7 +65,7 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		apperr.Write(w, http.StatusBadRequest, apperr.New(apperr.InvalidRequest, "Request body must be JSON with username, password, and optional email"))
+		apperr.Write(w, http.StatusBadRequest, apperr.New(apperr.InvalidRequest, "Request body must be JSON with username, email and password"))
 		return
 	}
 

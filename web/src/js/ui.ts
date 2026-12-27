@@ -8,10 +8,15 @@ import { state } from "./state";
 import { initials } from "./timers";
 import { clearValidationErrors } from "./validation";
 
-export function showAuthForm(form: "login" | "register"): void {
+/** "forgot" asks for a letter with a link, "reset" is opened by this link. */
+export type AuthForm = "login" | "register" | "forgot" | "reset";
+
+export function showAuthForm(form: AuthForm): void {
     for (const [name, formId, tabId] of [
         ["login", "loginForm", "openLoginBtn"],
         ["register", "registerForm", "openRegisterBtn"],
+        ["forgot", "forgotForm", ""],
+        ["reset", "resetForm", ""],
     ]) {
         document.getElementById(formId)?.classList.toggle("hidden", name !== form);
         document.getElementById(tabId)?.setAttribute("aria-pressed", String(name === form));
@@ -37,8 +42,8 @@ export function showPlayer(playerId: string, username: string, changed: boolean)
 }
 
 /** Forgets what was typed: the next person at this computer must not find the password. */
-function clearAuthForms(): void {
-    for (const id of ["loginUsername", "loginPassword", "regUsername", "regPassword"]) {
+export function clearAuthForms(): void {
+    for (const id of ["loginUsername", "loginPassword", "regUsername", "regEmail", "regPassword", "forgotEmail", "newPassword"]) {
         const field = document.getElementById(id) as HTMLInputElement | null;
         if (field) field.value = "";
     }

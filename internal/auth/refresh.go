@@ -28,7 +28,7 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-func hashRefreshToken(raw string) string {
+func hashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }
@@ -48,7 +48,7 @@ func (a *Accounts) insertRefreshToken(ctx context.Context, e execer, userID stri
 	raw = base64.RawURLEncoding.EncodeToString(rawBytes)
 	_, err = e.ExecContext(ctx,
 		`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)`,
-		uuid.New().String(), userID, hashRefreshToken(raw), time.Now().UTC().Add(a.refreshTTL),
+		uuid.New().String(), userID, hashToken(raw), time.Now().UTC().Add(a.refreshTTL),
 	)
 	if err != nil {
 		return "", fmt.Errorf("insert refresh token: %w", err)
@@ -75,7 +75,7 @@ func (a *Accounts) RotateRefreshToken(ctx context.Context, raw string) (userID s
 	var exp time.Time
 	err = tx.QueryRowContext(ctx,
 		`UPDATE refresh_tokens SET expires_at = LEAST(expires_at, $2) WHERE token_hash = $1 RETURNING user_id, expires_at`,
-		hashRefreshToken(raw), time.Now().UTC().Add(replacedTokenTTL),
+		hashToken(raw), time.Now().UTC().Add(replacedTokenTTL),
 	).Scan(&uid, &exp)
 	if err == sql.ErrNoRows {
 		return "", "", fmt.Errorf("%w: unknown or revoked", ErrInvalidRefreshToken)
@@ -118,7 +118,7 @@ func (a *Accounts) EndSession(ctx context.Context, raw string) (userID string, e
 		), u AS (
 			UPDATE users SET auth_session_id = auth_session_id + 1, updated_at = now() FROM t WHERE users.id = t.user_id
 			RETURNING users.id, users.auth_session_id
-		)`+notifySession, hashRefreshToken(raw), time.Now().UTC())
+		)`+notifySession, hashToken(raw), time.Now().UTC())
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

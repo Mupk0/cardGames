@@ -18,6 +18,8 @@ You need Linux with Docker and Compose, about 2 GB of memory for the build, ngin
 
 2. Fill in `DOMAIN`, `POSTGRES_PASSWORD` and `JWT_SECRET`; the file has commands that generate the secrets. The database password must consist of letters and digits, because it becomes a part of a URL. It is set at the first start, and changing it in the file later does not change it in the database.
 
+   To let players reset a forgotten password, also fill in `SMTP_ADDR`, `MAIL_FROM` and, if the mail server needs them, `SMTP_USERNAME` and `SMTP_PASSWORD` ([CONFIGURATION.md](CONFIGURATION.md#mail)). Ask for a letter after the start: errors of the mail server are in the log as `Could not send a password reset`.
+
 3. Start the game and check that `curl http://127.0.0.1:8080/ready` answers `ok`:
 
    ```bash

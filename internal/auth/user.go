@@ -33,7 +33,7 @@ const (
 type User struct {
 	ID           string    // Unique user identifier (UUID)
 	Username     string    // Unique username
-	Email        *string   // Optional email address
+	Email        *string   // Email address in lower case; accounts not made by CreateUser may have none
 	PasswordHash string    // Bcrypt hashed password
 	Wins         int       // Number of games won
 	Losses       int       // Number of games lost
@@ -70,13 +70,17 @@ func CheckPasswordHash(password, hash string) bool {
 }
 
 // CreateUser creates a new user account with the provided credentials.
-// Spaces around the username and email are removed, so that look-alike accounts cannot be created.
+// Spaces around the username and email are removed, and the email is stored in lower case, so that look-alike
+// accounts cannot be created.
 // Validates input, hashes the password, and stores the user in the database.
 // Returns the created User or an error if validation or database operation fails.
 func (a *Accounts) CreateUser(ctx context.Context, username, email, password string) (*User, error) {
 	username = strings.TrimSpace(username)
-	email = strings.TrimSpace(email)
+	email = util.NormalizeEmail(email)
 	if err := util.ValidateUsername(username); err != nil {
+		return nil, err
+	}
+	if err := util.ValidateEmail(email); err != nil {
 		return nil, err
 	}
 	if err := util.ValidatePassword(password); err != nil {
@@ -91,22 +95,17 @@ func (a *Accounts) CreateUser(ctx context.Context, username, email, password str
 	// Generate user ID
 	userID := uuid.New().String()
 
-	var emailPtr *string
-	if email != "" {
-		emailPtr = &email
-	}
-
 	// Insert user
 	user := &User{
 		ID:           userID,
 		Username:     username,
-		Email:        emailPtr,
+		Email:        &email,
 		PasswordHash: passwordHash,
 	}
 
 	ctx, cancel := a.db.WithTimeout(ctx)
 	defer cancel()
-	err = a.conn.QueryRowContext(ctx, insertUserQuery, userID, username, emailPtr, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
+	err = a.conn.QueryRowContext(ctx, insertUserQuery, userID, username, email, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
@@ -196,9 +195,9 @@ var ErrInvalidCredentials = errors.New("invalid credentials")
 // AuthenticateUser verifies user credentials and returns the user if authentication succeeds.
 // Returns an error with generic message "invalid credentials" if authentication fails
 // (to prevent username enumeration attacks).
-// Uses cached user lookup to reduce database queries.
+// The user is not taken from the cache: the password may have just been changed.
 func (a *Accounts) AuthenticateUser(ctx context.Context, username, password string) (*User, error) {
-	user, err := a.GetUserByUsernameCached(ctx, strings.TrimSpace(username))
+	user, err := a.GetUserByUsername(ctx, strings.TrimSpace(username))
 	if err != nil {
 		if !errors.Is(err, errUserNotFound) {
 			return nil, fmt.Errorf("authenticate user: %w", err)

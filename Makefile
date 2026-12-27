@@ -102,6 +102,7 @@ clean-db: ## Clean database (drops all tables) - WARNING: This will delete all d
 	@echo "⚠️  WARNING: This will drop all tables in the database!"
 	@echo "Dropping all tables..."
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS refresh_tokens CASCADE;" 2>/dev/null || true
+	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS password_resets CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS game_events CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS game_players CASCADE;" 2>/dev/null || true
 	@psql "$(DATABASE_URL)" -c "DROP TABLE IF EXISTS lobby CASCADE;" 2>/dev/null || true

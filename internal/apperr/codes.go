@@ -11,11 +11,15 @@ const (
 
 	// Accounts and sessions
 	AccountNotFound    = "account_not_found"
+	EmailInvalid       = "email_invalid"
+	EmailRequired      = "email_required"
 	EmailTaken         = "email_taken"
+	EmailUnavailable   = "email_unavailable"
 	InvalidCredentials = "invalid_credentials"
 	PasswordRequired   = "password_required"
 	PasswordTooLong    = "password_too_long"  // max
 	PasswordTooShort   = "password_too_short" // min
+	ResetLinkInvalid   = "reset_link_invalid"
 	SessionExpired     = "session_expired"
 	SessionReplaced    = "session_replaced"
 	UsernameInvalid    = "username_invalid"

@@ -1,9 +1,11 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { Mailbox } from "./mailbox";
 import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, register, startGame } from "./players";
 
 async function expectEmptyForms(page: Page): Promise<void> {
   const values = await page.locator("#authSection input").evaluateAll((all) => all.map((i) => (i as HTMLInputElement).value));
-  expect(values).toEqual(["", "", "", ""]);
+  expect(values).toEqual(values.map(() => ""));
+  expect(values.length).toBeGreaterThan(0);
 }
 
 // Otherwise the games of all the tests stay open until the end and slow the browser down
@@ -47,6 +49,59 @@ test("register, log out and log in", async ({ browser }) => {
   await expect(page.locator("#loginForm")).toBeVisible();
   await expectEmptyForms(page);
   await expect(page.locator(".field-error:visible")).toHaveCount(0);
+});
+
+test("a player who forgot the password sets a new one by the link from a letter", async ({ browser }) => {
+  const mailbox = await Mailbox.open();
+  try {
+    const page = await openClient(browser);
+    const username = await register(page);
+    const email = `${username}@example.com`;
+
+    const visitor = await openClient(browser);
+    await visitor.locator("#openForgotBtn").click();
+    await expect(visitor.locator("#forgotEmail")).toBeFocused();
+    await visitor.locator("#forgotEmail").fill("not an email");
+    await visitor.locator("#forgotBtn").click();
+    await expect(visitor.locator("#forgotEmailError")).toBeVisible();
+    await expect(visitor.locator("#forgotSent")).toBeHidden();
+    await visitor.locator("#forgotEmail").fill(email.toUpperCase());
+    await visitor.keyboard.press("Enter");
+    await expect(visitor.locator("#forgotSent")).toBeVisible();
+    await expect.poll(() => mailbox.textTo(email)).toContain(username);
+    const link = /http\S+/.exec(mailbox.textTo(email))?.[0] ?? "";
+
+    // Also in a browser where somebody is signed in, and in an open page
+    await page.goto(link);
+    await expect(page.locator("#resetForm")).toBeVisible();
+    await expect(page.locator("#userInfo")).toBeHidden();
+    await page.reload();
+    await expect(page.locator("#resetForm")).toBeVisible();
+    await page.locator("#newPassword").fill("123");
+    await page.locator("#resetBtn").click();
+    await expect(page.locator("#newPasswordError")).toBeVisible();
+    await page.locator("#newPassword").fill("a-new-password");
+    await page.locator("#resetBtn").click();
+    await expect(page.locator("#loginForm")).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("");
+    await expect(page.locator("#loginUsername")).toHaveValue(username);
+    await expect(page.locator("#newPassword")).toHaveValue("");
+
+    await page.locator("#loginPassword").fill(PASSWORD);
+    await page.locator("#loginBtn").click();
+    await expect(page.locator(".toast-error")).toBeVisible();
+    await page.locator("#loginPassword").fill("a-new-password");
+    await page.locator("#loginBtn").click();
+    await expect(page.locator("#currentUsername")).toHaveText(username);
+
+    await visitor.goto(link); // it works only once
+    await visitor.locator("#newPassword").fill("one-more-password");
+    await visitor.locator("#resetBtn").click();
+    await expect(visitor.locator(".toast-error")).toBeVisible();
+    await expect(visitor.locator("#forgotForm")).toBeVisible();
+  } finally {
+    mailbox.close();
+  }
 });
 
 test("the build does not publish its sources, a list of files or messages for developers", async ({ browser }) => {
@@ -722,6 +777,12 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await page.locator("#loginBtn").click();
   await expect(page.locator("#loginPasswordError")).toBeVisible();
   await fits("sign-in with errors");
+
+  await page.locator("#openForgotBtn").click();
+  await fits("forgotten password");
+  await page.locator("#forgotBtn").click();
+  await expect(page.locator("#forgotEmailError")).toBeVisible();
+  await fits("forgotten password with an error");
 
   await page.locator("#openRegisterBtn").click();
   await fits("registration");

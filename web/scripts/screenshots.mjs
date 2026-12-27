@@ -37,7 +37,8 @@ const DEVICES = {
 
 // The number of a file is its place here, so it does not depend on the course of the game
 const SHOTS = [
-  "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "invite-guest-signin",
+  "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
+  "auth-new-password", "invite-guest-signin",
   "lobby", "player-menu", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-must-pick-up", "game-all-beaten",
@@ -153,6 +154,7 @@ async function capture(browser, base, device) {
   async function register(page, name) {
     await page.click("#openRegisterBtn");
     await page.fill("#regUsername", name);
+    await page.fill("#regEmail", `${name}@example.com`);
     await page.fill("#regPassword", PASSWORD);
     await page.click("#registerBtn");
     await connected(page);
@@ -194,6 +196,15 @@ async function capture(browser, base, device) {
   await first.click("#loginBtn");
   await first.waitForSelector(".toast-error");
   await shot(first, "auth-login-wrong-password", { delay: 500, messages: true });
+  await first.click("#openForgotBtn");
+  await first.fill("#forgotEmail", "nobody@example.com");
+  await first.click("#forgotBtn");
+  await first.waitForSelector("#forgotSent:not(.hidden)");
+  await shot(first, "auth-forgot-password");
+  await first.goto(`${base}/#reset=example`);
+  await first.waitForSelector("#resetForm:not(.hidden)");
+  await shot(first, "auth-new-password");
+  await first.goto(base);
   await first.reload();
   await register(first, names[0]);
   await register(second, names[1]);

@@ -1,6 +1,7 @@
 CREATE TABLE users (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
+    -- In lower case. The registration requires it; accounts made in another way may have none
     email TEXT UNIQUE,
     password_hash TEXT NOT NULL,
     wins INTEGER NOT NULL DEFAULT 0,
@@ -23,6 +24,13 @@ CREATE TABLE refresh_tokens (
 
 CREATE INDEX idx_refresh_tokens_user_id ON refresh_tokens(user_id);
 CREATE INDEX idx_refresh_tokens_expires_at ON refresh_tokens(expires_at);
+
+-- Links for a new password. A user has only the latest one; it is deleted when it is used.
+CREATE TABLE password_resets (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL
+);
 
 -- The id is the same as users.id. The row stays when the account is deleted, so that opponents keep their history.
 CREATE TABLE players (

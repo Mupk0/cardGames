@@ -138,7 +138,7 @@ func connectAll(o options, s *stats) []*player {
 }
 
 func connect(server *url.URL, username, ip string, s *stats) (*player, error) {
-	body, err := json.Marshal(map[string]string{"username": username, "password": rand.Text()})
+	body, err := json.Marshal(map[string]string{"username": username, "email": username + "@example.com", "password": rand.Text()})
 	if err != nil {
 		return nil, err
 	}

@@ -1399,6 +1399,28 @@ button:disabled {
     padding: 12px var(--spacing-md);
     font-size: var(--font-md); /* iPhones zoom in on a smaller input */
 }
+.auth-text {
+    margin: 0 0 var(--spacing-md);
+    color: var(--on-felt-muted);
+    font-size: var(--font-sm);
+}
+.auth-text--done {
+    margin: var(--spacing-md) 0 0;
+    color: var(--on-felt);
+}
+.link-btn {
+    display: block;
+    margin: var(--spacing-sm) auto 0;
+    padding: 4px 8px;
+    color: var(--on-felt-muted);
+    background: none;
+    font-size: var(--font-sm);
+    text-decoration: underline;
+}
+.link-btn:hover {
+    color: var(--on-felt);
+    background: none;
+}
 .auth-card input::placeholder {
     color: #a9c4b8;
 }
@@ -1688,6 +1710,29 @@ button:disabled {
         right: 0;
         margin: 0;
     }
+    /* The link is next to the button for the same reason */
+    #loginForm:not(.hidden) {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0 var(--spacing-sm);
+        align-items: center;
+    }
+    #loginForm .form-field {
+        grid-column: 1 / -1;
+    }
+    #openForgotBtn {
+        margin: 0;
+    }
+    .auth-text {
+        margin-bottom: 6px;
+        font-size: var(--font-xs);
+    }
+    .auth-text--done {
+        margin: 6px 0 0;
+    }
+    .auth-text:has(~ .auth-text--done:not(.hidden)) {
+        display: none;
+    }
     .auth-tabs {
         margin-bottom: 6px;
         padding: 3px;
@@ -1835,8 +1880,12 @@ button:disabled {
         gap: 0 var(--spacing-md);
         align-items: start;
     }
+    #registerForm .form-field:last-of-type {
+        margin-bottom: 0;
+    }
+    /* In line with the password field, below the height of a label */
     #registerBtn {
-        grid-column: 1 / -1;
+        margin-top: calc(var(--font-sm) * 1.2 + 2px);
     }
 }
 

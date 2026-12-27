@@ -22,6 +22,7 @@ Outside production the server also shows the OpenAPI description at `/swagger/`.
 | Endpoint | Requests per minute |
 |----------|---------------------|
 | `/api/register` and `/api/login` together | 5 |
+| `/api/forgot-password` and `/api/reset-password` together | 5 |
 | `/api/refresh` and `/api/logout` together | 60 |
 | `/api/ws-ticket`, `/api/games`, `/api/leaderboard` | 60 each |
 | `/api/client-errors` | 10 |
@@ -51,7 +52,7 @@ Success: `{"status": "ok", "data": {...}}`. Error:
 |-------|----------|-------------|
 | `username` | yes | 3–20 characters `[a-zA-Z0-9_-]` |
 | `password` | yes | 8–72 characters |
-| `email` | no | The web client does not ask for it |
+| `email` | yes | Up to 254 characters, unique; the case is ignored. A link for a new password is sent to it. The server does not check that the address belongs to the player |
 | `use_cookie` | no | `true` puts the refresh token in a [cookie](#refresh-token-in-a-cookie) |
 
 Answer `201`:
@@ -70,13 +71,29 @@ Answer `201`:
 
 Outside production `data` also has `"test_environment": true`, and the web client shows the connection status in the player menu.
 
-Errors: `400` with a code such as `username_taken` or `password_too_short`.
+Errors: `400` with a code such as `username_taken`, `email_invalid`, `email_taken` or `password_too_short`.
 
 ### `POST /api/login`
 
 Takes `username`, `password` and optional `use_cookie`; answers `200` with the same `data`. Wrong credentials: `401`, `invalid_credentials`.
 
 A login ends the previous session of the account: its tokens stop working, and its WebSocket is closed with the code 4003.
+
+### `POST /api/forgot-password`
+
+Sends a letter with a link for a new password. Takes `email` and optional `locale`, the language of the letter: `en` (default) or `ru`.
+
+The answer is `200` whether or not there is such an account, and does not tell whether the letter was delivered: errors are only in the log. One address gets up to 3 letters in 15 minutes; further requests are answered the same way, but nothing is sent.
+
+The link is `<PUBLIC_URL>/#reset=<token>`. The token works once and for an hour, and a newer letter replaces it.
+
+Errors: `400` — `email_required` or `email_invalid`, `503` — `email_unavailable`, the server has no [mail settings](CONFIGURATION.md#mail).
+
+### `POST /api/reset-password`
+
+Takes `token` from the link and the new `password`; answers `200` with `{"username": "..."}` in `data`. It does not sign the player in, and it ends the current session of the account like a login does.
+
+Errors: `400` — `reset_link_invalid` or a wrong password, such as `password_too_short`; then the token can still be used.
 
 ### `POST /api/refresh`
 

@@ -36,7 +36,9 @@ import (
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/history"
 	"github.com/Mupk0/cardsGo/internal/leaderboard"
+	"github.com/Mupk0/cardsGo/internal/mail"
 	"github.com/Mupk0/cardsGo/internal/store"
+	"github.com/Mupk0/cardsGo/internal/tasks"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/Mupk0/cardsGo/internal/ws"
@@ -136,6 +138,13 @@ func main() {
 	// Logins and logouts handled by other server processes
 	go accounts.ListenSessions(appCtx, cfg.DatabaseURL)
 
+	mailer, err := newMailer(cfg)
+	if err != nil {
+		util.LogError("Invalid mail configuration", err)
+		os.Exit(1)
+	}
+	mailTasks := tasks.NewGroup(appCtx)
+
 	// Create rate limiters
 	authRateLimiter := util.NewRateLimiter(5, time.Minute)     // register / login
 	refreshRateLimiter := util.NewRateLimiter(60, time.Minute) // refresh / logout; every page load refreshes the session
@@ -164,6 +173,13 @@ func main() {
 
 	refreshHandler := util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(authHandlers.Refresh))
 	mux.Handle("/api/refresh", refreshHandler)
+
+	if mailer != nil {
+		authHandlers.EnablePasswordReset(mailer, cfg.PublicURL, mailTasks)
+	}
+	resetRateLimiter := util.NewRateLimiter(5, time.Minute)
+	mux.Handle("/api/forgot-password", util.RateLimitMiddleware(resetRateLimiter)(http.HandlerFunc(authHandlers.ForgotPassword)))
+	mux.Handle("/api/reset-password", util.RateLimitMiddleware(resetRateLimiter)(http.HandlerFunc(authHandlers.ResetPassword)))
 
 	mux.Handle("/api/logout", util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(authHandlers.Logout)))
 
@@ -234,6 +250,11 @@ func main() {
 		if err := wsServer.Shutdown(ctx); err != nil {
 			util.LogError("WebSocket shutdown error", err)
 		}
+		select {
+		case <-mailTasks.Close():
+		case <-ctx.Done():
+			util.LogWarn("Some letters were not sent before the shutdown")
+		}
 		if err := telemetryShutdown(ctx); err != nil {
 			util.LogError("Telemetry shutdown error", err)
 		}
@@ -256,6 +277,18 @@ func main() {
 	// ListenAndServe returns as soon as shutdown starts
 	<-shutdownDone
 	util.LogInfo("Server stopped")
+}
+
+// newMailer returns nil if the server cannot send letters. Outside production they go to the log.
+func newMailer(cfg *util.Config) (mail.Sender, error) {
+	if cfg.SMTPAddr != "" {
+		return mail.NewSMTP(cfg.SMTPAddr, cfg.SMTPUsername, cfg.SMTPPassword, cfg.MailFrom)
+	}
+	if cfg.TestEnvironment {
+		return mail.Log{}, nil
+	}
+	util.LogWarn("SMTP_ADDR is not set: players cannot reset a forgotten password")
+	return nil, nil
 }
 
 // startMetricsServer serves /metrics on its own address, so that it is not public together with the game.

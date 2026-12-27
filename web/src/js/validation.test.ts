@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateLoginPassword, validatePassword, validateUsername } from "./validation";
+import { validateEmail, validateLoginPassword, validatePassword, validateUsername } from "./validation";
 
 describe("validateUsername", () => {
   it("rejects empty", () => {
@@ -28,4 +28,16 @@ describe("validateLoginPassword", () => {
   it("accepts passwords shorter than the current minimum", () => {
     expect(validateLoginPassword("123456").isValid).toBe(true);
   });
+});
+
+describe("validateEmail", () => {
+  it.each(["a@example.com", " first.last+tag@mail.example.co.uk "])("accepts %s", (email) => {
+    expect(validateEmail(email).isValid).toBe(true);
+  });
+  it.each(["", "a", "a@", "a@example", "a b@example.com", "a@example.com, b@example.com", `${"a".repeat(250)}@example.com`])(
+    "rejects %s",
+    (email) => {
+      expect(validateEmail(email).isValid).toBe(false);
+    }
+  );
 });

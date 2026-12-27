@@ -17,6 +17,9 @@ var (
 	gameIDRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 	// usernameRegex validates username format (alphanumeric, underscores, hyphens, 3-20 chars)
 	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]{3,20}$`)
+	// emailRegex is what browsers accept in <input type="email">, with a dot in the domain. The client has the same one.
+	// It has no spaces or line breaks, so an address cannot add headers to a letter.
+	emailRegex = regexp.MustCompile("^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$")
 )
 
 const (
@@ -28,6 +31,8 @@ const (
 	MinPasswordLength = 8
 	// MaxPasswordLength prevents bcrypt DoS (bcrypt silently truncates at 72 bytes)
 	MaxPasswordLength = 72
+	// MaxEmailLength is the longest address that SMTP can deliver to
+	MaxEmailLength = 254
 	// MaxGameIDLength is the maximum game ID length
 	MaxGameIDLength = 100
 )
@@ -105,6 +110,22 @@ func ValidateUsername(username string) error {
 	}
 	if !usernameRegex.MatchString(username) {
 		return apperr.New(apperr.UsernameInvalid, "username may only contain letters, numbers, underscores, and hyphens (3–20 characters)")
+	}
+	return nil
+}
+
+// NormalizeEmail returns the form in which emails are stored and compared: mail services ignore the case.
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// ValidateEmail validates a normalized email. Whether the address exists is not known.
+func ValidateEmail(email string) error {
+	if email == "" {
+		return apperr.New(apperr.EmailRequired, "enter an email")
+	}
+	if len(email) > MaxEmailLength || !emailRegex.MatchString(email) {
+		return apperr.New(apperr.EmailInvalid, "enter a valid email, such as name@example.com")
 	}
 	return nil
 }

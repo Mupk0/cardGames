@@ -14,6 +14,7 @@ Real-time one-on-one games of [durak](https://en.wikipedia.org/wiki/Durak), the 
 
 - Matchmaking by Elo rating, rematches, and private games with a friend by a link
 - Leaderboard, game history, and watching rated games without seeing the hands
+- Resetting a forgotten password by email
 - Reconnection to an unfinished game, even after a restart of the server
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
 - Light and dark themes with the contrast of WCAG AA
@@ -38,7 +39,7 @@ To use another database, create it, set `DATABASE_URL` and run `make migrate` in
 export DATABASE_URL='postgres://user:password@localhost:5432/cardgame?sslmode=disable'
 ```
 
-Nothing else has to be configured for local use. The server reads environment variables and does not load `.env` itself; [.env.example](.env.example) shows the main ones and how to load them, and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) lists all.
+Nothing else has to be configured for local use: letters with links for a new password are written to the log of the server. The server reads environment variables and does not load `.env` itself; [.env.example](.env.example) shows the main ones and how to load them, and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) lists all.
 
 Installation as an app needs HTTPS or `localhost`. The game itself needs a connection: without one the app only says so.
 
@@ -99,7 +100,8 @@ internal/games    engines: connect the rules of a game with commands and message
 internal/play     games: moves, timeouts, giving up, watching
 internal/lobby    matchmaking, invites, rematches
 internal/ws       WebSocket connections and message routing
-internal/auth     accounts, tokens, sessions
+internal/auth     accounts, tokens, sessions, password resets
+internal/mail     letters over SMTP
 internal/db       queries and caches
 migrations        database schema
 web               client: Vite and TypeScript

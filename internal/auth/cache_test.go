@@ -14,7 +14,7 @@ import (
 func (c *userCache) size() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return len(c.usersByID) + len(c.usersByUsername) + len(c.playerToUserID) + len(c.sessions)
+	return len(c.usersByID) + len(c.playerToUserID) + len(c.sessions)
 }
 
 func TestUserIsCachedUntilInvalidated(t *testing.T) {
@@ -33,9 +33,6 @@ func TestUserIsCachedUntilInvalidated(t *testing.T) {
 		}
 		user.Rating = 2
 	}
-	if user, err := a.GetUserByUsernameCached(t.Context(), uid); err != nil || user.Rating != 1500 {
-		t.Errorf("by name: %+v, %v", user, err)
-	}
 
 	a.InvalidateUserCache(uid)
 	mock.ExpectQuery(selectUser).WillReturnError(errDB)
@@ -43,7 +40,7 @@ func TestUserIsCachedUntilInvalidated(t *testing.T) {
 		t.Errorf("error after invalidation = %v", err)
 	}
 	mock.ExpectQuery(selectUser).WillReturnRows(userRow(uid, uid, "password")) // the error is not cached
-	if _, err := a.GetUserByUsernameCached(t.Context(), uid); err != nil {
+	if _, err := a.GetUserByIDCached(t.Context(), uid); err != nil {
 		t.Error(err)
 	}
 }
@@ -55,18 +52,17 @@ func TestExpiredEntriesAreIgnoredAndRemoved(t *testing.T) {
 	c.sessions["u"] = cachedSessionEntry{sessionID: 1, expiresAt: time.Now().Add(-time.Second)}
 
 	_, byID := c.getUserByIDFromCache("u")
-	_, byName := c.getUserByUsernameFromCache("name")
 	_, byPlayer := c.getUserIDFromPlayerIDCache("p")
 	_, session := c.getSession("u")
-	if byID || byName || byPlayer || session {
-		t.Errorf("expired entries were used: %v %v %v %v", byID, byName, byPlayer, session)
+	if byID || byPlayer || session {
+		t.Errorf("expired entries were used: %v %v %v", byID, byPlayer, session)
 	}
 
 	c.defaultTTL = time.Hour
 	c.setUserInCache(&User{ID: "valid", Username: "valid"})
 	c.cleanupExpiredEntries()
-	if n := c.size(); n != 2 {
-		t.Errorf("%d entries are left, want the 2 of the valid user", n)
+	if n := c.size(); n != 1 {
+		t.Errorf("%d entries are left, want the 1 of the valid user", n)
 	}
 }
 
@@ -91,7 +87,7 @@ func TestCacheConcurrentUse(t *testing.T) {
 		wg.Go(func() {
 			for n := range 200 {
 				c.setUserInCache(&User{ID: "u", Username: "name"})
-				c.getUserByUsernameFromCache("name")
+				c.getUserByIDFromCache("u")
 				c.setSession("u", int64(i*200+n))
 				c.getSession("u")
 				c.removeUserFromCache("u")

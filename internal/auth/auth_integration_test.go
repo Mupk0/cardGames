@@ -71,10 +71,12 @@ func newUsername() string {
 	return "it_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
 }
 
+func newEmail() string { return newUsername() + "@example.com" }
+
 // register creates an account that is deleted after the test.
 func register(t *testing.T) session {
 	t.Helper()
-	code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": newUsername(), "password": testPassword}))
+	code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": newUsername(), "email": newEmail(), "password": testPassword}))
 	if code != http.StatusCreated {
 		t.Fatalf("register: %d %s", code, msg)
 	}
@@ -136,8 +138,11 @@ func TestRegisterRejectsInvalidData(t *testing.T) {
 		{"no username", toJSON(map[string]string{"password": testPassword}), "enter a username"},
 		{"short username", toJSON(map[string]string{"username": "ab", "password": testPassword}), "at least 3"},
 		{"forbidden characters", toJSON(map[string]string{"username": "a'; --", "password": testPassword}), "only contain"},
-		{"short password", toJSON(map[string]string{"username": newUsername(), "password": "123"}), "password must be at least"},
-		{"taken username", toJSON(map[string]string{"username": taken.Username, "password": testPassword}), "already taken"},
+		{"no email", toJSON(map[string]string{"username": newUsername(), "password": testPassword}), "enter an email"},
+		{"blank email", toJSON(map[string]string{"username": newUsername(), "email": "  ", "password": testPassword}), "enter an email"},
+		{"wrong email", toJSON(map[string]string{"username": newUsername(), "email": "user@", "password": testPassword}), "enter a valid email"},
+		{"short password", toJSON(map[string]string{"username": newUsername(), "email": newEmail(), "password": "123"}), "password must be at least"},
+		{"taken username", toJSON(map[string]string{"username": taken.Username, "email": newEmail(), "password": testPassword}), "already taken"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,7 +156,7 @@ func TestRegisterRejectsInvalidData(t *testing.T) {
 
 func TestUsernameIsTrimmed(t *testing.T) {
 	name := newUsername()
-	code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": " " + name + "\t", "password": testPassword}))
+	code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": " " + name + "\t", "email": newEmail(), "password": testPassword}))
 	if code != http.StatusCreated {
 		t.Fatalf("register: %d %s", code, msg)
 	}
@@ -159,7 +164,7 @@ func TestUsernameIsTrimmed(t *testing.T) {
 	if s.Username != name {
 		t.Errorf("username = %q, want %q", s.Username, name)
 	}
-	if code, msg, _ := post(t, testHandlers.Register, toJSON(map[string]string{"username": name + " ", "password": testPassword})); code != http.StatusBadRequest || !strings.Contains(msg, "username is already taken") {
+	if code, msg, _ := post(t, testHandlers.Register, toJSON(map[string]string{"username": name + " ", "email": newEmail(), "password": testPassword})); code != http.StatusBadRequest || !strings.Contains(msg, "username is already taken") {
 		t.Errorf("look-alike name: %d %q", code, msg)
 	}
 	for _, username := range []string{name, " " + name + " "} {
@@ -170,7 +175,7 @@ func TestUsernameIsTrimmed(t *testing.T) {
 }
 
 func TestRegisterEmail(t *testing.T) {
-	email := newUsername() + "@example.com"
+	email := newEmail()
 	registerWith := func(email string) (int, string, session) {
 		t.Helper()
 		code, msg, s := post(t, testHandlers.Register, toJSON(map[string]string{"username": newUsername(), "email": email, "password": testPassword}))
@@ -180,15 +185,9 @@ func TestRegisterEmail(t *testing.T) {
 	if code, msg, _ := registerWith(email); code != http.StatusCreated {
 		t.Fatalf("register: %d %s", code, msg)
 	}
-	for _, same := range []string{email, " " + email + " "} {
+	for _, same := range []string{email, " " + email + " ", strings.ToUpper(email)} {
 		if code, msg, _ := registerWith(same); code != http.StatusBadRequest || !strings.Contains(msg, "email is already in use") {
 			t.Errorf("taken email %q: %d %q", same, code, msg)
-		}
-	}
-	// The email is optional: any number of accounts may have none.
-	for _, blank := range []string{"", "  "} {
-		if code, msg, _ := registerWith(blank); code != http.StatusCreated {
-			t.Errorf("email %q: %d %s", blank, code, msg)
 		}
 	}
 }
@@ -255,7 +254,7 @@ func TestRefreshRotatesToken(t *testing.T) {
 // expiry returns when a stored refresh token expires.
 func expiry(t *testing.T, raw string) (at time.Time) {
 	t.Helper()
-	if err := testAccounts.conn.QueryRow(`SELECT expires_at FROM refresh_tokens WHERE token_hash = $1`, hashRefreshToken(raw)).Scan(&at); err != nil {
+	if err := testAccounts.conn.QueryRow(`SELECT expires_at FROM refresh_tokens WHERE token_hash = $1`, hashToken(raw)).Scan(&at); err != nil {
 		t.Fatal(err)
 	}
 	return at
@@ -280,7 +279,7 @@ func TestLostRefreshCanBeRepeated(t *testing.T) {
 	}
 
 	if _, err := testAccounts.conn.Exec(`UPDATE refresh_tokens SET expires_at = $2 WHERE token_hash = $1`,
-		hashRefreshToken(s.RefreshToken), time.Now().UTC().Add(-time.Second)); err != nil {
+		hashToken(s.RefreshToken), time.Now().UTC().Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if code, _, _ := refresh(t, s.RefreshToken); code != http.StatusUnauthorized {

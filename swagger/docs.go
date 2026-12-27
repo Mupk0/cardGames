@@ -66,6 +66,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/forgot-password": {
+            "post": {
+                "description": "Sends a letter with a link to the email of an account. The answer is the same whether or not there is such an account. Rate limit: 5 requests/minute per IP, shared with /api/reset-password.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Ask for a link for a new password",
+                "parameters": [
+                    {
+                        "description": "Email of the account",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.ForgotPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.JSONResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/api/games": {
             "get": {
                 "description": "Returns 20 finished games of the player, the latest first. Requires ` + "`" + `Authorization: Bearer \u003caccess JWT\u003e` + "`" + `. Rate limit: 60 requests/minute per IP.",
@@ -409,6 +461,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/reset-password": {
+            "post": {
+                "description": "Sets a new password with the token from the letter and ends the session of the account. The token works once and for an hour. Rate limit: 5 requests/minute per IP, shared with /api/forgot-password.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Set a new password",
+                "parameters": [
+                    {
+                        "description": "Token and new password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.ResetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.ResetPasswordResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/api/ws-ticket": {
             "post": {
                 "description": "Returns a one-time ticket, valid for 30 seconds, for connecting to /ws?ticket=... Requires ` + "`" + `Authorization: Bearer \u003caccess JWT\u003e` + "`" + `. Rate limit: 60 requests/minute per IP.",
@@ -581,6 +685,19 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_auth.ForgotPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
+                },
+                "locale": {
+                    "type": "string",
+                    "example": "en"
+                }
+            }
+        },
         "internal_auth.JSONResponse": {
             "type": "object",
             "properties": {
@@ -641,6 +758,39 @@ const docTemplate = `{
                 "username": {
                     "type": "string",
                     "example": "player_one"
+                }
+            }
+        },
+        "internal_auth.ResetPasswordData": {
+            "type": "object",
+            "properties": {
+                "username": {
+                    "type": "string",
+                    "example": "player_one"
+                }
+            }
+        },
+        "internal_auth.ResetPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "example": "secretpass"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_auth.ResetPasswordResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_auth.ResetPasswordData"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "ok"
                 }
             }
         },
