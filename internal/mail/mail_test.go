@@ -59,7 +59,7 @@ func mailServer(t *testing.T) (addr string, received <-chan string) {
 
 func TestSend(t *testing.T) {
 	addr, received := mailServer(t)
-	s, err := NewSMTP(addr, "", "", "Дурак онлайн <game@example.com>")
+	s, err := NewSMTP(addr, "", "", "Дурак онлайн <game@example.com>", "play.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := <-received
-	for _, want := range []string{"MAIL FROM:<game@example.com>", "RCPT TO:<bob@example.com>"} {
+	for _, want := range []string{"EHLO play.example.com\r\n", "MAIL FROM:<game@example.com>", "RCPT TO:<bob@example.com>"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %q", want, got)
 		}
@@ -96,7 +96,7 @@ func TestSend(t *testing.T) {
 
 func TestSecretsAreNotSentWithoutEncryption(t *testing.T) {
 	addr, received := mailServer(t)
-	s, err := NewSMTP(addr, "", "", "game@example.com")
+	s, err := NewSMTP(addr, "", "", "game@example.com", "play.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestSilentServerDoesNotHoldSender(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = l.Close() }()
-	s, err := NewSMTP(l.Addr().String(), "", "", "game@example.com")
+	s, err := NewSMTP(l.Addr().String(), "", "", "game@example.com", "play.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestSilentServerDoesNotHoldSender(t *testing.T) {
 
 func TestNewSMTPRejectsWrongAddresses(t *testing.T) {
 	for _, tt := range [][2]string{{"mail.example.com", "game@example.com"}, {"mail.example.com:587", "nobody"}} {
-		if _, err := NewSMTP(tt[0], "", "", tt[1]); err == nil {
+		if _, err := NewSMTP(tt[0], "", "", tt[1], "play.example.com"); err == nil {
 			t.Errorf("%v was accepted", tt)
 		}
 	}
