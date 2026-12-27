@@ -38,7 +38,7 @@ func TestTelemetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var dbErr error
-	RegisterGauges(func() int { return 3 }, func(context.Context) (int, error) { return 2, dbErr })
+	RegisterGauges(func() int { return 3 }, func(context.Context) (int, error) { return 2, dbErr }, func(context.Context) (int, error) { return 1, dbErr })
 	ObserveAction("play_card", time.Now())
 
 	var seen trace.SpanContext
@@ -69,6 +69,11 @@ func TestTelemetry(t *testing.T) {
 		`cardsgo_action_duration_seconds_count{action="play_card"} 1`,
 		"cardsgo_websocket_connections 3",
 		"cardsgo_games_active 2",
+		"cardsgo_games_overdue 1",
+		`cardsgo_save_errors_total{operation="move"} 0`,
+		`cardsgo_save_errors_total{operation="finish"} 0`,
+		`cardsgo_save_errors_total{operation="create"} 0`,
+		"cardsgo_mail_errors_total 0",
 		`cardsgo_websocket_refused_total{reason="auth"} 0`,
 	} {
 		if !strings.Contains(metrics, want) {
@@ -80,8 +85,8 @@ func TestTelemetry(t *testing.T) {
 	}
 
 	dbErr = errors.New("database is down")
-	if metrics = scrape(t); strings.Contains(metrics, "cardsgo_games_active") || !strings.Contains(metrics, "cardsgo_websocket_connections 3") {
-		t.Error("without the database only the number of games must be missing")
+	if metrics = scrape(t); strings.Contains(metrics, "cardsgo_games_active") || strings.Contains(metrics, "cardsgo_games_overdue") || !strings.Contains(metrics, "cardsgo_websocket_connections 3") {
+		t.Error("without the database only the numbers of games must be missing")
 	}
 
 	if err := shutdown(t.Context()); err != nil {

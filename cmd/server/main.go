@@ -229,7 +229,9 @@ func main() {
 		IdleTimeout:       2 * time.Minute,
 	}
 
-	telemetry.RegisterGauges(wsServer.ConnectionCount, database.CountActiveGames)
+	telemetry.RegisterGauges(wsServer.ConnectionCount, database.CountActiveGames, func(ctx context.Context) (int, error) {
+		return database.CountOverdueGames(ctx, time.Now().Add(-cfg.TurnTimeoutDuration-overdueGrace))
+	})
 	metricsServer := startMetricsServer(cfg.MetricsAddr)
 
 	// Graceful shutdown
@@ -279,6 +281,9 @@ func main() {
 	<-shutdownDone
 	util.LogInfo("Server stopped")
 }
+
+// overdueGrace is how long after the end of a turn its game counts as stuck: expired turns are ended every second.
+const overdueGrace = 30 * time.Second
 
 // newMailer returns nil if the server cannot send letters. Outside production they go to the log.
 func newMailer(cfg *util.Config) (mail.Sender, error) {

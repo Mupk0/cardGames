@@ -117,6 +117,9 @@ func TestGameLookups(t *testing.T) {
 		if slices.Contains(ids, finished.ID) {
 			t.Error("a finished game has no turn to expire")
 		}
+		if n, err := testDB.CountOverdueGames(t.Context(), time.Now().Add(limit)); err != nil || n != len(ids) {
+			t.Errorf("limit %v: overdue games = %d, %v, want %d", limit, n, err, len(ids))
+		}
 	}
 	ids, err := testDB.FilterFinishedGames(t.Context(), []string{g.ID, finished.ID, "unknown"})
 	if err != nil || !slices.Equal(ids, []string{finished.ID}) {

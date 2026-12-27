@@ -40,6 +40,8 @@ You need Linux with Docker and Compose, about 2 GB of memory for the build, ngin
 
 5. Check that `https://<domain>/ready` answers `ok`. With certbot, also check that the certificate can be renewed: `sudo certbot renew --dry-run`.
 
+6. Turn on the alerts: [MONITORING.md](MONITORING.md).
+
 The server listens only on `127.0.0.1:8080`; PostgreSQL and the metrics are not published.
 
 ### Updates
@@ -149,7 +151,7 @@ cd web && npx vite build --sourcemap --outDir /tmp/cardsgo-map
 
 ## Metrics
 
-Set `METRICS_ADDR`, for example `127.0.0.1:9090`, to serve Prometheus metrics at `/metrics` on this separate address. Do not make it public. In `compose.yaml` it is available to containers of the same network as `server:9090`.
+Set `METRICS_ADDR`, for example `127.0.0.1:9090`, to serve Prometheus metrics at `/metrics` on this separate address. Do not make it public. In `compose.yaml` it is available to containers of the same network as `server:9090`. The alerts are in [MONITORING.md](MONITORING.md).
 
 | Metric | Shows |
 |--------|-------|
@@ -157,6 +159,9 @@ Set `METRICS_ADDR`, for example `127.0.0.1:9090`, to serve Prometheus metrics at
 | `cardsgo_websocket_refused_total{reason}` | Refused connections: `auth` — not signed in, `ip_limit` — too many from one address |
 | `cardsgo_websocket_slow_clients_total` | Connections closed because the client did not read its messages in time |
 | `cardsgo_games_active` | Unfinished games in the database. Absent while the database does not respond |
+| `cardsgo_games_overdue` | Unfinished games whose turn ended more than 30 seconds ago; the server should have moved for the player. Absent while the database does not respond |
+| `cardsgo_save_errors_total{operation}` | Failed attempts to save a game: `move`, `finish` — the last action with the result, `create`. An expired turn is tried again every second |
+| `cardsgo_mail_errors_total` | Letters that could not be sent |
 | `cardsgo_games_started_total`, `cardsgo_games_finished_total` | Started and finished games |
 | `cardsgo_action_duration_seconds{action}` | Time to handle a player's message, including saving. `give_up` includes a short deliberate pause |
 | `cardsgo_panics_total` | Recovered panics. Each one is a bug; the stack is in the log (`Panic recovered`) |

@@ -12,6 +12,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -83,6 +84,7 @@ func commandEvent(playerID string, command message.Message) (db.GameEvent, error
 // game, the result is saved in the same transaction: a decided game must not stay unfinished.
 func (s *Service) saveMove(ctx context.Context, g *game, effect games.Effect, event db.GameEvent) (finished bool, err error) {
 	if err := g.storePosition(); err != nil {
+		countSaveError(telemetry.SaveMove, err)
 		return false, err
 	}
 	if effect.RestartTurn {
@@ -91,7 +93,16 @@ func (s *Service) saveMove(ctx context.Context, g *game, effect games.Effect, ev
 	if loserID, reason, over := g.position.Result(); over {
 		return true, s.finishGame(ctx, g, loserID, reason, event)
 	}
-	return false, s.repo.SaveGame(ctx, g.GameModel, event)
+	err = s.repo.SaveGame(ctx, g.GameModel, event)
+	countSaveError(telemetry.SaveMove, err)
+	return false, err
+}
+
+// countSaveError counts a game that could not be saved. A game that somebody has already finished is not an error.
+func countSaveError(operation string, err error) {
+	if err != nil && !errors.Is(err, db.ErrGameFinished) {
+		telemetry.SaveErrors.WithLabelValues(operation).Inc()
+	}
 }
 
 // broadcastState is sendState for all players of the game, and for those who watch it. If it is the turn of the bot, it moves soon.

@@ -61,6 +61,7 @@ cd web && npm install && npm run dev
 | `make go-verify`, `make web-verify` | The Go and client checks of CI: formatting, linters, types, tests, build |
 | `make messages` | Updates the types of the WebSocket messages, for Go and TypeScript, from `schema/websocket.json` |
 | `make swagger` | Updates the OpenAPI description, served at `/swagger/` outside production |
+| `make alerts-check` | The settings of the monitoring and the tests of the alert rules; needs Docker |
 | `make game-log GAME=<id>` | Everything that happened in a game, move by move |
 | `make screenshots` | Pictures of every screen ([docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)) |
 | `make load-test` | Simulated players; only for a disposable database |
@@ -107,7 +108,7 @@ migrations        database schema
 web               client: Vite and TypeScript
 web/public        files served under their own names: the manifest and the worker of the app, the offline page
 web/src/js/games  the client part of each game: its state, table, moves and texts
-deploy            nginx, updates and backups for a server
+deploy            nginx, updates, backups and monitoring for a server
 ```
 
 ## Rules
@@ -128,6 +129,7 @@ The goal is to get rid of your cards: the player left with cards is the *durak*,
 | [websocket_messages.md](docs/websocket_messages.md) | WebSocket: connection, commands, the state of a game |
 | [CONFIGURATION.md](docs/CONFIGURATION.md) | Environment variables |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production, backups, logs, metrics, tracing |
+| [MONITORING.md](docs/MONITORING.md) | Alerts: how to turn them on and what to do about them |
 | [STATE_CONTRACT.md](docs/STATE_CONTRACT.md) | What is in the database and what is in memory |
 | [SECURITY_FIXES.md](docs/SECURITY_FIXES.md) | Security measures |
 | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | How the pictures are taken |

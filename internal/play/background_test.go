@@ -5,7 +5,12 @@ package play
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -14,6 +19,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/tasks"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/google/uuid"
 )
 
@@ -175,6 +181,29 @@ func TestBackgroundWorkers(t *testing.T) {
 	})
 }
 
+// saveErrors returns the value of the metric that an alert is based on.
+func saveErrors(t *testing.T, operation string) float64 {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	telemetry.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	_, rest, ok := strings.Cut(rec.Body.String(), `cardsgo_save_errors_total{operation="`+operation+`"} `)
+	value, _, _ := strings.Cut(rest, "\n")
+	n, err := strconv.ParseFloat(value, 64)
+	if !ok || err != nil {
+		t.Fatalf("no save errors of %s in the metrics: %v", operation, err)
+	}
+	return n
+}
+
+func TestFinishedGameIsNotASaveError(t *testing.T) {
+	before := saveErrors(t, telemetry.SaveMove)
+	countSaveError(telemetry.SaveMove, nil)
+	countSaveError(telemetry.SaveMove, fmt.Errorf("save game: %w", db.ErrGameFinished))
+	if n := saveErrors(t, telemetry.SaveMove); n != before {
+		t.Errorf("save errors = %v, want %v", n, before)
+	}
+}
+
 func TestDatabaseErrors(t *testing.T) {
 	ctx := context.Background()
 	attack := setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}}
@@ -230,7 +259,14 @@ func TestDatabaseErrors(t *testing.T) {
 			s := newService(ctx, &tt.repo)
 			tb := newTable(t, tt.setup)
 			before := tb.load()
+			moveErrors, finishErrors := saveErrors(t, telemetry.SaveMove), saveErrors(t, telemetry.SaveFinish)
 			tt.act(s, tb)
+			if got := saveErrors(t, telemetry.SaveMove) > moveErrors; got != tt.repo.save {
+				t.Errorf("a failed move is counted: %v, want %v", got, tt.repo.save)
+			}
+			if got := saveErrors(t, telemetry.SaveFinish) > finishErrors; got != tt.repo.finish {
+				t.Errorf("a failed end of the game is counted: %v, want %v", got, tt.repo.finish)
+			}
 			if tt.wantErr != "" {
 				if got := readError(t, tb.defenderConn); got != tt.wantErr {
 					t.Errorf("error = %q, want %q", got, tt.wantErr)

@@ -368,6 +368,17 @@ func (d *DB) CountActiveGames(ctx context.Context) (int, error) {
 	return n, nil
 }
 
+// CountOverdueGames returns the number of unfinished games whose current turn started at or before startedBefore.
+func (d *DB) CountOverdueGames(ctx context.Context, startedBefore time.Time) (int, error) {
+	ctx, cancel := d.WithTimeout(ctx)
+	defer cancel()
+	var n int
+	if err := d.conn.QueryRowContext(ctx, `SELECT count(*) FROM games WHERE finished = false AND turn_start_time <= $1`, startedBefore.UTC()).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count overdue games: %w", err)
+	}
+	return n, nil
+}
+
 // ClearLobby removes all players from the lobby. Call it on server startup: nobody is connected yet.
 func (d *DB) ClearLobby(ctx context.Context) error {
 	ctx, cancel := d.WithTimeout(ctx)

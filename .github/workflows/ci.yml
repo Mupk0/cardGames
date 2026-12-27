@@ -123,8 +123,11 @@ jobs:
       POSTGRES_PASSWORD: ci-password
       JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
       # The same files as on a server
-      COMPOSE_FILE: compose.yaml:compose.prod.yaml
+      COMPOSE_FILE: compose.yaml:compose.prod.yaml:compose.monitoring.yaml
       DOMAIN: localhost
+      TELEGRAM_BOT_TOKEN: none
+      TELEGRAM_CHAT_ID: "1"
+      HEARTBEAT_URL: http://localhost
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait server
@@ -140,6 +143,10 @@ jobs:
             -v "$RUNNER_TEMP/tls:/etc/letsencrypt/live/localhost:ro" nginx:stable-alpine
       - run: curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors https://localhost:8443/ready
       - run: ./deploy/backup.sh
+      - run: make alerts-check
+      - run: docker compose up -d --wait prometheus alertmanager node-exporter
+      - name: Every alert has its metrics
+        run: ./deploy/monitoring/check-metrics.sh
       - if: failure()
         run: docker compose logs; docker logs nginx
 

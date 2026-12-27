@@ -107,6 +107,7 @@ func (s *Service) startTwoPlayerGame(ctx context.Context, playerA, playerB strin
 	}
 
 	if err := s.repo.CreateGame(ctx, gameState); err != nil {
+		telemetry.SaveErrors.WithLabelValues(telemetry.SaveCreate).Inc()
 		return "", fmt.Errorf("failed to save game: %w", err)
 	}
 	telemetry.GamesStarted.Inc()

@@ -40,6 +40,10 @@ Thumbs.db
 # Database backups (deploy/backup.sh)
 /backups/
 
+# Written for the monitoring by deploy/backup.sh
+/deploy/monitoring/textfile/*
+!/deploy/monitoring/textfile/.gitkeep
+
 # Logs
 *.log
 

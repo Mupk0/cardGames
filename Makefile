@@ -1,4 +1,4 @@
-.PHONY: game-log messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: alerts-check game-log messages screenshots readme-images test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -128,6 +128,15 @@ migrate-version: ## Show current migration version (golang-migrate)
 migrate-status: ## List tables (psql)
 	@echo "Checking database schema..."
 	@psql "$(DATABASE_URL)" -c "\dt" || echo "Database not accessible"
+
+# The checks need no real secrets, but Compose refuses to work without them
+MONITORING_COMPOSE = POSTGRES_PASSWORD=x JWT_SECRET=x TELEGRAM_BOT_TOKEN=x TELEGRAM_CHAT_ID=1 HEARTBEAT_URL=http://localhost \
+	docker compose -f compose.yaml -f compose.monitoring.yaml
+
+alerts-check: ## Check the configuration of the monitoring and test the alert rules (needs Docker)
+	@$(MONITORING_COMPOSE) run --rm --no-deps -T --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
+	@$(MONITORING_COMPOSE) run --rm --no-deps -T --entrypoint promtool prometheus test rules /etc/prometheus/alerts_test.yml
+	@$(MONITORING_COMPOSE) run --rm --no-deps -T --entrypoint amtool alertmanager check-config /etc/alertmanager/alertmanager.yml
 
 game-log: ## Everything that happened in a game, with the hands: make game-log GAME=<id>
 	@test -n "$(GAME)" || { echo "Usage: make game-log GAME=<id>"; exit 1; }

@@ -170,6 +170,7 @@ func (s *Service) finishGame(ctx context.Context, g *game, loserID, reason strin
 	g.CurrentPlayerID = ""
 
 	err := s.repo.FinishGame(ctx, g.GameModel, event, loserID)
+	countSaveError(telemetry.SaveFinish, err)
 	if err == nil {
 		telemetry.GamesFinished.Inc()
 		util.LogInfoContext(ctx, "Game finished", "game_id", g.ID, "loser_id", loserID, "reason", reason)

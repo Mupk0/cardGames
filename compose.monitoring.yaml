@@ -1,0 +1,89 @@
+# Added to compose.yaml on a server: Prometheus, alerts to Telegram and the state of the machine. See docs/MONITORING.md.
+# Enabled by COMPOSE_FILE in .env.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+# Compose itself notices a missing secret only when it starts the container: deploy.sh would stop the game first
+x-required:
+  - ${TELEGRAM_BOT_TOKEN:?set it in .env}
+  - ${TELEGRAM_CHAT_ID:?set it in .env}
+  - ${HEARTBEAT_URL:?set it in .env}
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Whatever is reached first: metrics must not fill the disk they watch
+      - --storage.tsdb.retention.time=90d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      # A directory and not files: git replaces files, and a container would keep seeing the old ones
+      - ./deploy/monitoring/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090" # no password: only through an SSH tunnel
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address= # one instance
+    volumes:
+      - ./deploy/monitoring/alertmanager:/etc/alertmanager:ro
+      - alertmanager:/alertmanager
+    secrets:
+      - telegram_bot_token
+      - telegram_chat_id
+      - heartbeat_url
+    ports:
+      - "127.0.0.1:9093:9093"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --path.rootfs=/host
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.filesystem
+      - --collector.loadavg
+      - --collector.meminfo
+      - --collector.textfile
+      - --collector.textfile.directory=/textfile
+    volumes:
+      - /:/host:ro,rslave
+      - ./deploy/monitoring/textfile:/textfile:ro # written by deploy/backup.sh
+
+secrets:
+  telegram_bot_token:
+    environment: TELEGRAM_BOT_TOKEN
+  telegram_chat_id:
+    environment: TELEGRAM_CHAT_ID
+  heartbeat_url:
+    environment: HEARTBEAT_URL
+
+volumes:
+  prometheus:
+  alertmanager:

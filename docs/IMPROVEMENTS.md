@@ -4,7 +4,10 @@ What is worth improving. Finished work is in the git history.
 
 ## Operations
 
-- **Dashboard and alerts.** The metrics exist, but there is no dashboard and no alert rules. Collect metrics from a working server first and choose the thresholds by them.
+- **Thresholds of the alerts.** The first ones are guesses ([MONITORING.md](MONITORING.md)). Correct them by the metrics of a working server.
+- **Dashboard.** The metrics can only be seen in Prometheus.
+- **Analytics.** How long players search and whether they give up, how often the bot, invites and rematches are accepted is not saved anywhere.
+- **Size of `game_events`.** The table is never cleaned. Decide how long to keep the log of a game.
 - **Load test in CI.** `make load-test` is only run by hand: response times on shared CI machines vary too much.
 - **Old passwords.** Early versions of `.env` are in the git history. If such a password is used anywhere, change it.
 

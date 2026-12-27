@@ -13,6 +13,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/mail"
 	"github.com/Mupk0/cardsGo/internal/tasks"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -170,6 +171,7 @@ func (h *Handlers) sendPasswordReset(ctx context.Context, email, locale, ip stri
 	letter := passwordResetLetter(locale, user.Username, h.resets.siteURL+"/#reset="+raw)
 	letter.To = email
 	if err := h.resets.sender.Send(ctx, letter); err != nil {
+		telemetry.MailErrors.Inc()
 		util.LogErrorContext(ctx, "Could not send a password reset", err, "user_id", user.ID)
 		return
 	}
