@@ -3,14 +3,21 @@
 import { state } from "../state";
 import { durak } from "./durak";
 import type { GameModule } from "./module";
+import { twentyOne } from "./twentyone";
 
 export type { GameModule };
 
-const modules: readonly GameModule[] = [durak];
+/** In the order of the lobby. */
+export const modules: readonly GameModule[] = [durak, twentyOne];
 
 /** Durak for a kind that this page does not know: the server may be newer. */
 function moduleOf(kind: string): GameModule {
   return modules.find((m) => m.kind === kind) ?? durak;
+}
+
+/** The key of the name of the game, or null if this page does not know the game. */
+export function gameNameKey(kind: string | undefined): string | null {
+  return modules.find((m) => m.kind === kind)?.name ?? null;
 }
 
 /** The game on the table. */

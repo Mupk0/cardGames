@@ -1,6 +1,6 @@
 # Plan: a second game, Twenty-one
 
-**This is a plan.** The border between Durak and the rest is ready on the server and in the client, and the lobby knows which game a player wants. The second game, Twenty-one ("Очко"), works on the server, but the client cannot show it yet, so players have nothing to choose from.
+**This is a plan.** The second game, Twenty-one ("Очко"), works on the server and in the client: a player chooses the game in the lobby. Before the release the site needs a name for two games; a rating comes after it.
 
 | Step | What | Size | Depends on |
 |------|------|------|------------|
@@ -9,7 +9,7 @@
 | 6 | The border in the client | done | — |
 | 7 | The rules of Twenty-one | done | — |
 | 8 | Twenty-one on the server: messages, engine, bot, games without a rating | done | 7 |
-| 9 | Twenty-one in the client | M | 6, 8 |
+| 9 | Twenty-one in the client: the choice in the lobby, the table, rules and texts | done, except the name of the site | 6, 8 |
 | 10 | A rating for each kind, after the game has been released | M | 9 |
 
 Durak works as before after every step. Steps 7–9 are separate commits, but go to `master` in one pull request: a merge deploys the game, and a server that knows Twenty-one without a client that shows it would let an invite lead to an empty table.
@@ -48,6 +48,7 @@ Durak works as before after every step. Steps 7–9 are separate commits, but go
 - **Messages.** `game_state` and `watch_state` belong to Durak. The fields that every game has are in the type `TableState`, which a message takes with `"includes"`; the server fills them with `games.Table.State`. A move of another game gets `wrong_game`.
 - **Twenty-one on the server.** The kind is `twenty_one`: `internal/games/twentyone.go` has the engine and the bot, and [websocket_messages.md](websocket_messages.md#twenty_one_state) describes the messages. The end of a deal and the next one come in one message, with the open hands in `last_deal`; then the bot waits longer (`Position.HasNews`).
 - **No rating.** `games.Rated` tells which kinds have one. A game of Twenty-one is stored with `rated = false`, also when the lobby has found the opponent. So it changes no ratings, wins and losses, is in the history, **cannot be watched**, and the players are paired by the time they have waited.
+- **Twenty-one in the client.** `web/src/js/games/twentyone` has the table, the moves and the texts. The choice of game (`gameChoice.ts`) is remembered in the browser and sent with a search and an invite. A finished deal stays over the table for 4.5 seconds, although the next one has begun; a tap or a move takes it away. After the last deal the result waits 3.5 seconds.
 - **Guard.** `TestMessagesOfAGame` compares all the messages of a recorded game of Durak with a saved copy.
 
 ## What is still tied to Durak
@@ -57,16 +58,11 @@ Durak works as before after every step. Steps 7–9 are separate commits, but go
 | `users.rating`, `wins`, `losses` | One rating for everything | 10 |
 | `internal/db/watch.go` | Reads the size of the deck from `position->'deck'`. It means little in Twenty-one: the list needs something else, for example the score | 10 |
 
-## 9. Client
+## 9. Before the release
 
-- **The module**: `web/src/js/games/twentyone` in the list of `games/index.ts`, its part of the state in `state.ts`, and `twenty_one_state` in `messages.ts`, which goes to `updateGameState`.
-- **The lobby**: a choice of game that sets `chosenKind`, remembered in the browser and sent as `kind` in `set_ready` and `create_invite`. The number of searching players is that of the chosen game. The page of the guest says which game the invite is for.
-- **The table**: both hands, the points of one's own, the score of the game, who deals. Two buttons, "Take" and "Stop", also from the keyboard. No dragging, trump or cards on the table.
-- **The end of a deal**: both hands with their points and the winner stay in sight for a few seconds, although the next deal has begun. The time of the turn is running, so a tap skips it.
-- **New values**: the finish reason `deals` in the result and in the history, `stand` after a missed turn.
-- **The rest**: the rules in both languages, the texts of the news for screen readers, the name of the game in the history. The lobby says that the game has no rating.
 - **The name of the site**: "Durak online" is in `index.html`, `offline.html`, `manifest.json` and both languages.
-- **Checks**: both themes, phones, a game of two browsers and one with the bot, a page opened before the update, `make screenshots`. The label `minor` on the pull request.
+- **Pictures**: `web/scripts/screenshots.mjs` plays only Durak. It needs the screens of Twenty-one, and the README new pictures of the lobby.
+- **The pull request**: the label `minor`.
 
 ## 10. Ratings
 

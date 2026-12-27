@@ -1,0 +1,29 @@
+import type { CardCode } from "../../../gameTypes";
+import { setText } from "../../dom";
+import { focusHand } from "../../gameUi/cardKeyboard";
+import { isComplete, pointsText } from "./points";
+
+export interface TwentyOneHudSlice {
+  hand: CardCode[];
+  points: number;
+  myTurn: boolean;
+  deal: number;
+  dealer: string;
+}
+
+function showButton(id: string, visible: boolean): void {
+  const button = document.getElementById(id);
+  if (!button) return;
+  const focused = !visible && button === document.activeElement;
+  button.classList.toggle("hidden", !visible);
+  if (focused) focusHand();
+}
+
+/** The points of the hand, the information about the deal, and the buttons of the moves. */
+export function patchTwentyOneHud({ hand, points, myTurn, deal, dealer }: TwentyOneHudSlice): void {
+  setText("turnHint", hand.length > 0 ? pointsText(hand, points) : "");
+  setText("dealNumber", String(deal));
+  setText("dealerName", dealer);
+  showButton("standBtn", myTurn);
+  showButton("takeCardBtn", myTurn && !isComplete(hand, points));
+}

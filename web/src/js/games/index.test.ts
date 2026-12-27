@@ -3,8 +3,9 @@ import en from "../../locales/en.json";
 import ru from "../../locales/ru.json";
 import { applyGameState } from "../gameMessage";
 import { emptyGameState, resetState, setGame, setState } from "../state";
-import { chosenModule, currentModule, moduleOfMessage } from ".";
+import { chosenModule, currentModule, moduleOfMessage, modules } from ".";
 import { durak } from "./durak";
+import { twentyOne } from "./twentyone";
 
 vi.mock("../accessibility", () => ({ announce: vi.fn(), speak: vi.fn() }));
 
@@ -14,6 +15,7 @@ describe("games", () => {
   it("finds the game by its messages", () => {
     expect(moduleOfMessage("game_state")).toBe(durak);
     expect(moduleOfMessage("watch_state")).toBe(durak);
+    expect(moduleOfMessage("twenty_one_state")).toBe(twentyOne);
     expect(moduleOfMessage("lobby_update")).toBeUndefined();
     const other = { ...emptyGameState(), kind: "other" };
     expect(applyGameState(other, { type: "game_state", game_id: "g1" }, 0).kind).toBe("durak");
@@ -25,8 +27,10 @@ describe("games", () => {
     expect([currentModule(), chosenModule()]).toEqual([durak, durak]);
   });
 
-  it.each([durak])("has the texts of $kind in both languages", ({ buttons, info, rules, finishReasons }) => {
+  it.each(modules)("has the texts of $kind in both languages", ({ name, shareText, buttons, info, rules, finishReasons }) => {
     const keys = [
+      name,
+      shareText,
       ...buttons.map((b) => b.label),
       ...info.map((row) => row.label),
       ...rules.flatMap((name) => [`${name}.title`, `${name}.text`]),

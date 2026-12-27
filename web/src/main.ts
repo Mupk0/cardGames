@@ -24,6 +24,7 @@ import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { acceptBot, declineBot } from "./js/bot";
 import { giveUp } from "./js/game";
+import { initGameChoice } from "./js/gameChoice";
 import { currentModule } from "./js/games";
 import { endCardMotion } from "./js/gameUi/cardMotion";
 import { openRules } from "./js/gameUi/gameParts";
@@ -221,6 +222,7 @@ window.addEventListener("load", () => {
   initAccessibility();
   initMenus();
   initGameInfo();
+  initGameChoice();
   renderLobbyCards();
   dealAuthFan();
   bindDialog("historySection", closeHistory);

@@ -3,6 +3,7 @@
 import type { CardCode, GamePlayer } from "../gameTypes";
 import type { RematchStatus } from "../wsproto/messages.gen";
 import { type DurakState, emptyDurakState } from "./games/durak/state";
+import { emptyTwentyOneState, type TwentyOneState } from "./games/twentyone/state";
 
 /** What all games have, and the part of each kind of game. */
 export interface GameStateShape {
@@ -29,6 +30,7 @@ export interface GameStateShape {
   lastTurnElapsedTime: number;
   lastTurnElapsedTimeUpdate: number | null;
   durak: DurakState;
+  twentyOne: TwentyOneState;
 }
 
 export interface AppStateShape {
@@ -48,15 +50,15 @@ export interface AppStateShape {
   chosenKind: string;
   isSearchingForGame: boolean;
   /** The player waits for a friend: as the host, who sends the link, or as the one who has opened it */
-  invite: { code: string; host: boolean } | null;
+  invite: { code: string; host: boolean; kind: string } | null;
   /** The code of a link that the server has not been asked about or has not answered yet */
   openedInvite: string;
   /** Another game with the last opponent: offered by the player or by the opponent, impossible, or not accepted in time */
   rematch: RematchStatus | null;
   /** A game with the bot: offered in this search, or refused until the next one */
   botOffer: "offered" | "declined" | null;
-  /** Players in the lobby, as the server last reported; null if it has not yet */
-  lobby: { online: number; searching: number } | null;
+  /** Players in the lobby, and how many of them look for each kind of game, as the server last reported; null if it has not yet */
+  lobby: { online: number; searching: Record<string, number> } | null;
 }
 
 export function emptyGameState(): GameStateShape {
@@ -79,6 +81,7 @@ export function emptyGameState(): GameStateShape {
     lastTurnElapsedTime: 0,
     lastTurnElapsedTimeUpdate: null,
     durak: emptyDurakState(),
+    twentyOne: emptyTwentyOneState(),
   };
 }
 

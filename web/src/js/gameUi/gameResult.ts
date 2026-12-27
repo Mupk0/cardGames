@@ -98,7 +98,9 @@ export function showGameResult(data: ServerTableState): void {
   log(t("journal.gameFinished", { result: title(shown), reason: resultReason(shown) }));
   renderGameResult();
   clearTimeout(timer);
-  const delay = lastMoveMs(Object.hasOwn(currentModule().finishReasons, shown.reason));
+  const { finishReasons, lastLookMs = 0 } = currentModule();
+  const byRules = Object.hasOwn(finishReasons, shown.reason);
+  const delay = Math.max(lastMoveMs(byRules), byRules ? lastLookMs : 0);
   if (delay === 0) return openResult();
   document.getElementById("gameSection")?.classList.add("game-ending");
   timer = setTimeout(openResult, delay);
@@ -121,7 +123,7 @@ function openResult(): void {
 /** Once both the window is open and the new rating is known. */
 function countRating(): void {
   const result = shown;
-  if (!result || result.ratingBefore === null || result.ratingAfter === null) return;
+  if (!currentModule().rated || !result || result.ratingBefore === null || result.ratingAfter === null) return;
   countUp("resultRating", result.ratingBefore, result.ratingAfter, () => shown === result);
 }
 

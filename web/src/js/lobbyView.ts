@@ -2,6 +2,7 @@
 
 import { createCardElement, createFaceDownCardElement } from "./cards";
 import { t } from "../i18n/i18n";
+import { gameNameKey } from "./games";
 import { setText, setVisible } from "./dom";
 import { canShare, inviteLink } from "./invite";
 
@@ -31,12 +32,14 @@ export function dealAuthFan(): void {
 }
 
 /** What the host or the guest sees while they wait for each other. */
-export function showInvite(invite: { code: string; host: boolean } | null): void {
+export function showInvite(invite: { code: string; host: boolean; kind: string } | null): void {
   document.getElementById("lobbySection")?.classList.toggle("lobby--inviting", !!invite);
   setVisible("invitePanel", !!invite);
   if (!invite) return;
   setText("inviteTitle", t(invite.host ? "invite.hostTitle" : "invite.guestTitle"));
   setText("inviteText", t(invite.host ? "invite.hostText" : "invite.guestText"));
+  const name = gameNameKey(invite.kind);
+  setText("inviteGame", name ? t(name) : "");
   setVisible("inviteLinkRow", invite.host);
   setVisible("shareInviteBtn", canShare());
   const field = document.getElementById("inviteLink") as HTMLInputElement | null;

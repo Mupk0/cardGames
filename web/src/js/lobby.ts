@@ -4,7 +4,8 @@
 import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import type { ActiveGameMessage, UserInfoMessage } from "../wsproto/messages.gen";
-import { currentModule, gameChanged } from "./games";
+import { chooseGame } from "./gameChoice";
+import { chosenModule, currentModule, gameChanged } from "./games";
 import { expectDeal } from "./gameUi/cardMotion";
 import { dismissGameResult, noteRating } from "./gameUi/gameResult";
 import { continueInvite, endInvite } from "./invite";
@@ -148,14 +149,16 @@ function doStartSearch() {
     // An offer ends with its connection, but a refusal is for the whole search
     const botOffer = state.botOffer === "declined" ? "declined" : null;
     setState({ isSearchingForGame: true, rematch: null, botOffer });
-    if (sendMessage({ type: "set_ready", ready: true })) {
+    if (sendMessage({ type: "set_ready", ready: true, kind: chosenModule().kind })) {
         searchSocket = state.socket;
         log(t("journal.searchStarted"));
     }
 }
 
-/** Closes the result of the last game and looks for the next opponent. */
+/** Closes the result of the last game and looks for the next opponent in the same kind of game. */
 export function playAgain(): void {
+    const { finished, watching } = state.gameState;
+    if (finished && !watching) chooseGame(currentModule().kind); // it may have begun by the link of a friend
     if (!state.isSearchingForGame) {
         toggleSearch();
     }

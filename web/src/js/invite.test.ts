@@ -7,7 +7,7 @@ import { currentScreen, resetState, setState, state } from "./state";
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() }));
 vi.mock("./websocket", () => ({ connectWebSocket: vi.fn() }));
 
-const CREATE = ['{"type":"create_invite"}'];
+const CREATE = ['{"type":"create_invite","kind":"durak"}'];
 const JOIN = ['{"type":"accept_invite","code":"ABC"}'];
 
 class FakeWebSocket {

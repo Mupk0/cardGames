@@ -27,8 +27,8 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - Every saved action adds a row to `game_events`, in the same transaction. It has the hands of both players: never send it to clients.
 - `games.winner` holds the id of the **loser**.
 - Only one server instance is supported.
-- In the client, what only Durak has is in `web/src/js/games/durak`; the rest uses it through `GameModule` (`games/module.ts`).
-- In the client, change the state only with `setState`, `setGame` and, for the part of Durak, `setDurak`; the screen follows from it in `web/src/js/view.ts`. Never put data from the server into `innerHTML`.
+- In the client, what only one game has is in its directory, `web/src/js/games/durak` or `twentyone`; the rest uses it through `GameModule` (`games/module.ts`).
+- In the client, change the state only with `setState`, `setGame` and, for the parts of the games, `setDurak` and `setTwentyOne`; the screen follows from it in `web/src/js/view.ts`. Never put data from the server into `innerHTML`.
 - In the client, take colours from the variables at the top of `web/src/styles.css`, which have values for both themes; the felt and everything on it stay dark in both.
 
 ## Branches

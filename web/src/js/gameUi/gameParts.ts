@@ -30,26 +30,31 @@ function infoItem({ id, label, mono }: GameModule["info"][number]): HTMLElement 
   return item;
 }
 
-function moveButton({ id, label, move }: GameModule["buttons"][number]): HTMLElement {
+function moveButton({ id, label, move, stays }: GameModule["buttons"][number]): HTMLElement {
   const button = translated("button", label, "hidden btn btn--action") as HTMLButtonElement;
   button.type = "button";
   button.id = id;
   button.dataset.move = "";
   button.addEventListener("click", () => {
     move();
-    focusHand(); // the button is about to disappear
+    if (!stays) focusHand(); // the button is about to disappear
   });
   return button;
 }
 
 /** Puts the buttons and the information of the game on the page. Call before anything is shown in them. */
 export function showGameParts(): void {
-  const { kind, info, buttons } = currentModule();
+  const { kind, info, buttons, rated } = currentModule();
   if (kind === shownKind) return;
   shownKind = kind;
   document.getElementById("gameInfoContainer")?.replaceChildren(...info.map(infoItem));
   document.querySelectorAll("[data-move]").forEach((button) => button.remove());
   document.getElementById("moveButtons")?.prepend(...buttons.map(moveButton));
+  const warning = document.getElementById("giveUpDialogText");
+  if (warning) {
+    warning.dataset.i18n = rated ? "game.giveUpConfirm.text" : "game.giveUpHint";
+    warning.textContent = t(warning.dataset.i18n);
+  }
   resetSliceCache(); // the new elements are empty, and the table is that of another game
 }
 

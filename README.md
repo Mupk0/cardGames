@@ -1,6 +1,6 @@
 # Durak online
 
-Real-time one-on-one games of [durak](https://en.wikipedia.org/wiki/Durak), the classic card game: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
+Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak) and twenty-one: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
 
 ![A game in a desktop browser: two cards to beat, with the playable ones raised in the hand](docs/images/game-desktop.webp)
 
@@ -118,6 +118,8 @@ deploy            nginx, updates, backups and monitoring for a server
 
 ## Rules
 
+### Durak
+
 The goal is to get rid of your cards: the player left with cards is the *durak*, the fool. If both run out at once, it is a draw. A card is beaten by a higher one of the same suit or by a trump.
 
 - There are 36 cards, from sixes to aces. Hands are refilled to 6 after every round, the attacker first.
@@ -125,6 +127,15 @@ The goal is to get rid of your cards: the player left with cards is the *durak*,
 - An attack starts with one or more cards of the same rank. During and after the defence the attacker may throw in cards of the ranks already on the table.
 - A round has at most 6 attacking cards, and no more unbeaten ones than the defender has cards.
 - When everything is beaten, the attacker says "Done" and the defender attacks next. A defender who picks up the cards is attacked again.
+
+### Twenty-one
+
+The goal is to have more points than the opponent, but not more than 21. Whoever is the first to win 5 deals wins the game. These games have no bets and do not change the rating.
+
+- There are 36 cards. A jack is 2 points, a queen 3, a king 4, an ace 11, the others are worth their number.
+- Both players get two cards. The one who does not deal takes cards or stops first, then the dealer does the same.
+- More than 21 points lose the deal at once. With equal points the dealer wins. Two aces beat everything.
+- The players deal in turn, each time from a full deck.
 
 ## Documentation
 

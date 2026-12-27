@@ -24,6 +24,11 @@ export const GAME_ID: InfoRow = { id: "gameId", label: "game.labelGameId", mono:
 export interface GameModule {
   /** The name of the game in the messages. */
   kind: string;
+  /** The keys of its name and of the text that goes with a link for a friend. */
+  name: string;
+  shareText: string;
+  /** Its games with opponents from the lobby change the rating. */
+  rated: boolean;
   /** The types of the messages with its state. */
   messages: readonly string[];
   /** The part of the state that belongs to this game, and the hand, after a message. `before` must not be changed. */
@@ -41,11 +46,19 @@ export interface GameModule {
   /** Where cards can be dragged; without it they cannot be. */
   dropRules?: DropRules;
   /** The buttons of the moves. They are hidden until the module shows them. */
-  buttons: readonly { id: string; label: string; move: () => void }[];
+  buttons: readonly {
+    id: string;
+    label: string;
+    move: () => void;
+    /** The button usually stays after the move, and so does the focus. */
+    stays?: boolean;
+  }[];
   info: readonly InfoRow[];
   /** The sections of the rules: the texts are `<section>.title` and `<section>.text`. */
   rules: readonly string[];
   /** How a game can end by its rules: the texts of the result by `finish_reason`. The others are common to all games. */
   finishReasons: Readonly<Record<string, { won: string; lost: string; draw?: string }>>;
+  /** How long the end by the rules can be looked at before the result covers it, if longer than usual. */
+  lastLookMs?: number;
 }
 

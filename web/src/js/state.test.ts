@@ -51,7 +51,7 @@ describe("currentScreen", () => {
     expect(currentScreen(state)).toBe("lobby");
     setState({ isSearchingForGame: true });
     expect(currentScreen(state)).toBe("searching");
-    setState({ isSearchingForGame: false, invite: { code: "ABC", host: true } });
+    setState({ isSearchingForGame: false, invite: { code: "ABC", host: true, kind: "durak" } });
     expect(currentScreen(state)).toBe("inviting");
     setGame({ gameId: "g1" });
     expect(currentScreen(state)).toBe("rejoin");

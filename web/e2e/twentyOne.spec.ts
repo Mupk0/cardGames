@@ -1,0 +1,154 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { choose, giveUp, openClient, register } from "./players";
+
+const game = (page: Page, name: string) => page.locator("#gameChoiceButtons").getByRole("button", { name });
+
+/** Registers two players and waits until they are in the same game of Twenty-one. */
+async function startGame(browser: Browser): Promise<[Page, Page]> {
+  const pages: [Page, Page] = [await openClient(browser), await openClient(browser)];
+  for (const page of pages) {
+    await register(page);
+    await game(page, "Twenty-one").click();
+    await expect(page.locator("#gameChoiceNote")).toContainText("does not change the rating");
+    await page.locator("#searchBtn").click();
+  }
+  for (const page of pages) await expect(page.locator("#hand .card")).toHaveCount(2, { timeout: 20_000 });
+  return pages;
+}
+
+/** The player whose turn it is and the other one, or null if the game is over. */
+async function byTurn(pages: [Page, Page]): Promise<[Page, Page] | null> {
+  let turn: [Page, Page] | null = null;
+  await expect(async () => {
+    if (await pages[0].locator("#gameResult").isVisible()) return;
+    const mine = await Promise.all(pages.map((page) => page.locator("#gameSection.my-turn").count()));
+    expect(mine[0] + mine[1]).toBe(1);
+    turn = mine[0] ? pages : [pages[1], pages[0]];
+  }).toPass({ timeout: 15_000 });
+  return turn;
+}
+
+const points = async (page: Page) => parseInt((await page.locator("#turnHint").textContent()) ?? "", 10);
+
+test("a whole game of Twenty-one", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const pages = await startGame(browser);
+  let ends = 0;
+  for (let move = 0; move < 120; move++) {
+    const turn = await byTurn(pages);
+    if (!turn) break;
+    const [me, other] = turn;
+    const [take, stand] = [me.locator("#takeCardBtn"), me.locator("#standBtn")];
+    await expect(other.locator("#moveButtons button:visible")).toHaveCount(0);
+    // Nobody sees the cards of the opponent during a deal
+    await expect(me.locator(".opponent-hand [data-card]")).toHaveCount(0);
+    const deal = await me.locator(".deal-score__note").first().textContent();
+    const cards = await me.locator("#hand .card").count();
+    const more = (await take.isVisible()) && (await points(me)) < 16;
+    if (more && move === 0) {
+      await take.focus();
+      await me.keyboard.press("Enter");
+    } else {
+      await (more ? take : stand).click();
+    }
+    // The answer: another card, the turn of the other player, the next deal or the end
+    await expect(async () => {
+      if (await me.locator("#gameResult").isVisible()) return;
+      const changed =
+        (await me.locator("#hand .card").count()) !== cards ||
+        (await me.locator(".deal-score__note").first().textContent()) !== deal ||
+        (await me.locator("#gameSection.my-turn").count()) === 0;
+      expect(changed).toBe(true);
+    }).toPass({ timeout: 10_000 });
+    if (await me.locator("#gameResult").isVisible()) break;
+    if ((await me.locator(".deal-score__note").first().textContent()) !== deal && ends++ === 0) {
+      for (const page of pages) {
+        const end = page.locator(".deal-end");
+        await expect(end.locator(".deal-end__hand")).toHaveCount(2);
+        await expect(end).toContainText("points");
+        await expect(end).toContainText("You: ");
+      }
+      await pages[0].locator(".deal-end").click();
+      await expect(pages[0].locator(".deal-end")).toBeHidden();
+    }
+  }
+  expect(ends).toBeGreaterThan(3);
+  for (const page of pages) await expect(page.locator("#gameResultReason")).toContainText("won 5 deals");
+  const outcomes = await Promise.all(pages.map((page) => page.locator("#gameResult").getAttribute("data-outcome")));
+  expect(outcomes.sort()).toEqual(["lost", "won"]);
+
+  // The rating is that of Durak
+  await pages[0].waitForTimeout(1000); // the server has told it by now
+  await expect(pages[0].locator("#gameResultRating")).toBeHidden();
+  for (const id of ["#userWins", "#userLosses"]) await expect(pages[0].locator(id)).toHaveText("0");
+  await pages[0].locator("#closeResultBtn").click();
+  await expect(game(pages[0], "Twenty-one")).toHaveAttribute("aria-pressed", "true");
+  await choose(pages[0], "history");
+  await expect(pages[0].locator("#historyList li")).toContainText("Twenty-one");
+});
+
+test("players of different games do not meet, and the bot plays the chosen one", async ({ browser }) => {
+  const [durak, page] = [await openClient(browser), await openClient(browser, { viewport: { width: 375, height: 667 } })];
+  await register(durak);
+  await durak.locator("#searchBtn").click();
+  await register(page);
+  await game(page, "Twenty-one").click();
+  await page.reload(); // the choice is remembered
+  await expect(game(page, "Twenty-one")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#searchBtn").click();
+  await expect(page.locator("#searchGame")).toHaveText("Twenty-one");
+  await expect(page.locator("#gameChoice")).toBeHidden();
+  await page.locator("#acceptBotBtn").click({ timeout: 15_000 });
+  await expect(page.locator("#hand .card")).toHaveCount(2);
+  await expect(durak.locator("#searchBtn")).toHaveClass(/search-btn--cancel/);
+
+  // The bot moves by itself, and the whole game fits on a phone
+  await expect(page.locator("#standBtn")).toBeVisible({ timeout: 15_000 });
+  const size = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
+  expect(size[0]).toBeLessThanOrEqual(375);
+  expect(size[1]).toBeLessThanOrEqual(667);
+  await page.locator("#standBtn").click();
+  await expect(page.locator(".deal-end")).toBeVisible({ timeout: 20_000 });
+
+  // On the phone, on a smaller one and on its side both hands are inside the panel
+  for (const [width, height] of [[375, 667], [320, 568], [667, 375]]) {
+    await page.setViewportSize({ width, height });
+    const outside = await page.evaluate(() => {
+      const panel = document.querySelector(".deal-end")!.getBoundingClientRect();
+      const parts = [...document.querySelectorAll(".deal-end__cards .card, .deal-end__points")].map((el) => el.getBoundingClientRect());
+      return parts.filter((p) => p.left < panel.left || p.right > panel.right || p.bottom > panel.bottom).length;
+    });
+    expect(outside).toBe(0);
+  }
+
+  await page.reload();
+  await expect(page.locator("#hand .card").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".deal-end")).toHaveCount(0);
+
+  await page.locator("#gameMenu summary").click();
+  await page.locator("#gameRulesBtn").click();
+  await expect(page.locator("#rulesText")).toContainText("Two aces are the best hand");
+  await page.locator("#rulesDoneBtn").click();
+  await giveUp(page);
+  await expect(page.locator("#gameResult")).toBeVisible();
+});
+
+test("a friend is invited to Twenty-one", async ({ browser }) => {
+  const host = await openClient(browser);
+  await register(host);
+  await game(host, "Twenty-one").click();
+  await choose(host, "invite");
+  await expect(host.locator("#inviteGame")).toHaveText("Twenty-one");
+  const field = host.locator("#inviteLink");
+  await expect(field).toHaveValue(/\?invite=/);
+  const guest = await openClient(browser, {}, await field.inputValue());
+  await register(guest);
+  for (const page of [host, guest]) await expect(page.locator("#hand .card")).toHaveCount(2, { timeout: 15_000 });
+
+  // On its side the phone has less place for the two buttons
+  const [me] = (await byTurn([host, guest]))!;
+  await me.setViewportSize({ width: 667, height: 375 });
+  for (const button of ["#takeCardBtn", "#standBtn", "#gameMenu"]) {
+    if (await me.locator(button).isVisible()) await expect(me.locator(button)).toBeInViewport({ ratio: 1 });
+  }
+});

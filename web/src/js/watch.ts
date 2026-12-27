@@ -5,7 +5,7 @@ import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type GamesMessage, type ListedGame } from "../wsproto/messages.gen";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { applyGameState } from "./gameMessage";
-import { gameChanged } from "./games";
+import { currentModule, gameChanged } from "./games";
 import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
 import { reportNews } from "./gameUi/moveNews";
 import { showWarning } from "./notifications";
@@ -137,5 +137,5 @@ export function renderWatchControls(): void {
   const { watching, finished } = state.gameState;
   setVisible("stopWatchBtn", watching && !finished);
   setVisible("giveUpBtn", !watching);
-  setVisible("gameResultRating", !watching);
+  setVisible("gameResultRating", !watching && currentModule().rated);
 }

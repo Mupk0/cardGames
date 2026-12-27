@@ -4,6 +4,8 @@
 import { t } from "../i18n/i18n";
 import { renderBotOffer } from "./bot";
 import { setDialogOpen, setText, setVisible } from "./dom";
+import { renderGameChoice } from "./gameChoice";
+import { chosenModule } from "./games";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
 import { showInvite, showSearching } from "./lobbyView";
@@ -53,15 +55,17 @@ function showScreen(): void {
   setVisible("inviteNotice", !!state.openedInvite);
   setText("searchBtn", t(searching ? "connection.cancelSearch" : "connection.searchGame"));
   showSearching(searching);
-  setText("searchStatus", lobbyText(state.lobby));
+  renderGameChoice(screen === "lobby");
+  setText("searchStatus", lobbyText(state.lobby, chosenModule().kind));
   const online = state.lobby?.online ?? 0; // not known during a game
   setVisible("onlineStat", online > 0);
   setText("onlineCount", String(online));
 }
 
-/** How many players look for an opponent. */
-export function lobbyText(lobby: { online: number; searching: number } | null): string {
-  return lobby && lobby.searching > 0 ? t("lobby.searching", { n: lobby.searching }) : "";
+/** How many players look for an opponent in this kind of game. */
+export function lobbyText(lobby: { searching: Record<string, number> } | null, kind: string): string {
+  const n = lobby?.searching[kind] ?? 0;
+  return n > 0 ? t("lobby.searching", { n }) : "";
 }
 
 /** A dialog must not outlive the game it is about, nor cover a new one: its time is running. */

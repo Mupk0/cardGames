@@ -1373,7 +1373,7 @@ button:disabled {
         animation: none;
     }
 }
-.auth-tabs {
+:is(.auth-tabs, .game-choice) {
     display: grid;
     grid-template-columns: 1fr 1fr;
     margin-bottom: var(--spacing-lg);
@@ -1381,14 +1381,14 @@ button:disabled {
     background: var(--felt-dark);
     border-radius: 10px;
 }
-.auth-tabs button {
+:is(.auth-tabs, .game-choice) button {
     margin: 0;
     padding: 8px 4px;
     color: var(--on-felt-muted);
     background: none;
     border-radius: 7px;
 }
-.auth-tabs button[aria-pressed="true"] {
+:is(.auth-tabs, .game-choice) button[aria-pressed="true"] {
     color: #3a2a05;
     background: var(--accent);
     font-weight: bold;
@@ -1526,6 +1526,21 @@ button:disabled {
 .lobby__title {
     font-size: var(--font-2xl);
     font-weight: bold;
+}
+.lobby__game {
+    margin-top: var(--spacing-xs);
+    color: var(--color-text-secondary);
+}
+.game-choice {
+    width: min(100%, 300px);
+    margin: 0 auto;
+}
+/* The place is kept, so that the button below does not move under the finger */
+.game-choice__note {
+    min-height: 1.4em;
+    margin: var(--spacing-sm) 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-sm);
 }
 .lobby__time {
     margin-top: var(--spacing-xs);
