@@ -191,6 +191,7 @@ jobs:
       - run: npm ci
         working-directory: web
       - run: shellcheck deploy/*.sh deploy/monitoring/*.sh deploy/vps/*.sh
+      - run: node --test deploy/next-version.test.mjs
       - run: make release
       - name: A clean machine with nginx and SSH
         run: |

@@ -73,6 +73,7 @@ build: web-build ## Build frontend and server binary
 	@go build -o server ./cmd/server
 	@echo "Build complete: ./server"
 
+# RELEASE_VERSION is set by deploy.yml; without it the release is named by its commit
 RELEASE_GO = CGO_ENABLED=0 GOOS=linux GOARCH=amd64
 
 release: web-build ## release.tar.gz for a server without Docker: Linux, amd64 (docs/DEPLOYMENT.md)
@@ -82,7 +83,7 @@ release: web-build ## release.tar.gz for a server without Docker: Linux, amd64 (
 		go install -trimpath -ldflags="-s -w" -tags postgres $(MIGRATE_PKG)
 	@find build/go/bin -type f -name migrate -exec mv {} build/release/ \;
 	@cp -R migrations build/release/ && cp -R web/dist build/release/web/
-	@git log -1 --format='%h %s' > build/release/VERSION
+	@git log -1 --format='$(if $(RELEASE_VERSION),$(RELEASE_VERSION) %h,%h %s)' > build/release/VERSION
 	@COPYFILE_DISABLE=1 tar -czf release.tar.gz -C build/release .
 	@rm -rf build
 	@echo "Release: release.tar.gz"
