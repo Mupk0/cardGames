@@ -1,13 +1,13 @@
 # Plan: a second game, Twenty-one
 
-**This is a plan.** The border between Durak and the rest is ready on the server and in the client, and the lobby knows which game a player wants. The second game, Twenty-one ("Очко"), is not in the code yet, and players have nothing to choose from.
+**This is a plan.** The border between Durak and the rest is ready on the server and in the client, and the lobby knows which game a player wants. The second game, Twenty-one ("Очко"), has only its rules in the code, and players have nothing to choose from.
 
 | Step | What | Size | Depends on |
 |------|------|------|------------|
 | 1–4 | Rules in packages, the position as JSON, the interface of engines, the kind of game in the lobby | done | — |
 | 5 | Messages of several games | done | — |
 | 6 | The border in the client | done, the rest is in step 9 | — |
-| 7 | The rules of Twenty-one | S | — |
+| 7 | The rules of Twenty-one | done | — |
 | 8 | Twenty-one on the server: messages, engine, bot, games without a rating | M | 7 |
 | 9 | Twenty-one in the client | L | 8 |
 | 10 | A rating for each kind, after the game has been released | M | 9 |
@@ -36,7 +36,7 @@ Durak works as before after every step. Steps 7–9 are separate commits, but go
 
 ## What is ready
 
-- **Rules.** `internal/game/cards` has the deck and the shuffle, `internal/game/durak` the rules. What a card is worth belongs to a game: in Twenty-one a jack is 2 points.
+- **Rules.** `internal/game/cards` has the deck and the shuffle, `internal/game/durak` and `internal/game/twentyone` the rules. What a card is worth belongs to a game: in Twenty-one a jack is 2 points.
 - **Storage.** `games.position` holds the whole position and `games.kind` the game, see [STATE_CONTRACT.md](STATE_CONTRACT.md). The log `game_events` also keeps whole positions, so a new game needs no changes there.
 - **Interface.** `internal/games` has `Engine` and `Position`. A new game is a new engine in `games.All`. `TestEveryEngine` then covers it, but it needs its own test that `View` hides the cards of others.
 - **Bot.** `Engine.BotMove` chooses a move from the same `View` that a player in its place gets. Every engine must have it.
@@ -64,22 +64,14 @@ Checked on paper for Twenty-one: `CurrentPlayer` stays the same after a card is 
 | `users.rating`, `wins`, `losses` | One rating for everything | 10 |
 | `internal/db/watch.go` | Reads the size of the deck from `position->'deck'`. It means little in Twenty-one: the list needs something else, for example the score | 10 |
 
-## 7. Rules
-
-A package `internal/game/twentyone`, without a database and messages, like `internal/game/durak`:
-
-- The state: players with their hands and won deals, the deck, the dealer, whether the player has stopped, the number of the deal, and the last finished deal with both hands. Its JSON names are a storage format.
-- Moves: take a card, stop. The end of a deal makes the next one in the same move.
-- On a timeout the player stops.
-- Tests: the points of all cards, two aces, equal hands, too many points for each side, the change of the dealer, the end of the game, a saved position.
-
 ## 8. Server
 
+- **Rules**: `twentyone.State` has the moves `Take` and `Stand`. The end of a deal makes the next one in the same move and leaves both hands in `LastDeal`. On a timeout the engine calls `Stand`.
 - **Kind**: `twenty_one` in `games.All`, so `TestEveryEngine` covers it. A check of a decoded position, like `checkDurak`.
 - **Commands**: `take_card` and `stand`, without fields, in the schema, `message.Validate` and the router.
 - **State**: `twenty_one_state` with `TableState`, and besides it the own `hand`, the `dealer_id`, the number of the deal, the won deals of both, and `last_deal`: both hands, their points and who has won it. An old page ignores the message.
 - **Never sent**: the cards and the points of the opponent during a deal, and the deck. Everybody may see the number of cards and that a player has stopped. A test for it is a must.
-- **New values**: `stand` in `MissedAction`, `deals` in `FinishReason`. New error codes for a move out of turn and for a card on top of 21, in both languages.
+- **New values**: `stand` in `MissedAction`, `deals` in `FinishReason`.
 - **Bot**: it takes a card while it has fewer than 16 points, as the dealer fewer than 17. In the simulation these limits were about the best, and they need nothing that the bot may not know. It moves card by card, with the usual pause. After a new deal the pause must be longer, so that the player sees how the last one ended.
 - **No rating**: a game of Twenty-one is created with `rated = false`, also when the lobby has found the opponent. This already means that ratings, wins and losses stay the same, and a rematch is like the last game. It also means that the game **cannot be watched** and is not in that list. It is in the history, without a rating.
 - **Pairs**: whoever waits longest plays first, whatever the ratings: the rating of Durak says nothing here.
