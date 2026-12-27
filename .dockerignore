@@ -1,0 +1,16 @@
+# Only what the Dockerfile needs. Secrets (.env) and local builds must not get into the image.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!swagger
+!web
+web/node_modules
+web/dist
+web/e2e
+web/scripts
+web/playwright-report
+web/test-results
+**/.env*
+**/.DS_Store

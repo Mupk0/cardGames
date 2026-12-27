@@ -1,0 +1,285 @@
+/**
+ * Vite entry: styles + DOM bindings (no global window handlers).
+ * Scope: Vite + TypeScript in `web/`; React not used (see plan).
+ */
+
+import "./styles.css";
+import "./game.css";
+
+import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
+import { CLIENT_MESSAGE_TYPES } from "./wsproto/messages.gen";
+import { initDragAndDrop } from "./js/dragDrop";
+import {
+  chooseAuthForm,
+  initFormValidation,
+  login,
+  register,
+  readResetLink,
+  requestPasswordReset,
+  resetPassword,
+  restoreSession,
+  signOut,
+} from "./js/auth";
+import { bindDialog, setDialogOpen } from "./js/dom";
+import { setupGlobalErrorHandlers } from "./js/errorHandler";
+import { acceptBot, declineBot } from "./js/bot";
+import { giveUp } from "./js/game";
+import { currentModule } from "./js/games";
+import { focusHand } from "./js/gameUi/cardKeyboard";
+import { endCardMotion } from "./js/gameUi/cardMotion";
+import { renderGameResult } from "./js/gameUi/gameResult";
+import { resetSliceCache } from "./js/gameUi/sliceCache";
+import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
+import { initInstall, install, registerServiceWorker } from "./js/install";
+import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
+import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
+import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
+import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
+import { closeMenu, initMenus } from "./js/menus";
+import { handleMessage } from "./js/messages";
+import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessibility";
+import { closeResult, offerRematch } from "./js/rematch";
+import { sendMessage } from "./js/socket";
+import { state, subscribe } from "./js/state";
+import { initTheme } from "./js/theme";
+import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
+import { initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
+import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
+import { renderView } from "./js/view";
+import { reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
+
+// The journal is for debugging: players see notifications instead. Without the panel log() does nothing.
+if (import.meta.env.PROD) document.getElementById("logSection")?.remove();
+
+initI18n();
+initTheme();
+initInstall();
+
+setLocaleChangeHandler(() => {
+  refreshGameInfoI18n();
+  renderLobbyCards();
+  renderHistory();
+  renderLeaderboard();
+  renderWatchList();
+  renderGameResult();
+  resetSliceCache(); // the state is the same, but the texts are not
+  renderView();
+});
+
+document.querySelectorAll<HTMLElement>("[data-locale]").forEach((button) => {
+  button.addEventListener("click", () => setLocale(button.dataset.locale as LocaleCode));
+});
+
+function bindClick(id: string, handler: () => void): void {
+  document.getElementById(id)?.addEventListener("click", () => {
+    handler();
+  });
+}
+
+bindClick("loginBtn", () => {
+  void login();
+});
+bindClick("openRegisterBtn", () => {
+  chooseAuthForm("register");
+});
+bindClick("registerBtn", () => {
+  void register();
+});
+bindClick("openLoginBtn", () => {
+  chooseAuthForm("login");
+});
+bindClick("openForgotBtn", () => {
+  chooseAuthForm("forgot");
+  document.getElementById("forgotEmail")?.focus();
+});
+bindClick("forgotBtn", () => {
+  void requestPasswordReset();
+});
+bindClick("resetBtn", () => {
+  void resetPassword();
+});
+bindClick("logoutBtn", () => {
+  closeMenu("userInfo");
+  signOut();
+});
+bindClick("historyBtn", () => {
+  closeMenu("userInfo");
+  toggleHistory();
+});
+bindClick("leaderboardBtn", () => {
+  closeMenu("userInfo");
+  toggleLeaderboard();
+});
+bindClick("speechBtn", toggleSpeech);
+bindClick("fourColorsBtn", toggleFourColors);
+bindClick("installBtn", () => {
+  closeMenu("userInfo");
+  install();
+});
+bindClick("historyCloseBtn", () => {
+  closeHistory();
+});
+bindClick("leaderboardCloseBtn", () => {
+  closeLeaderboard();
+});
+bindClick("leaderboardRetryBtn", () => {
+  refreshLeaderboard();
+});
+bindClick("historyMoreBtn", () => {
+  loadMoreHistory();
+});
+bindClick("rejoinGameBtn", () => {
+  void rejoinGame();
+});
+bindClick("searchBtn", () => {
+  void toggleSearch();
+});
+bindClick("acceptBotBtn", acceptBot);
+bindClick("declineBotBtn", declineBot);
+bindClick("rematchBtn", offerRematch);
+bindClick("acceptRematchBtn", offerRematch);
+bindClick("inviteBtn", () => {
+  closeMenu("userInfo");
+  createInvite();
+});
+bindClick("watchBtn", () => {
+  closeMenu("userInfo");
+  openWatchList();
+});
+bindClick("watchCloseBtn", closeWatchList);
+bindClick("watchRefreshBtn", refreshWatchList);
+bindClick("stopWatchBtn", stopWatching);
+bindClick("cancelInviteBtn", cancelInvite);
+bindClick("copyInviteBtn", () => {
+  void copyInvite();
+});
+bindClick("shareInviteBtn", () => {
+  void shareInvite();
+});
+bindClick("toggleGameInfoBtn", () => {
+  toggleGameInfo();
+  closeMenu("gameMenu");
+});
+for (const id of ["rulesBtn", "gameRulesBtn"]) {
+  bindClick(id, () => {
+    // First, so that the dialog returns the focus to the menu button
+    closeMenu(id === "rulesBtn" ? "userInfo" : "gameMenu");
+    setDialogOpen("rulesDialog", true);
+  });
+}
+for (const id of ["rulesCloseBtn", "rulesDoneBtn"]) {
+  bindClick(id, () => {
+    setDialogOpen("rulesDialog", false);
+  });
+}
+bindClick("reconnectBtn", () => {
+  reconnectNow();
+});
+bindClick("turnSoundBtn", () => {
+  toggleTurnSound();
+});
+bindClick("giveUpBtn", () => {
+  closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
+  setDialogOpen("giveUpDialog", true);
+});
+bindClick("giveUpCancelBtn", () => {
+  setDialogOpen("giveUpDialog", false);
+});
+bindClick("giveUpConfirmBtn", () => {
+  setDialogOpen("giveUpDialog", false);
+  void giveUp();
+});
+for (const [id, move] of Object.entries(currentModule().buttons)) {
+  bindClick(id, () => {
+    move();
+    focusHand(); // the button is about to disappear
+  });
+}
+bindClick("playAgainBtn", () => {
+  playAgain();
+});
+bindClick("closeResultBtn", () => {
+  closeResult();
+  document.getElementById("searchBtn")?.focus();
+});
+
+for (const [submit, ids] of [
+  [login, ["loginUsername", "loginPassword"]],
+  [register, ["regUsername", "regEmail", "regPassword"]],
+  [requestPasswordReset, ["forgotEmail"]],
+  [resetPassword, ["newPassword"]],
+] as const) {
+  for (const id of ids) {
+    document.getElementById(id)?.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") void submit();
+    });
+  }
+}
+document.querySelectorAll<HTMLElement>("[data-reveals]").forEach((button) => {
+  button.addEventListener("click", () => revealPassword(button, button.getAttribute("aria-pressed") !== "true"));
+});
+
+window.addEventListener("load", () => {
+  if (import.meta.env.PROD) registerServiceWorker();
+  setupGlobalErrorHandlers();
+  initTurnSignal();
+  initAccessibility();
+  initMenus();
+  initGameInfo();
+  renderLobbyCards();
+  dealAuthFan();
+  bindDialog("historySection", closeHistory);
+  bindDialog("leaderboardSection", closeLeaderboard);
+  bindDialog("watchDialog", closeWatchList);
+  bindDialog("rulesDialog", () => {});
+  setConnectionHandlers({
+    onMessage: handleMessage,
+    onReconnectFailed: () => {
+      if (state.isSearchingForGame) stopSearch();
+    },
+  });
+  subscribe(renderView);
+  renderView();
+  initFormValidation();
+  initDragAndDrop(currentModule);
+  readInviteLink();
+  if (readResetLink()) {
+    chooseAuthForm("reset"); // not the game of whoever is signed in here
+    return;
+  }
+  restoreSession();
+  if (state.openedInvite && !state.playerId) chooseAuthForm("register"); // most friends are new here
+});
+
+
+
+// A link from a letter put into the address of an open page does not load it again
+window.addEventListener("hashchange", () => {
+  if (readResetLink()) location.reload();
+});
+
+window.addEventListener("resize", endCardMotion);
+
+// Safari keeps the styles of the old size, e.g. after a phone is turned, because of the container with the cards
+window.addEventListener("resize", () => {
+  const board = document.querySelector<HTMLElement>(".board");
+  if (!board) return;
+  const focused = document.activeElement;
+  board.style.display = "none";
+  void board.offsetHeight;
+  board.style.display = "";
+  if (focused instanceof HTMLElement && board.contains(focused)) focused.focus({ preventScroll: true });
+});
+
+window.addEventListener("online", reconnectAfterOffline);
+
+// Phones close the connection of a page in the background
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (state.socket?.readyState === WebSocket.OPEN) {
+    const gameId = state.gameState.gameId;
+    if (gameId) sendMessage({ type: CLIENT_MESSAGE_TYPES.GET_GAME_STATE, game_id: gameId });
+  } else {
+    reconnectNow();
+  }
+});

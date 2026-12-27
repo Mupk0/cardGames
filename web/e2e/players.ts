@@ -1,0 +1,73 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { expect, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
+
+export const PASSWORD = "e2e-password-1";
+
+/** Opens the client as a new visitor with their own cookies, storage and IP address. */
+export async function openClient(browser: Browser, options: BrowserContextOptions = {}, path = "/"): Promise<Page> {
+  const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+  const context = await browser.newContext({
+    extraHTTPHeaders: { "X-Forwarded-For": ip },
+    // The table and the hand must be visible together here: a drag cannot start if the page has to scroll.
+    viewport: { width: 1280, height: 720 },
+    ...options,
+  });
+  const page = await context.newPage();
+  await page.goto(path);
+  return page;
+}
+
+export async function register(page: Page, prefix = "e2e_"): Promise<string> {
+  const username = prefix + randomUUID().replaceAll("-", "").slice(0, 12);
+  await page.locator("#openRegisterBtn").click();
+  await page.locator("#regUsername").fill(username);
+  await page.locator("#regEmail").fill(`${username}@example.com`);
+  await page.locator("#regPassword").fill(PASSWORD);
+  await page.locator("#registerBtn").click();
+  await expect(page.locator("#currentUsername")).toHaveText(username);
+  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  return username;
+}
+
+/** Cards dealt to each player: MinHandSize on the server. */
+export const HAND_SIZE = 6;
+
+/** Registers two players and waits until they are in the same game. */
+export async function startGame(browser: Browser): Promise<[Page, Page]> {
+  const pages: [Page, Page] = [await openClient(browser), await openClient(browser)];
+  for (const page of pages) {
+    await register(page);
+    await page.locator("#searchBtn").click();
+  }
+  for (const page of pages) {
+    await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE, { timeout: 20_000 });
+  }
+  const id = await pages[0].locator("#gameId").textContent();
+  await expect(pages[1].locator("#gameId")).toHaveText(id ?? "");
+  return pages;
+}
+
+/** Returns the pages as [attacker, defender]: only the attacker can choose any card. */
+export async function byRole(pages: [Page, Page]): Promise<[Page, Page]> {
+  const playable = (p: Page) => p.locator("#hand .draggable-card").count();
+  await expect.poll(async () => (await playable(pages[0])) + (await playable(pages[1]))).toBeGreaterThan(0);
+  return (await playable(pages[0])) > 0 ? pages : [pages[1], pages[0]];
+}
+
+/** Chooses an item of the player's menu. */
+export async function choose(page: Page, item: "history" | "invite" | "leaderboard" | "logout" | "rules" | "watch"): Promise<void> {
+  await page.locator("#userInfo summary").click();
+  await page.locator(`#${item}Btn`).click();
+}
+
+/** Chooses "Give up" in the menu of the game. */
+export async function askToGiveUp(page: Page): Promise<void> {
+  await page.locator("#gameMenu summary").click();
+  await page.locator("#giveUpBtn").click();
+}
+
+/** Gives up the current game and confirms it. */
+export async function giveUp(page: Page): Promise<void> {
+  await askToGiveUp(page);
+  await page.locator("#giveUpConfirmBtn").click();
+}

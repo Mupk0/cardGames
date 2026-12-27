@@ -1,0 +1,58 @@
+package play
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+)
+
+// expiredTable creates a game whose attacker has run out of time.
+func expiredTable(t *testing.T) *table {
+	t.Helper()
+	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
+	g := tb.load()
+	g.TurnStartTime = time.Now().UTC().Add(-2 * svc.turnTimeout)
+	saveGame(t, g)
+	return tb
+}
+
+func waitForNextTurn(t *testing.T, tb *table) {
+	t.Helper()
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if tb.load().CurrentPlayerID == tb.defender {
+			return
+		}
+	}
+	t.Error("the expired turn was not ended")
+}
+
+func TestOnlyExpiredGamesAreChecked(t *testing.T) {
+	expired, finished := expiredTable(t), expiredTable(t)
+	fresh := newTable(t, setup{attacker: []string{"6S"}, defender: []string{"7S"}})
+	svc.GiveUp(context.Background(), finished.attacker)
+
+	ids, err := repo.GetExpiredGames(context.Background(), time.Now().Add(-svc.turnTimeout))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(ids, expired.id) {
+		t.Error("the expired game was not found")
+	}
+	if slices.Contains(ids, finished.id) || slices.Contains(ids, fresh.id) {
+		t.Error("finished games and games with time left must not be checked")
+	}
+}
+
+func TestSlowGameDoesNotDelayOtherTimeouts(t *testing.T) {
+	slow, other := expiredTable(t), expiredTable(t)
+	release := blockSaves(t, slow.id)
+
+	waitDone(t, start(svc.checkAllGamesForTimeout), "the timeout check")
+	waitForNextTurn(t, other)
+	if slow.load().CurrentPlayerID != slow.attacker {
+		t.Error("the slow game was expected to be waiting")
+	}
+	release()
+	waitForNextTurn(t, slow)
+}

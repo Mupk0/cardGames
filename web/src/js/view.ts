@@ -1,0 +1,79 @@
+// Shows the state on the page. It is called after every change of the state, so nobody has to ask for it, and
+// every part may be repeated with the same state.
+
+import { t } from "../i18n/i18n";
+import { renderBotOffer } from "./bot";
+import { setDialogOpen, setText, setVisible } from "./dom";
+import { closeHistory } from "./history";
+import { closeLeaderboard } from "./leaderboard";
+import { showInvite, showSearching } from "./lobbyView";
+import { renderRematch } from "./rematch";
+import { renderGame } from "./render";
+import { currentScreen, state } from "./state";
+import { closeWatchList } from "./watch";
+import { updateTurnSignal } from "./turnSignal";
+import { showPlayer, syncConnectionBadge } from "./ui";
+
+let shownPlayerId: string | null = null;
+let shownGameId: string | null = null;
+
+export function renderView(): void {
+  if (state.playerId !== shownPlayerId) {
+    showPlayer(state.playerId, state.username, shownPlayerId !== null);
+    shownPlayerId = state.playerId;
+  }
+  showScreen();
+  syncConnectionBadge();
+  closeOutdatedDialogs();
+  if (state.gameState.open) renderGame(); // after the table has become visible, or its cards could not move
+  updateTurnSignal();
+}
+
+function showScreen(): void {
+  const screen = currentScreen(state);
+  const playing = screen === "game" || screen === "result";
+  setVisible("authSection", screen === "auth");
+  setVisible("lobbySection", screen !== "auth"); // during a game CSS hides it: it has nothing to offer
+  setVisible("gameSection", playing);
+  setVisible("activeGameNotice", screen === "rejoin");
+
+  const searching = state.isSearchingForGame;
+  const searchBtn = document.getElementById("searchBtn");
+  if (searchBtn) {
+    searchBtn.classList.toggle("search-btn--cancel", searching);
+    searchBtn.classList.toggle("search-btn--default", !searching);
+    searchBtn.classList.toggle("hidden", screen === "game" || screen === "rejoin" || screen === "inviting");
+  }
+  setVisible("inviteBtn", screen === "lobby" || screen === "result");
+  setVisible("watchBtn", screen === "lobby" || screen === "result");
+  showInvite(screen === "inviting" ? state.invite : null);
+  renderRematch(screen === "lobby" || screen === "searching");
+  renderBotOffer();
+  setVisible("inviteNotice", !!state.openedInvite);
+  setText("searchBtn", t(searching ? "connection.cancelSearch" : "connection.searchGame"));
+  showSearching(searching);
+  setText("searchStatus", lobbyText(state.lobby));
+  const online = state.lobby?.online ?? 0; // not known during a game
+  setVisible("onlineStat", online > 0);
+  setText("onlineCount", String(online));
+  if (state.gameState.gameId) setText("gameId", state.gameState.gameId);
+}
+
+/** How many players look for an opponent. */
+export function lobbyText(lobby: { online: number; searching: number } | null): string {
+  return lobby && lobby.searching > 0 ? t("lobby.searching", { n: lobby.searching }) : "";
+}
+
+/** A dialog must not outlive the game it is about, nor cover a new one: its time is running. */
+function closeOutdatedDialogs(): void {
+  const { gameId } = state.gameState;
+  if (gameId === shownGameId) return;
+  shownGameId = gameId;
+  setDialogOpen("giveUpDialog", false);
+  setDialogOpen("rulesDialog", false);
+  if (gameId) {
+    closeWatchList();
+    closeHistory();
+    closeLeaderboard();
+  }
+}

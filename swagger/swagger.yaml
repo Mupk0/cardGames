@@ -1,0 +1,650 @@
+basePath: /
+definitions:
+  github_com_Mupk0_cardsGo_internal_apperr.Response:
+    properties:
+      code:
+        example: password_too_short
+        type: string
+      message:
+        example: password must be at least 8 characters long
+        type: string
+      params:
+        type: object
+      status:
+        example: error
+        type: string
+    type: object
+  internal_auth.AuthSuccessData:
+    properties:
+      refresh_token:
+        type: string
+      test_environment:
+        description: Absent in production
+        type: boolean
+      token:
+        example: eyJhbGciOiJIUzI1NiIs...
+        type: string
+      user_id:
+        example: 550e8400-e29b-41d4-a716-446655440000
+        type: string
+      username:
+        example: player_one
+        type: string
+    type: object
+  internal_auth.AuthSuccessResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_auth.AuthSuccessData'
+      status:
+        example: ok
+        type: string
+    type: object
+  internal_auth.ForgotPasswordRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      locale:
+        example: en
+        type: string
+    type: object
+  internal_auth.JSONResponse:
+    properties:
+      data:
+        description: Response data payload
+      message:
+        description: Error or info message
+        type: string
+      status:
+        description: 'Response status: "ok" or "error"'
+        type: string
+    type: object
+  internal_auth.LoginRequest:
+    properties:
+      password:
+        example: secretpass
+        type: string
+      use_cookie:
+        type: boolean
+      username:
+        example: player_one
+        type: string
+    type: object
+  internal_auth.RefreshRequest:
+    properties:
+      refresh_token:
+        type: string
+      use_cookie:
+        type: boolean
+    type: object
+  internal_auth.RegisterRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      password:
+        example: secretpass
+        type: string
+      use_cookie:
+        type: boolean
+      username:
+        example: player_one
+        type: string
+    type: object
+  internal_auth.ResetPasswordData:
+    properties:
+      username:
+        example: player_one
+        type: string
+    type: object
+  internal_auth.ResetPasswordRequest:
+    properties:
+      password:
+        example: secretpass
+        type: string
+      token:
+        type: string
+    type: object
+  internal_auth.ResetPasswordResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_auth.ResetPasswordData'
+      status:
+        example: ok
+        type: string
+    type: object
+  internal_clienterrors.Report:
+    properties:
+      browser:
+        example: Firefox 140
+        type: string
+      category:
+        example: rendering
+        type: string
+      message:
+        example: Cannot read properties of undefined (reading 'length')
+        type: string
+      stack:
+        type: string
+    type: object
+  internal_history.Game:
+    properties:
+      finish_reason:
+        enum:
+        - cards
+        - give_up
+        - missed_turns
+        type: string
+      finished_at:
+        type: string
+      game_id:
+        type: string
+      opponent:
+        type: string
+      outcome:
+        enum:
+        - won
+        - lost
+        - draw
+        type: string
+      rating_after:
+        type: integer
+      rating_before:
+        type: integer
+    type: object
+  internal_history.Page:
+    properties:
+      games:
+        items:
+          $ref: '#/definitions/internal_history.Game'
+        type: array
+      has_more:
+        type: boolean
+    type: object
+  internal_history.Response:
+    properties:
+      data:
+        $ref: '#/definitions/internal_history.Page'
+      status:
+        example: ok
+        type: string
+    type: object
+  internal_leaderboard.Player:
+    properties:
+      losses:
+        type: integer
+      me:
+        description: the player who asks
+        type: boolean
+      place:
+        example: 1
+        type: integer
+      rating:
+        example: 1524
+        type: integer
+      username:
+        example: player_one
+        type: string
+      wins:
+        type: integer
+    type: object
+  internal_leaderboard.Response:
+    properties:
+      data:
+        $ref: '#/definitions/internal_leaderboard.Table'
+      status:
+        example: ok
+        type: string
+    type: object
+  internal_leaderboard.Table:
+    properties:
+      players:
+        items:
+          $ref: '#/definitions/internal_leaderboard.Player'
+        type: array
+    type: object
+host: localhost:8080
+info:
+  contact:
+    name: API Support
+  description: HTTP API for registration, login, and health. Gameplay is real-time
+    over WebSocket at /ws (JWT required).\n\n**WebSocket:** see `docs/websocket_messages.md`
+    in the repository for full client/server message formats and field rules.
+  license:
+    name: MIT
+  title: Card game API
+  version: "1.0"
+paths:
+  /api/client-errors:
+    post:
+      consumes:
+      - application/json
+      description: 'Writes an error of the web client to the server log, without the
+        IP address and the account. Disabled by CLIENT_ERROR_REPORTS=false. Rate limit:
+        10 requests/minute per IP.'
+      parameters:
+      - description: Error without personal data
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_clienterrors.Report'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Report a client error
+      tags:
+      - client
+  /api/forgot-password:
+    post:
+      consumes:
+      - application/json
+      description: 'Sends a letter with a link to the email of an account. The answer
+        is the same whether or not there is such an account. Rate limit: 5 requests/minute
+        per IP, shared with /api/reset-password.'
+      parameters:
+      - description: Email of the account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.JSONResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Ask for a link for a new password
+      tags:
+      - auth
+  /api/games:
+    get:
+      description: 'Returns 20 finished games of the player, the latest first. Requires
+        `Authorization: Bearer <access JWT>`. Rate limit: 60 requests/minute per IP.'
+      parameters:
+      - description: Bearer <access JWT>
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      - description: 'Return games that ended before this game: game_id of the last
+          one received'
+        in: query
+        name: before
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_history.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Finished games
+      tags:
+      - games
+  /api/leaderboard:
+    get:
+      description: 'Returns 20 players with the highest rating who have won or lost
+        at least one game. If the player who asks is ranked lower, their row is added
+        at the end. Requires `Authorization: Bearer <access JWT>`. Rate limit: 60
+        requests/minute per IP.'
+      parameters:
+      - description: Bearer <access JWT>
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_leaderboard.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Leaderboard
+      tags:
+      - games
+  /api/login:
+    post:
+      consumes:
+      - application/json
+      description: 'Authenticates with username/password and returns a JWT. Rate limit:
+        5 requests/minute per IP, and 10 in 15 minutes per username from addresses
+        where the account has not been used.'
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.AuthSuccessResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Login
+      tags:
+      - auth
+  /api/logout:
+    post:
+      consumes:
+      - application/json
+      description: 'Ends the session of the refresh token from the JSON body or the
+        cookie: its access tokens stop working too. Removes the cookie. Rate limit:
+        60 requests/minute per IP, shared with /api/refresh.'
+      parameters:
+      - description: Refresh token, if it is not in the cookie
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/internal_auth.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.JSONResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Log out
+      tags:
+      - auth
+  /api/refresh:
+    post:
+      consumes:
+      - application/json
+      description: 'Exchanges a refresh token for a new pair of tokens; the old refresh
+        token stops working. Rate limit: 60 requests/minute per IP.'
+      parameters:
+      - description: Refresh token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.AuthSuccessResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Refresh tokens
+      tags:
+      - auth
+  /api/register:
+    post:
+      consumes:
+      - application/json
+      description: 'Creates an account and returns a JWT. Rate limit: 5 requests/minute
+        per IP.'
+      parameters:
+      - description: Registration payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_auth.AuthSuccessResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Register a new user
+      tags:
+      - auth
+  /api/reset-password:
+    post:
+      consumes:
+      - application/json
+      description: 'Sets a new password with the token from the letter and ends the
+        session of the account. The token works once and for an hour. Rate limit:
+        5 requests/minute per IP, shared with /api/forgot-password.'
+      parameters:
+      - description: Token and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.ResetPasswordResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Set a new password
+      tags:
+      - auth
+  /api/ws-ticket:
+    post:
+      description: 'Returns a one-time ticket, valid for 30 seconds, for connecting
+        to /ws?ticket=... Requires `Authorization: Bearer <access JWT>`. Rate limit:
+        60 requests/minute per IP.'
+      parameters:
+      - description: Bearer <access JWT>
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: WebSocket ticket
+      tags:
+      - auth
+  /health:
+    get:
+      description: Returns 200 with body `ok` if the database is reachable; 503 otherwise.
+        `/health` is the older name.
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: ok
+          schema:
+            type: string
+        "503":
+          description: 'unhealthy: database connection failed'
+          schema:
+            type: string
+      summary: Readiness
+      tags:
+      - health
+  /live:
+    get:
+      description: Returns 200 with body `ok` while the server is running. Does not
+        check the database.
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: ok
+          schema:
+            type: string
+      summary: Liveness
+      tags:
+      - health
+  /ready:
+    get:
+      description: Returns 200 with body `ok` if the database is reachable; 503 otherwise.
+        `/health` is the older name.
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: ok
+          schema:
+            type: string
+        "503":
+          description: 'unhealthy: database connection failed'
+          schema:
+            type: string
+      summary: Readiness
+      tags:
+      - health
+schemes:
+- http
+- https
+swagger: "2.0"
+tags:
+- description: Liveness and database connectivity
+  name: health
+- description: Registration and login (JWT issuance)
+  name: auth

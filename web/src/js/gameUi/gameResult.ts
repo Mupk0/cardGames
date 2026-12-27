@@ -1,0 +1,166 @@
+// The result of a finished game: stays on the screen until the player closes it or searches again.
+
+import type { ServerGameStatePayload } from "../../gameTypes";
+import { t } from "../../i18n/i18n";
+import { setText } from "../dom";
+import { emptyGameState, setState, state } from "../state";
+import { initials } from "../timers";
+import { log } from "../utils";
+import { lastMoveMs } from "./cardMotion";
+import { countUp, endSalute, salute } from "./effects";
+import { gameResult } from "./patchHud";
+
+interface GameResult {
+  outcome: "draw" | "lost" | "won";
+  /** The server's `finish_reason`; empty if it is unknown. */
+  reason: string;
+  loserName: string;
+  opponentName: string;
+  ratingBefore: number | null;
+  ratingAfter: number | null;
+  /** For a game of others: the name of the winner, and nothing about the rating */
+  watchedWinner?: string;
+}
+
+const TITLES = { draw: "game.statusDraw", lost: "game.statusYouLost", won: "game.statusYouWon" } as const;
+
+const REASONS: Record<string, string> = {
+  "won.cards": "game.result.wonCards",
+  "won.give_up": "game.result.wonGiveUp",
+  "won.missed_turns": "game.result.wonMissedTurns",
+  "lost.cards": "game.result.lostCards",
+  "lost.give_up": "game.result.lostGiveUp",
+  "lost.missed_turns": "game.result.lostMissedTurns",
+  "draw.cards": "game.result.drawCards",
+  "draw.missed_turns": "game.result.drawMissedTurns",
+};
+
+/** Where the usual text says "your opponent" */
+const WATCHED_REASONS: Record<string, string> = {
+  "won.give_up": "watch.gaveUp",
+  "won.missed_turns": "watch.missedTurns",
+};
+
+let shown: GameResult | null = null;
+let lastRating: number | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Describes the end of a game. `winner` in the message is the loser, empty for a draw. */
+export function describeResult(
+  data: Pick<ServerGameStatePayload, "winner" | "players" | "finish_reason">,
+  playerId: string
+): Pick<GameResult, "outcome" | "reason" | "loserName" | "opponentName"> {
+  const loserId = data.winner || null;
+  const players = data.players ?? [];
+  return {
+    outcome: gameResult(loserId, playerId),
+    reason: data.finish_reason ?? "",
+    loserName: players.find((p) => p.id === loserId)?.username || t("unknownPlayer"),
+    opponentName: players.find((p) => p.id !== playerId)?.username || t("unknownPlayer"),
+  };
+}
+
+/** The same from the side of the winner, who is not the player. */
+export function describeWatched(data: Pick<ServerGameStatePayload, "winner" | "players" | "finish_reason">): GameResult {
+  const winner = data.players?.find((p) => p.id !== data.winner);
+  const result = describeResult(data, winner?.id ?? "");
+  return { ...result, ratingBefore: null, ratingAfter: null, watchedWinner: winner?.username || t("unknownPlayer") };
+}
+
+function title({ outcome, watchedWinner }: GameResult): string {
+  return watchedWinner !== undefined && outcome !== "draw" ? t("watch.won", { name: watchedWinner }) : t(TITLES[outcome]);
+}
+
+export function resultReason({ outcome, reason, loserName, watchedWinner }: Pick<GameResult, "outcome" | "reason" | "loserName" | "watchedWinner">): string {
+  const key = (watchedWinner !== undefined && WATCHED_REASONS[`${outcome}.${reason}`]) || REASONS[`${outcome}.${reason}`];
+  return key ? t(key, { name: loserName }) : "";
+}
+
+/** E.g. "Rating: 1524 (+24)"; empty until the new rating is known. */
+export function ratingText(before: number | null, after: number | null): string {
+  if (after === null) return "";
+  if (before === null) return t("game.result.rating", { rating: after });
+  return t("game.result.ratingChange", { rating: after, change: ratingChange(before, after) });
+}
+
+/** E.g. "+24" or "−24". */
+function ratingChange(before: number, after: number): string {
+  const diff = after - before;
+  return diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : t("game.result.ratingSame");
+}
+
+export function showGameResult(data: ServerGameStatePayload): void {
+  shown = state.gameState.watching
+    ? describeWatched(data)
+    : { ...describeResult(data, state.playerId), ratingBefore: lastRating, ratingAfter: null };
+  log(t("journal.gameFinished", { result: title(shown), reason: resultReason(shown) }));
+  renderGameResult();
+  clearTimeout(timer);
+  const delay = lastMoveMs(shown.reason === "cards");
+  if (delay === 0) return openResult();
+  document.getElementById("gameSection")?.classList.add("game-ending");
+  timer = setTimeout(openResult, delay);
+}
+
+function openResult(): void {
+  document.getElementById("gameResult")?.classList.remove("hidden");
+  const section = document.getElementById("gameSection");
+  section?.classList.remove("game-ending");
+  section?.classList.add("game-over");
+  if (shown?.outcome === "won" && shown.watchedWinner === undefined) {
+    salute();
+    countRating();
+  }
+  const title = document.getElementById("gameResultTitle");
+  title?.focus({ preventScroll: true }); // read out by screen readers; the next Tab goes to the buttons
+  title?.scrollIntoView({ block: "nearest" });
+}
+
+/** Once both the window is open and the new rating is known. */
+function countRating(): void {
+  const result = shown;
+  if (!result || result.ratingBefore === null || result.ratingAfter === null) return;
+  countUp("resultRating", result.ratingBefore, result.ratingAfter, () => shown === result);
+}
+
+/** Also called when the language changes. */
+export function renderGameResult(): void {
+  if (!shown) return;
+  setText("gameResultTitle", title(shown));
+  setText("gameResultReason", resultReason(shown));
+  setText("resultMe", initials(shown.watchedWinner ?? state.username ?? ""));
+  setText("resultOpponent", initials(shown.opponentName));
+  const { ratingBefore: before, ratingAfter: after } = shown;
+  setText("resultRating", after === null ? "" : String(after));
+  setText("resultChange", before === null || after === null ? "" : ratingChange(before, after));
+  const panel = document.getElementById("gameResult");
+  if (panel) panel.dataset.outcome = shown.outcome;
+}
+
+/** Remembers the player's rating, to show how the game has changed it. */
+export function noteRating(rating: number): void {
+  lastRating = rating;
+  if (shown && shown.watchedWinner === undefined) {
+    const isNew = shown.ratingAfter !== rating;
+    shown.ratingAfter = rating;
+    renderGameResult();
+    const isOpen = document.getElementById("gameSection")?.classList.contains("game-over");
+    if (isNew && isOpen && shown.outcome === "won") countRating();
+  }
+}
+
+/** Removes the result together with the finished game. Does nothing if no result is shown. */
+export function dismissGameResult(): void {
+  if (!shown) return;
+  shown = null;
+  clearTimeout(timer);
+  endSalute();
+  document.getElementById("gameResult")?.classList.add("hidden");
+  document.getElementById("gameSection")?.classList.remove("game-over", "game-ending");
+  setState({ gameState: emptyGameState() });
+}
+
+export function forgetPlayer(): void {
+  dismissGameResult();
+  lastRating = null;
+}

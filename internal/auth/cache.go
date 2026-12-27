@@ -1,0 +1,219 @@
+// Package auth provides caching for user lookups to reduce database queries.
+package auth
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+)
+
+// cachedUserEntry represents a cached user with expiration time.
+type cachedUserEntry struct {
+	user      *User
+	expiresAt time.Time
+}
+
+// cachedUserIDEntry represents a cached player ID to user ID mapping with expiration time.
+type cachedUserIDEntry struct {
+	userID    string
+	expiresAt time.Time
+}
+
+// cachedSessionEntry represents the current auth_session_id of a user with expiration time.
+type cachedSessionEntry struct {
+	sessionID int64
+	expiresAt time.Time
+}
+
+// userCache provides thread-safe caching for user lookups with TTL.
+type userCache struct {
+	mu             sync.RWMutex
+	usersByID      map[string]*cachedUserEntry
+	playerToUserID map[string]*cachedUserIDEntry
+	sessions       map[string]cachedSessionEntry
+	defaultTTL     time.Duration
+}
+
+// isExpired checks if a cache entry has expired.
+func isExpired(expiresAt time.Time) bool {
+	return time.Now().After(expiresAt)
+}
+
+func newUserCache(ttl time.Duration) *userCache {
+	return &userCache{
+		usersByID:      make(map[string]*cachedUserEntry),
+		playerToUserID: make(map[string]*cachedUserIDEntry),
+		sessions:       make(map[string]cachedSessionEntry),
+		defaultTTL:     ttl,
+	}
+}
+
+// getUserByIDFromCache retrieves a user from the cache by ID.
+// Returns the user and true if found and not expired, nil and false otherwise.
+func (c *userCache) getUserByIDFromCache(userID string) (*User, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	entry, exists := c.usersByID[userID]
+	if !exists || isExpired(entry.expiresAt) {
+		return nil, false
+	}
+
+	// Return a copy to avoid mutation
+	userCopy := *entry.user
+	return &userCopy, true
+}
+
+// setUserInCache stores a user in the cache by ID.
+func (c *userCache) setUserInCache(user *User) {
+	now := time.Now()
+	expiresAt := now.Add(c.defaultTTL)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	userCopy := *user // the caller keeps the original and may change it
+	entry := &cachedUserEntry{
+		user:      &userCopy,
+		expiresAt: expiresAt,
+	}
+	c.usersByID[user.ID] = entry
+}
+
+// GetUserByIDCached retrieves a user by ID from cache or database.
+// If the user is not in cache or expired, it queries the database and caches the result.
+func (a *Accounts) GetUserByIDCached(ctx context.Context, userID string) (*User, error) {
+	// Try cache first
+	if user, found := a.cache.getUserByIDFromCache(userID); found {
+		return user, nil
+	}
+
+	// Cache miss or expired - query database
+	user, err := a.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get user by ID cached (userID=%s): %w", userID, err)
+	}
+
+	// Cache the result
+	a.cache.setUserInCache(user)
+	return user, nil
+}
+
+// getUserIDFromPlayerIDCache retrieves a user ID from the cache by player ID.
+// Returns the user ID and true if found and not expired, empty string and false otherwise.
+func (c *userCache) getUserIDFromPlayerIDCache(playerID string) (string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	entry, exists := c.playerToUserID[playerID]
+	if !exists || isExpired(entry.expiresAt) {
+		return "", false
+	}
+
+	return entry.userID, true
+}
+
+// setPlayerToUserIDInCache stores a player ID to user ID mapping in the cache.
+func (c *userCache) setPlayerToUserIDInCache(playerID, userID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.playerToUserID[playerID] = &cachedUserIDEntry{
+		userID:    userID,
+		expiresAt: time.Now().Add(c.defaultTTL),
+	}
+}
+
+// GetUserIDFromPlayerIDCached retrieves the user ID for a player ID from cache or database.
+// If the mapping is not in cache or expired, it queries the database and caches the result.
+func (a *Accounts) GetUserIDFromPlayerIDCached(ctx context.Context, playerID string) (string, error) {
+	// Try cache first
+	if userID, found := a.cache.getUserIDFromPlayerIDCache(playerID); found {
+		return userID, nil
+	}
+
+	// Cache miss or expired - query database
+	userID, err := a.GetUserIDFromPlayerID(ctx, playerID)
+	if err != nil {
+		return "", fmt.Errorf("get user ID from player ID cached (playerID=%s): %w", playerID, err)
+	}
+
+	// Cache the result
+	a.cache.setPlayerToUserIDInCache(playerID, userID)
+	return userID, nil
+}
+
+// removeUserFromCache removes a user from the cache by ID.
+func (c *userCache) removeUserFromCache(userID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	delete(c.usersByID, userID)
+}
+
+// InvalidateUserCache removes a user from the cache by ID.
+// This should be called when user data is updated (e.g., wins/losses).
+func (a *Accounts) InvalidateUserCache(userID string) {
+	a.cache.removeUserFromCache(userID)
+}
+
+func (c *userCache) getSession(userID string) (int64, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	entry, exists := c.sessions[userID]
+	if !exists || isExpired(entry.expiresAt) {
+		return 0, false
+	}
+	return entry.sessionID, true
+}
+
+// setSession stores the session id. Ids only grow, so a smaller one was read before a newer login and
+// must not replace it.
+func (c *userCache) setSession(userID string, sessionID int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if sessionID < c.sessions[userID].sessionID {
+		return
+	}
+	c.sessions[userID] = cachedSessionEntry{sessionID: sessionID, expiresAt: time.Now().Add(sessionCacheTTL)}
+}
+
+// clearSessions forgets all session ids.
+func (c *userCache) clearSessions() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.sessions)
+}
+
+func (c *userCache) removeSession(userID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.sessions, userID)
+}
+
+// cleanupExpiredEntries removes all expired entries from the cache maps.
+func (c *userCache) cleanupExpiredEntries() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	// Clean up expired users by ID
+	for id, entry := range c.usersByID {
+		if isExpired(entry.expiresAt) {
+			delete(c.usersByID, id)
+		}
+	}
+
+	// Clean up expired player to user ID mappings
+	for playerID, entry := range c.playerToUserID {
+		if isExpired(entry.expiresAt) {
+			delete(c.playerToUserID, playerID)
+		}
+	}
+
+	for userID, entry := range c.sessions {
+		if isExpired(entry.expiresAt) {
+			delete(c.sessions, userID)
+		}
+	}
+}

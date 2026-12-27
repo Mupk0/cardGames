@@ -1,0 +1,269 @@
+// Error Handler module
+// Centralized error handling, logging, and reporting
+
+import { t } from "../i18n/i18n";
+import { reportClientError } from "./errorReport";
+import { log } from "./utils";
+import { showError, showWarning } from "./notifications";
+
+// Error categories
+export const ErrorCategory = {
+    NETWORK: 'network',
+    AUTHENTICATION: 'authentication',
+    VALIDATION: 'validation',
+    GAME_LOGIC: 'game_logic',
+    RENDERING: 'rendering',
+    UNKNOWN: 'unknown'
+};
+
+// Categories that mean a defect in the client. A lost connection or an expired session is not one.
+const REPORTED_CATEGORIES: string[] = [ErrorCategory.GAME_LOGIC, ErrorCategory.RENDERING, ErrorCategory.UNKNOWN];
+
+// Error severity levels
+export const ErrorSeverity = {
+    LOW: 'low',
+    MEDIUM: 'medium',
+    HIGH: 'high',
+    CRITICAL: 'critical'
+};
+
+export type ErrorContext = Record<string, unknown>;
+
+export interface ErrorRecord {
+    id: string;
+    timestamp: string;
+    message: string;
+    stack?: string;
+    category: string;
+    severity: string;
+    context: ErrorContext;
+    userAgent: string;
+    url: string;
+}
+
+// Error storage for reporting
+const errorLog: ErrorRecord[] = [];
+const MAX_ERROR_LOG_SIZE = 100;
+
+/**
+ * Creates a structured error object
+ * @param {Error|string} error - The error object or message
+ * @param {string} category - Error category
+ * @param {string} severity - Error severity
+ * @param {object} context - Additional context (user ID, game ID, etc.)
+ * @returns {object} Structured error object
+ */
+function createErrorObject(error: unknown, category: string, severity: string, context: ErrorContext): ErrorRecord {
+    return {
+        id: generateErrorId(),
+        timestamp: new Date().toISOString(),
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+        category,
+        severity,
+        context,
+        userAgent: navigator.userAgent,
+        url: location.origin + location.pathname // without the code of an invite
+    };
+}
+
+/**
+ * Generates a unique error ID
+ * @returns {string} Error ID
+ */
+function generateErrorId() {
+    return `err_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+}
+
+/**
+ * Logs error to console and error log
+ * @param {object} errorObj - Structured error object
+ */
+function logError(errorObj: ErrorRecord) {
+    // Log to console with appropriate level
+    const logMessage = `[${errorObj.category.toUpperCase()}] ${errorObj.message}`;
+    
+    switch (errorObj.severity) {
+        case ErrorSeverity.CRITICAL:
+        case ErrorSeverity.HIGH:
+            console.error(logMessage, errorObj);
+            break;
+        case ErrorSeverity.MEDIUM:
+            console.warn(logMessage, errorObj);
+            break;
+        default:
+            console.info(logMessage, errorObj);
+    }
+    
+    // Add to error log
+    errorLog.push(errorObj);
+    
+    // Keep log size manageable
+    if (errorLog.length > MAX_ERROR_LOG_SIZE) {
+        errorLog.shift();
+    }
+    
+    // Log to application log
+    log(t("journal.error", { message: getUserFriendlyMessage(errorObj) }));
+}
+
+// How Chrome, Firefox and Safari describe a failed fetch
+const NETWORK_FAILURE = /Failed to fetch|NetworkError|Load failed/;
+
+function isNetworkFailure(error: unknown): boolean {
+    return error instanceof TypeError && NETWORK_FAILURE.test(error.message);
+}
+
+/**
+ * Gets user-friendly error message
+ * @param {object} errorObj - Structured error object
+ * @returns {string} User-friendly message
+ */
+function getUserFriendlyMessage(errorObj: ErrorRecord) {
+    const { category, message } = errorObj;
+    
+    // Network errors
+    if (category === ErrorCategory.NETWORK) {
+        if (NETWORK_FAILURE.test(message)) {
+            return t("error.networkFailed");
+        }
+        if (message.includes('timeout')) {
+            return t("error.requestTimeout");
+        }
+        if (message.includes('WebSocket')) {
+            return t("error.websocketLost");
+        }
+        return t("error.networkGeneric");
+    }
+    
+    // Authentication errors
+    if (category === ErrorCategory.AUTHENTICATION) {
+        if (message.includes('expired') || message.includes('token')) {
+            return t("error.sessionExpired");
+        }
+        if (message.includes('unauthorized') || message.includes('forbidden')) {
+            return t("error.authFailed");
+        }
+        return t("error.authGeneric");
+    }
+    
+    // Validation errors
+    if (category === ErrorCategory.VALIDATION) {
+        return message || t("error.validationGeneric");
+    }
+    
+    // Game logic errors
+    if (category === ErrorCategory.GAME_LOGIC) {
+        return t("error.gameGeneric");
+    }
+    
+    // Rendering errors
+    if (category === ErrorCategory.RENDERING) {
+        return t("error.renderGeneric");
+    }
+    
+    // The text of an unexpected error is in English and only useful to developers
+    return t("error.unexpected");
+}
+
+/**
+ * Handles an error with appropriate actions
+ * @param {Error|string} error - The error object or message
+ * @param {string} category - Error category
+ * @param {string} severity - Error severity
+ * @param {object} context - Additional context
+ * @param {boolean} showToUser - Whether to show error to user
+ */
+export function handleError(error: unknown, category: string = ErrorCategory.UNKNOWN, severity: string = ErrorSeverity.MEDIUM, context: ErrorContext = {}, showToUser = true) {
+    const errorObj = createErrorObject(error, category, severity, context);
+    
+    // Log error
+    logError(errorObj);
+    
+    // Show to user if requested
+    if (showToUser) {
+        const userMessage = getUserFriendlyMessage(errorObj);
+        
+        // Use appropriate notification type based on severity
+        if (severity === ErrorSeverity.CRITICAL || severity === ErrorSeverity.HIGH) {
+            showError(userMessage, 6000); // Show longer for critical errors
+        } else if (severity === ErrorSeverity.MEDIUM) {
+            showWarning(userMessage);
+        } else {
+            showWarning(userMessage, 3000); // Shorter for low severity
+        }
+    }
+    
+    if (REPORTED_CATEGORIES.includes(category)) {
+        reportClientError(category, errorObj);
+    }
+    
+    return errorObj;
+}
+
+/**
+ * Wraps async function with error handling
+ * @param {Function} fn - Async function to wrap
+ * @param {string} category - Error category
+ * @param {object} context - Additional context
+ * @returns {Function} Wrapped function
+ */
+export function withErrorHandling<A extends unknown[], R>(
+    fn: (...args: A) => R | Promise<R>,
+    category: string = ErrorCategory.UNKNOWN,
+    context: ErrorContext = {}
+) {
+    return async (...args: A): Promise<R> => {
+        try {
+            return await fn(...args);
+        } catch (error) {
+            handleError(error, category, ErrorSeverity.MEDIUM, context, true);
+            throw error; // Re-throw to allow caller to handle if needed
+        }
+    };
+}
+
+/**
+ * Sets up global error handlers
+ */
+export function setupGlobalErrorHandlers() {
+    // Handle unhandled promise rejections
+    window.addEventListener('unhandledrejection', (event) => {
+        handleError(
+            event.reason,
+            isNetworkFailure(event.reason) ? ErrorCategory.NETWORK : ErrorCategory.UNKNOWN,
+            ErrorSeverity.HIGH,
+            { type: 'unhandledrejection' },
+            true
+        );
+        // Prevent default browser error handling
+        event.preventDefault();
+    });
+    
+    // Handle global errors
+    window.addEventListener('error', (event) => {
+        handleError(
+            event.error || event.message,
+            ErrorCategory.RENDERING,
+            ErrorSeverity.HIGH,
+            {
+                type: 'global_error',
+                filename: event.filename,
+                lineno: event.lineno,
+                colno: event.colno
+            },
+            true
+        );
+    });
+}
+
+/** Wraps a rendering function: an error in it is reported, and the page stays as it was. */
+export function withErrorBoundary(render: () => void, componentName: string): () => void {
+    return () => {
+        try {
+            render();
+        } catch (error) {
+            handleError(error, ErrorCategory.RENDERING, ErrorSeverity.HIGH, { component: componentName }, true);
+        }
+    };
+}

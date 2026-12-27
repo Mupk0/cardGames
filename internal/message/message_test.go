@@ -1,0 +1,155 @@
+package message
+
+import (
+	"maps"
+	"strings"
+	"testing"
+)
+
+func TestValidate_nil(t *testing.T) {
+	if err := Validate(nil); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateMessageType_missing(t *testing.T) {
+	if err := validateType(Message{}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateSetReadyMessage(t *testing.T) {
+	if err := validateSetReady(Message{"ready": true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateSetReady(Message{"ready": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateSetReady(Message{"ready": "maybe"}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateAcceptInvite(t *testing.T) {
+	for _, m := range []Message{{"code": "ABC"}, {"code": "ABC", "host": true}, {}, {"code": ""}, {"code": 5.0}, {"code": strings.Repeat("A", 65)}} {
+		m["type"] = "accept_invite"
+		if err, want := Validate(m), len(m) == 2 && m["code"] == "ABC"; (err == nil) != want {
+			t.Errorf("%v: %v", m, err)
+		}
+	}
+}
+
+func TestValidatePlayCardMessage(t *testing.T) {
+	if err := validatePlayCard(Message{
+		"card": "AS",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePlayCard(Message{
+		"card":       "AS",
+		"card_index": float64(3),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePlayCard(Message{
+		"card": "XX",
+	}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateGetGameStateMessage(t *testing.T) {
+	if err := validateGetGameState(Message{"game_id": "ab"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateGetGameState(Message{"game_id": "bad id"}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateWatchGame(t *testing.T) {
+	for _, m := range []Message{{"game_id": "ab"}, {}, {"game_id": ""}, {"game_id": "bad id"}, {"game_id": 5.0}} {
+		m["type"] = "watch_game"
+		if err, want := Validate(m), m["game_id"] == "ab"; (err == nil) != want {
+			t.Errorf("%v: %v", m, err)
+		}
+	}
+}
+
+func TestValidate_typeOnly(t *testing.T) {
+	if err := Validate(Message{"type": "end_turn"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(Message{"type": "end_turn", "x": 1}); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidateUnselectCardMessage(t *testing.T) {
+	if err := Validate(Message{"type": "unselect_card", "card": "10H"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []Message{
+		{"type": "unselect_card"},
+		{"type": "unselect_card", "card": ""},
+		{"type": "unselect_card", "card": "XX"},
+		{"type": "unselect_card", "card": nil},
+		{"type": "unselect_card", "card": "10H", "attack_card": "7H"},
+	} {
+		if Validate(msg) == nil {
+			t.Errorf("%v is accepted", msg)
+		}
+	}
+}
+
+func TestValidate_unknownType(t *testing.T) {
+	err := Validate(Message{"type": "nope"})
+	if err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestValidate_extraKey(t *testing.T) {
+	err := Validate(Message{
+		"type":  "set_ready",
+		"ready": true,
+		"extra": "x",
+	})
+	if err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestRejectInvalidJSONValueKinds_null(t *testing.T) {
+	err := rejectInvalidJSONValueKinds(Message{"type": nil})
+	if err == nil {
+		t.Fatal("want error")
+	}
+}
+
+// Validate and the schema must agree about which fields there are and which are required.
+func TestValidateFollowsSchema(t *testing.T) {
+	values := map[string]any{
+		"ready": true, "card": "AS", "attack_card": "10H", "defending_card": "KD", "card_index": 1.0,
+		"game_id": "ab", "code": "ABC",
+	}
+	for _, m := range clientMessages {
+		full := Message{"type": m.name}
+		for _, f := range m.fields {
+			if values[f.name] == nil {
+				t.Fatalf("%s: add a value of %q to this test", m.name, f.name)
+			}
+			full[f.name] = values[f.name]
+		}
+		if err := Validate(full); err != nil {
+			t.Errorf("%v: %v", full, err)
+		}
+		for _, f := range m.fields {
+			without := maps.Clone(full)
+			delete(without, f.name)
+			if err := Validate(without); (err == nil) != f.optional {
+				t.Errorf("%s without %q: optional is %t, but the error is %v", m.name, f.name, f.optional, err)
+			}
+		}
+	}
+}

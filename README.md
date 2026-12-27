@@ -1,9 +1,142 @@
-Cardgame backend (Go) + Postgres (docker-compose)
------------------------------------------------
+# Durak online
 
-Run locally:
-  docker-compose up --build
+Real-time one-on-one games of [durak](https://en.wikipedia.org/wiki/Durak), the classic card game: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
 
-WebSocket endpoint: ws://localhost:8080/ws?player_id=YOUR_ID
-REST endpoint to create new game example: http://localhost:8080/new_game?player_id=YOUR_ID
+![A game in a desktop browser: two cards to beat, with the playable ones raised in the hand](docs/images/game-desktop.webp)
 
+<p align="center">
+  <img src="docs/images/lobby-phone.webp" width="30%" alt="The main screen on a phone">
+  <img src="docs/images/game-phone.webp" width="30%" alt="A game on a phone">
+  <img src="docs/images/result-phone.webp" width="30%" alt="The result of a won game with the new rating">
+</p>
+
+## Features
+
+- Matchmaking by Elo rating, rematches, private games with a friend by a link, and a bot when nobody is found
+- Leaderboard, game history, and watching rated games without seeing the hands
+- Resetting a forgotten password by email
+- Reconnection to an unfinished game, even after a restart of the server
+- Mouse, touch and keyboard controls, moves read aloud, four-colour suits
+- Light and dark themes with the contrast of WCAG AA
+- English and Russian, desktop and phone in both orientations
+- Installation as an app: from the player's menu, or from the menu of the browser if it does not offer it itself
+
+## Quick start
+
+You need Go 1.27.5+, Node.js with npm (CI uses 24) and a running PostgreSQL 12+ with the role `postgres` and the password `postgres`.
+
+```bash
+./setup.sh       # creates the database "cardgame" and applies the migrations
+make web-build   # builds the client into web/dist
+make run         # http://localhost:8080
+```
+
+To play against yourself, open a second browser or a private window: an account has one active session.
+
+To use another database, create it, set `DATABASE_URL` and run `make migrate` instead of `./setup.sh`:
+
+```bash
+export DATABASE_URL='postgres://user:password@localhost:5432/cardgame?sslmode=disable'
+```
+
+Nothing else has to be configured for local use: letters with links for a new password are written to the log of the server. The server reads environment variables and does not load `.env` itself; [.env.example](.env.example) shows the main ones and how to load them, and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) lists all.
+
+Installation as an app needs HTTPS or `localhost`. The game itself needs a connection: without one the app only says so.
+
+For production with Docker Compose, nginx, backups and metrics, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Development
+
+For hot reload of the client, keep `make run` going and start Vite in another terminal. It opens on http://localhost:5173 and passes API and WebSocket requests to the server:
+
+```bash
+cd web && npm install && npm run dev
+```
+
+| Command | What it does |
+|---------|--------------|
+| `make test` | Go tests with the race detector, no database needed |
+| `make test-integration` | Go tests on a real database; stop the server that uses it |
+| `make test-e2e` | Browser tests; once before: `cd web && npx playwright install chromium webkit` |
+| `make go-verify`, `make web-verify` | The Go and client checks of CI: formatting, linters, types, tests, build |
+| `make messages` | Updates the types of the WebSocket messages, for Go and TypeScript, from `schema/websocket.json` |
+| `make swagger` | Updates the OpenAPI description, served at `/swagger/` outside production |
+| `make alerts-check` | The settings of the monitoring and the tests of the alert rules; needs Docker |
+| `make game-log GAME=<id>` | Everything that happened in a game, move by move |
+| `make screenshots` | Pictures of every screen ([docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)) |
+| `make release` | `release.tar.gz` for a server without Docker |
+| `make load-test` | Simulated players; only for a disposable database |
+
+The integration and browser tests need `DATABASE_URL` with the migrations applied. `make help` lists all the commands.
+
+### Migrations
+
+`make migrate` runs [golang-migrate](https://github.com/golang-migrate/migrate) with `go run`, so there is nothing to install.
+
+Every change of the schema is a new pair of files with the next number, `migrations/NNNNNN_name.up.sql` and `NNNNNN_name.down.sql`. Never edit a migration that has been released: a database that already has it does not notice the change.
+
+To start again with an empty local database, recreate the tables. This **deletes all the data** of the database in `DATABASE_URL`:
+
+```bash
+make clean-db migrate
+```
+
+## How it works
+
+- **The database is the source of truth.** Every move saves the whole game in one transaction, and the copy in memory can be restored from it at any time ([docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md)).
+- **The server checks every move.** The client only sends intentions. It never receives the opponent's cards, just their number, and the cards chosen for an attack stay hidden until the turn ends.
+- **The moves of a game go one at a time.** Each game has its own lock, and on shutdown the server waits for the moves in progress.
+- **A turn takes 30 seconds.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done". Three missed turns in a row lose the game.
+- **Matchmaking widens with time.** The allowed difference in rating starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
+- **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them.
+- **One session per account.** A new sign-in ends the previous one. Access tokens live for 15 minutes; refresh tokens change on every use and stay in an `HttpOnly` cookie.
+- **One server instance.** Connections, locks and limits live in memory, so a second instance on the same database is not supported.
+
+```
+cmd/server        entry point and HTTP routes
+cmd/loadtest      load test
+cmd/wsgen         generator of the message types
+schema            the WebSocket messages, the source of their types
+internal/game     cards and the rules of Durak, without a database or network
+internal/games    engines: connect the rules of a game with commands and messages
+internal/play     games: moves of players and the bot, timeouts, giving up, watching
+internal/lobby    matchmaking, invites, rematches, the offer of the bot
+internal/ws       WebSocket connections and message routing
+internal/auth     accounts, tokens, sessions, password resets
+internal/mail     letters over SMTP
+internal/db       queries and caches
+migrations        database schema
+web               client: Vite and TypeScript
+web/public        files served under their own names: the manifest and the worker of the app, the offline page
+web/src/js/games  the client part of each game: its state, table, moves and texts
+deploy            nginx, updates, backups and monitoring for a server
+```
+
+## Rules
+
+The goal is to get rid of your cards: the player left with cards is the *durak*, the fool. If both run out at once, it is a draw. A card is beaten by a higher one of the same suit or by a trump.
+
+- There are 36 cards, from sixes to aces. Hands are refilled to 6 after every round, the attacker first.
+- The player with the lowest trump goes first.
+- An attack starts with one or more cards of the same rank. During and after the defence the attacker may throw in cards of the ranks already on the table.
+- A round has at most 6 attacking cards, and no more unbeaten ones than the defender has cards.
+- When everything is beaten, the attacker says "Done" and the defender attacks next. A defender who picks up the cards is attacked again.
+
+## Documentation
+
+| Document | About |
+|----------|-------|
+| [API.md](docs/API.md) | HTTP API: accounts, sessions, history, leaderboard |
+| [websocket_messages.md](docs/websocket_messages.md) | WebSocket: connection, commands, the state of a game |
+| [CONFIGURATION.md](docs/CONFIGURATION.md) | Environment variables |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production, backups, logs, metrics, tracing |
+| [MONITORING.md](docs/MONITORING.md) | Alerts: how to turn them on and what to do about them |
+| [STATE_CONTRACT.md](docs/STATE_CONTRACT.md) | What is in the database and what is in memory |
+| [SECURITY_FIXES.md](docs/SECURITY_FIXES.md) | Security measures |
+| [SCREENSHOTS.md](docs/SCREENSHOTS.md) | How the pictures are taken |
+| [IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | Known limits and plans |
+| [TELEGRAM_MINI_APP.md](docs/TELEGRAM_MINI_APP.md) | Plan of a Telegram Mini App |
+
+## License
+
+[MIT](LICENSE)

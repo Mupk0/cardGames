@@ -1,0 +1,19 @@
+# Added to compose.yaml on a server: settings for production behind nginx. See docs/DEPLOYMENT.md.
+# Enabled by COMPOSE_FILE in .env, so the usual `docker compose` commands use both files.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  postgres:
+    logging: *logging
+
+  server:
+    logging: *logging
+    environment:
+      ALLOWED_ORIGINS: https://${DOMAIN:?set it in .env}
+      HTTPS_ONLY: "true"
+      TRUST_PROXY: "1"

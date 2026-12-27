@@ -1,0 +1,61 @@
+#!/bin/bash
+
+# Setup script for local development
+
+set -e
+
+echo "🚀 Setting up Card Game project locally..."
+
+# Check if PostgreSQL is installed
+if ! command -v psql &> /dev/null; then
+    echo "❌ PostgreSQL is not installed. Please install PostgreSQL first:"
+    echo "   macOS: brew install postgresql@17"
+    echo "   Ubuntu: sudo apt-get install postgresql postgresql-contrib"
+    echo "   Windows: Download from https://www.postgresql.org/download/"
+    exit 1
+fi
+
+# Check if PostgreSQL is running
+if ! pg_isready -q; then
+    echo "⚠️  PostgreSQL is not running. Starting PostgreSQL..."
+    # Try to start PostgreSQL (macOS with Homebrew)
+    if command -v brew &> /dev/null; then
+        brew services start postgresql@17 || brew services start postgresql
+    else
+        echo "Please start PostgreSQL manually and run this script again."
+        exit 1
+    fi
+fi
+
+# Database configuration
+DB_NAME="cardgame"
+DB_USER="postgres"
+DB_PASSWORD="postgres"
+
+echo "📦 Creating database and user..."
+
+# Create database if it doesn't exist
+psql -U "$DB_USER" -h localhost -tc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'" | grep -q 1 || \
+    psql -U "$DB_USER" -h localhost -c "CREATE DATABASE $DB_NAME"
+
+# Run migrations (same as `make migrate`: go run golang-migrate, no global CLI)
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export DATABASE_URL="${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/${DB_NAME}?sslmode=disable}"
+echo "📝 Running database migrations..."
+make -C "$ROOT_DIR" migrate
+echo "✅ Database migrations completed"
+
+echo ""
+echo "✅ Setup complete!"
+echo ""
+echo "To run the server:"
+echo "  go run ./cmd/server"
+echo ""
+echo "Or build and run:"
+echo "  go build -o server ./cmd/server"
+echo "  ./server"
+echo ""
+echo "The server will be available at: http://localhost:8080"
+echo "WebSocket endpoint: ws://localhost:8080/ws (header 'Authorization: Bearer ACCESS_JWT'; the token comes from POST /api/login)"
+
+

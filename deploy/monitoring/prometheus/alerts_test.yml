@@ -1,0 +1,197 @@
+# Tests of alerts.yml: make alerts-check
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: the server stops and comes back
+    interval: 15s
+    input_series:
+      - series: up{job="cardsgo",instance="server:9090"}
+        values: 1x20 0x20 1x20
+      - series: cardsgo_games_active{job="cardsgo",instance="server:9090"}
+        values: 3x20 stale _x19 3x20
+    alert_rule_test:
+      - {eval_time: 6m, alertname: ServerDown}
+      - eval_time: 8m
+        alertname: ServerDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: cardsgo, instance: "server:9090"}
+            exp_annotations:
+              summary: The game server does not respond
+              description: "Nobody can play. Check `docker compose ps` and `docker compose logs server`."
+      - {eval_time: 8m, alertname: DatabaseDown}
+      - {eval_time: 12m, alertname: ServerDown}
+
+  - name: the database stops
+    interval: 15s
+    input_series:
+      - series: up{job="cardsgo",instance="server:9090"}
+        values: 1x40
+      - series: cardsgo_games_active{job="cardsgo",instance="server:9090"}
+        values: 0x20 stale
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="DatabaseDown",alertstate="firing"}) or vector(0)
+        eval_time: 5m
+        exp_samples: [{value: 0}]
+      - expr: count(ALERTS{alertname="DatabaseDown",alertstate="firing"})
+        eval_time: 8m
+        exp_samples: [{value: 1}]
+
+  - name: the first save error is noticed, and an old one is forgotten
+    interval: 15s
+    input_series:
+      - series: cardsgo_save_errors_total{job="cardsgo",operation="move"}
+        values: 0x20 1x60
+      - series: cardsgo_save_errors_total{job="cardsgo",operation="finish"}
+        values: 0x80
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="SaveErrors"}) or vector(0)
+        eval_time: 5m
+        exp_samples: [{value: 0}]
+      - expr: count by (operation) (ALERTS{alertname="SaveErrors",alertstate="firing"})
+        eval_time: 6m
+        exp_samples: [{labels: '{operation="move"}', value: 1}]
+      - expr: count(ALERTS{alertname="SaveErrors"}) or vector(0)
+        eval_time: 12m
+        exp_samples: [{value: 0}]
+
+  - name: a game is stuck
+    interval: 15s
+    input_series:
+      - series: cardsgo_games_overdue{job="cardsgo"}
+        values: 0x4 1x2 0x13 2x20
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="GamesStuck",alertstate="firing"}) or vector(0)
+        eval_time: 5m
+        exp_samples: [{value: 0}]
+      - expr: count(ALERTS{alertname="GamesStuck",alertstate="firing"})
+        eval_time: 8m
+        exp_samples: [{value: 1}]
+
+  - name: the disk fills up
+    interval: 1m
+    input_series:
+      - series: node_filesystem_size_bytes{instance="node",device="/dev/sda1",fstype="ext4",mountpoint="/"}
+        values: 100x1500
+      - series: node_filesystem_avail_bytes{instance="node",device="/dev/sda1",fstype="ext4",mountpoint="/"}
+        values: 50-0.05x900 5x599
+      # The same disk in one more place, and a file of the container with wrong numbers
+      - series: node_filesystem_size_bytes{instance="node",device="/dev/sda1",fstype="ext4",mountpoint="/var/lib/docker"}
+        values: 100x1500
+      - series: node_filesystem_avail_bytes{instance="node",device="/dev/sda1",fstype="ext4",mountpoint="/var/lib/docker"}
+        values: 50-0.05x900 5x599
+      - series: node_filesystem_size_bytes{instance="node",device="/dev/sda1",fstype="ext4",mountpoint="/etc/hosts"}
+        values: 100x1500
+      - series: node_filesystem_avail_bytes{instance="node",device="/dev/sda1",fstype="ext4",mountpoint="/etc/hosts"}
+        values: 1x1500
+      - series: node_filesystem_size_bytes{instance="node",device="overlay",fstype="overlay",mountpoint="/var/lib/docker/x"}
+        values: 100x1500
+      - series: node_filesystem_avail_bytes{instance="node",device="overlay",fstype="overlay",mountpoint="/var/lib/docker/x"}
+        values: 1x1500
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"Disk.*",alertstate="firing"}) or vector(0)
+        eval_time: 3h
+        exp_samples: [{value: 0}]
+      - expr: count by (alertname) (ALERTS{alertname=~"Disk.*",alertstate="firing"})
+        eval_time: 8h
+        exp_samples: [{labels: '{alertname="DiskFillsUp"}', value: 1}]
+      - expr: count by (alertname) (ALERTS{alertname=~"Disk(Low|AlmostFull)",alertstate="firing"})
+        eval_time: 11h
+        exp_samples: [{labels: '{alertname="DiskLow"}', value: 1}]
+      - expr: count(ALERTS{alertname="DiskAlmostFull",alertstate="firing"})
+        eval_time: 15h
+        exp_samples: [{value: 1}]
+
+  - name: backups stop
+    interval: 4m
+    input_series:
+      - series: up{job="node",instance="node"}
+        values: 1x450
+      - series: cardsgo_backup_last_success_timestamp_seconds{job="node",instance="node"}
+        values: 0x450
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"Backup.*",alertstate="firing"}) or vector(0)
+        eval_time: 25h
+        exp_samples: [{value: 0}]
+      - expr: count by (alertname) (ALERTS{alertname=~"Backup.*",alertstate="firing"})
+        eval_time: 27h
+        exp_samples: [{labels: '{alertname="BackupOld"}', value: 1}]
+
+  - name: there has never been a backup
+    interval: 4m
+    input_series:
+      - series: up{job="node",instance="node"}
+        values: 1x450
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"Backup.*",alertstate="firing"})
+        eval_time: 27h
+        exp_samples: [{labels: '{alertname="BackupMissing"}', value: 1}]
+
+  - name: one server error is not an alert, but many are
+    interval: 15s
+    input_series:
+      - series: http_server_request_duration_seconds_count{http_response_status_code="200"}
+        values: 0+1x240
+      - series: http_server_request_duration_seconds_count{http_response_status_code="500"}
+        values: 0x40 1x80 1+1x120
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="ServerErrors"}) or vector(0)
+        eval_time: 15m
+        exp_samples: [{value: 0}]
+      - expr: count(ALERTS{alertname="ServerErrors",alertstate="firing"})
+        eval_time: 45m
+        exp_samples: [{value: 1}]
+
+  - name: slow moves
+    interval: 15s
+    input_series:
+      - series: cardsgo_action_duration_seconds_bucket{action="play_card",le="0.5"}
+        values: 0x120
+      - series: cardsgo_action_duration_seconds_bucket{action="play_card",le="1"}
+        values: 0+1x120
+      - series: cardsgo_action_duration_seconds_bucket{action="play_card",le="+Inf"}
+        values: 0+1x120
+      - series: cardsgo_action_duration_seconds_count{action="play_card"}
+        values: 0+1x120
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="SlowMoves",alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{value: 1}]
+
+  - name: the server restarts, panics and cannot send letters
+    interval: 1m
+    input_series:
+      - series: process_start_time_seconds{job="cardsgo"}
+        values: 100x10 200 300 400 500x20
+      - series: cardsgo_panics_total
+        values: 0x20 1x20
+      - series: cardsgo_mail_errors_total
+        values: 0x20 1x20
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname=~"ServerRestarts|Panic|MailErrors"}) or vector(0)
+        eval_time: 12m
+        exp_samples: [{value: 0}]
+      - expr: count by (alertname) (ALERTS{alertname=~"ServerRestarts|Panic|MailErrors"})
+        eval_time: 22m
+        exp_samples:
+          - {labels: '{alertname="ServerRestarts"}', value: 1}
+          - {labels: '{alertname="Panic"}', value: 1}
+          - {labels: '{alertname="MailErrors"}', value: 1}
+
+  - name: the heartbeat stops when Telegram does not accept messages
+    interval: 1m
+    input_series:
+      - series: alertmanager_notifications_failed_total{integration="telegram",reason="clientError"}
+        values: 0x10 1x60
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="Heartbeat",alertstate="firing"})
+        eval_time: 5m
+        exp_samples: [{value: 1}]
+      - expr: count(ALERTS{alertname="Heartbeat"}) or vector(0)
+        eval_time: 15m
+        exp_samples: [{value: 0}]
+      - expr: count(ALERTS{alertname="Heartbeat",alertstate="firing"})
+        eval_time: 50m
+        exp_samples: [{value: 1}]

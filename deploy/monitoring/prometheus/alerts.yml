@@ -1,0 +1,161 @@
+# What to do about every alert: docs/MONITORING.md. After a change run `make alerts-check`.
+# severity: critical is sent at once and repeated every hour, warning is sent together with others.
+groups:
+  - name: availability
+    rules:
+      - alert: ServerDown
+        expr: up{job="cardsgo"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: The game server does not respond
+          description: "Nobody can play. Check `docker compose ps` and `docker compose logs server`."
+
+      # The server omits the metric while the database does not answer
+      - alert: DatabaseDown
+        expr: up{job="cardsgo"} == 1 unless on (instance) cardsgo_games_active
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: The database does not respond
+          description: "The server works, but cannot read games. Check `docker compose logs postgres` and the free space. Do not restart the server: it will not help."
+
+      - alert: ServerRestarts
+        expr: changes(process_start_time_seconds{job="cardsgo"}[30m]) > 3
+        labels: {severity: warning}
+        annotations:
+          summary: The game server keeps restarting
+          description: "{{ $value }} restarts in 30 minutes. The reason is at the end of the log before each start."
+
+      - alert: MonitoringTargetDown
+        expr: up{job!="cardsgo"} == 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "No metrics from {{ $labels.job }}"
+          description: "A part of the alerts does not work. Check `docker compose ps`."
+
+  - name: games
+    rules:
+      - alert: SaveErrors
+        expr: sum by (operation) (increase(cardsgo_save_errors_total[5m])) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Games are not saved ({{ $labels.operation }})"
+          description: "Moves of players are lost. Look for `Error saving`, `Error ending` and `Error trying to start` in the log of the server, and check the free space."
+
+      - alert: GamesStuck
+        expr: cardsgo_games_overdue > 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Games are stuck: {{ $value }}"
+          description: "The time of a turn is long over, but the server has not ended it. Look for `timeout` and `expired turn` in the log of the server."
+
+      - alert: Panic
+        expr: increase(cardsgo_panics_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A panic in the server
+          description: "This is a bug. The stack is in the log: `Panic recovered`."
+
+      # Not for a single error: with few requests it would already be more than 1%
+      - alert: ServerErrors
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[10m]))
+            / sum(rate(http_server_request_duration_seconds_count[10m])) > 0.01
+          and sum(increase(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[10m])) > 5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of API requests fail"
+          description: "Look for errors in the log of the server."
+
+      - alert: SlowMoves
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(cardsgo_action_duration_seconds_bucket{action=~"play_card|end_turn|pickup"}[10m]))) > 0.5
+          and sum(increase(cardsgo_action_duration_seconds_count{action=~"play_card|end_turn|pickup"}[10m])) > 20
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Moves are slow
+          description: "5% of moves take longer than {{ $value | humanizeDuration }}. Check the load of the machine and the database."
+
+      - alert: MailErrors
+        expr: increase(cardsgo_mail_errors_total[30m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Letters are not sent
+          description: "Players cannot reset a password. The answer of the mail server is in the log: `Could not send a password reset`."
+
+  - name: machine
+    rules:
+      # Only real disks, and each once. Files that Docker mounts into the container, such as /etc/hosts, have the
+      # name of one disk and may have the numbers of another
+      - record: disk:free:ratio
+        expr: |
+          min by (instance, device) (
+            node_filesystem_avail_bytes{fstype=~"ext[234]|xfs|btrfs|zfs",mountpoint!~"/boot.*|/etc/host.*|/etc/resolv.conf"} / node_filesystem_size_bytes
+          )
+
+      - alert: DiskAlmostFull
+        expr: disk:free:ratio < 0.10
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "The disk is almost full: {{ $value | humanizePercentage }} left on {{ $labels.device }}"
+          description: "Without free space the database stops saving games. Free some now: docs/MONITORING.md."
+
+      - alert: DiskLow
+        expr: disk:free:ratio < 0.20
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the disk is left on {{ $labels.device }}"
+          description: "Check the size of `backups/`, Docker images and the table `game_events`."
+
+      # Below 40%, because a new disk fills up quickly at first
+      - alert: DiskFillsUp
+        expr: |
+          min by (instance, device) (
+            predict_linear(node_filesystem_avail_bytes{fstype=~"ext[234]|xfs|btrfs|zfs",mountpoint!~"/boot.*|/etc/host.*|/etc/resolv.conf"}[6h], 4 * 86400)
+          ) < 0
+          and disk:free:ratio < 0.40
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "The disk will be full in less than 4 days ({{ $labels.device }})"
+          description: "This is what the last 6 hours show. Check what is growing: `backups/`, Docker images or the table `game_events`."
+
+      - alert: DiskNotWatched
+        expr: up{job="node"} == 1 unless on (instance) disk:free:ratio
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: The free space is unknown
+          description: "No disk has a known file system. Add its type to `disk:free:ratio` in deploy/monitoring/prometheus/alerts.yml."
+
+      - alert: BackupOld
+        expr: time() - cardsgo_backup_last_success_timestamp_seconds > 26 * 3600
+        labels: {severity: warning}
+        annotations:
+          summary: "The last backup was {{ $value | humanizeDuration }} ago"
+          description: "Run `./deploy/backup.sh` and check cron."
+
+      - alert: BackupMissing
+        expr: up{job="node"} == 1 unless on (instance) cardsgo_backup_last_success_timestamp_seconds
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: There has been no backup yet
+          description: "Add `deploy/backup.sh` to cron, see docs/DEPLOYMENT.md."
+
+  - name: monitoring
+    rules:
+      # Always active. An external service raises the alarm when it stops, so it also stops when messages to
+      # Telegram fail: nothing else would tell about that.
+      - alert: Heartbeat
+        expr: vector(1) unless on () (sum(increase(alertmanager_notifications_failed_total{integration="telegram"}[30m])) > 0)
+        labels: {severity: none}
+        annotations:
+          summary: Monitoring works

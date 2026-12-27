@@ -1,44 +1,59 @@
-# Go build
-/bin/
-/obj/
-/*.exe
-/*.dll
-/*.so
-/*.dylib
+# Binaries
+/server
+/server.exe
+/build/
+/release.tar.gz
+*.exe
+*.dll
+*.so
+*.dylib
 
-# Go modules
-/go.sum
+# Test binary
+*.test
 
-# IDE / редакторы
-.vscode/
-.idea/
-*.iml
+# Output of the go coverage tool
+*.out
 
-# OS файлы
-.DS_Store
-Thumbs.db
+# Dependency directories
+vendor/
 
-# Docker
-docker-compose.override.yml
-*.log
+# Go workspace file
+go.work
 
 # Environment files
 .env
 .env.local
-.env.*.local
 
-# PostgreSQL / SQLite data
-*.db
-pgdata/
-
-# Temporary files
-*.tmp
+# IDE
+.idea/
+.vscode/
 *.swp
-*.bak
+*.swo
+*~
 
-# Test / coverage
-*.out
-coverage.out
+# OS
+.DS_Store
+Thumbs.db
 
-# Misc
-node_modules/
+# Database
+*.db
+*.sqlite
+
+# Database backups (deploy/backup.sh)
+/backups/
+
+# Written for the monitoring by deploy/backup.sh
+/deploy/monitoring/textfile/*
+!/deploy/monitoring/textfile/.gitkeep
+
+# Logs
+*.log
+
+# Pictures of the interface (make screenshots)
+/screenshots/
+
+# Frontend (Vite)
+web/node_modules/
+web/dist/
+web/playwright-report/
+web/test-results/

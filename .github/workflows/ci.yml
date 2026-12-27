@@ -1,0 +1,269 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: go mod verify
+      - run: make fmt-check
+      - run: make vet
+      - run: make lint
+      - run: make test
+      - run: make go-build-check
+      - run: make swagger-check
+
+  go-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cardgame
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: make migrate
+      - run: make test-integration
+
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The latest Go: a vulnerability fixed there means that go.mod needs a new minimum version
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+          cache-dependency-path: go.sum
+      - run: make vuln
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: npm audit
+        working-directory: web
+
+  e2e:
+    # Playwright 1.58 does not support Ubuntu 26.04, which is ubuntu-latest now
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cardgame
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium webkit
+        working-directory: web
+      - run: make migrate
+      - run: make test-e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-password
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
+      # The same files as on a server
+      COMPOSE_FILE: compose.yaml:compose.prod.yaml:compose.monitoring.yaml
+      DOMAIN: localhost
+      TELEGRAM_BOT_TOKEN: none
+      TELEGRAM_CHAT_ID: "1"
+      HEARTBEAT_URL: http://localhost
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait server
+      # On 8443, because 443 can be taken on the runner
+      - name: nginx with a self-signed certificate
+        run: |
+          mkdir -p "$RUNNER_TEMP/tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+            -keyout "$RUNNER_TEMP/tls/privkey.pem" -out "$RUNNER_TEMP/tls/fullchain.pem"
+          sed -e 's/game\.example\.com/localhost/g' -e 's/443 ssl/8443 ssl/' deploy/nginx/cardsgo.conf > "$RUNNER_TEMP/cardsgo.conf"
+          # Another site, on 8444, with the game under a path
+          cat >> "$RUNNER_TEMP/cardsgo.conf" <<'EOF'
+          server {
+            listen 8444 ssl;
+            ssl_certificate /etc/letsencrypt/live/localhost/fullchain.pem;
+            ssl_certificate_key /etc/letsencrypt/live/localhost/privkey.pem;
+            include /etc/nginx/cardsgo-path.conf;
+            location / { return 404; }
+          }
+          EOF
+          docker run -d --name nginx --network host \
+            -v "$RUNNER_TEMP/cardsgo.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$PWD/deploy/nginx/cardsgo-path.conf:/etc/nginx/cardsgo-path.conf:ro" \
+            -v "$RUNNER_TEMP/tls:/etc/letsencrypt/live/localhost:ro" nginx:stable-alpine
+      - run: curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors https://localhost:8443/ready
+      - name: The game under a path
+        run: |
+          site=https://localhost:8444/games
+          curl -fsSk $site/ready
+          curl -fsSkL $site | grep 'id="app-title"'
+          curl -fsSk -D - -o /dev/null --json '{"username":"ci_path","email":"ci@example.com","password":"ci-password-1","use_cookie":true}' \
+            $site/api/register | grep -i '^set-cookie: .*path=/games/api;'
+          # 401 and not 400: the request to open a WebSocket has reached the server as such
+          test "$(curl -sk --http1.1 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==' $site/ws)" = 401
+      - run: ./deploy/backup.sh
+      - run: make alerts-check
+      - run: docker compose up -d --wait prometheus alertmanager node-exporter
+      - name: Every alert has its metrics
+        run: ./deploy/monitoring/check-metrics.sh
+      - if: failure()
+        run: docker compose logs; docker logs nginx
+
+  # Everything that happens on a server without Docker, on the same Ubuntu
+  vps:
+    runs-on: ubuntu-24.04
+    env:
+      SITE: https://localhost:8444/games
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: shellcheck deploy/*.sh deploy/monitoring/*.sh deploy/vps/*.sh
+      - run: make release
+      - name: A clean machine with nginx and SSH
+        run: |
+          sudo apt-get purge -qy 'postgresql*' > /dev/null
+          sudo rm -rf /etc/postgresql /var/lib/postgresql
+          sudo apt-get update -q
+          sudo apt-get install -qy nginx openssh-server > /dev/null
+          sudo systemctl start ssh
+      - name: Install
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/key"
+          sudo deploy/vps/install.sh "$SITE" "$RUNNER_TEMP/key.pub"
+          sudo deploy/vps/install.sh "$SITE" "$RUNNER_TEMP/key.pub" # nothing breaks the second time
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/tls.key" -out "$RUNNER_TEMP/tls.crt"
+          sudo rm -f /etc/nginx/sites-enabled/default
+          sudo tee /etc/nginx/conf.d/site.conf <<EOF
+          server {
+            listen 8444 ssl;
+            ssl_certificate $RUNNER_TEMP/tls.crt;
+            ssl_certificate_key $RUNNER_TEMP/tls.key;
+            include snippets/cardsgo-path.conf;
+            location / { return 301 https://example.com/; }
+          }
+          EOF
+          sudo nginx -t
+          sudo systemctl restart nginx
+          cat > update <<EOF
+          #!/bin/sh
+          exec ssh -T -i $RUNNER_TEMP/key -o BatchMode=yes -o StrictHostKeyChecking=accept-new cardsgo-deploy@localhost "\$@"
+          EOF
+          chmod +x update
+      - name: First release
+        run: |
+          ./update < release.tar.gz
+          curl -fsSk "$SITE/ready"
+          curl -fsSk -o /dev/null --json '{"username":"ci_vps","email":"ci@example.com","password":"ci-password-1"}' "$SITE/api/register"
+      - name: The key for updates can do nothing else
+        run: |
+          if ./update id < /dev/null > out 2>&1; then exit 1; fi
+          cat out
+          if grep -q uid= out; then exit 1; fi
+          curl -fsSk "$SITE/ready"
+      - name: A broken release is rolled back
+        run: |
+          before=$(readlink /opt/cardsgo/current)
+          mkdir broken && tar -xzf release.tar.gz -C broken
+          printf '#!/bin/sh\nexit 1\n' > broken/server
+          if tar -cz -C broken . | ./update; then exit 1; fi
+          test "$(readlink /opt/cardsgo/current)" = "$before"
+          curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "$SITE/ready"
+      - name: Next release and restoring a backup
+        run: |
+          ./update < release.tar.gz
+          sudo systemctl start cardsgo-backup
+          file=$(sudo find /var/backups/cardsgo -name '*.dump' | sort | tail -1)
+          count() { sudo -u postgres psql -d cardgame -tAc "SELECT count(*) FROM users WHERE username = 'ci_vps'"; }
+          sudo -u postgres psql -d cardgame -c 'DELETE FROM users'
+          sudo systemctl stop cardsgo
+          sudo -u cardsgo pg_restore -d cardgame --clean --if-exists --single-transaction "$file"
+          sudo systemctl start cardsgo
+          test "$(count)" = 1
+          curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "$SITE/ready"
+      - name: Memory
+        run: systemctl show cardsgo postgresql@16-main -p Id -p MemoryCurrent -p MemoryPeak
+      - if: failure()
+        run: sudo journalctl -u cardsgo -u ssh -u postgresql@16-main -n 200 --no-pager
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web-verify

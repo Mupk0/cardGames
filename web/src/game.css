@@ -1,0 +1,1096 @@
+/* The game screen: table, cards, hand and players. Everything needed for a move fits on the screen. */
+:root {
+    --card-width: 70px;
+    --card-height: 100px;
+    /* The felt and the cards are the same in both themes; the other colours are in styles.css */
+    --felt: #17573f;
+    --felt-light: #1f6b4f;
+    --felt-middle: #227254;
+    --felt-dark: #0f3f2d;
+    --on-felt: #ffffff;
+    --on-felt-muted: #cfe0d8;
+    --accent: #f2c14e;
+    --card-paper: #fdfcf8;
+    --card-gold: #a87a10;
+    --back: #8f2433;
+    --back-line: #f0d9b8;
+}
+/* As large as the height of the window allows: 316px is everything around the cards, and all the rows of
+   cards together are 2.85 cards high */
+@media (min-width: 900px) and (min-height: 641px) {
+    :root {
+        --card-height: clamp(100px, calc((100dvh - 316px) / 2.85), 190px);
+        --card-width: calc(var(--card-height) * 0.7);
+        --opponent-card-height: calc(var(--card-height) * 0.48);
+    }
+}
+@media (max-width: 600px), (max-height: 640px) {
+    :root {
+        --card-width: 56px;
+        --card-height: 80px;
+    }
+}
+
+/* ---- Cards ---- */
+.card {
+    position: relative;
+    flex: none;
+    width: var(--card-width);
+    height: var(--card-height);
+    background: var(--card-paper);
+    border: 1px solid var(--card-edge);
+    border-radius: 8px;
+    font-weight: bold;
+    line-height: 1;
+    user-select: none;
+}
+.card.red {
+    color: #c8242f;
+}
+.card.black {
+    color: #1c2430;
+}
+/* A setting for those who mix up the suits, see accessibility.ts */
+.four-colors .card[data-card$="D"] {
+    color: #1f5fc4;
+}
+.four-colors .card[data-card$="C"] {
+    color: #1b7a3d;
+}
+/* The same outside the cards */
+.four-colors :is(.trump-call__suit, .deck-suit, .trump-suit)[data-suit="D"] {
+    color: var(--suit-diamonds);
+}
+.four-colors :is(.trump-call__suit, .deck-suit, .trump-suit)[data-suit="C"] {
+    color: var(--suit-clubs);
+}
+.card.trump {
+    border: 2px solid var(--card-gold);
+}
+.card-index {
+    position: absolute;
+    top: 6%;
+    left: 8%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(var(--card-height) * 0.02);
+}
+.suit-icon {
+    display: block;
+    width: 1em;
+    height: 1em;
+}
+.card-value {
+    font-size: calc(var(--card-height) * 0.27);
+    letter-spacing: -0.06em;
+}
+.card-suit {
+    font-size: calc(var(--card-height) * 0.19);
+}
+.card-suit-large {
+    position: absolute;
+    right: 7%;
+    bottom: 4%;
+    font-size: calc(var(--card-height) * 0.44);
+}
+/* The jack, the queen, the king and the ace, see cardArt.ts */
+.card-art {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 6px;
+}
+.card-art svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.card-art__gold {
+    fill: #d9a520;
+}
+.card-art__paper {
+    fill: var(--card-paper);
+}
+.card-art :is(.card-art__band, .card-art__ray, .card-art__mouth) {
+    fill: none;
+    stroke: #d9a520;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.card-art .card-art__band {
+    stroke-width: 4;
+}
+.card-art .card-art__mouth {
+    stroke: var(--card-paper);
+}
+.card-back {
+    position: absolute;
+    inset: 5%;
+    border-radius: 4px;
+    background:
+        repeating-linear-gradient(45deg, var(--back-line) 0 1px, transparent 1px 6px),
+        repeating-linear-gradient(-45deg, var(--back-line) 0 1px, transparent 1px 6px),
+        var(--back);
+    border: 2px solid var(--back);
+    background-clip: padding-box;
+    outline: 1px solid var(--back-line);
+    outline-offset: -3px;
+}
+.card:focus-visible {
+    outline: 3px solid var(--color-info);
+    outline-offset: 2px;
+    z-index: 21;
+}
+
+/* ---- Dragging ---- */
+.draggable-card {
+    cursor: grab;
+}
+.card-dragging .draggable-card {
+    cursor: grabbing;
+}
+/* Not `visibility: hidden`: Chrome cancels a drag whose source disappears */
+.card.card-drag-source-hidden {
+    opacity: 0;
+}
+/* The finger moves the card and not the page; a long press opens no menu */
+.hand .draggable-card {
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+/* The card under the finger, see dragDrop.ts */
+.touch-drag-image {
+    position: fixed;
+    z-index: 100;
+    top: 0;
+    left: 0;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+/* Clone for DataTransfer.setDragImage: must be in the document, but out of sight */
+.drag-custom-image {
+    position: absolute;
+    top: -1000px;
+    pointer-events: none;
+}
+
+/* Pictures of cards in motion, see cardMotion.ts */
+.card-ghost {
+    position: fixed;
+    z-index: 100;
+    pointer-events: none;
+}
+.card .card-cover {
+    position: absolute;
+    inset: -1px;
+    background: var(--card-paper);
+    border-radius: 8px;
+    pointer-events: none;
+}
+
+/* ---- Layout: the table takes the whole screen, and the middle of it what is left by the players ---- */
+.container:has(> .game-section:not(.hidden)) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 2 * var(--spacing-sm));
+    margin-bottom: calc(var(--spacing-sm) - var(--spacing-xl)); /* the padding of the page */
+}
+.game-section:not(.hidden) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+}
+#tableCardsContainer:not(.hidden) {
+    position: relative;
+    display: flex;
+    flex: 1;
+}
+.game-section {
+    position: relative;
+    isolation: isolate; /* the picture of the table lies under everything here, but above the background */
+    margin-bottom: var(--spacing-sm);
+    padding: var(--spacing-md) var(--spacing-lg);
+    color: var(--on-room);
+    background: radial-gradient(farthest-side, var(--room) 45%, var(--room-dark) 135%);
+    border: 8px solid var(--room-edge);
+    border-radius: 28px;
+    touch-action: manipulation; /* no zoom after two quick taps */
+}
+
+/* My turn: the edge of the table glows, and flares up when the turn begins */
+.game-section::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border-radius: 28px;
+    box-shadow: 0 0 0 2px var(--color-info), 0 0 14px rgba(242, 193, 78, 0.35), inset 0 0 36px rgba(242, 193, 78, 0.22);
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+}
+.game-section.my-turn::after {
+    opacity: 1;
+    animation: turn-begins 1.1s ease-out;
+}
+@keyframes turn-begins {
+    30% {
+        box-shadow: 0 0 0 4px var(--color-info), 0 0 26px rgba(242, 193, 78, 0.6), inset 0 0 80px rgba(242, 193, 78, 0.45);
+    }
+}
+
+/* The trump suit after the deal */
+.trump-call {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-xl);
+    font-weight: bold;
+    pointer-events: none;
+}
+.trump-call__suit {
+    font-size: calc(var(--card-height) * 1.1);
+    line-height: 1;
+}
+.trump-call__suit--red {
+    color: var(--suit-red);
+}
+
+/* Behind the window with the result */
+.salute {
+    position: absolute;
+    inset: 0;
+    z-index: 24;
+    overflow: hidden;
+    border-radius: 20px;
+    pointer-events: none;
+}
+.salute__piece {
+    position: absolute;
+    top: calc(50% - 20px);
+    left: calc(50% - 16px);
+    color: var(--color-info);
+    font-size: 36px;
+    line-height: 1;
+}
+.salute__piece--red {
+    color: var(--suit-red);
+}
+
+/* ---- Players ---- */
+.game-top,
+.player-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+}
+.opponents-hands {
+    flex: 1;
+    min-width: 0;
+}
+.opponent-panel {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+}
+/* The timer and the name */
+.player-plate {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    min-width: 0;
+}
+.player-bar .player-plate {
+    flex: 1;
+}
+.player-name {
+    overflow: hidden;
+    font-weight: bold;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.player-note {
+    color: var(--on-room-muted);
+    font-size: var(--font-sm);
+}
+.player-note--warning {
+    color: var(--color-info);
+    font-weight: bold;
+}
+.opponent-text {
+    min-width: 0;
+    max-width: 14em;
+}
+/* The ring around the avatar is the time left for the turn */
+.player-avatar {
+    --left: 0;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    border-radius: 50%;
+    background:
+        radial-gradient(closest-side, var(--panel) 81%, transparent 83%),
+        conic-gradient(var(--ring, var(--on-room)) calc(var(--left) * 1turn), var(--ring-track) 0);
+}
+.player-avatar--mine {
+    --ring: var(--color-info);
+}
+.player-avatar--warn {
+    --ring: var(--ring-warn);
+}
+.player-avatar--critical {
+    --ring: var(--ring-critical);
+    animation: pulse-turn 1s infinite;
+}
+@keyframes pulse-turn {
+    50% {
+        opacity: 0.65;
+    }
+}
+.opponent-hand {
+    --card-height: var(--opponent-card-height, 58px);
+    --card-width: calc(var(--card-height) * 0.7);
+    display: flex;
+    flex: 1;
+    justify-content: center;
+    min-width: 0;
+    min-height: var(--card-height); /* without cards as well, or the table would move up */
+}
+.opponent-hand .card {
+    margin-inline: calc((min(var(--card-width) * 0.6, (100% - var(--card-width)) / var(--gaps)) - var(--card-width)) / 2);
+    border-radius: 5px;
+}
+
+/* ---- Menu ---- */
+.game-menu {
+    align-self: flex-start;
+}
+.game-menu summary {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    font-size: var(--font-xl);
+    line-height: 1;
+    background: var(--panel);
+    border-radius: 50%;
+}
+.game-menu .menu__items {
+    background: var(--panel);
+    border-color: var(--panel-edge);
+}
+.game-section :is(summary, button):focus-visible {
+    outline: 3px solid var(--color-info);
+    outline-offset: 2px;
+}
+/* Over the table, in the place of the menu */
+.game-info {
+    position: absolute;
+    z-index: 26;
+    top: calc(var(--spacing-md) + 44px);
+    right: var(--spacing-lg);
+    display: grid;
+    gap: var(--spacing-xs);
+    min-width: 230px;
+    max-width: calc(100% - 2 * var(--spacing-lg));
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+}
+.info-item {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+}
+.info-item .info-label {
+    margin: 0;
+    color: var(--on-room-muted);
+}
+.info-item .info-value {
+    color: var(--on-room);
+    font-size: var(--font-sm);
+}
+.info-item .trump-suit--red {
+    color: var(--suit-red);
+}
+
+/* ---- Table ---- */
+.table-cards {
+    /* An oval of about the same shape on every screen: not stretched on a wide one, and lying across on an
+       upright phone. The cards of the players lie on its rail, so it goes a little under them */
+    --overlap: calc(var(--card-height) * 0.3);
+    --table-height: min(100cqh + 2 * var(--overlap), 70cqw);
+    --table-width: min(var(--widest, 100cqw), var(--table-height) * var(--stretch, 2.3));
+    --rail: 18px;
+    --inset: 56px; /* keeps the deck and the beaten cards clear of the rail */
+    --full-height: var(--card-height);
+    --table-side: calc((100cqw - var(--table-width)) / 2 + var(--inset));
+    container-type: size;
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    /* Covers a beaten pair, so that the hand stays in place */
+    min-height: calc(var(--card-height) * 1.35 + 24px);
+    margin: var(--spacing-sm) 0;
+    color: var(--on-felt);
+}
+@media (min-width: 900px) and (min-height: 561px) {
+    .table-cards {
+        --widest: 88cqw;
+    }
+}
+/* The table itself: the felt inside a dark rail with a light edge */
+.table-cards::before {
+    content: "";
+    position: absolute;
+    z-index: -1; /* under the cards of the players as well */
+    top: calc(50% - var(--table-height) / 2);
+    left: calc(50% - var(--table-width) / 2);
+    box-sizing: border-box;
+    width: var(--table-width);
+    height: var(--table-height);
+    background:
+        radial-gradient(closest-side, var(--felt-middle), var(--felt-light) 55%, var(--felt)) padding-box,
+        linear-gradient(#47504c, #1d2321 30%, #0d1110) border-box;
+    border: var(--rail) solid transparent;
+    border-radius: 50%;
+    box-shadow:
+        inset 0 0 0 2px rgba(0, 0, 0, 0.55),
+        inset 0 6px 22px rgba(0, 0, 0, 0.45),
+        0 0 0 1px #59635e,
+        0 16px 32px rgba(0, 0, 0, 0.65);
+}
+.deck {
+    position: relative;
+    flex: none;
+    width: calc(var(--card-height) * 1.2);
+    height: calc(var(--card-height) + 24px);
+    margin-left: var(--table-side);
+}
+/* A little smaller than the cards in play, which need the place */
+.deck,
+.discard {
+    --card-height: calc(var(--full-height) * 0.75);
+    --card-width: calc(var(--card-height) * 0.7);
+}
+.deck .card {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+.deck .deck-face--1 {
+    transform: translate(-2px, -2px);
+}
+.deck .deck-face--2 {
+    transform: translate(-4px, -4px);
+}
+/* The trump card lies across under the deck, with its index in sight */
+.deck .deck-trump {
+    left: calc(var(--card-height) * 1.2 - var(--card-width) / 2 - var(--card-height) / 2);
+    transform: rotate(90deg);
+}
+.deck-size {
+    position: absolute;
+    bottom: -4px;
+    left: calc(var(--card-width) / 2);
+    padding: 2px 10px;
+    font-size: var(--font-sm);
+    font-weight: bold;
+    background: var(--felt-dark);
+    border-radius: 11px;
+    transform: translateX(-50%);
+}
+/* When the deck is over, the trump suit still matters */
+.deck-suit {
+    display: grid;
+    place-items: center;
+    width: var(--card-width);
+    height: var(--card-height);
+    font-size: calc(var(--card-height) * 0.5);
+    border: 2px dashed rgba(255, 255, 255, 0.4);
+    border-radius: 8px;
+}
+.deck-suit--red {
+    color: var(--suit-red);
+}
+/* Beaten cards. The place is kept from the beginning, so that the attack stays in the middle */
+.discard {
+    position: relative;
+    flex: none;
+    width: calc(var(--card-height) * 1.2);
+    height: calc(var(--card-height) * 1.1);
+    margin: 0 var(--table-side) 0 auto;
+}
+.discard .card {
+    position: absolute;
+    top: 5%;
+    left: calc(50% - var(--card-width) / 2);
+    transform: translate(var(--x), var(--y)) rotate(var(--turn));
+}
+.discard .card:nth-child(1) { --x: 4%; --y: 3%; --turn: -14deg; }
+.discard .card:nth-child(2) { --x: -8%; --y: -2%; --turn: 9deg; }
+.discard .card:nth-child(3) { --x: 9%; --y: -4%; --turn: 24deg; }
+.discard .card:nth-child(4) { --x: -4%; --y: 4%; --turn: -28deg; }
+.discard .card:nth-child(5) { --x: 6%; --y: 1%; --turn: 4deg; }
+.discard .card:nth-child(6) { --x: -2%; --y: -3%; --turn: -8deg; }
+.board {
+    flex: 1;
+    height: min(100%, var(--table-height) - 2 * var(--rail));
+    min-width: 0;
+    container-type: size;
+}
+/* The largest cards that fit in one, two or three columns, or in one row. A pair with its gap takes
+   1.05 card heights + 8px across and 1.36 + 8px down */
+.board-cards {
+    --one-column: min((100cqh / var(--n) - 8px) / 1.36, (100cqw - 8px) / 1.05);
+    --two-columns: min((100cqh / var(--half) - 8px) / 1.36, (50cqw - 8px) / 1.05);
+    --three-columns: min((100cqh / var(--third) - 8px) / 1.36, (33.3cqw - 8px) / 1.05);
+    --one-row: min((100cqh - 8px) / 1.36, (100cqw / var(--n) - 8px) / 1.05);
+    --card-height: min(var(--full-height), max(var(--one-column), var(--two-columns), var(--three-columns), var(--one-row)));
+    --card-width: calc(var(--card-height) * 0.7);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    align-content: center;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    /* Cards that do not fit in one row make two equal ones: 3 + 3 and not 5 + 1, whose ends would lie on the rail */
+    max-width: max(
+        var(--half) * (1.05 * var(--card-height) + 8px),
+        (var(--one-row) - var(--card-height) + 0.5px) * 10000
+    );
+    margin-inline: auto;
+}
+.board-cards-row {
+    display: contents;
+}
+.card.card--selected {
+    cursor: pointer;
+}
+.table-card-pair {
+    position: relative;
+    width: calc(var(--card-width) * 1.5);
+    height: calc(var(--card-height) * 1.32);
+}
+.table-card-pair .card {
+    position: absolute;
+    top: 3%;
+    left: 2%;
+    transform: rotate(-3deg);
+}
+.table-card-pair .defend-card-overlay,
+.droppable-attack-zone::after {
+    top: 21%;
+    left: 31%;
+    transform: rotate(6deg);
+}
+/* Where to put the card that beats this one */
+.droppable-attack-zone::after {
+    content: attr(data-label);
+    position: absolute;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: var(--card-width);
+    height: var(--card-height);
+    padding-bottom: 6px;
+    font-size: min(var(--font-xs), var(--card-width) * 0.26);
+    border: 2px dashed rgba(255, 255, 255, 0.6);
+    border-radius: 8px;
+    pointer-events: none;
+}
+.droppable-attack-zone .card {
+    z-index: 1;
+}
+.drag-over-zone::after {
+    background: rgba(242, 193, 78, 0.35);
+    border: 2px solid var(--accent);
+}
+.card.target-choice {
+    cursor: pointer;
+    outline: 3px solid var(--color-info);
+}
+.card.target-choice:focus-visible {
+    outline-color: var(--on-felt);
+}
+
+/* ---- Hand: a fan in one row. The cards overlap as much as needed; --gaps, --d etc. come from fan.ts ---- */
+.hand {
+    /* The last value: all the cards together are not wider than the row, or one would wrap */
+    --step: min(var(--card-width) + 6px, (100% - var(--card-width)) / var(--gaps, 1), 100% / (var(--gaps, 1) + 1));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    min-height: calc(var(--card-height) + 46px);
+    padding: 22px var(--spacing-sm) 24px;
+}
+.hand .card {
+    margin-inline: calc((var(--step) - var(--card-width)) / 2);
+    transform: translateY(calc(var(--d) * var(--d) * var(--drop) * 1px - var(--lift, 0px))) rotate(calc(var(--d) * var(--tilt) * 1deg));
+    transition: transform var(--transition-fast);
+    cursor: default;
+}
+.hand .hand-card--playable {
+    --lift: 12px;
+    cursor: grab;
+}
+.hand .hand-card--dimmed {
+    filter: brightness(0.62);
+}
+.hand .hand-card--playable:hover,
+.hand .hand-card--chosen {
+    --lift: 22px;
+    z-index: 10;
+}
+.hand-break {
+    display: none;
+    flex-basis: 100%;
+    height: var(--spacing-sm);
+}
+.hand-empty {
+    align-self: center;
+    color: var(--on-room-muted);
+}
+@media (max-width: 600px) and (min-height: 561px) {
+    /* A long hand takes two rows, otherwise the indexes would be covered */
+    .hand--long {
+        --gaps: var(--gaps-half) !important;
+    }
+    .hand--long .hand-break {
+        display: block;
+    }
+}
+
+/* ---- Player's bar ---- */
+/* The height does not depend on the text, or the table and the hand would move: a long text goes a little over the edges */
+.player-bar {
+    height: 52px;
+}
+.player-status {
+    flex: 1;
+    min-width: 0;
+}
+.game-actions {
+    display: flex;
+    gap: var(--spacing-sm);
+}
+.btn--action {
+    margin: 0;
+    padding: 12px 22px;
+    font-size: var(--font-md);
+    font-weight: bold;
+    color: #3a2a05;
+    background: var(--accent);
+}
+.btn--action:hover {
+    background: #ffd166;
+}
+
+/* ---- A wide screen: the plates of the players are at their cards, and the cards are in the middle ---- */
+@media (min-width: 700px) and (min-height: 561px) {
+    .player-plate {
+        padding: 2px 20px 2px 2px;
+        background: var(--plate);
+        border: 1px solid var(--plate-edge);
+        border-radius: 28px;
+    }
+    .opponent-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        padding-left: calc(40px + var(--spacing-md)); /* as much as the menu takes on the right */
+    }
+    .opponent-panel .player-plate {
+        justify-self: end;
+        max-width: 100%;
+    }
+    /* The place for six cards is always kept, so that the plate does not move with every card */
+    .opponent-hand {
+        width: min(var(--card-width) * (1 + 0.6 * max(5, var(--gaps))), 100vw - 580px); /* leaves room for the name */
+    }
+    .player-bar {
+        position: relative;
+        justify-content: center;
+    }
+    /* The width does not depend on the text */
+    .player-bar .player-plate {
+        flex: none;
+        width: 360px;
+    }
+    .game-actions {
+        position: absolute;
+        right: 0;
+    }
+}
+
+/* The last move is shown before the result: nothing can be done any more */
+.game-ending :is(.game-menu, .player-bar) {
+    visibility: hidden;
+}
+/* ---- Result: over the table, which stays in sight ---- */
+.game-over > :not(.game-result, .salute) {
+    opacity: 0.35;
+    pointer-events: none;
+}
+.game-over :is(.game-menu, .player-bar) {
+    visibility: hidden;
+}
+.game-over .game-info {
+    display: none;
+}
+.game-result {
+    position: absolute;
+    z-index: 25;
+    inset: 0;
+    width: min(420px, 100% - 24px);
+    height: fit-content;
+    margin: auto;
+    padding: var(--spacing-2xl) var(--spacing-lg);
+    text-align: center;
+    background: var(--panel);
+    border: 2px solid var(--on-room-muted);
+    border-radius: 16px;
+}
+.game-result[data-outcome="won"] {
+    border-color: var(--color-info);
+}
+.game-result[data-outcome="lost"] {
+    border-color: var(--color-error);
+}
+.game-result__players {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-lg);
+    color: var(--on-room-muted);
+}
+.game-result__avatar {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    color: var(--on-felt);
+    font-size: var(--font-lg);
+    font-weight: bold;
+    background: var(--felt);
+    border: 3px solid var(--felt-light);
+    border-radius: 50%;
+}
+/* The winner */
+[data-outcome="won"] #resultMe,
+[data-outcome="lost"] #resultOpponent {
+    border-color: var(--color-info);
+}
+.game-section .game-result__title {
+    margin: var(--spacing-md) 0 var(--spacing-xs);
+    color: var(--on-room);
+    font-size: var(--font-2xl);
+    outline: none;
+}
+.game-result__text {
+    min-height: 1.3em;
+    margin: 0;
+    color: var(--on-room-muted);
+    overflow-wrap: anywhere;
+}
+.game-result__rating {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-md);
+    min-height: 34px;
+    margin: var(--spacing-md) 0 var(--spacing-lg);
+    font-size: 28px;
+}
+.game-result__score {
+    position: relative;
+}
+/* At the upper right corner of the rating, which stays in the middle */
+.rating-change {
+    position: absolute;
+    bottom: calc(100% - 13px);
+    left: calc(100% - 4px);
+    padding: 1px 7px;
+    font-size: var(--font-xs);
+    white-space: nowrap;
+    font-weight: bold;
+    background: var(--color-bg-tertiary);
+    border-radius: 14px;
+}
+.rating-change:empty {
+    display: none;
+}
+[data-outcome="won"] .rating-change {
+    color: var(--color-on-status);
+    background: var(--color-success);
+}
+[data-outcome="lost"] .rating-change {
+    color: var(--color-on-status);
+    background: var(--color-error);
+}
+.game-result__actions {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: var(--spacing-sm);
+    justify-content: center;
+    gap: var(--spacing-sm);
+}
+.game-result__actions .btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.game-result__actions .btn {
+    margin: 0;
+    padding: 12px 22px;
+    font-size: var(--font-md);
+}
+
+@media (max-width: 600px) {
+    body {
+        padding: var(--spacing-sm);
+    }
+    .game-section {
+        padding: var(--spacing-sm);
+        border-width: 5px;
+        border-radius: 20px;
+    }
+    .game-section::after {
+        inset: -5px;
+        border-radius: 20px;
+    }
+    .opponent-hand {
+        --card-height: 44px;
+    }
+    .table-cards {
+        --rail: 11px;
+        --inset: 24px;
+    }
+    /* Leave room for two pairs in a row */
+    .deck {
+        --card-height: 60px;
+        --card-width: 42px;
+    }
+    .discard {
+        --card-height: 44px;
+        --card-width: 31px;
+    }
+    .opponent-text {
+        max-width: 8em;
+    }
+    .game-info {
+        top: calc(var(--spacing-sm) + 44px);
+        right: var(--spacing-sm);
+    }
+    .player-bar {
+        height: 60px;
+    }
+    .player-bar,
+    .player-plate {
+        gap: var(--spacing-sm);
+    }
+    .hand {
+        padding-inline: 0;
+    }
+    .btn--action {
+        padding: 12px 14px;
+        font-size: var(--font-sm);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .hand .card,
+    .game-section::after,
+    .game-section.my-turn::after,
+    .player-avatar--critical {
+        transition: none;
+        animation: none;
+    }
+}
+
+/* ---- A phone on its side: the players are on the left, the buttons on the right, and the cards get the
+   whole height ---- */
+@media (orientation: landscape) and (max-height: 560px) {
+    :root {
+        /* 100px is everything around the cards; the table and the hand together are 2.36 cards high */
+        --card-height: clamp(64px, calc((100dvh - 100px) / 2.36), 120px);
+        --card-width: calc(var(--card-height) * 0.7);
+        --side: 116px;
+    }
+    body:has(.game-section:not(.hidden)) {
+        padding: 4px var(--spacing-sm);
+    }
+    .container:has(> .game-section:not(.hidden)) {
+        min-height: calc(100dvh - 8px);
+        margin-bottom: 0;
+    }
+    .container:has(> .game-section:not(.hidden)) .app-header {
+        min-height: 32px;
+        margin-bottom: 4px;
+    }
+    .container:has(> .game-section:not(.hidden)) .player-menu summary {
+        padding-block: 0;
+    }
+    .game-section:not(.hidden) {
+        display: grid;
+        grid-template: minmax(0, 1fr) auto / var(--side) minmax(0, 1fr);
+        gap: 0 var(--spacing-sm);
+        margin-bottom: 0;
+        padding: 4px;
+        border-width: 4px;
+        border-radius: 18px;
+    }
+    .game-section::after {
+        inset: -4px;
+        border-radius: 18px;
+    }
+    .game-top {
+        grid-area: 1 / 1;
+        align-items: flex-start;
+        min-width: 0;
+    }
+    #tableCardsContainer {
+        grid-area: 1 / 2;
+        min-width: 0;
+    }
+    .table-cards {
+        min-height: calc(var(--card-height) * 1.36 + 8px);
+        margin: 0 0 -16px; /* under the hand; there are no cards above */
+        --overlap: 0px;
+        --stretch: 3;
+        --rail: 9px;
+        --inset: 36px;
+    }
+    .board {
+        --full-height: calc(var(--card-height) * 0.88);
+    }
+    .deck {
+        --card-height: 60px;
+        --card-width: 42px;
+    }
+    .discard {
+        --card-height: 44px;
+        --card-width: 31px;
+    }
+    .hand {
+        grid-area: 2 / 2;
+        min-width: 0;
+        min-height: calc(var(--card-height) + 28px);
+        margin-right: var(--side);
+        padding: 12px 0 16px;
+    }
+    .hand .hand-card--playable {
+        --lift: 8px;
+    }
+    .hand .hand-card--playable:hover,
+    .hand .hand-card--chosen {
+        --lift: 12px;
+    }
+    .player-avatar {
+        width: 36px;
+        height: 36px;
+        font-size: var(--font-xs);
+    }
+    .opponent-panel {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .opponent-panel .player-plate {
+        flex: 0 0 100%;
+        gap: 6px;
+    }
+    .player-bar .player-plate {
+        display: block;
+    }
+    .opponent-hand {
+        --card-height: 40px;
+        flex: 0 0 100%;
+        justify-content: flex-start;
+    }
+    .player-bar {
+        display: block;
+        grid-area: 1 / 1 / 3; /* both rows: a long text must not stretch the row of the hand */
+        align-self: end;
+        min-width: 0;
+        height: auto;
+    }
+    .player-bar .player-avatar {
+        float: left;
+        margin-right: 6px;
+    }
+    .player-status {
+        display: flow-root; /* beside the avatar */
+        overflow-wrap: anywhere;
+    }
+    .player-note {
+        font-size: var(--font-xs);
+        line-height: 1.2;
+    }
+    .game-actions {
+        position: absolute;
+        right: 6px;
+        bottom: 6px;
+        max-width: calc(var(--side) - 4px);
+    }
+    .btn--action {
+        margin: 0;
+        padding: 10px 12px;
+        font-size: var(--font-sm);
+    }
+    .game-menu {
+        position: absolute;
+        right: 6px;
+        bottom: 68px;
+    }
+    .game-menu .menu__items {
+        top: auto;
+        bottom: 0;
+        right: calc(100% + 4px);
+    }
+    .game-info {
+        inset: 4px 4px auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--spacing-xs) var(--spacing-xl);
+        max-width: none;
+    }
+    .info-item {
+        justify-content: flex-start;
+    }
+    .game-result {
+        width: min(520px, 100% - 16px);
+        padding: var(--spacing-sm) var(--spacing-md);
+    }
+    .game-result__players {
+        display: none;
+    }
+    .game-section .game-result__title {
+        margin: 0;
+        font-size: var(--font-xl);
+    }
+    .game-result__rating {
+        margin: var(--spacing-sm) 0;
+        font-size: var(--font-xl);
+    }
+}
+/* The smallest phones: the result takes the whole screen */
+@media (orientation: landscape) and (max-height: 330px) {
+    .game-result {
+        position: fixed;
+        display: grid;
+        align-content: center;
+        width: 100%;
+        height: 100%;
+        border-radius: 0;
+    }
+}

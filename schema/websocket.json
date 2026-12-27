@@ -1,0 +1,241 @@
+{
+  "enums": [
+    {
+      "name": "Phase",
+      "doc": "The phase of a game as the receiver may see it.",
+      "values": [
+        { "value": "attack", "doc": "the attacker plays, or throws in after a defence" },
+        { "value": "defend", "doc": "the defender beats the cards or takes them" },
+        { "value": "pickup", "doc": "the defender has nothing to beat with; sent to the defender only" },
+        { "value": "finished", "doc": "the game is over" }
+      ]
+    },
+    {
+      "name": "FinishReason",
+      "doc": "Why a game has ended.",
+      "values": [
+        { "value": "cards", "doc": "somebody ran out of cards" },
+        { "value": "give_up", "doc": "the loser gave up" },
+        { "value": "missed_turns", "doc": "the loser, or both players in a draw, missed too many turns in a row" }
+      ]
+    },
+    {
+      "name": "MissedAction",
+      "doc": "What was done for a player who has run out of time.",
+      "values": [
+        { "value": "attack", "doc": "the cards were played" },
+        { "value": "end_round", "doc": "nothing was thrown in, the round is over" },
+        { "value": "pickup", "doc": "the cards on the table were picked up" }
+      ]
+    },
+    {
+      "name": "RematchStatus",
+      "doc": "What has become of a rematch offer.",
+      "values": [
+        { "value": "offered", "doc": "the player waits for an answer" },
+        { "value": "received", "doc": "the opponent waits for an answer" },
+        { "value": "closed", "doc": "the opponent has refused, or can no longer play" },
+        { "value": "expired", "doc": "the player has not accepted the offer in time" }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "Player",
+      "doc": "A player at the table.",
+      "fields": [
+        { "name": "id", "type": "string" },
+        { "name": "username", "type": "string" },
+        { "name": "hand_size", "type": "int", "doc": "the number of cards; the cards themselves are never sent to others" },
+        { "name": "bot", "type": "bool", "optional": true, "doc": "the server plays for them; only then the field is sent" }
+      ]
+    },
+    {
+      "name": "DefendedPair",
+      "doc": "A successful defence.",
+      "fields": [
+        { "name": "attack_card", "type": "card" },
+        { "name": "defend_card", "type": "card" }
+      ]
+    },
+    {
+      "name": "ListedPlayer",
+      "doc": "A player of a ListedGame.",
+      "fields": [
+        { "name": "username", "type": "string" },
+        { "name": "rating", "type": "int" }
+      ]
+    },
+    {
+      "name": "ListedGame",
+      "doc": "A game that can be watched.",
+      "fields": [
+        { "name": "game_id", "type": "string" },
+        { "name": "players", "type": "ListedPlayer[]" },
+        { "name": "deck_size", "type": "int" },
+        { "name": "elapsed_time", "type": "int", "doc": "seconds" }
+      ]
+    },
+    {
+      "name": "ActiveGameData",
+      "doc": "The unfinished game of a player.",
+      "fields": [{ "name": "game_id", "type": "string", "doc": "empty if there is no such game" }]
+    },
+    {
+      "name": "UserInfoData",
+      "doc": "The profile of a player.",
+      "fields": [
+        { "name": "user_id", "type": "string" },
+        { "name": "username", "type": "string" },
+        { "name": "wins", "type": "int" },
+        { "name": "losses", "type": "int" },
+        { "name": "rating", "type": "int" }
+      ]
+    }
+  ],
+  "client": [
+    {
+      "name": "set_ready",
+      "doc": "Start or stop looking for an opponent.",
+      "fields": [{ "name": "ready", "type": "flag", "doc": "a boolean, or \"true\" / \"false\"" }]
+    },
+    {
+      "name": "play_card",
+      "doc": "Select a card for an attack, throw one in, or beat attack_card.",
+      "fields": [
+        { "name": "card", "type": "card" },
+        { "name": "card_index", "type": "int", "optional": true, "doc": "not used" },
+        { "name": "defending_card", "type": "card", "optional": true, "doc": "not used" },
+        { "name": "attack_card", "type": "card", "optional": true, "doc": "required in defence" }
+      ]
+    },
+    {
+      "name": "unselect_card",
+      "doc": "Take a selected card back.",
+      "fields": [{ "name": "card", "type": "card" }]
+    },
+    { "name": "end_turn", "doc": "Put the selected cards on the table, or say \"Done\"." },
+    {
+      "name": "get_game_state",
+      "doc": "Ask for game_state of one's own unfinished game.",
+      "fields": [{ "name": "game_id", "type": "string", "optional": true, "doc": "without it nothing is sent" }]
+    },
+    { "name": "give_up", "doc": "Lose the game." },
+    { "name": "pickup", "doc": "Take the cards from the table." },
+    { "name": "create_invite", "doc": "Get a code for a friend." },
+    {
+      "name": "accept_invite",
+      "doc": "Accept the invite of a friend.",
+      "fields": [{ "name": "code", "type": "string" }]
+    },
+    { "name": "cancel_invite", "doc": "Close one's own invite, or leave the one of a friend." },
+    { "name": "offer_rematch", "doc": "Offer another game to the last opponent, or accept their offer." },
+    { "name": "decline_rematch", "doc": "Refuse the offer, or take one's own back." },
+    { "name": "accept_bot", "doc": "Stop the search and play with the bot, after bot_offer." },
+    { "name": "leave_lobby", "doc": "Leave the lobby." },
+    { "name": "get_user_info", "doc": "Ask for user_info." },
+    { "name": "get_active_game", "doc": "Ask for active_game." },
+    { "name": "list_games", "doc": "Ask for games." },
+    {
+      "name": "watch_game",
+      "doc": "Get watch_state now and after every move.",
+      "fields": [{ "name": "game_id", "type": "string" }]
+    },
+    { "name": "stop_watching", "doc": "Stop watching." }
+  ],
+  "server": [
+    {
+      "name": "lobby_update",
+      "doc": "How many players are connected, and how many look for an opponent.",
+      "fields": [
+        { "name": "online", "type": "int" },
+        { "name": "searching", "type": "int" }
+      ]
+    },
+    {
+      "name": "invite",
+      "doc": "The player waits for a friend.",
+      "fields": [
+        { "name": "code", "type": "string" },
+        { "name": "host", "type": "bool", "doc": "the player has created the invite, and has not opened the link" }
+      ]
+    },
+    { "name": "invite_closed", "doc": "The invite is over without a game." },
+    {
+      "name": "rematch",
+      "doc": "News about a rematch offer.",
+      "fields": [
+        { "name": "status", "type": "RematchStatus" },
+        { "name": "seconds", "type": "int", "optional": true, "doc": "left to accept the offer, only for \"received\"" }
+      ]
+    },
+    { "name": "bot_offer", "doc": "Nobody has been found for a while: the player may go on searching, or play with the bot." },
+    {
+      "name": "new_game",
+      "doc": "A game has started; game_state follows.",
+      "fields": [{ "name": "game_id", "type": "string" }]
+    },
+    {
+      "name": "game_state",
+      "doc": "The game as the receiver may see it.",
+      "fields": [
+        { "name": "game_id", "type": "string" },
+        { "name": "hand", "type": "card[]", "doc": "the cards of the receiver; empty for a watcher" },
+        { "name": "round", "type": "int" },
+        { "name": "current_player", "type": "string" },
+        { "name": "attacker_id", "type": "string" },
+        { "name": "defender_id", "type": "string" },
+        { "name": "phase", "type": "Phase", "doc": "\"defend\" instead of \"pickup\" for everybody but the defender" },
+        { "name": "trump_card", "type": "card" },
+        { "name": "deck_size", "type": "int" },
+        { "name": "table_cards", "type": "map<card>", "doc": "attacking card -> the card that has beaten it, or an empty string" },
+        { "name": "pending_attacks", "type": "card[]", "doc": "selected but not yet played cards; sent to the attacker only" },
+        { "name": "pending_attacks_count", "type": "int", "doc": "the number of selected cards; sent to both players" },
+        { "name": "players", "type": "Player[]" },
+        { "name": "finished", "type": "bool" },
+        { "name": "winner", "type": "string", "doc": "the id of the LOSER; empty during the game and for a draw" },
+        { "name": "finish_reason", "type": "FinishReason", "optional": true, "doc": "only in the last message of a game" },
+        { "name": "elapsed_time", "type": "int", "doc": "seconds since the start of the game" },
+        { "name": "turn_elapsed_time", "type": "int", "doc": "seconds since the start of the turn" },
+        { "name": "turn_timeout", "type": "int", "doc": "seconds a player has for a turn" },
+        { "name": "missed_turns", "type": "int", "doc": "how many turns in a row the receiver has missed" },
+        { "name": "max_missed_turns", "type": "int", "doc": "after so many the game is lost" },
+        { "name": "last_defended_pair", "type": "DefendedPair", "optional": true }
+      ]
+    },
+    {
+      "name": "turn_missed",
+      "doc": "What was done for the player. Follows the game_state with the result.",
+      "fields": [
+        { "name": "game_id", "type": "string" },
+        { "name": "action", "type": "MissedAction" },
+        { "name": "cards", "type": "card[]" }
+      ]
+    },
+    {
+      "name": "error",
+      "doc": "The last command has failed.",
+      "fields": [
+        { "name": "code", "type": "string" },
+        { "name": "message", "type": "string", "doc": "in English, for developers and clients without a translation" },
+        { "name": "params", "type": "map<scalar>", "optional": true, "doc": "values for the translated text" }
+      ]
+    },
+    {
+      "name": "user_info",
+      "doc": "The profile of the player.",
+      "fields": [{ "name": "data", "type": "UserInfoData" }]
+    },
+    {
+      "name": "active_game",
+      "doc": "The unfinished game of the player.",
+      "fields": [{ "name": "data", "type": "ActiveGameData" }]
+    },
+    {
+      "name": "games",
+      "doc": "Games to watch, the strongest players first.",
+      "fields": [{ "name": "games", "type": "ListedGame[]" }]
+    },
+    { "name": "watch_state", "doc": "Somebody else's game, without anything that only one of the players knows.", "same_as": "game_state" }
+  ]
+}
