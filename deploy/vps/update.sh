@@ -21,7 +21,7 @@ previous=$(readlink "$root/current" || true)
 release=$root/releases/$(date +%Y%m%d-%H%M%S)
 stopped=
 
-# shellcheck disable=SC2329 # called by the trap
+# shellcheck disable=SC2317,SC2329 # called by the trap; the code depends on the version
 finish() {
 	code=$?
 	trap - EXIT
