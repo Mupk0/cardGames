@@ -107,6 +107,12 @@ fi
 
 if [ -n "$path" ] && [ -d /etc/nginx/snippets ]; then
 	sed "s#/games#$path#g" ../nginx/cardsgo-path.conf > /etc/nginx/snippets/cardsgo-path.conf
+	# Without the key nginx does not show the state of the server; alerts.gs has the same one
+	key_file=/etc/nginx/snippets/cardsgo-status-key.conf
+	if [ ! -f "$key_file" ]; then
+		(umask 077 && echo "set \$cardsgo_status_key $(openssl rand -hex 32);" > "$key_file")
+	fi
+	echo "STATUS_KEY for the alerts (docs/MONITORING.md) is in $key_file"
 	echo "Now add to the server block of $origin in nginx, if it is not there yet: include snippets/cardsgo-path.conf;"
 	echo "Then: nginx -t && systemctl reload nginx"
 fi
