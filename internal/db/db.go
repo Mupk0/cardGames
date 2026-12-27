@@ -94,7 +94,7 @@ type GameModel struct {
 	ID              string
 	Kind            string          // which game is played, for example "durak"; it does not change
 	PlayerIDs       []string        // sorted when loaded; the order of the turns is a part of the position
-	Position        json.RawMessage // everything the rules depend on; empty in games that ended before it was stored
+	Position        json.RawMessage // everything the rules depend on
 	CurrentPlayerID string          // whose turn it is; empty in a finished game
 	WinnerID        string          // the id of the LOSER; empty for a draw and in an unfinished game
 	Finished        bool

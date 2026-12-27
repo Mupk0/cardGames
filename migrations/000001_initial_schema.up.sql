@@ -52,20 +52,13 @@ CREATE TABLE invites (
 
 CREATE TABLE games (
     id TEXT PRIMARY KEY,
+    -- Which game is played, for example 'durak'
+    kind TEXT NOT NULL,
+    -- Everything the rules depend on, with the hands. Only the rules of this kind understand it
+    position JSONB NOT NULL,
     -- Games with a friend do not change the rating, wins and losses: a second account would raise them easily
     rated BOOLEAN NOT NULL DEFAULT true,
-    current_round INTEGER NOT NULL DEFAULT 0,
     current_player TEXT NOT NULL,
-    attacker_id TEXT NOT NULL,
-    defender_id TEXT NOT NULL,
-    phase TEXT NOT NULL DEFAULT 'attack',
-    trump_card TEXT NOT NULL,
-    deck JSONB NOT NULL DEFAULT '[]',
-    pending_attacks JSONB NOT NULL DEFAULT '[]',
-    discarded_cards JSONB NOT NULL DEFAULT '[]',
-    table_cards JSONB NOT NULL DEFAULT '{}',
-    last_defend_attack TEXT,
-    last_defend_card TEXT,
     turn_start_time TIMESTAMPTZ,
     finished BOOLEAN NOT NULL DEFAULT false,
     -- The loser (the durak); empty for a draw and in an unfinished game
@@ -81,7 +74,6 @@ CREATE INDEX idx_games_active_id ON games(id) WHERE finished = false;
 CREATE TABLE game_players (
     game_id TEXT REFERENCES games(id) ON DELETE CASCADE,
     player_id TEXT REFERENCES players(id) ON DELETE CASCADE,
-    hand JSONB NOT NULL DEFAULT '[]',
     -- Written together with the result of the game
     rating_before INTEGER,
     rating_after INTEGER,

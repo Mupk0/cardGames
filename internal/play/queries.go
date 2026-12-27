@@ -67,7 +67,7 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *gam
 	default:
 	}
 
-	if !gameState.has(playerID) || gameState.position == nil {
+	if !gameState.has(playerID) {
 		return
 	}
 	table := s.table(ctx, gameState)

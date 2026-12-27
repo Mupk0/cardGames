@@ -76,7 +76,7 @@ func (s *Service) forgetGame(gameID string) {
 // copies the change into the stored part.
 type game struct {
 	*db.GameModel
-	position games.Position // nil in games that ended before the position was stored as a whole
+	position games.Position
 }
 
 // loadGame returns a game that the caller may change.
@@ -86,9 +86,6 @@ func (s *Service) loadGame(ctx context.Context, gameID string) (*game, error) {
 		return nil, err
 	}
 	g := &game{GameModel: stored}
-	if stored.Finished && len(stored.Position) == 0 {
-		return g, nil
-	}
 	if g.position, err = s.engines.Decode(stored.Kind, stored.Position); err != nil {
 		return nil, fmt.Errorf("load game %s: %w", gameID, err)
 	}

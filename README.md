@@ -65,7 +65,17 @@ cd web && npm install && npm run dev
 
 The integration and browser tests need `DATABASE_URL` with the migrations applied. `make help` lists all the commands.
 
-**Migrations** are pairs of files `NNNNNN_name.up.sql` and `NNNNNN_name.down.sql` in `migrations/`. Add new ones and do not change those already released. `make migrate` runs [golang-migrate](https://github.com/golang-migrate/migrate) with `go run`, so there is nothing to install.
+### Migrations
+
+`make migrate` runs [golang-migrate](https://github.com/golang-migrate/migrate) with `go run`, so there is nothing to install.
+
+**Until the first deployment** the whole schema is in one pair of files, `migrations/000001_initial_schema.up.sql` and `.down.sql`. Change the schema there and add no new files. `make migrate` does not notice such a change in a database that already has this migration, so recreate the tables. This **deletes all the data** of the database in `DATABASE_URL`:
+
+```bash
+make clean-db migrate
+```
+
+**Before the first deployment** return to the usual order, because a database on a server cannot be recreated: every change of the schema is a new pair of files `NNNNNN_name.up.sql` and `NNNNNN_name.down.sql`, and released files are never edited. Replace this section and the rule about the schema in [AGENTS.md](AGENTS.md) then, and remove the reminder from [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## How it works
 

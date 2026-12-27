@@ -38,7 +38,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - HTTP handler: its swagger comments, `make swagger`, `docs/API.md`.
 - Field of `durak.State`: its JSON name is a storage format, so never rename one; `checkDurak` if it holds cards, and `savedDurak` in the test.
 - Environment variable: `docs/CONFIGURATION.md`, and `.env.example` if it is a main one.
-- Schema: a new pair of files in `migrations/`; do not edit released ones.
+- Schema: until the first deployment, edit `migrations/000001_initial_schema.up.sql` (and the down file for a new table) and add no new files, see [Migrations](README.md#migrations).
 
 ## Style
 

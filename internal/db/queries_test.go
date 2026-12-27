@@ -262,15 +262,14 @@ func gameRow(change map[string]any) *sqlmock.Rows {
 	return sqlmock.NewRows(columns).AddRow(row...)
 }
 
-// A game that ended before the position was stored as a whole has none.
-func TestLoadGameWithoutPosition(t *testing.T) {
+func TestLoadFinishedGame(t *testing.T) {
 	d, mock := mockDB(t)
-	mock.ExpectQuery(reLoadGame).WillReturnRows(gameRow(map[string]any{"position": nil, "turn": nil, "finished": true}))
+	mock.ExpectQuery(reLoadGame).WillReturnRows(gameRow(map[string]any{"turn": nil, "finished": true}))
 	g, err := d.LoadGame(t.Context(), "game-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.Kind != "durak" || len(g.Position) != 0 || g.StartTime.IsZero() || !g.TurnStartTime.IsZero() || !slices.Equal(g.PlayerIDs, []string{uidA, uidB}) {
+	if g.Kind != "durak" || len(g.Position) == 0 || g.StartTime.IsZero() || !g.TurnStartTime.IsZero() || !slices.Equal(g.PlayerIDs, []string{uidA, uidB}) {
 		t.Errorf("game = %+v", g)
 	}
 }

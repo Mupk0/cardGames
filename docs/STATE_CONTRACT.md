@@ -9,7 +9,7 @@ The database is the only source of truth. Every action loads the game from it, c
 | Column | Meaning |
 |--------|---------|
 | `games.kind` | Which game is played: `durak` |
-| `games.position` | Everything the rules depend on, including the hands and the order of the players, as JSON. Only the engine of this kind reads it. Empty in games that ended before the column was added |
+| `games.position` | Everything the rules depend on, including the hands and the order of the players, as JSON. Only the engine of this kind reads it. |
 | `games.winner` | The id of the **loser**. Empty in an unfinished game; empty with `finished = true` is a draw |
 | `games.finish_reason` | `cards`, `give_up` or `missed_turns` |
 | `games.turn_start_time` | When the turn began, for the time limit |
@@ -18,8 +18,6 @@ The database is the only source of truth. Every action loads the game from it, c
 | `game_players.rating_before`, `rating_after` | Written together with the result, for the history |
 
 The position of Durak is `durak.State`. **Its JSON names are a storage format**: add fields, but do not rename them, because games in progress have them. `TestSavedDurakFormat` checks this. A finished game keeps its last position, so whether a game is over is in `games.finished`, not in the phase.
-
-The columns `attacker_id`, `defender_id`, `phase`, `current_round`, `trump_card`, `deck`, `pending_attacks`, `discarded_cards`, `table_cards`, `last_defend_attack`, `last_defend_card` and `game_players.hand` are not used. They stay for the down migration.
 
 Invites are stored too and survive a restart. The lobby is stored, but cleared at startup.
 
