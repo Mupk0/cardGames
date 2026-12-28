@@ -21,8 +21,8 @@ const (
 	inviteCodeLength = 12
 )
 
-// CreateInvite sends the player the code for a friend: a new one, or the one they already have for a game of this
-// kind ("" is Durak).
+// CreateInvite sends the player the code for a friend: the one they already have for a game of this kind
+// ("" is Durak), even if they have closed it, or a new one if there is none or its time is over.
 func (s *Service) CreateInvite(ctx context.Context, playerID, kind string) {
 	kind, err := s.engines.Known(kind)
 	if err != nil {
@@ -39,12 +39,15 @@ func (s *Service) CreateInvite(ctx context.Context, playerID, kind string) {
 	in := s.inviteOf(playerID)
 	if in == nil || in.HostID != playerID || in.Kind != kind {
 		s.leaveInvite(ctx, playerID)
-		in = &db.Invite{Code: rand.Text()[:inviteCodeLength], HostID: playerID, Kind: kind, ExpiresAt: time.Now().Add(inviteLifetime)}
+		if in = s.closedInvite(playerID, kind); in == nil {
+			in = &db.Invite{Code: rand.Text()[:inviteCodeLength], HostID: playerID, Kind: kind, ExpiresAt: time.Now().Add(inviteLifetime)}
+		}
 		if err := s.repo.SaveInvite(ctx, *in); err != nil {
 			util.LogErrorContext(ctx, "Error saving an invite", err, "player_id", playerID)
 			s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Could not create the invite; try again"))
 			return
 		}
+		s.closedInvites = slices.DeleteFunc(s.closedInvites, func(other *db.Invite) bool { return other == in })
 		s.invites = append(s.invites, in)
 		util.LogInfoContext(ctx, "Invite created", "player_id", playerID)
 	}
@@ -92,7 +95,7 @@ func (s *Service) AcceptInvite(ctx context.Context, playerID, code string) {
 	s.scheduleUpdate()
 }
 
-// CancelInvite closes the invite of its host. A guest leaves it, and the link works again.
+// CancelInvite closes the invite of its host, who can open it again with CreateInvite. A guest leaves it, and the link works again.
 func (s *Service) CancelInvite(ctx context.Context, playerID string) {
 	s.invitesMutex.Lock()
 	defer s.invitesMutex.Unlock()
@@ -127,6 +130,7 @@ func (s *Service) closeExpiredInvites(ctx context.Context) {
 	s.invitesMutex.Lock()
 	defer s.invitesMutex.Unlock()
 	now := time.Now()
+	s.closedInvites = slices.DeleteFunc(s.closedInvites, func(in *db.Invite) bool { return !now.Before(in.ExpiresAt) })
 	s.invites = slices.DeleteFunc(s.invites, func(in *db.Invite) bool {
 		if now.Before(in.ExpiresAt) {
 			return false
@@ -153,6 +157,16 @@ func (s *Service) inviteOf(playerID string) *db.Invite {
 	return nil
 }
 
+// closedInvite returns the invite to a game of this kind that the host has closed and can open again, or nil.
+func (s *Service) closedInvite(hostID, kind string) *db.Invite {
+	for _, in := range s.closedInvites {
+		if in.HostID == hostID && in.Kind == kind && time.Now().Before(in.ExpiresAt) {
+			return in
+		}
+	}
+	return nil
+}
+
 func (s *Service) leaveInvite(ctx context.Context, playerID string) {
 	in := s.inviteOf(playerID)
 	if in == nil {
@@ -165,7 +179,9 @@ func (s *Service) leaveInvite(ctx context.Context, playerID string) {
 	s.removeInvite(ctx, in)
 	if in.GuestID != "" {
 		s.conns.Send(ctx, in.GuestID, message.InviteClosed{Type: message.TypeInviteClosed})
+		in.GuestID = ""
 	}
+	s.closedInvites = append(s.closedInvites, in)
 }
 
 // setGuest goes on even if the change is not saved: it matters only after a restart.

@@ -8,7 +8,15 @@ export function closeMenu(id: string): void {
   menu.querySelector("summary")?.focus();
 }
 
+/** Marks the page while the player uses a mouse or a finger. Browsers show the returned focus to them too. */
+function watchPointer(): void {
+  const root = document.documentElement;
+  document.addEventListener("pointerdown", () => root.toggleAttribute("data-pointer", true), true);
+  document.addEventListener("keydown", () => root.toggleAttribute("data-pointer", false), true);
+}
+
 export function initMenus(): void {
+  watchPointer();
   const menus = [...document.querySelectorAll<HTMLDetailsElement>("details.menu")];
   document.addEventListener("pointerdown", (e) => {
     for (const menu of menus) {
