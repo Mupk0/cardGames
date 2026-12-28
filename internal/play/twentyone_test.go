@@ -3,6 +3,7 @@ package play
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/google/uuid"
 )
 
@@ -69,6 +71,9 @@ func TestTwentyOneIsPlayedToTheEnd(t *testing.T) {
 	watching := attachConn(t, watcher)
 	svc.Watch(ctx, watcher, id)
 	readWatchedDeal(t, watching)
+	telemetry.RegisterKinds(maps.Keys(games.All()))
+	const finishedGames = `cardsgo_games_finished_total{kind="twenty_one"}`
+	finishedBefore := metric(t, finishedGames)
 	loser, moves := "", 0
 	for player := loadForPlay(t, id).CurrentPlayerID; ; moves++ {
 		if moves > 200 {
@@ -94,6 +99,9 @@ func TestTwentyOneIsPlayedToTheEnd(t *testing.T) {
 			}
 			break
 		}
+	}
+	if n := metric(t, finishedGames) - finishedBefore; n != 1 {
+		t.Errorf("%v finished games of Twenty-one are counted", n)
 	}
 	for _, player := range []string{ann, bob} {
 		want := stats{1, 0, 1512}

@@ -109,7 +109,7 @@ func (s *Service) startTwoPlayerGame(ctx context.Context, kind, playerA, playerB
 		telemetry.SaveErrors.WithLabelValues(telemetry.SaveCreate).Inc()
 		return "", fmt.Errorf("failed to save game: %w", err)
 	}
-	telemetry.GamesStarted.Inc()
+	telemetry.GamesStarted.WithLabelValues(kind).Inc()
 
 	for _, pid := range players {
 		if err := s.repo.LobbyRemove(ctx, pid); err != nil {

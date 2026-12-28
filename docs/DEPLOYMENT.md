@@ -251,7 +251,7 @@ Set `METRICS_ADDR`, for example `127.0.0.1:9090`, to serve Prometheus metrics at
 | `cardsgo_games_overdue` | Unfinished games whose turn ended more than 30 seconds ago; the server should have moved for the player. Absent while the database does not respond |
 | `cardsgo_save_errors_total{operation}` | Failed attempts to save a game: `move`, `finish` — the last action with the result, `create`. An expired turn is tried again every second |
 | `cardsgo_mail_errors_total` | Letters that could not be sent |
-| `cardsgo_games_started_total`, `cardsgo_games_finished_total` | Started and finished games |
+| `cardsgo_games_started_total{kind}`, `cardsgo_games_finished_total{kind}` | Started and finished games of each kind: `durak`, `twenty_one`. Games with a friend and with the bot are counted too |
 | `cardsgo_action_duration_seconds{action}` | Time to handle a player's message, including saving. `give_up` includes a short deliberate pause |
 | `cardsgo_panics_total` | Recovered panics. Each one is a bug; the stack is in the log (`Panic recovered`) |
 | `cardsgo_client_errors_total{category}` | Errors reported by web clients. Anybody can send them, so the number can be inflated |
@@ -263,7 +263,10 @@ Useful queries:
 
 ```promql
 # 95% of moves are handled faster than this
-histogram_quantile(0.95, sum by (le) (rate(cardsgo_action_duration_seconds_bucket{action=~"play_card|end_turn|pickup"}[5m])))
+histogram_quantile(0.95, sum by (le) (rate(cardsgo_action_duration_seconds_bucket{action=~"play_card|end_turn|pickup|take_card|stand"}[5m])))
+
+# games of each kind started in a day
+sum by (kind) (increase(cardsgo_games_started_total[1d]))
 
 # failed logins per second
 sum(rate(http_server_request_duration_seconds_count{http_route="/api/login",http_response_status_code="401"}[5m]))

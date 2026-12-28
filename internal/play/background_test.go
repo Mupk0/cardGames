@@ -6,11 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
-	"strconv"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -184,15 +180,7 @@ func TestBackgroundWorkers(t *testing.T) {
 // saveErrors returns the value of the metric that an alert is based on.
 func saveErrors(t *testing.T, operation string) float64 {
 	t.Helper()
-	rec := httptest.NewRecorder()
-	telemetry.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	_, rest, ok := strings.Cut(rec.Body.String(), `cardsgo_save_errors_total{operation="`+operation+`"} `)
-	value, _, _ := strings.Cut(rest, "\n")
-	n, err := strconv.ParseFloat(value, 64)
-	if !ok || err != nil {
-		t.Fatalf("no save errors of %s in the metrics: %v", operation, err)
-	}
-	return n
+	return metric(t, `cardsgo_save_errors_total{operation="`+operation+`"}`)
 }
 
 func TestFinishedGameIsNotASaveError(t *testing.T) {

@@ -3,6 +3,7 @@ package telemetry
 
 import (
 	"context"
+	"iter"
 	"net/http"
 	"time"
 
@@ -36,14 +37,14 @@ var (
 		Buckets: []float64{.001, .0025, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10},
 	}, []string{"action"})
 
-	// GamesStarted counts games created by matchmaking.
-	GamesStarted = factory.NewCounter(prometheus.CounterOpts{
-		Name: "cardsgo_games_started_total", Help: "Games started.",
-	})
-	// GamesFinished counts games whose result is saved, including draws and surrenders.
-	GamesFinished = factory.NewCounter(prometheus.CounterOpts{
-		Name: "cardsgo_games_finished_total", Help: "Games finished.",
-	})
+	// GamesStarted counts games created by the lobby, by kind.
+	GamesStarted = factory.NewCounterVec(prometheus.CounterOpts{
+		Name: "cardsgo_games_started_total", Help: "Games started, by kind.",
+	}, []string{"kind"})
+	// GamesFinished counts games whose result is saved, including draws and surrenders, by kind.
+	GamesFinished = factory.NewCounterVec(prometheus.CounterOpts{
+		Name: "cardsgo_games_finished_total", Help: "Games finished, by kind.",
+	}, []string{"kind"})
 	// SaveErrors counts games that could not be saved, by operation. An expired turn is tried again every second,
 	// so one game can add many errors.
 	SaveErrors = factory.NewCounterVec(prometheus.CounterOpts{
@@ -78,6 +79,14 @@ func init() {
 	}
 	for _, operation := range []string{SaveMove, SaveFinish, SaveCreate} {
 		SaveErrors.WithLabelValues(operation) // otherwise the first error is not an increase
+	}
+}
+
+// RegisterKinds makes the numbers of games of these kinds zero until the first one, instead of absent.
+func RegisterKinds(kinds iter.Seq[string]) {
+	for kind := range kinds {
+		GamesStarted.WithLabelValues(kind)
+		GamesFinished.WithLabelValues(kind)
 	}
 }
 

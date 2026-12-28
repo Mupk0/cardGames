@@ -3,6 +3,10 @@ package play
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +17,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/tasks"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/google/uuid"
 )
 
@@ -239,4 +244,18 @@ func endTurn(ctx context.Context, s *Service, playerID string) {
 
 func pickUp(ctx context.Context, s *Service, playerID string) {
 	s.Move(ctx, playerID, message.Message{"type": message.TypePickup})
+}
+
+// metric returns the value of a metric, given with its labels.
+func metric(t *testing.T, series string) float64 {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	telemetry.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	_, rest, ok := strings.Cut(rec.Body.String(), "\n"+series+" ")
+	value, _, _ := strings.Cut(rest, "\n")
+	n, err := strconv.ParseFloat(value, 64)
+	if !ok || err != nil {
+		t.Fatalf("no %s in the metrics: %v", series, err)
+	}
+	return n
 }
