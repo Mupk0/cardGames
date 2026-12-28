@@ -30,7 +30,7 @@ export async function register(page: Page, prefix = "e2e_"): Promise<string> {
 }
 
 /** Opens the page of a game from the list in the lobby. */
-export async function openGame(page: Page, kind: "durak" | "twenty_one" = "durak"): Promise<void> {
+export async function openGame(page: Page, kind: "durak" | "twenty_one" | "uno" = "durak"): Promise<void> {
   await page.locator(`#gameChoiceButtons [data-kind="${kind}"]`).click();
   await expect(page.locator("#gameTitle")).toBeVisible();
 }

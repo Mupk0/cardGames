@@ -14,6 +14,14 @@
     --card-gold: #a87a10;
     --back: #8f2433;
     --back-line: #f0d9b8;
+    /* The cards of Uno */
+    --uno-red: #c8242f;
+    --uno-yellow: #f0b41c;
+    --uno-green: #1b7a3d;
+    --uno-blue: #1f5fc4;
+    --uno-black: #22262e;
+    --uno-ink: #ffffff;
+    --uno-ink-dark: #1c2430; /* on yellow */
 }
 /* As large as the height of the window allows: 316px is everything around the cards, and all the rows of
    cards together are 2.85 cards high */
@@ -729,6 +737,113 @@
     }
     .deal-end__result {
         grid-area: 1 / 1 / 2 / 3;
+    }
+}
+
+/* ---- Uno: the pile is in the middle, with the color in play or the choice of a color next to it ---- */
+.card.look-uno {
+    border: 2px solid var(--card-paper);
+    box-shadow: 0 0 0 1px var(--card-edge);
+}
+.look-uno-R { color: var(--uno-ink); background: var(--uno-red); }
+.look-uno-Y { color: var(--uno-ink-dark); background: var(--uno-yellow); }
+.look-uno-G { color: var(--uno-ink); background: var(--uno-green); }
+.look-uno-B { color: var(--uno-ink); background: var(--uno-blue); }
+.look-uno-black { color: var(--uno-ink); background: var(--uno-black); }
+.look-fill-R { fill: var(--uno-red); }
+.look-fill-Y { fill: var(--uno-yellow); }
+.look-fill-G { fill: var(--uno-green); }
+.look-fill-B { fill: var(--uno-blue); }
+/* On a wild draw four, under the index */
+.look-colors {
+    position: absolute;
+    top: 38%;
+    left: 8%;
+    font-size: calc(var(--card-height) * 0.22);
+}
+.deck--draw {
+    cursor: pointer;
+}
+.uno-board {
+    --card-height: min(var(--full-height), 100cqh - 64px);
+    --card-width: calc(var(--card-height) * 0.7);
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
+.uno-pile {
+    position: relative;
+    width: var(--card-width);
+    height: var(--card-height);
+}
+.uno-pile .card {
+    position: absolute;
+    inset: 0;
+    transform: rotate(var(--turn));
+}
+.uno-about {
+    min-height: 44px;
+    text-align: center;
+}
+.uno-color {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    white-space: nowrap;
+}
+.uno-color__sign {
+    padding: 4px;
+    font-size: 14px;
+    border: 2px solid var(--card-paper);
+    border-radius: 6px;
+}
+.uno-note {
+    color: var(--accent);
+    font-size: var(--font-sm);
+    font-weight: bold;
+}
+.uno-colors {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+}
+.uno-colors__btn {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0 12px;
+    font-weight: bold;
+    border: 2px solid var(--card-paper);
+    border-radius: 8px;
+}
+.uno-sign {
+    font-size: 18px;
+}
+@media (max-width: 480px) {
+    /* Only the signs fit; the buttons keep their names for screen readers */
+    .uno-colors__btn {
+        padding: 0;
+    }
+    .uno-colors__btn span {
+        display: none;
+    }
+}
+@media (max-width: 340px) {
+    .uno-colors {
+        gap: 4px;
+    }
+    .uno-colors__btn {
+        min-width: 38px;
     }
 }
 

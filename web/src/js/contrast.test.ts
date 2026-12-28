@@ -73,3 +73,10 @@ it("everything on the felt is clear", () => {
     ...unclear(felt, 3, ["--card-gold"], ["--card-paper"]),
   ]).toEqual([]);
 });
+
+it("the cards of Uno are clear", () => {
+  expect([
+    ...unclear(fixed, 4.5, ["--uno-ink"], ["--uno-red", "--uno-green", "--uno-blue", "--uno-black"]),
+    ...unclear(fixed, 4.5, ["--uno-ink-dark"], ["--uno-yellow"]),
+  ]).toEqual([]);
+});
