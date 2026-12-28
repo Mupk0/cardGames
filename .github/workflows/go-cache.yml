@@ -1,0 +1,31 @@
+name: Go cache
+
+# Pull requests can use only the caches of master and their own. So the job "go" of ci.yml
+# finds this one also at the first run of a new pull request.
+on:
+  push:
+    branches: [master]
+    paths: [go.mod, go.sum, Makefile, .github/workflows/go-cache.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@v6
+        with: # the same as in ci.yml
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+          key: go-checks-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile') }}
+      - run: make vet lint test go-build-check
