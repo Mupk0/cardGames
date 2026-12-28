@@ -1,6 +1,5 @@
-import type { ServerGameStatePayload } from "../../../gameTypes";
 import { parseCard } from "../../cards";
-import type { DurakState } from "./state";
+import type { DurakMessage, DurakState } from "./state";
 
 const ALL_CARDS = 36;
 
@@ -16,7 +15,7 @@ export function countDiscarded(
 }
 
 /** The part of Durak after the message. Fields that the message does not have stay as they were. */
-export function applyDurakState(game: DurakState, data: ServerGameStatePayload): DurakState {
+export function applyDurakState(game: DurakState, data: DurakMessage): DurakState {
   const next: DurakState = {
     ...game,
     round: data.round ?? game.round,
@@ -41,7 +40,7 @@ export function applyDurakState(game: DurakState, data: ServerGameStatePayload):
 }
 
 /** The cards on the table, and the beaten ones that stay in sight after the table has been cleared. */
-function applyTable(game: DurakState, next: DurakState, data: ServerGameStatePayload): void {
+function applyTable(game: DurakState, next: DurakState, data: DurakMessage): void {
   if (data.last_defended_pair !== undefined) {
     const pair = data.last_defended_pair;
     next.lastDefendedPair = pair && { attackCard: pair.attack_card, defendCard: pair.defend_card };

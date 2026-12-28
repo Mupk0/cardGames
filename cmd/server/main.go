@@ -35,6 +35,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/clienterrors"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/history"
 	"github.com/Mupk0/cardsGo/internal/leaderboard"
 	"github.com/Mupk0/cardsGo/internal/mail"
@@ -194,7 +195,7 @@ func main() {
 	mux.Handle("/api/games", util.RateLimitMiddleware(historyRateLimiter)(history.Handler(database, wsServer.Authenticate)))
 
 	leaderboardRateLimiter := util.NewRateLimiter(60, time.Minute)
-	mux.Handle("/api/leaderboard", util.RateLimitMiddleware(leaderboardRateLimiter)(leaderboard.Handler(database, wsServer.Authenticate)))
+	mux.Handle("/api/leaderboard", util.RateLimitMiddleware(leaderboardRateLimiter)(leaderboard.Handler(database, games.All(), wsServer.Authenticate)))
 
 	if cfg.ClientErrorReports {
 		clientErrorLimiter := util.NewRateLimiter(10, time.Minute)

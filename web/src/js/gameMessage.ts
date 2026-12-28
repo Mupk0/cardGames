@@ -1,22 +1,23 @@
-// What a `game_state` message changes. No page, no timers and no other modules' state: only the game before and after.
+// What a message with the state of a game changes. No page, no timers and no other modules' state: only the game before and after.
 
-import type { ServerGameStatePayload } from "../gameTypes";
-import { currentModule } from "./games";
+import type { ServerTableState } from "../gameTypes";
+import { currentModule, moduleOfMessage } from "./games";
 import type { GameStateShape } from "./state";
 
 /** The game after the message. Fields that the message does not have stay as they were. */
-export function applyGameState(game: GameStateShape, data: ServerGameStatePayload, now: number): GameStateShape {
+export function applyGameState(game: GameStateShape, data: ServerTableState, now: number): GameStateShape {
+  const module = moduleOfMessage(data.type) ?? currentModule();
   const next: GameStateShape = {
     ...game,
+    kind: module.kind,
     open: game.open || !!data.game_id || !!data.finished,
     gameId: data.game_id || game.gameId,
     finished: data.finished ?? game.finished,
-    hand: data.hand ?? game.hand,
     players: data.players ?? game.players,
     turnTimeout: data.turn_timeout || game.turnTimeout,
     missedTurns: data.missed_turns ?? 0,
     maxMissedTurns: data.max_missed_turns ?? 0,
-    ...currentModule().applyState(game, data),
+    ...module.applyState(game, data),
   };
   if (data.winner !== undefined) next.winner = data.winner;
   applyTime(game, next, data, now);
@@ -34,7 +35,7 @@ export function applyGameState(game: GameStateShape, data: ServerGameStatePayloa
 }
 
 /** The server's times are exact; between its messages the client counts on from them. */
-function applyTime(game: GameStateShape, next: GameStateShape, data: ServerGameStatePayload, now: number): void {
+function applyTime(game: GameStateShape, next: GameStateShape, data: ServerTableState, now: number): void {
   if (data.current_player !== undefined) {
     next.currentPlayer = data.current_player;
     if (data.current_player !== game.currentPlayer) {

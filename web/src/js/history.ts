@@ -2,11 +2,13 @@
 
 import { getLocale, hasMessage, t } from "../i18n/i18n";
 import { getWithToken } from "./api";
+import { gameNameKey } from "./games";
 import { setDialogOpen, setText } from "./dom";
 import { ratingText } from "./gameUi/gameResult";
 
 export interface HistoryGame {
   game_id: string;
+  kind?: string;
   finished_at: string;
   outcome: "won" | "lost" | "draw";
   finish_reason?: string;
@@ -32,7 +34,8 @@ let request = 0;
 /** Texts of one row, in the current language. */
 export function describeGame(game: HistoryGame): { outcome: string; details: string; rating: string; date: string } {
   const reasonKey = `history.reason.${game.finish_reason}`;
-  const details = [t("history.opponent", { name: game.opponent || t("unknownPlayer") })];
+  const name = gameNameKey(game.kind);
+  const details = [...(name ? [t(name)] : []), t("history.opponent", { name: game.opponent || t("unknownPlayer") })];
   if (hasMessage(reasonKey)) details.push(t(reasonKey));
   return {
     outcome: t(`history.outcome.${game.outcome}`),

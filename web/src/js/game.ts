@@ -1,14 +1,14 @@
 // What follows from the server's news about the game, and the moves that every game has.
 // How a message changes the state is in ./gameMessage; the screen follows the state by itself, see ./view.
 
-import type { Incoming, ServerGameStatePayload } from "../gameTypes";
+import type { Incoming, ServerTableState } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import type { TurnMissedMessage } from "../wsproto/messages.gen";
 import { speak } from "./accessibility";
 import { withBotName } from "./bot";
 import { ErrorCategory, withErrorHandling } from "./errorHandler";
 import { applyGameState } from "./gameMessage";
-import { currentModule } from "./games";
+import { currentModule, gameChanged } from "./games";
 import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
 import { missedTurnsText } from "./gameUi/missedTurns";
 import { reportNews } from "./gameUi/moveNews";
@@ -21,7 +21,7 @@ import { batch, emptyGameState, setState, state } from "./state";
 import { startGameTimer, stopGameTimer } from "./timers";
 import { log } from "./utils";
 
-const updateGameStateInternal = (message: ServerGameStatePayload) => {
+const updateGameStateInternal = (message: ServerTableState) => {
     const data = withBotName(message);
     // The own game takes the place of the one that has been watched
     const before = state.gameState.watching ? emptyGameState() : state.gameState;
@@ -29,7 +29,7 @@ const updateGameStateInternal = (message: ServerGameStatePayload) => {
         if (data.game_id && !data.finished) dismissGameResult(); // of the previous game
         setState({ gameState: applyGameState(before, data, Date.now()) });
         if (state.gameState.open) setState({ isSearchingForGame: false, lobby: null });
-        currentModule().stateChanged();
+        gameChanged();
     });
     reportNews(before, state.gameState, state.playerId);
 
@@ -44,7 +44,7 @@ const updateGameStateInternal = (message: ServerGameStatePayload) => {
     refreshLeaderboard();
 };
 
-/** Takes a game_state message. */
+/** Takes the state of the player's own game, of any kind. */
 export const updateGameState = withErrorHandling(
     updateGameStateInternal,
     ErrorCategory.GAME_LOGIC,

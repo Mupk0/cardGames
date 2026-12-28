@@ -5,7 +5,9 @@ package games
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/message"
 )
 
@@ -25,13 +27,17 @@ type Position interface {
 	json.Marshaler
 	// CurrentPlayer returns whose turn it is.
 	CurrentPlayer() string
-	// Move carries out a command of a player. A move against the rules returns an *apperr.Error.
+	// Move carries out a command of a player. A move against the rules returns an *apperr.Error, and a command of
+	// another game wrongGame.
 	Move(playerID string, command message.Message) (Effect, error)
 	// Timeout moves for the current player, who has run out of time, and returns what was done: the action and
 	// the cards.
 	Timeout() (Effect, message.TurnMissed, error)
 	// Result reports whether the game is over by the rules, and why. loserID is empty for a draw.
 	Result() (loserID, reason string, over bool)
+	// HasNews reports whether the last move has ended a part of the game, so that the players have more than usual
+	// to look at. The bot waits longer then.
+	HasNews() bool
 	// View returns the message with the position as a player may see it, or a watcher if viewerID is "". It must
 	// not contain anything that this viewer may not know. The game may have been finished by something else than
 	// a move, see Table.Finished.
@@ -60,12 +66,41 @@ type Table struct {
 	MissedTurns, MaxMissedTurns int
 }
 
+// State returns the fields that the messages with the state of any game share.
+func (t Table) State() message.TableState {
+	return message.TableState{
+		GameID:          t.GameID,
+		Players:         slices.Clone(t.Players),
+		CurrentPlayer:   t.CurrentPlayer,
+		Finished:        t.Finished,
+		Winner:          t.LoserID, // the field is called so, but holds the loser
+		FinishReason:    t.FinishReason,
+		ElapsedTime:     t.ElapsedTime,
+		TurnElapsedTime: t.TurnElapsedTime,
+		TurnTimeout:     t.TurnTimeout,
+		MissedTurns:     t.MissedTurns,
+		MaxMissedTurns:  t.MaxMissedTurns,
+	}
+}
+
 // Engines are the known games by kind.
 type Engines map[string]Engine
 
 // All returns the engines of all games.
 func All() Engines {
-	return Engines{Durak: durakEngine{}}
+	return Engines{Durak: durakEngine{}, TwentyOne: twentyOneEngine{}}
+}
+
+// Known returns the kind that a client has asked for, or an error if there is no such game. Clients made for Durak
+// only do not name any.
+func (e Engines) Known(kind string) (string, error) {
+	if kind == "" {
+		return Durak, nil
+	}
+	if _, ok := e[kind]; !ok {
+		return "", apperr.New(apperr.InvalidRequest, "Unknown kind of game")
+	}
+	return kind, nil
 }
 
 // New starts a game of the given kind.
@@ -93,6 +128,11 @@ func (e Engines) BotMove(kind string, view any) (message.Message, error) {
 		return nil, err
 	}
 	return engine.BotMove(view)
+}
+
+// wrongGame is the error for a command that the game of the player does not have.
+func wrongGame(command message.Message) error {
+	return apperr.New(apperr.WrongGame, fmt.Sprintf("%q is not a move in this game", command.Type()))
 }
 
 func (e Engines) engine(kind string) (Engine, error) {

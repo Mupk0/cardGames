@@ -1,10 +1,10 @@
 name: CI
 
-# Not on master: it gets only what has passed in a pull request, and deploy.yml checks that
+# Only for pull requests to master: when one is opened and on every push to it.
+# deploy.yml checks that the last commit of the pull request has passed.
 on:
-  push:
-    branches: [dev]
   pull_request:
+    branches: [master]
 
 permissions:
   contents: read

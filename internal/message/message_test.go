@@ -30,6 +30,21 @@ func TestValidateSetReadyMessage(t *testing.T) {
 	}
 }
 
+func TestValidateKind(t *testing.T) {
+	for _, base := range []Message{{"type": "set_ready", "ready": true}, {"type": "create_invite"}} {
+		for kind, ok := range map[any]bool{"durak": true, "": false, 5.0: false, true: false} {
+			if err := Validate(base); err != nil {
+				t.Errorf("%v: %v", base, err)
+			}
+			m := maps.Clone(base)
+			m["kind"] = kind
+			if err := Validate(m); (err == nil) != ok {
+				t.Errorf("%v: %v", m, err)
+			}
+		}
+	}
+}
+
 func TestValidateAcceptInvite(t *testing.T) {
 	for _, m := range []Message{{"code": "ABC"}, {"code": "ABC", "host": true}, {}, {"code": ""}, {"code": 5.0}, {"code": strings.Repeat("A", 65)}} {
 		m["type"] = "accept_invite"
@@ -140,7 +155,7 @@ func TestRejectInvalidJSONValueKinds_null(t *testing.T) {
 func TestValidateFollowsSchema(t *testing.T) {
 	values := map[string]any{
 		"ready": true, "card": "AS", "attack_card": "10H", "defending_card": "KD", "card_index": 1.0,
-		"game_id": "ab", "code": "ABC",
+		"game_id": "ab", "code": "ABC", "kind": "durak",
 	}
 	for _, m := range clientMessages {
 		full := Message{"type": m.name}

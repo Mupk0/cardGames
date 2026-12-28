@@ -123,7 +123,7 @@ func TestRegister(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if user.Username != s.Username || user.Rating != 1500 || user.Wins != 0 || user.Losses != 0 {
+	if user.Username != s.Username || len(user.Ratings) != 0 {
 		t.Errorf("unexpected user: %+v", user)
 	}
 	if strings.Contains(user.PasswordHash, testPassword) || !CheckPasswordHash(testPassword, user.PasswordHash) {

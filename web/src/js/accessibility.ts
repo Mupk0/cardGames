@@ -1,5 +1,5 @@
 // Settings for players who see badly: moves are read aloud, and every suit has its own colour.
-// They are kept in the browser and changed in the player's menu.
+// They are kept in the browser and changed in the settings.
 
 import { getLocale, t } from "../i18n/i18n";
 import { setText } from "./dom";

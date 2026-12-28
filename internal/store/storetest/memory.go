@@ -13,6 +13,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/rating"
 	"github.com/google/uuid"
 )
@@ -55,14 +56,33 @@ func NewMemory() *Memory {
 	}
 }
 
-// AddUser creates a user with session 1 and returns their ID.
+// AddUser creates a user with session 1 and this rating in Durak, and returns their ID.
 func (m *Memory) AddUser(playerRating int) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id := uuid.NewString()
-	m.users[id] = &auth.User{ID: id, Username: "user_" + id[:8], Rating: playerRating}
+	m.users[id] = &auth.User{ID: id, Username: "user_" + id[:8]}
+	m.setStats(id, games.Durak, rating.Stats{Rating: playerRating})
 	m.sessions[id] = 1
 	return id
+}
+
+// SetRating gives a player a rating in one kind of game.
+func (m *Memory) SetRating(userID, kind string, playerRating int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.setStats(userID, kind, rating.Stats{Rating: playerRating})
+}
+
+// setStats must be called with m.mu locked. The map is replaced: users that were given out share the old one.
+func (m *Memory) setStats(userID, kind string, stats rating.Stats) {
+	ratings := map[string]rating.Stats{kind: stats}
+	for k, old := range m.users[userID].Ratings {
+		if k != kind {
+			ratings[k] = old
+		}
+	}
+	m.users[userID].Ratings = ratings
 }
 
 // ReplaceSession acts as a login from another device.
@@ -178,15 +198,18 @@ func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, event db.Ga
 		}
 		winsBefore := 0
 		for _, r := range m.results {
-			if !r.game.Unrated && r.game.WinnerID == loser.ID && plays(r.game, winner.ID) && time.Since(r.at) < rating.RepeatWindow {
+			if !r.game.Unrated && r.game.Kind == game.Kind && r.game.WinnerID == loser.ID && plays(r.game, winner.ID) && time.Since(r.at) < rating.RepeatWindow {
 				winsBefore++
 			}
 		}
-		dw, dl := rating.DeltasAfterMatch(winner.Rating, loser.Rating, winner.Wins+winner.Losses, loser.Wins+loser.Losses, winsBefore)
-		winner.Wins++
-		loser.Losses++
-		winner.Rating = max(rating.Floor, winner.Rating+dw)
-		loser.Rating = max(rating.Floor, loser.Rating+dl)
+		won, lost := winner.StatsIn(game.Kind), loser.StatsIn(game.Kind)
+		dw, dl := rating.DeltasAfterMatch(game.Kind, won, lost, winsBefore)
+		won.Wins++
+		lost.Losses++
+		won.Rating = max(rating.Floor, won.Rating+dw)
+		lost.Rating = max(rating.Floor, lost.Rating+dl)
+		m.setStats(winner.ID, game.Kind, won)
+		m.setStats(loser.ID, game.Kind, lost)
 	})
 }
 
@@ -264,9 +287,9 @@ func (m *Memory) ListRatedGames(_ context.Context, limit int) ([]db.ActiveGame, 
 		if g.Finished || g.Unrated {
 			continue
 		}
-		active := db.ActiveGame{ID: id, StartTime: g.StartTime, DeckSize: deckSize(g)}
+		active := db.ActiveGame{ID: id, Kind: g.Kind, StartTime: g.StartTime, DeckSize: deckSize(g)}
 		for _, id := range g.PlayerIDs {
-			active.Players = append(active.Players, db.ActivePlayer{Username: m.users[id].Username, Rating: m.users[id].Rating})
+			active.Players = append(active.Players, db.ActivePlayer{Username: m.users[id].Username, Rating: m.users[id].StatsIn(g.Kind).Rating})
 		}
 		games = append(games, active)
 	}
@@ -294,7 +317,7 @@ func (m *Memory) FilterFinishedGames(ctx context.Context, gameIDs []string) ([]s
 }
 
 // LobbyUpsert implements lobby.LobbyRepository.
-func (m *Memory) LobbyUpsert(_ context.Context, playerID string, ready bool) error {
+func (m *Memory) LobbyUpsert(_ context.Context, playerID string, ready bool, kind string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	user := m.users[playerID]
@@ -302,10 +325,10 @@ func (m *Memory) LobbyUpsert(_ context.Context, playerID string, ready bool) err
 		return errors.New("user does not exist")
 	}
 	e, exists := m.lobby[playerID]
-	if !exists || ready && !e.Ready {
+	if !exists || ready && (!e.Ready || e.Kind != kind) {
 		e.SearchStartedAt = time.Now()
 	}
-	e.PlayerID, e.Ready, e.Rating = playerID, ready, user.Rating
+	e.PlayerID, e.Ready, e.Kind, e.Rating = playerID, ready, kind, user.StatsIn(kind).Rating
 	m.lobby[playerID] = e
 	return nil
 }
@@ -336,8 +359,8 @@ func plays(g *db.GameModel, playerID string) bool {
 	return slices.Contains(g.PlayerIDs, playerID)
 }
 
-// LastOpponent implements lobby.LobbyRepository.
-func (m *Memory) LastOpponent(_ context.Context, playerID string, since time.Time) (string, bool, error) {
+// LastGame implements lobby.LobbyRepository.
+func (m *Memory) LastGame(_ context.Context, playerID string, since time.Time) (db.LastGame, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, r := range slices.Backward(m.results) {
@@ -346,11 +369,11 @@ func (m *Memory) LastOpponent(_ context.Context, playerID string, since time.Tim
 		}
 		for _, id := range r.game.PlayerIDs {
 			if id != playerID {
-				return id, !r.game.Unrated, nil
+				return db.LastGame{OpponentID: id, Kind: r.game.Kind, Rated: !r.game.Unrated}, nil
 			}
 		}
 	}
-	return "", false, nil
+	return db.LastGame{}, nil
 }
 
 // SaveInvite implements lobby.LobbyRepository.

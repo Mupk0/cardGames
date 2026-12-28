@@ -46,7 +46,6 @@ export function updateTurnSignal(): void {
   myTurn = now;
 }
 
-/** The icon is crossed out by CSS. */
 export function renderSoundButton(): void {
   const button = document.getElementById("turnSoundBtn");
   if (!button) return;

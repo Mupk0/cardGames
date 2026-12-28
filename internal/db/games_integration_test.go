@@ -150,7 +150,7 @@ func TestListRatedGames(t *testing.T) {
 		}
 		if listed.ID == g.ID {
 			found = true
-			if len(listed.Players) != 2 || listed.Players[0].Username == "" || listed.Players[0].Rating == 0 || listed.DeckSize != 2 {
+			if len(listed.Players) != 2 || listed.Players[0].Username == "" || listed.Players[0].Rating == 0 || listed.DeckSize != 2 || listed.Kind != g.Kind {
 				t.Errorf("game = %+v", listed)
 			}
 		}

@@ -45,7 +45,7 @@ func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, event db.
 	var userIDs []string
 	err := p.db.SaveGameWith(ctx, game, event, func(tx *sql.Tx) error {
 		var err error
-		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, game.ID, game.PlayerIDs, loserID)
+		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, game.ID, game.Kind, game.PlayerIDs, loserID)
 		return err
 	})
 	if err != nil {
@@ -78,8 +78,8 @@ func (p *Postgres) ListRatedGames(ctx context.Context, limit int) ([]db.ActiveGa
 }
 
 // LobbyUpsert implements lobby.LobbyRepository.
-func (p *Postgres) LobbyUpsert(ctx context.Context, playerID string, ready bool) error {
-	return p.db.LobbyUpsert(ctx, playerID, ready)
+func (p *Postgres) LobbyUpsert(ctx context.Context, playerID string, ready bool, kind string) error {
+	return p.db.LobbyUpsert(ctx, playerID, ready, kind)
 }
 
 // LobbyList implements lobby.LobbyRepository.
@@ -97,9 +97,9 @@ func (p *Postgres) ListInvites(ctx context.Context) ([]db.Invite, error) {
 	return p.db.ListInvites(ctx)
 }
 
-// LastOpponent implements lobby.LobbyRepository.
-func (p *Postgres) LastOpponent(ctx context.Context, playerID string, since time.Time) (string, bool, error) {
-	return p.db.LastOpponent(ctx, playerID, since)
+// LastGame implements lobby.LobbyRepository.
+func (p *Postgres) LastGame(ctx context.Context, playerID string, since time.Time) (db.LastGame, error) {
+	return p.db.LastGame(ctx, playerID, since)
 }
 
 // SaveInvite implements lobby.LobbyRepository.

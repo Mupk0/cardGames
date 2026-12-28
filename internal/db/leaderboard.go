@@ -19,25 +19,26 @@ type Leader struct {
 const sqlLeaderboard = `
 	SELECT id, place, username, rating, wins, losses
 	FROM (
-		SELECT id, username, rating, wins, losses,
-			RANK() OVER (ORDER BY rating DESC) AS place,
-			ROW_NUMBER() OVER (ORDER BY rating DESC, wins DESC, username) AS position
-		FROM users
-		WHERE wins + losses > 0
+		SELECT u.id, u.username, r.rating, r.wins, r.losses,
+			RANK() OVER (ORDER BY r.rating DESC) AS place,
+			ROW_NUMBER() OVER (ORDER BY r.rating DESC, r.wins DESC, u.username) AS position
+		FROM ratings r
+		INNER JOIN users u ON u.id = r.user_id
+		WHERE r.kind = $3 AND r.wins + r.losses > 0
 	) ranked
 	WHERE position <= $2 OR id = $1
 	ORDER BY position`
 
-// Leaderboard returns the best limit players by rating. If the given player is ranked lower, their row
+// Leaderboard returns the best limit players of one kind of game by rating. If the given player is ranked lower, their row
 // follows as the last one.
-func (d *DB) Leaderboard(ctx context.Context, playerID string, limit int) ([]Leader, error) {
+func (d *DB) Leaderboard(ctx context.Context, kind, playerID string, limit int) ([]Leader, error) {
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return nil, fmt.Errorf("leaderboard: %w", err)
 	}
 	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
 
-	rows, err := d.query(ctx, sqlLeaderboard, playerID, limit)
+	rows, err := d.query(ctx, sqlLeaderboard, playerID, limit, kind)
 	if err != nil {
 		return nil, fmt.Errorf("leaderboard: %w", err)
 	}

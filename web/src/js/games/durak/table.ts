@@ -1,4 +1,5 @@
-import type { CardCode, TableCards } from "../../../gameTypes";
+import type { CardCode } from "../../../gameTypes";
+import type { TableCards } from "./state";
 import { t } from "../../../i18n/i18n";
 import { createCardElement, createFaceDownCardElement } from "../../cards";
 import { makeCardDraggable } from "../../dragDrop";

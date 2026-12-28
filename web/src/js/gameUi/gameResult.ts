@@ -1,9 +1,10 @@
 // The result of a finished game: stays on the screen until the player closes it or searches again.
 
-import type { ServerGameStatePayload } from "../../gameTypes";
+import type { ServerTableState } from "../../gameTypes";
 import { t } from "../../i18n/i18n";
 import { setText } from "../dom";
-import { emptyGameState, setState, state } from "../state";
+import { currentModule } from "../games";
+import { emptyGameState, setState, state, statsIn } from "../state";
 import { initials } from "../timers";
 import { log } from "../utils";
 import { lastMoveMs } from "./cardMotion";
@@ -24,14 +25,12 @@ interface GameResult {
 
 const TITLES = { draw: "game.statusDraw", lost: "game.statusYouLost", won: "game.statusYouWon" } as const;
 
+/** The reasons that all games have; the others are in the module of the game. */
 const REASONS: Record<string, string> = {
-  "won.cards": "game.result.wonCards",
   "won.give_up": "game.result.wonGiveUp",
   "won.missed_turns": "game.result.wonMissedTurns",
-  "lost.cards": "game.result.lostCards",
   "lost.give_up": "game.result.lostGiveUp",
   "lost.missed_turns": "game.result.lostMissedTurns",
-  "draw.cards": "game.result.drawCards",
   "draw.missed_turns": "game.result.drawMissedTurns",
 };
 
@@ -42,12 +41,11 @@ const WATCHED_REASONS: Record<string, string> = {
 };
 
 let shown: GameResult | null = null;
-let lastRating: number | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Describes the end of a game. `winner` in the message is the loser, empty for a draw. */
 export function describeResult(
-  data: Pick<ServerGameStatePayload, "winner" | "players" | "finish_reason">,
+  data: Pick<ServerTableState, "winner" | "players" | "finish_reason">,
   playerId: string
 ): Pick<GameResult, "outcome" | "reason" | "loserName" | "opponentName"> {
   const loserId = data.winner || null;
@@ -61,7 +59,7 @@ export function describeResult(
 }
 
 /** The same from the side of the winner, who is not the player. */
-export function describeWatched(data: Pick<ServerGameStatePayload, "winner" | "players" | "finish_reason">): GameResult {
+export function describeWatched(data: Pick<ServerTableState, "winner" | "players" | "finish_reason">): GameResult {
   const winner = data.players?.find((p) => p.id !== data.winner);
   const result = describeResult(data, winner?.id ?? "");
   return { ...result, ratingBefore: null, ratingAfter: null, watchedWinner: winner?.username || t("unknownPlayer") };
@@ -72,8 +70,13 @@ function title({ outcome, watchedWinner }: GameResult): string {
 }
 
 export function resultReason({ outcome, reason, loserName, watchedWinner }: Pick<GameResult, "outcome" | "reason" | "loserName" | "watchedWinner">): string {
-  const key = (watchedWinner !== undefined && WATCHED_REASONS[`${outcome}.${reason}`]) || REASONS[`${outcome}.${reason}`];
-  return key ? t(key, { name: loserName }) : "";
+  const byRules = currentModule().finishReasons[reason];
+  const key =
+    (watchedWinner !== undefined ? byRules?.watched : undefined) ??
+    byRules?.[outcome] ??
+    (watchedWinner !== undefined ? WATCHED_REASONS[`${outcome}.${reason}`] : undefined) ??
+    REASONS[`${outcome}.${reason}`];
+  return key ? t(key, { name: loserName, winner: watchedWinner ?? "" }) : "";
 }
 
 /** E.g. "Rating: 1524 (+24)"; empty until the new rating is known. */
@@ -89,14 +92,16 @@ function ratingChange(before: number, after: number): string {
   return diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : t("game.result.ratingSame");
 }
 
-export function showGameResult(data: ServerGameStatePayload): void {
+export function showGameResult(data: ServerTableState): void {
   shown = state.gameState.watching
     ? describeWatched(data)
-    : { ...describeResult(data, state.playerId), ratingBefore: lastRating, ratingAfter: null };
+    : { ...describeResult(data, state.playerId), ratingBefore: state.ratings && statsIn(currentModule().kind).rating, ratingAfter: null };
   log(t("journal.gameFinished", { result: title(shown), reason: resultReason(shown) }));
   renderGameResult();
   clearTimeout(timer);
-  const delay = lastMoveMs(shown.reason === "cards");
+  const { finishReasons, lastLookMs = 0 } = currentModule();
+  const byRules = Object.hasOwn(finishReasons, shown.reason);
+  const delay = Math.max(lastMoveMs(byRules), byRules ? lastLookMs : 0);
   if (delay === 0) return openResult();
   document.getElementById("gameSection")?.classList.add("game-ending");
   timer = setTimeout(openResult, delay);
@@ -137,9 +142,9 @@ export function renderGameResult(): void {
   if (panel) panel.dataset.outcome = shown.outcome;
 }
 
-/** Remembers the player's rating, to show how the game has changed it. */
-export function noteRating(rating: number): void {
-  lastRating = rating;
+/** Call when the server has told the ratings, to show how the game has changed the one in this kind of game. */
+export function noteRating(): void {
+  const { rating } = statsIn(currentModule().kind);
   if (shown && shown.watchedWinner === undefined) {
     const isNew = shown.ratingAfter !== rating;
     shown.ratingAfter = rating;
@@ -162,5 +167,5 @@ export function dismissGameResult(): void {
 
 export function forgetPlayer(): void {
   dismissGameResult();
-  lastRating = null;
+  setState({ ratings: null });
 }

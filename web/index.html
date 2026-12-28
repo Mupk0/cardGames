@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title data-i18n="app.pageTitle">Durak online</title>
+    <title data-i18n="app.pageTitle">Cards for Two: durak and 21 online</title>
     <!-- For search engines and links in messengers, which do not run scripts: both languages at once -->
-    <meta name="description" content="Дурак онлайн: партии один на один с живым соперником. Durak online: one-on-one games against a live opponent.">
+    <meta name="description" content="Карты на двоих: дурак и 21 онлайн, один на один с живым соперником. Cards for Two: durak and twenty-one online, one-on-one against a live opponent.">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Дурак онлайн · Durak online">
-    <meta property="og:description" content="Дурак онлайн: партии один на один с живым соперником. Durak online: one-on-one games against a live opponent.">
+    <meta property="og:title" content="Карты на двоих · Cards for Two">
+    <meta property="og:description" content="Карты на двоих: дурак и 21 онлайн, один на один с живым соперником. Cards for Two: durak and twenty-one online, one-on-one against a live opponent.">
     <meta name="theme-color" content="#0c2a20">
     <script src="/theme.js"></script>
     <link rel="manifest" href="/manifest.json">
@@ -21,16 +21,13 @@
     <div id="announcer" class="visually-hidden" role="status"></div>
     <main class="container" id="main" aria-labelledby="app-title">
         <header class="app-header">
-            <h1 id="app-title" data-i18n="app.pageTitle">Durak online</h1>
+            <h1 id="app-title" data-i18n="app.name">Cards for Two</h1>
             <button type="button" id="reconnectBtn" class="btn btn--icon reconnect-btn" data-i18n-aria-label="connection.reconnect" data-i18n-title="connection.reconnect">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>
                 <span data-i18n="connection.reconnect">Reconnect</span>
             </button>
-            <button type="button" id="turnSoundBtn" class="btn btn--icon" aria-pressed="false" data-i18n-aria-label="turnSound.label" data-i18n-title="turnSound.label">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/><path class="icon__off" d="M4 3l17 18"/></svg>
-            </button>
-            <!-- The flags are drawn: Windows has no emoji for them -->
-            <div class="locale-switcher" role="group" data-i18n-aria-label="locale.label">
+            <!-- For visitors: players have the language in the settings. The flags are drawn: Windows has no emoji for them -->
+            <div id="localeSwitcher" class="locale-switcher" role="group" data-i18n-aria-label="locale.label">
                 <button type="button" class="flag-btn" data-locale="ru" lang="ru" aria-label="Русский" title="Русский">
                     <svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#fff" d="M0 0h60v14H0z"/><path fill="#0039a6" d="M0 13.3h60v13.4H0z"/><path fill="#d52b1e" d="M0 26.7h60V40H0z"/></svg>
                 </button>
@@ -50,25 +47,13 @@
                         <strong id="menuUsername"></strong>
                     </div>
                     <div id="userStats" class="user-stats">
-                        <span><span data-i18n="auth.statRating"></span> <strong id="userRating" class="user-stats__rating">1500</strong></span>
-                        <span><span data-i18n="auth.statWins"></span> <strong id="userWins" class="user-stats__wins">0</strong></span>
-                        <span><span data-i18n="auth.statLosses"></span> <strong id="userLosses" class="user-stats__losses">0</strong></span>
+                        <!-- A row for every game, see js/playerStats.ts -->
+                        <div id="userStatsRows" class="user-stats__rows"></div>
                         <span id="onlineStat" class="hidden"><span data-i18n="lobby.online"></span> <strong id="onlineCount"></strong></span>
                     </div>
-                    <button type="button" id="inviteBtn" class="btn" data-i18n="invite.create">Play with a friend</button>
                     <button type="button" id="watchBtn" class="btn" data-i18n="watch.open">Watch games</button>
                     <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">Game history</button>
-                    <button type="button" id="leaderboardBtn" class="btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.toggle">Leaderboard</button>
-                    <button type="button" id="rulesBtn" class="btn" data-i18n="rules.open">Rules</button>
-                    <button type="button" id="speechBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.speech">Read moves aloud</button>
-                    <button type="button" id="fourColorsBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.fourColors">Four suit colours</button>
-                    <div class="theme-switcher" role="group" aria-labelledby="themeLabel">
-                        <span id="themeLabel" data-i18n="theme.label">Theme</span>
-                        <button type="button" class="btn" data-theme-choice="system" aria-pressed="false" data-i18n="theme.system">Auto</button>
-                        <button type="button" class="btn" data-theme-choice="light" aria-pressed="false" data-i18n="theme.light">Light</button>
-                        <button type="button" class="btn" data-theme-choice="dark" aria-pressed="true" data-i18n="theme.dark">Dark</button>
-                    </div>
-                    <button type="button" id="installBtn" class="btn hidden" data-i18n="install.button">Install the app</button>
+                    <button type="button" id="settingsBtn" class="btn" data-i18n="settings.open">Settings</button>
                     <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">Logout</button>
                 </div>
             </details>
@@ -115,44 +100,8 @@
                     </div>
                 </details>
             </div>
-            <div class="game-info hidden" id="gameInfoContainer">
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelStatus">Status</div>
-                    <div class="info-value" id="gameStatus">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelPhase">Phase</div>
-                    <div class="info-value" id="gamePhase">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelTrumpSuit">Trump Suit</div>
-                    <div class="info-value" id="trumpSuit">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelRound">Round</div>
-                    <div class="info-value" id="round">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelGameTime">Game Time</div>
-                    <div class="info-value" id="gameTime">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelDeck">Deck</div>
-                    <div class="info-value" id="deckSize">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelAttacker">Attacker</div>
-                    <div class="info-value" id="attacker">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelDefender">Defender</div>
-                    <div class="info-value" id="defender">-</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label" data-i18n="game.labelGameId">Game ID</div>
-                    <div class="info-value info-value--mono" id="gameId">-</div>
-                </div>
-            </div>
+            <!-- The rows, the buttons of the moves and the rules are those of the game: see gameUi/gameParts.ts -->
+            <div class="game-info hidden" id="gameInfoContainer"></div>
 
             <div id="tableCardsContainer" class="hidden">
                 <div id="tableCards" class="table-cards"></div>
@@ -170,10 +119,8 @@
                         <div id="missedTurns" class="player-note player-note--warning"></div>
                     </div>
                 </div>
-                <div class="game-actions">
-                    <button type="button" id="endTurnBtn" class="hidden btn btn--action" data-i18n="game.endTurnBtn">End Turn</button>
+                <div class="game-actions" id="moveButtons">
                     <button type="button" id="stopWatchBtn" class="hidden btn btn--action" data-i18n="watch.stop">Leave</button>
-                    <button type="button" id="pickUpBtn" class="hidden btn btn--action" data-i18n="game.pickUpBtn">Pick Up Cards</button>
                 </div>
             </div>
         </section>
@@ -192,7 +139,7 @@
         <section class="section auth-card" id="authSection" data-i18n-aria-label="auth.heading">
             <div class="auth-intro">
                 <div id="authFan" class="lobby-fan" aria-hidden="true"></div>
-                <h2 class="auth-intro__title" data-i18n="auth.introTitle">Durak online</h2>
+                <h2 class="auth-intro__title" data-i18n="app.name">Cards for Two</h2>
                 <p class="auth-intro__text" data-i18n="auth.introText">One-on-one games against a live opponent</p>
             </div>
             <div>
@@ -292,52 +239,101 @@
 
         <section class="section lobby hidden" id="lobbySection" aria-labelledby="lobby-heading">
             <h2 id="lobby-heading" class="visually-hidden" data-i18n="connection.heading">New game</h2>
-            <div id="lobbyFan" class="lobby-fan" aria-hidden="true"></div>
-            <div id="lobbyBacks" class="lobby-backs" aria-hidden="true"></div>
-            <div class="lobby__waiting">
-                <div class="lobby__title" data-i18n="lobby.searchTitle">Looking for an opponent</div>
-                <div id="searchTime" class="lobby__time"></div>
+            <!-- The games are in js/games/index.ts, and the buttons are made by js/gameChoice.ts -->
+            <div id="gameChoice" class="hidden">
+                <div id="gameChoiceButtons" class="game-list" role="group" data-i18n-aria-label="lobby.gameChoice"></div>
             </div>
-            <div id="activeGameNotice" class="hidden active-game-notice mb-lg p-lg">
-                <div class="active-game-notice__row">
-                    <div>
-                        <strong data-i18n="connection.activeGameTitle">Active Game Found!</strong>
-                        <div class="text-sm mt-sm active-game-notice__desc" data-i18n="connection.activeGameDesc">
-                            You have an active game. Click "Rejoin Game" to continue playing.
+            <!-- The chosen game. On an upright phone it is a page of its own, see gamePage in js/state.ts -->
+            <div class="lobby__main">
+                <div id="gameHead" class="lobby__head hidden">
+                    <button type="button" id="closeGamePageBtn" class="btn btn--icon" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                    </button>
+                    <h3 id="gameTitle" class="lobby__title" tabindex="-1"></h3>
+                </div>
+                <div id="lobbyFan" class="lobby-fan" aria-hidden="true"></div>
+                <div id="lobbyBacks" class="lobby-backs" aria-hidden="true"></div>
+                <div class="lobby__waiting">
+                    <div class="lobby__title" data-i18n="lobby.searchTitle">Looking for an opponent</div>
+                    <div id="searchGame" class="lobby__game"></div>
+                    <div id="searchTime" class="lobby__time"></div>
+                </div>
+                <div id="activeGameNotice" class="hidden active-game-notice mb-lg p-lg">
+                    <div class="active-game-notice__row">
+                        <div>
+                            <strong data-i18n="connection.activeGameTitle">Active Game Found!</strong>
+                            <div class="text-sm mt-sm active-game-notice__desc" data-i18n="connection.activeGameDesc">
+                                You have an active game. Click "Rejoin Game" to continue playing.
+                            </div>
                         </div>
+                        <button type="button" id="rejoinGameBtn" class="btn btn--primary" data-i18n="connection.rejoinBtn">Rejoin Game</button>
                     </div>
-                    <button type="button" id="rejoinGameBtn" class="btn btn--primary" data-i18n="connection.rejoinBtn">Rejoin Game</button>
                 </div>
+                <div id="invitePanel" class="invite hidden">
+                    <div role="status" aria-live="polite" aria-atomic="true">
+                        <div id="inviteTitle" class="lobby__title"></div>
+                        <div id="inviteGame" class="lobby__game"></div>
+                        <p id="inviteText" class="invite__text"></p>
+                    </div>
+                    <div id="inviteLinkRow" class="invite__row">
+                        <input id="inviteLink" type="text" readonly data-i18n-aria-label="invite.linkLabel">
+                        <button type="button" id="copyInviteBtn" class="btn btn--primary" data-i18n="invite.copy">Copy</button>
+                        <button type="button" id="shareInviteBtn" class="btn btn--outline hidden" data-i18n="invite.share">Share</button>
+                    </div>
+                    <button type="button" id="cancelInviteBtn" class="btn btn--outline" data-i18n="invite.cancel">Cancel</button>
+                </div>
+                <div id="rematchNotice" class="rematch-notice hidden">
+                    <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
+                    <button type="button" id="acceptRematchBtn" class="btn btn--primary btn--countdown" data-i18n="rematch.accept">Accept the rematch</button>
+                </div>
+                <div id="botOffer" class="bot-offer hidden">
+                    <div role="status">
+                        <strong data-i18n="bot.offer">Nobody has been found yet. Play with the bot?</strong>
+                        <p class="invite__text" data-i18n="bot.note">The game will not change your rating.</p>
+                    </div>
+                    <div class="bot-offer__buttons">
+                        <button type="button" id="acceptBotBtn" class="btn btn--primary" data-i18n="bot.accept">Play with the bot</button>
+                        <button type="button" id="declineBotBtn" class="btn btn--outline" data-i18n="bot.decline">Keep searching</button>
+                    </div>
+                </div>
+                <div class="lobby__actions">
+                    <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">New game</button>
+                    <button type="button" id="inviteBtn" class="btn btn--outline" data-i18n="invite.create">Play with a friend</button>
+                </div>
+                <!-- About the chosen game -->
+                <div class="lobby__links">
+                    <button type="button" id="leaderboardBtn" class="link-btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.open">Best players</button>
+                    <button type="button" id="rulesBtn" class="link-btn" data-i18n="rules.open">Rules</button>
+                </div>
+                <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
             </div>
-            <div id="invitePanel" class="invite hidden">
-                <div role="status" aria-live="polite" aria-atomic="true">
-                    <div id="inviteTitle" class="lobby__title"></div>
-                    <p id="inviteText" class="invite__text"></p>
-                </div>
-                <div id="inviteLinkRow" class="invite__row">
-                    <input id="inviteLink" type="text" readonly data-i18n-aria-label="invite.linkLabel">
-                    <button type="button" id="copyInviteBtn" class="btn btn--primary" data-i18n="invite.copy">Copy</button>
-                    <button type="button" id="shareInviteBtn" class="btn btn--outline hidden" data-i18n="invite.share">Share</button>
-                </div>
-                <button type="button" id="cancelInviteBtn" class="btn btn--outline" data-i18n="invite.cancel">Cancel</button>
-            </div>
-            <div id="rematchNotice" class="rematch-notice hidden">
-                <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
-                <button type="button" id="acceptRematchBtn" class="btn btn--primary btn--countdown" data-i18n="rematch.accept">Accept the rematch</button>
-            </div>
-            <div id="botOffer" class="bot-offer hidden">
-                <div role="status">
-                    <strong data-i18n="bot.offer">Nobody has been found yet. Play with the bot?</strong>
-                    <p class="invite__text" data-i18n="bot.note">The game will not change your rating.</p>
-                </div>
-                <div class="bot-offer__buttons">
-                    <button type="button" id="acceptBotBtn" class="btn btn--primary" data-i18n="bot.accept">Play with the bot</button>
-                    <button type="button" id="declineBotBtn" class="btn btn--outline" data-i18n="bot.decline">Keep searching</button>
-                </div>
-            </div>
-            <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">New game</button>
-            <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
         </section>
+
+        <dialog class="dialog" id="settingsDialog" aria-labelledby="settings-heading">
+            <div class="dialog__body">
+                <div class="section-head">
+                    <h3 id="settings-heading" data-i18n="settings.open">Settings</h3>
+                    <button type="button" id="settingsCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
+                </div>
+                <div class="settings">
+                    <div class="settings__choice" role="group" aria-labelledby="localeLabel">
+                        <span id="localeLabel" data-i18n="locale.label">Language</span>
+                        <button type="button" class="btn" data-locale="ru" lang="ru">Русский</button>
+                        <button type="button" class="btn" data-locale="en" lang="en">English</button>
+                    </div>
+                    <div class="settings__choice" role="group" aria-labelledby="themeLabel">
+                        <span id="themeLabel" data-i18n="theme.label">Theme</span>
+                        <button type="button" class="btn" data-theme-choice="system" aria-pressed="false" data-i18n="theme.system">Auto</button>
+                        <button type="button" class="btn" data-theme-choice="light" aria-pressed="false" data-i18n="theme.light">Light</button>
+                        <button type="button" class="btn" data-theme-choice="dark" aria-pressed="true" data-i18n="theme.dark">Dark</button>
+                    </div>
+                    <button type="button" id="turnSoundBtn" class="btn btn--switch" aria-pressed="false" data-i18n="turnSound.label">Sound when it is your turn</button>
+                    <button type="button" id="speechBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.speech">Read moves aloud</button>
+                    <button type="button" id="fourColorsBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.fourColors">Four suit colours</button>
+                    <button type="button" id="installBtn" class="btn hidden" data-i18n="install.button">Install the app</button>
+                </div>
+            </div>
+        </dialog>
 
         <dialog class="dialog dialog--list rules" id="rulesDialog" aria-labelledby="rules-heading">
             <div class="dialog__body">
@@ -345,26 +341,7 @@
                     <h3 id="rules-heading" data-i18n="rules.title">How to play</h3>
                     <button type="button" id="rulesCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
                 </div>
-                <h4 data-i18n="rules.goal.title">The goal</h4>
-                <p data-i18n="rules.goal.text">Get rid of your cards. When the deck is empty, the player left with cards loses: they are the durak, the fool. If both run out at once, it is a draw.</p>
-                <h4 data-i18n="rules.cards.title">Cards</h4>
-                <p data-i18n="rules.cards.text">There are 36 cards, from sixes to aces, and 6 in a hand. The card under the deck shows the trump suit: a trump beats any card of the other suits. The player with the lowest trump goes first.</p>
-                <h4 data-i18n="rules.attack.title">Attack</h4>
-                <p data-i18n="rules.attack.text">Choose one card, or several of the same rank, and press “End turn”.</p>
-                <h4 data-i18n="rules.defend.title">Defence</h4>
-                <p data-i18n="rules.defend.text">Beat every card with a higher one of the same suit, or with a trump, and press “End turn”. Until then you can move the cards or take them back. If you cannot or do not want to, pick up the cards: then your opponent attacks again.</p>
-                <h4 data-i18n="rules.throwIn.title">Throwing in</h4>
-                <p data-i18n="rules.throwIn.text">While the opponent is defending and after that, the attacker may add cards of the ranks already on the table. There are at most 6 attacking cards in a round, and no more unbeaten ones than the defender has cards.</p>
-                <h4 data-i18n="rules.beaten.title">Done</h4>
-                <p data-i18n="rules.beaten.text">When everything is beaten, the attacker throws in more or presses “Done”. The cards leave the game, and the defender attacks next.</p>
-                <h4 data-i18n="rules.draw.title">Drawing</h4>
-                <p data-i18n="rules.draw.text">After every round the hands are refilled to 6 cards from the deck, the attacker first.</p>
-                <h4 data-i18n="rules.time.title">Time</h4>
-                <p data-i18n="rules.time.text">The ring around the avatar shows the time left. When it runs out, the game moves for you: it plays the cards you have chosen or the lowest one, beats the attack if you have chosen cards for all of it, otherwise picks it up, or says “Done”. Three missed turns in a row lose the game.</p>
-                <h4 data-i18n="rules.rating.title">Rating</h4>
-                <p data-i18n="rules.rating.text">It grows when you win and falls when you lose. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link and with the bot do not change it. Other players may watch rated games, but they do not see the cards in the hands.</p>
-                <h4 data-i18n="rules.controls.title">How to play a card</h4>
-                <p data-i18n="rules.controls.text">Tap it or drag it to the table. To take a chosen card back before the turn ends, tap it on the table or drag it off.</p>
+                <div id="rulesText"></div>
                 <div class="dialog__actions">
                     <button type="button" id="rulesDoneBtn" class="btn btn--primary" data-i18n="rules.done">Got it</button>
                 </div>
@@ -387,7 +364,7 @@
         <dialog class="dialog dialog--list" id="leaderboardSection" aria-labelledby="leaderboard-heading">
             <div class="dialog__body">
                 <div class="section-head">
-                    <h3 id="leaderboard-heading" data-i18n="leaderboard.heading">Best players</h3>
+                    <h3 id="leaderboard-heading">Best players</h3>
                     <button type="button" id="leaderboardCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
                 </div>
                 <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">

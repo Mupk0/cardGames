@@ -3,6 +3,7 @@
 import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type InviteMessage } from "../wsproto/messages.gen";
+import { chosenModule, modules } from "./games";
 import { dismissGameResult } from "./gameUi/gameResult";
 import { showError, showInfo, showSuccess, showWarning } from "./notifications";
 import { sendMessage } from "./socket";
@@ -42,12 +43,12 @@ function sendInviteRequest(): void {
   const code = state.openedInvite || (state.invite && !state.invite.host ? state.invite.code : "");
   const sent = code
     ? sendMessage({ type: CLIENT_MESSAGE_TYPES.ACCEPT_INVITE, code })
-    : sendMessage({ type: CLIENT_MESSAGE_TYPES.CREATE_INVITE });
+    : sendMessage({ type: CLIENT_MESSAGE_TYPES.CREATE_INVITE, kind: state.invite?.kind ?? chosenModule().kind });
   if (sent) askedSocket = state.socket;
 }
 
 export function createInvite(): void {
-  if (sendMessage({ type: CLIENT_MESSAGE_TYPES.CREATE_INVITE })) {
+  if (sendMessage({ type: CLIENT_MESSAGE_TYPES.CREATE_INVITE, kind: chosenModule().kind })) {
     requested = true;
     askedSocket = state.socket;
     return;
@@ -65,7 +66,7 @@ export function handleInvite(data: Incoming<InviteMessage>): void {
   batch(() => {
     forgetLink();
     dismissGameResult();
-    setState({ invite: { code, host }, isSearchingForGame: false, rematch: null });
+    setState({ invite: { code, host, kind: data.kind || "durak" }, isSearchingForGame: false, rematch: null });
   });
   if (requested) document.getElementById("copyInviteBtn")?.focus();
   requested = false;
@@ -115,9 +116,11 @@ export function canShare(): boolean {
 }
 
 export async function shareInvite(): Promise<void> {
-  if (!state.invite) return;
+  const { invite } = state;
+  if (!invite) return;
+  const { shareText } = modules.find((m) => m.kind === invite.kind) ?? chosenModule();
   try {
-    await navigator.share({ text: t("invite.shareText"), url: inviteLink(state.invite.code) });
+    await navigator.share({ text: t(shareText), url: inviteLink(invite.code) });
   } catch {
     // The player has closed the menu
   }

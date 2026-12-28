@@ -2,11 +2,14 @@
 
 import { createCardElement, createFaceDownCardElement } from "./cards";
 import { t } from "../i18n/i18n";
+import { chosenModule, gameNameKey } from "./games";
 import { setText, setVisible } from "./dom";
 import { canShare, inviteLink } from "./invite";
 
 const FAN = ["JS", "QH", "KC", "AD"];
 
+/** The game whose cards are shown */
+let fanKind = "";
 let timer: ReturnType<typeof setInterval> | undefined;
 
 /** E.g. "1:05". */
@@ -17,12 +20,20 @@ export function formatWait(ms: number): string {
 
 /** Also called when the language changes: the letters on the cards depend on it. */
 export function renderLobbyCards(): void {
-  for (const id of ["lobbyFan", "authFan"]) {
-    const fan = document.getElementById(id);
-    fan?.classList.remove("lobby-fan--deal");
-    fan?.replaceChildren(...FAN.map((card) => createCardElement(card)));
-  }
+  const fan = document.getElementById("authFan");
+  fan?.classList.remove("lobby-fan--deal");
+  fan?.replaceChildren(...FAN.map((card) => createCardElement(card)));
+  fanKind = "";
+  renderLobbyFan();
   document.getElementById("lobbyBacks")?.replaceChildren(...[0, 1, 2].map(createFaceDownCardElement));
+}
+
+/** The cards of the chosen game. */
+export function renderLobbyFan(): void {
+  const { kind, fan } = chosenModule();
+  if (kind === fanKind) return;
+  fanKind = kind;
+  document.getElementById("lobbyFan")?.replaceChildren(...fan.map((card) => createCardElement(card)));
 }
 
 /** Once, when the page opens: not again when the language changes. */
@@ -31,12 +42,14 @@ export function dealAuthFan(): void {
 }
 
 /** What the host or the guest sees while they wait for each other. */
-export function showInvite(invite: { code: string; host: boolean } | null): void {
+export function showInvite(invite: { code: string; host: boolean; kind: string } | null): void {
   document.getElementById("lobbySection")?.classList.toggle("lobby--inviting", !!invite);
   setVisible("invitePanel", !!invite);
   if (!invite) return;
   setText("inviteTitle", t(invite.host ? "invite.hostTitle" : "invite.guestTitle"));
   setText("inviteText", t(invite.host ? "invite.hostText" : "invite.guestText"));
+  const name = gameNameKey(invite.kind);
+  setText("inviteGame", name ? t(name) : "");
   setVisible("inviteLinkRow", invite.host);
   setVisible("shareInviteBtn", canShare());
   const field = document.getElementById("inviteLink") as HTMLInputElement | null;

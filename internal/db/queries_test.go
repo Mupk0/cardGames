@@ -50,9 +50,9 @@ func mockDB(t *testing.T) (*DB, sqlmock.Sqlmock) {
 }
 
 func lobbyRows(ids ...string) *sqlmock.Rows {
-	rows := sqlmock.NewRows([]string{"player_id", "ready", "search_started_at", "rating"})
+	rows := sqlmock.NewRows([]string{"player_id", "ready", "kind", "search_started_at", "rating"})
 	for _, id := range ids {
-		rows.AddRow(id, true, time.Now(), 1500)
+		rows.AddRow(id, true, "durak", time.Now(), 1500)
 	}
 	return rows
 }
@@ -91,8 +91,8 @@ func TestLobbyListIsReadOnceUntilChanged(t *testing.T) {
 		{"upsert", func() {
 			mock.ExpectQuery(reUserExists).WithArgs(uidB).WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 			mock.ExpectExec(reInsPlayers).WillReturnResult(done)
-			mock.ExpectExec(reInsLobby).WithArgs(uidB, true).WillReturnResult(done)
-		}, func() error { return d.LobbyUpsert(t.Context(), uidB, true) }},
+			mock.ExpectExec(reInsLobby).WithArgs(uidB, true, "durak").WillReturnResult(done)
+		}, func() error { return d.LobbyUpsert(t.Context(), uidB, true, "durak") }},
 		{"remove", func() {
 			mock.ExpectExec(reDelLobby).WithArgs(uidB).WillReturnResult(done)
 		}, func() error { return d.LobbyRemove(t.Context(), uidB) }},
@@ -121,7 +121,7 @@ func TestEmptyLobbyIsCached(t *testing.T) {
 func TestLobbyListErrorsAreNotCached(t *testing.T) {
 	d, mock := mockDB(t)
 	mock.ExpectQuery(reLobby).WillReturnError(errDB)
-	mock.ExpectQuery(reLobby).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d"}).AddRow(uidA, "not a bool", time.Now(), 1500))
+	mock.ExpectQuery(reLobby).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e"}).AddRow(uidA, "not a bool", "durak", time.Now(), 1500))
 	mock.ExpectQuery(reLobby).WillReturnRows(lobbyRows(uidA, uidB).RowError(1, errDB)) // half of the list
 	for range 3 {
 		if entries, err := d.LobbyList(t.Context()); err == nil {
@@ -150,7 +150,7 @@ func TestLobbyUpsertErrors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d, mock := mockDB(t)
 			expect(mock)
-			if d.LobbyUpsert(t.Context(), uidA, true) == nil {
+			if d.LobbyUpsert(t.Context(), uidA, true, "durak") == nil {
 				t.Error("want an error")
 			}
 		})
@@ -164,7 +164,7 @@ func TestInvalidIDsDoNotReachTheDatabase(t *testing.T) {
 	_, activeErr := d.GetActiveGameForPlayer(ctx, "bad")
 	for name, err := range map[string]error{
 		"load": loadErr, "active": activeErr,
-		"upsert": d.LobbyUpsert(ctx, "bad", true),
+		"upsert": d.LobbyUpsert(ctx, "bad", true, "durak"),
 		"remove": d.LobbyRemove(ctx, "bad"),
 		"save":   d.SaveGame(ctx, &GameModel{ID: "bad id"}, testEvent),
 	} {
@@ -332,19 +332,19 @@ func TestGameLookupErrors(t *testing.T) {
 	}
 	d, mock := mockDB(t)
 	mock.ExpectQuery(`FROM game_players gp`).WillReturnError(errDB)
-	mock.ExpectQuery(`FROM game_players gp`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f", "g"}).
-		AddRow("g1", time.Now(), "", "", "", nil, nil).AddRow("g2", time.Now(), "", "", "", nil, nil).RowError(1, errDB))
+	mock.ExpectQuery(`FROM game_players gp`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f", "g", "h"}).
+		AddRow("g1", "durak", time.Now(), "", "", "", nil, nil).AddRow("g2", "durak", time.Now(), "", "", "", nil, nil).RowError(1, errDB))
 	for range 2 {
 		if entries, err := d.GameHistory(ctx, uidA, "", 10); !errors.Is(err, errDB) || entries != nil {
 			t.Errorf("history = %v, %v", entries, err)
 		}
 	}
 	d, mock = mockDB(t)
-	mock.ExpectQuery(`FROM users`).WillReturnError(errDB)
-	mock.ExpectQuery(`FROM users`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f"}).
+	mock.ExpectQuery(`FROM ratings`).WillReturnError(errDB)
+	mock.ExpectQuery(`FROM ratings`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f"}).
 		AddRow(uidA, 1, "a", 1500, 1, 0).AddRow(uidB, 1, "b", 1500, 1, 0).RowError(1, errDB))
 	for range 2 {
-		if leaders, err := d.Leaderboard(ctx, uidA, 10); !errors.Is(err, errDB) || leaders != nil {
+		if leaders, err := d.Leaderboard(ctx, "durak", uidA, 10); !errors.Is(err, errDB) || leaders != nil {
 			t.Errorf("leaderboard = %v, %v", leaders, err)
 		}
 	}

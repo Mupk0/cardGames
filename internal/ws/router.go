@@ -2,8 +2,11 @@ package ws
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -19,9 +22,9 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 	switch m.Type() {
 	case message.TypeSetReady:
 		// A player joins the lobby not ready; the search starts with this message
-		s.lobby.SetReady(ctx, playerID, m.Bool("ready"))
+		s.lobby.SetReady(ctx, playerID, m.Bool("ready"), m.String("kind"))
 	case message.TypeCreateInvite:
-		s.lobby.CreateInvite(ctx, playerID)
+		s.lobby.CreateInvite(ctx, playerID, m.String("kind"))
 	case message.TypeAcceptInvite:
 		s.lobby.AcceptInvite(ctx, playerID, m.String("code"))
 	case message.TypeCancelInvite:
@@ -34,7 +37,8 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 		s.lobby.AcceptBot(ctx, playerID)
 	case message.TypeLeaveLobby:
 		s.lobby.Leave(ctx, playerID)
-	case message.TypePlayCard, message.TypeSelectDefence, message.TypeUnselectCard, message.TypeEndTurn, message.TypePickup:
+	case message.TypePlayCard, message.TypeSelectDefence, message.TypeUnselectCard, message.TypeEndTurn, message.TypePickup,
+		message.TypeTakeCard, message.TypeStand:
 		s.games.Move(ctx, playerID, m)
 	case message.TypeGiveUp:
 		s.games.GiveUp(ctx, playerID)
@@ -64,7 +68,14 @@ func (s *Server) sendUserInfo(ctx context.Context, playerID string) {
 		return
 	}
 
-	s.hub.Send(ctx, playerID, message.UserInfo{Type: message.TypeUserInfo, Data: message.UserInfoData{
-		UserID: user.ID, Username: user.Username, Wins: user.Wins, Losses: user.Losses, Rating: user.Rating,
-	}})
+	durak := user.StatsIn(games.Durak)
+	info := message.UserInfoData{
+		UserID: user.ID, Username: user.Username, Wins: durak.Wins, Losses: durak.Losses, Rating: durak.Rating,
+		Ratings: []message.KindRating{},
+	}
+	for _, kind := range slices.Sorted(maps.Keys(user.Ratings)) {
+		stats := user.Ratings[kind]
+		info.Ratings = append(info.Ratings, message.KindRating{Kind: kind, Rating: stats.Rating, Wins: stats.Wins, Losses: stats.Losses})
+	}
+	s.hub.Send(ctx, playerID, message.UserInfo{Type: message.TypeUserInfo, Data: info})
 }

@@ -49,6 +49,7 @@ const (
 	CardNotInHand       = "card_not_in_hand" // card
 	CardNotSelected     = "card_not_selected"
 	CardRankMismatch    = "card_rank_mismatch"
+	HandComplete        = "hand_complete"
 	MustPickUp          = "must_pick_up"
 	NotAllBeaten        = "not_all_beaten"
 	NoCardsOnTable      = "no_cards_on_table"
@@ -56,7 +57,9 @@ const (
 	NotDefender         = "not_defender"
 	NotYourAttack       = "not_your_attack"
 	NotYourDefence      = "not_your_defence"
+	NotYourTurn         = "not_your_turn"
 	AttackFull          = "attack_full"    // count
 	TooManyCards        = "too_many_cards" // count
+	WrongGame           = "wrong_game"
 	WrongPhase          = "wrong_phase"
 )

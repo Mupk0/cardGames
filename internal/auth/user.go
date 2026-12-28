@@ -5,6 +5,7 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/rating"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
@@ -20,11 +22,15 @@ import (
 
 const (
 	// SQL query to select all user fields
-	selectUserFields = `SELECT id, username, email, password_hash, wins, losses, rating, created_at, updated_at FROM users`
-	// SQL query to insert a new user (default rating must match migrations and internal/rating.DefaultRating)
+	selectUserFields = `
+		SELECT id, username, email, password_hash, created_at, updated_at,
+			(SELECT json_object_agg(r.kind, json_build_object('rating', r.rating, 'wins', r.wins, 'losses', r.losses))
+			FROM ratings r WHERE r.user_id = users.id)
+		FROM users`
+	// SQL query to insert a new user
 	insertUserQuery = `
-		INSERT INTO users (id, username, email, password_hash, wins, losses, rating, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, 0, 0, 1500, now(), now())
+		INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, now(), now())
 		RETURNING created_at, updated_at
 	`
 )
@@ -35,11 +41,18 @@ type User struct {
 	Username     string    // Unique username
 	Email        *string   // Email address in lower case; accounts not made by CreateUser may have none
 	PasswordHash string    // Bcrypt hashed password
-	Wins         int       // Number of games won
-	Losses       int       // Number of games lost
-	Rating       int       // Elo-style rating for matchmaking
 	CreatedAt    time.Time // Account creation timestamp
 	UpdatedAt    time.Time // Last update timestamp
+	// By kind of game, only those with a finished game: see StatsIn. Copies of a user share it, so do not change it
+	Ratings map[string]rating.Stats
+}
+
+// StatsIn returns the statistics in one kind of game.
+func (u *User) StatsIn(kind string) rating.Stats {
+	if stats, ok := u.Ratings[kind]; ok {
+		return stats
+	}
+	return rating.Stats{Rating: rating.DefaultRating}
 }
 
 // bcryptCost applies to new hashes; older ones are upgraded at the next login. Tests lower it.
@@ -124,17 +137,16 @@ func (a *Accounts) CreateUser(ctx context.Context, username, email, password str
 func scanUserFromRow(row *sql.Row) (*User, error) {
 	user := &User{}
 	var email sql.NullString
+	var ratings []byte
 
 	err := row.Scan(
 		&user.ID,
 		&user.Username,
 		&email,
 		&user.PasswordHash,
-		&user.Wins,
-		&user.Losses,
-		&user.Rating,
 		&user.CreatedAt,
 		&user.UpdatedAt,
+		&ratings,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -142,6 +154,12 @@ func scanUserFromRow(row *sql.Row) (*User, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("scan user from row: %w", err)
+	}
+
+	if ratings != nil {
+		if err := json.Unmarshal(ratings, &user.Ratings); err != nil {
+			return nil, fmt.Errorf("scan user from row: ratings: %w", err)
+		}
 	}
 
 	// Handle nullable email

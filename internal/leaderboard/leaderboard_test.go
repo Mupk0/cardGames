@@ -9,15 +9,17 @@ import (
 	"testing"
 
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 )
 
 type fakeRepo struct {
+	kind    string
 	leaders []db.Leader
 	err     error
 }
 
-func (f fakeRepo) Leaderboard(_ context.Context, playerID string, limit int) ([]db.Leader, error) {
-	if playerID != "me" || limit != size {
+func (f fakeRepo) Leaderboard(_ context.Context, kind, playerID string, limit int) ([]db.Leader, error) {
+	if kind != f.kind || playerID != "me" || limit != size {
 		return nil, errors.New("wrong arguments")
 	}
 	return f.leaders, f.err
@@ -35,19 +37,21 @@ func TestHandler(t *testing.T) {
 		repo   fakeRepo
 		method string
 		auth   func(*http.Request) (string, error)
+		query  string
 		status int
 		body   string
 	}{
-		"players": {fakeRepo{leaders: leaders}, http.MethodGet, signedIn, http.StatusOK, `{"status":"ok","data":{"players":[` +
+		"players": {fakeRepo{kind: games.Durak, leaders: leaders}, http.MethodGet, signedIn, "", http.StatusOK, `{"status":"ok","data":{"players":[` +
 			`{"place":1,"username":"bob","rating":1600,"wins":5,"losses":1},` +
 			`{"place":42,"username":"alice","rating":1476,"wins":0,"losses":1,"me":true}]}}`},
-		"nobody":  {fakeRepo{}, http.MethodGet, signedIn, http.StatusOK, `{"status":"ok","data":{"players":[]}}`},
-		"method":  {fakeRepo{}, http.MethodPost, signedIn, http.StatusMethodNotAllowed, `"method_not_allowed"`},
-		"session": {fakeRepo{}, http.MethodGet, signedOut, http.StatusUnauthorized, `"session_expired"`},
-		"storage": {fakeRepo{err: failure}, http.MethodGet, signedIn, http.StatusInternalServerError, `"server_error"`},
+		"nobody":  {fakeRepo{kind: games.TwentyOne}, http.MethodGet, signedIn, "?kind=twenty_one", http.StatusOK, `{"status":"ok","data":{"players":[]}}`},
+		"method":  {fakeRepo{}, http.MethodPost, signedIn, "", http.StatusMethodNotAllowed, `"method_not_allowed"`},
+		"session": {fakeRepo{}, http.MethodGet, signedOut, "", http.StatusUnauthorized, `"session_expired"`},
+		"storage": {fakeRepo{kind: games.Durak, err: failure}, http.MethodGet, signedIn, "", http.StatusInternalServerError, `"server_error"`},
+		"kind":    {fakeRepo{}, http.MethodGet, signedIn, "?kind=chess", http.StatusBadRequest, `"invalid_request"`},
 	} {
 		w := httptest.NewRecorder()
-		Handler(c.repo, c.auth)(w, httptest.NewRequest(c.method, "/api/leaderboard", nil))
+		Handler(c.repo, games.All(), c.auth)(w, httptest.NewRequest(c.method, "/api/leaderboard"+c.query, nil))
 		if body := w.Body.String(); w.Code != c.status || !strings.Contains(body, c.body) || strings.Contains(body, failure.Error()) || strings.Contains(body, "bob-id") {
 			t.Errorf("%s: %d %s", name, w.Code, body)
 		}

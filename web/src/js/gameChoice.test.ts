@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { chooseGame, closeGamePage, gameNote, initGameChoice } from "./gameChoice";
+import { resetState, setGame, setState, state } from "./state";
+import { playAgain } from "./lobby";
+
+vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
+vi.mock("./cards", () => ({ createCardElement: () => ({ setAttribute: () => {} }) }));
+vi.mock("./websocket", () => ({ connectWebSocket: vi.fn() }));
+
+const saved = new Map<string, string>();
+let popstate: (event: { state: unknown }) => void;
+beforeEach(() => {
+  resetState();
+  saved.clear();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) });
+  const element = () => ({ dataset: {}, addEventListener: () => {}, append: () => {} });
+  vi.stubGlobal("history", { state: null, back: vi.fn() });
+  vi.stubGlobal("addEventListener", (_: string, listener: typeof popstate) => (popstate = listener));
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("document", { getElementById: () => null, querySelector: () => null, createElement: element });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+it("remembers the choice", () => {
+  chooseGame("twenty_one");
+  expect(state.chosenKind).toBe("twenty_one");
+  resetState();
+  initGameChoice();
+  expect(state.chosenKind).toBe("twenty_one");
+});
+
+it("does not take a game that the page does not have", () => {
+  saved.set("cardsgo_game", "chess");
+  initGameChoice();
+  expect(state.chosenKind).toBe("durak");
+});
+
+it("offers the game that has just been played, but not the one that has been watched", () => {
+  setGame({ kind: "twenty_one", finished: true, watching: true });
+  playAgain();
+  expect(state.chosenKind).toBe("durak");
+  setGame({ kind: "twenty_one", finished: true, watching: false });
+  playAgain();
+  expect(state.chosenKind).toBe("twenty_one");
+});
+
+it("opens and closes the page of the game with the buttons of the browser", () => {
+  initGameChoice();
+  expect(state.gamePage).toBe(false);
+  popstate({ state: { gamePage: true } });
+  expect(state.gamePage).toBe(true);
+  popstate({ state: null });
+  expect(state.gamePage).toBe(false);
+});
+
+it("keeps the page of the game after a reload, and goes back in the history to close it", () => {
+  vi.stubGlobal("history", { state: { gamePage: true }, back: vi.fn() });
+  initGameChoice();
+  expect(state.gamePage).toBe(true);
+  closeGamePage();
+  expect(history.back).toHaveBeenCalledOnce();
+});
+
+it("shows the rating in every game, and the searching players if there are any", () => {
+  setState({ ratings: [{ kind: "durak", rating: 1540, wins: 3, losses: 1 }], lobby: { online: 2, searching: { twenty_one: 2 } } });
+  expect(gameNote("durak")).toMatch(/1540$/);
+  expect(gameNote("twenty_one")).toMatch(/1500 · .*2/);
+});

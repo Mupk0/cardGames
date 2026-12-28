@@ -1,6 +1,6 @@
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "../wsproto/messages.gen";
-import { currentModule } from "./games";
+import { gameChanged } from "./games";
 import { forgetPlayer } from "./gameUi/gameResult";
 import { resetSliceCache } from "./gameUi/sliceCache";
 import { closeHistory } from "./history";
@@ -30,7 +30,7 @@ function leaveServer(change: Partial<AppStateShape>): void {
             lobby: null,
             ...change,
         });
-        currentModule().stateChanged();
+        gameChanged();
     });
     // The next game is drawn from scratch, even if it looks the same
     resetSliceCache();

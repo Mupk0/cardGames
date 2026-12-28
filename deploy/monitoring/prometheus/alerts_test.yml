@@ -160,6 +160,22 @@ tests:
         eval_time: 25m
         exp_samples: [{value: 1}]
 
+  - name: slow moves in Twenty-one
+    interval: 15s
+    input_series:
+      - series: cardsgo_action_duration_seconds_bucket{action="take_card",le="0.5"}
+        values: 0x120
+      - series: cardsgo_action_duration_seconds_bucket{action="take_card",le="1"}
+        values: 0+1x120
+      - series: cardsgo_action_duration_seconds_bucket{action="take_card",le="+Inf"}
+        values: 0+1x120
+      - series: cardsgo_action_duration_seconds_count{action="take_card"}
+        values: 0+1x120
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="SlowMoves",alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{value: 1}]
+
   - name: the server restarts, panics and cannot send letters
     interval: 1m
     input_series:

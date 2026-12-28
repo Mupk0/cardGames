@@ -1,12 +1,13 @@
 // Lobby module
-// Handles lobby management, game search, and user statistics
+// Handles lobby management and game search
 
 import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
-import type { ActiveGameMessage, UserInfoMessage } from "../wsproto/messages.gen";
-import { currentModule } from "./games";
+import type { ActiveGameMessage } from "../wsproto/messages.gen";
+import { chooseGame } from "./gameChoice";
+import { chosenModule, currentModule, gameChanged } from "./games";
 import { expectDeal } from "./gameUi/cardMotion";
-import { dismissGameResult, noteRating } from "./gameUi/gameResult";
+import { dismissGameResult } from "./gameUi/gameResult";
 import { continueInvite, endInvite } from "./invite";
 import { hideLoadingOverlay, preventDoubleSubmission, showLoadingOverlay } from "./loading";
 import { logout } from "./logout";
@@ -19,10 +20,6 @@ import { startGameTimer, stopGameTimer } from "./timers";
 import { log } from "./utils";
 import { resumeWatching, watchFailed } from "./watch";
 import { connectWebSocket } from "./websocket";
-
-function toInt(value: number | string | undefined): number {
-    return parseInt(String(value), 10);
-}
 
 export function handleNewGame(gameId: string) {
     log(t("journal.gameFound"));
@@ -38,7 +35,7 @@ export function handleNewGame(gameId: string) {
             lobby: null,
             gameState: { ...emptyGameState(), open: true, gameId, gameStartTime: Date.now() },
         });
-        currentModule().stateChanged();
+        gameChanged();
     });
     startGameTimer();
 }
@@ -68,36 +65,13 @@ export function handleActiveGame(data: Incoming<ActiveGameMessage>) {
         }
         batch(() => {
             setState({ gameState: emptyGameState() });
-            currentModule().stateChanged();
+            gameChanged();
         });
     }
     // The server stops the search when the connection is lost, so a new one has to start it again
     if (state.isSearchingForGame && searchSocket !== state.socket) doStartSearch();
     forgetOldRematch();
     continueInvite();
-}
-
-export function handleUserInfo(data: Incoming<UserInfoMessage>) {
-    if (data.data) {
-        const wins = toInt(data.data.wins) || 0;
-        const losses = toInt(data.data.losses) || 0;
-        const rating = toInt(data.data.rating);
-        const ratingVal = Number.isFinite(rating) ? rating : 1500;
-
-        const winsEl = document.getElementById("userWins");
-        const lossesEl = document.getElementById("userLosses");
-        const ratingEl = document.getElementById("userRating");
-
-        if (winsEl && lossesEl) {
-            winsEl.textContent = `${wins}`;
-            lossesEl.textContent = `${losses}`;
-            if (ratingEl) {
-                ratingEl.textContent = `${ratingVal}`;
-            }
-            noteRating(ratingVal);
-            log(t("journal.stats", { wins, losses, rating: ratingVal }));
-        }
-    }
 }
 
 export function handleError(data: ServerError) {
@@ -148,14 +122,16 @@ function doStartSearch() {
     // An offer ends with its connection, but a refusal is for the whole search
     const botOffer = state.botOffer === "declined" ? "declined" : null;
     setState({ isSearchingForGame: true, rematch: null, botOffer });
-    if (sendMessage({ type: "set_ready", ready: true })) {
+    if (sendMessage({ type: "set_ready", ready: true, kind: chosenModule().kind })) {
         searchSocket = state.socket;
         log(t("journal.searchStarted"));
     }
 }
 
-/** Closes the result of the last game and looks for the next opponent. */
+/** Closes the result of the last game and looks for the next opponent in the same kind of game. */
 export function playAgain(): void {
+    const { finished, watching } = state.gameState;
+    if (finished && !watching) chooseGame(currentModule().kind); // it may have begun by the link of a friend
     if (!state.isSearchingForGame) {
         toggleSearch();
     }

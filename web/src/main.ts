@@ -24,9 +24,10 @@ import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { acceptBot, declineBot } from "./js/bot";
 import { giveUp } from "./js/game";
+import { closeGamePage, initGameChoice, makeGameCards } from "./js/gameChoice";
 import { currentModule } from "./js/games";
-import { focusHand } from "./js/gameUi/cardKeyboard";
 import { endCardMotion } from "./js/gameUi/cardMotion";
+import { openRules } from "./js/gameUi/gameParts";
 import { renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
@@ -58,6 +59,7 @@ initInstall();
 setLocaleChangeHandler(() => {
   refreshGameInfoI18n();
   renderLobbyCards();
+  makeGameCards();
   renderHistory();
   renderLeaderboard();
   renderWatchList();
@@ -106,14 +108,18 @@ bindClick("historyBtn", () => {
   closeMenu("userInfo");
   toggleHistory();
 });
-bindClick("leaderboardBtn", () => {
-  closeMenu("userInfo");
-  toggleLeaderboard();
-});
+bindClick("leaderboardBtn", toggleLeaderboard);
 bindClick("speechBtn", toggleSpeech);
 bindClick("fourColorsBtn", toggleFourColors);
+bindClick("settingsBtn", () => {
+  closeMenu("userInfo"); // first, so that the dialog returns the focus to the menu button
+  setDialogOpen("settingsDialog", true);
+});
+bindClick("settingsCloseBtn", () => {
+  setDialogOpen("settingsDialog", false);
+});
 bindClick("installBtn", () => {
-  closeMenu("userInfo");
+  setDialogOpen("settingsDialog", false);
   install();
 });
 bindClick("historyCloseBtn", () => {
@@ -138,10 +144,8 @@ bindClick("acceptBotBtn", acceptBot);
 bindClick("declineBotBtn", declineBot);
 bindClick("rematchBtn", offerRematch);
 bindClick("acceptRematchBtn", offerRematch);
-bindClick("inviteBtn", () => {
-  closeMenu("userInfo");
-  createInvite();
-});
+bindClick("inviteBtn", createInvite);
+bindClick("closeGamePageBtn", closeGamePage);
 bindClick("watchBtn", () => {
   closeMenu("userInfo");
   openWatchList();
@@ -160,13 +164,11 @@ bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
   closeMenu("gameMenu");
 });
-for (const id of ["rulesBtn", "gameRulesBtn"]) {
-  bindClick(id, () => {
-    // First, so that the dialog returns the focus to the menu button
-    closeMenu(id === "rulesBtn" ? "userInfo" : "gameMenu");
-    setDialogOpen("rulesDialog", true);
-  });
-}
+bindClick("rulesBtn", openRules);
+bindClick("gameRulesBtn", () => {
+  closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
+  openRules();
+});
 for (const id of ["rulesCloseBtn", "rulesDoneBtn"]) {
   bindClick(id, () => {
     setDialogOpen("rulesDialog", false);
@@ -176,9 +178,7 @@ bindClick("reconnectBtn", () => {
   reconnectNow();
 });
 bindClick("playHereBtn", playInThisTab);
-bindClick("turnSoundBtn", () => {
-  toggleTurnSound();
-});
+bindClick("turnSoundBtn", toggleTurnSound);
 bindClick("giveUpBtn", () => {
   closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
   setDialogOpen("giveUpDialog", true);
@@ -190,12 +190,6 @@ bindClick("giveUpConfirmBtn", () => {
   setDialogOpen("giveUpDialog", false);
   void giveUp();
 });
-for (const [id, move] of Object.entries(currentModule().buttons)) {
-  bindClick(id, () => {
-    move();
-    focusHand(); // the button is about to disappear
-  });
-}
 bindClick("playAgainBtn", () => {
   playAgain();
 });
@@ -227,12 +221,14 @@ window.addEventListener("load", () => {
   initAccessibility();
   initMenus();
   initGameInfo();
+  initGameChoice();
   renderLobbyCards();
   dealAuthFan();
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
   bindDialog("watchDialog", closeWatchList);
   bindDialog("rulesDialog", () => {});
+  bindDialog("settingsDialog", () => {});
   setConnectionHandlers({
     onMessage: handleMessage,
     onReconnectFailed: () => {
@@ -242,7 +238,7 @@ window.addEventListener("load", () => {
   subscribe(renderView);
   renderView();
   initFormValidation();
-  initDragAndDrop(currentModule);
+  initDragAndDrop(() => currentModule().dropRules);
   readInviteLink();
   if (readResetLink()) {
     chooseAuthForm("reset"); // not the game of whoever is signed in here

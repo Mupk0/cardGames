@@ -15,7 +15,7 @@ function setOffer(event: InstallPromptEvent | null): void {
 /** Call at once and not after the page has loaded: the offer comes only once. */
 export function initInstall(): void {
   window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault(); // no banner of the browser over the game: there is a button in the menu
+    event.preventDefault(); // no banner of the browser over the game: there is a button in the settings
     setOffer(event as InstallPromptEvent);
   });
   window.addEventListener("appinstalled", () => setOffer(null));

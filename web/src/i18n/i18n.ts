@@ -69,8 +69,17 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 
 /** A number of cards with the right form of the word: "1 карта", "2 карты", "6 карт". */
 export function cardCount(n: number): string {
+  return plural("cards", n);
+}
+
+/** The same for points: "21 очко", "22 очка", "20 очков". */
+export function pointCount(n: number): string {
+  return plural("points", n);
+}
+
+function plural(word: string, n: number): string {
   const form = new Intl.PluralRules(currentLocale).select(n);
-  return t(`cards.${form === "one" || form === "few" ? form : "many"}`, { n });
+  return t(`${word}.${form === "one" || form === "few" ? form : "many"}`, { n });
 }
 
 /** Map server phase id to a display label. */

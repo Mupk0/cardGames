@@ -2,6 +2,7 @@ package lobby
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -16,8 +17,9 @@ import (
 
 // LobbyRepository stores the players who wait for a game, and creates games for them.
 type LobbyRepository interface {
-	// LobbyUpsert adds a player or changes their status. The search time starts when ready becomes true.
-	LobbyUpsert(ctx context.Context, playerID string, ready bool) error
+	// LobbyUpsert adds a player or changes their status. The kind is the game that a ready player looks for, "" for
+	// the others. The search time starts when ready becomes true or the kind of a ready player changes.
+	LobbyUpsert(ctx context.Context, playerID string, ready bool, kind string) error
 	LobbyList(ctx context.Context) ([]db.LobbyEntry, error)
 	LobbyRemove(ctx context.Context, playerID string) error
 	// GetActiveGameForPlayer returns "" if the player has no unfinished game.
@@ -27,8 +29,8 @@ type LobbyRepository interface {
 	// SaveInvite adds an invite, instead of an older one of the host, or changes its guest.
 	SaveInvite(ctx context.Context, in db.Invite) error
 	DeleteInvite(ctx context.Context, code string) error
-	// LastOpponent returns "" if the player has finished no game since the given time.
-	LastOpponent(ctx context.Context, playerID string, since time.Time) (opponentID string, rated bool, err error)
+	// LastGame returns an empty value if the player has finished no game since the given time.
+	LastGame(ctx context.Context, playerID string, since time.Time) (db.LastGame, error)
 	// CreateGame saves a new game.
 	CreateGame(ctx context.Context, game *db.GameModel) error
 }
@@ -92,7 +94,7 @@ func New(cfg Config) *Service {
 
 // Join adds a connected player to the lobby. Players join not ready.
 func (s *Service) Join(ctx context.Context, playerID string) {
-	if err := s.repo.LobbyUpsert(ctx, playerID, false); err != nil {
+	if err := s.repo.LobbyUpsert(ctx, playerID, false, ""); err != nil {
 		util.LogErrorContext(ctx, "Error upserting player to lobby", err, "player_id", playerID)
 	} else {
 		util.LogInfoContext(ctx, "Player joined lobby", "player_id", playerID)
@@ -107,9 +109,17 @@ func (s *Service) Join(ctx context.Context, playerID string) {
 // PlayerOnline tells the lobby about a connected player who goes straight to their game.
 func (s *Service) PlayerOnline() { s.scheduleUpdate() }
 
-// SetReady processes a player's ready status update: true starts the search for an opponent, which
-// replaces an invite or a rematch.
-func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
+// SetReady processes a player's ready status update: true starts the search for an opponent in a game of this
+// kind ("" is Durak), which replaces an invite or a rematch.
+func (s *Service) SetReady(ctx context.Context, playerID string, ready bool, kind string) {
+	kind, err := s.engines.Known(kind)
+	if err != nil {
+		s.conns.SendError(ctx, playerID, err)
+		return
+	}
+	if !ready {
+		kind = ""
+	}
 	if ready {
 		s.CancelInvite(ctx, playerID)
 		s.DeclineRematch(ctx, playerID)
@@ -118,7 +128,7 @@ func (s *Service) SetReady(ctx context.Context, playerID string, ready bool) {
 			return
 		}
 	}
-	if err := s.repo.LobbyUpsert(ctx, playerID, ready); err != nil {
+	if err := s.repo.LobbyUpsert(ctx, playerID, ready, kind); err != nil {
 		util.LogErrorContext(ctx, "Error updating lobby status", err, "player_id", playerID, "ready", ready)
 		if ready {
 			s.conns.SendError(ctx, playerID, apperr.New(apperr.SearchFailed, "Could not start the search; try again"))
@@ -201,20 +211,25 @@ func (s *Service) sendUpdate(ctx context.Context) {
 		util.LogWarnContext(ctx, "Error loading the lobby for lobby_update", "error", err)
 		return
 	}
-	current := message.LobbyUpdate{Type: message.TypeLobbyUpdate, Online: s.conns.Count()}
+	current := message.LobbyUpdate{Type: message.TypeLobbyUpdate, Online: s.conns.Count(), SearchingByKind: make(map[string]int)}
 	for _, e := range entries {
 		if e.Ready {
-			current.Searching++
+			current.SearchingByKind[e.Kind]++
 		}
 	}
+	current.Searching = current.SearchingByKind[games.Durak]
 	shown := make(map[string]message.LobbyUpdate, len(entries)) // without those who have left
 	for _, e := range entries {
-		if s.shown[e.PlayerID] != current {
+		if last, ok := s.shown[e.PlayerID]; !ok || !sameNumbers(last, current) {
 			s.conns.Send(ctx, e.PlayerID, current)
 		}
 		shown[e.PlayerID] = current
 	}
 	s.shown = shown
+}
+
+func sameNumbers(a, b message.LobbyUpdate) bool {
+	return a.Online == b.Online && maps.Equal(a.SearchingByKind, b.SearchingByKind)
 }
 
 // forgetShown makes the next update reach the player even if nothing has changed.

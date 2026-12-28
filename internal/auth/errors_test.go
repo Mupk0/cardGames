@@ -52,8 +52,8 @@ func mockAccounts(t *testing.T) (*Accounts, sqlmock.Sqlmock) {
 
 func userRow(id, username, password string) *sqlmock.Rows {
 	hash, _ := HashPassword(password)
-	return sqlmock.NewRows([]string{"id", "username", "email", "password_hash", "wins", "losses", "rating", "created_at", "updated_at"}).
-		AddRow(id, username, nil, hash, 0, 0, 1500, time.Now(), time.Now())
+	return sqlmock.NewRows([]string{"id", "username", "email", "password_hash", "created_at", "updated_at", "ratings"}).
+		AddRow(id, username, nil, hash, time.Now(), time.Now(), []byte(`{"durak":{"rating":1524,"wins":1,"losses":0}}`))
 }
 
 func sessionRow(id int64) *sqlmock.Rows {
@@ -311,22 +311,23 @@ func TestGetUserIDFromPlayerID(t *testing.T) {
 }
 
 func TestApplyMatchResultErrors(t *testing.T) {
-	const query, wins, history, update = `SELECT p.id, u.id, u.rating`, `SELECT count`, `UPDATE game_players`, `UPDATE users`
-	columns := []string{"player", "user", "rating", "games"}
+	const lock, query, wins, history, update = `FOR UPDATE OF u`, `SELECT p.id, p.user_id`, `SELECT count`, `UPDATE game_players`, `INSERT INTO ratings`
+	columns := []string{"player", "user", "rating", "wins", "losses"}
 	for name, expect := range map[string]func(m sqlmock.Sqlmock){
+		"lock":  func(m sqlmock.Sqlmock) { m.ExpectExec(lock).WillReturnError(errDB) },
 		"query": func(m sqlmock.Sqlmock) { m.ExpectQuery(query).WillReturnError(errDB) },
 		"scan": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", "not a number", 0))
+			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", "not a number", 0, 0))
 		},
 		"rows": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0).AddRow("b", "b", 1500, 0).RowError(1, errDB))
+			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0, 0).AddRow("b", "b", 1500, 0, 0).RowError(1, errDB))
 		},
 		"earlier wins": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0).AddRow("b", "b", 1500, 0))
+			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0, 0).AddRow("b", "b", 1500, 0, 0))
 			m.ExpectQuery(wins).WillReturnError(errDB)
 		},
 		"second update": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0).AddRow("b", "b", 1500, 0))
+			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0, 0).AddRow("b", "b", 1500, 0, 0))
 			m.ExpectQuery(wins).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 			m.ExpectExec(history).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectExec(update).WillReturnResult(sqlmock.NewResult(0, 1))
@@ -334,7 +335,7 @@ func TestApplyMatchResultErrors(t *testing.T) {
 			m.ExpectExec(update).WillReturnError(errDB)
 		},
 		"history": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0).AddRow("b", "b", 1500, 0))
+			m.ExpectQuery(query).WillReturnRows(sqlmock.NewRows(columns).AddRow("a", "a", 1500, 0, 0).AddRow("b", "b", 1500, 0, 0))
 			m.ExpectQuery(wins).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 			m.ExpectExec(history).WillReturnError(errDB)
 		},
@@ -342,13 +343,16 @@ func TestApplyMatchResultErrors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a, mock := mockAccounts(t)
 			mock.ExpectBegin()
+			if name != "lock" {
+				mock.ExpectExec(lock).WillReturnResult(sqlmock.NewResult(0, 2))
+			}
 			expect(mock)
 			mock.ExpectRollback()
 			tx, err := a.conn.Begin()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if ids, err := ApplyMatchResultTx(t.Context(), tx, "g", []string{"a", "b"}, "a"); err == nil || ids != nil {
+			if ids, err := ApplyMatchResultTx(t.Context(), tx, "g", "durak", []string{"a", "b"}, "a"); err == nil || ids != nil {
 				t.Errorf("%v, %v, want an error", ids, err)
 			}
 			if err := tx.Rollback(); err != nil {

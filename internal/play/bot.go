@@ -13,6 +13,8 @@ import (
 const (
 	// botDelay lets the player see what has happened, and throw a card in while the bot is defending.
 	botDelay = 1500 * time.Millisecond
+	// newsDelay is how many times longer the bot waits when the players have more to look at, see Position.HasNews.
+	newsDelay = 3
 	// maxBotCommands is more than any turn needs.
 	maxBotCommands = 20
 )
@@ -44,12 +46,15 @@ func (s *Service) scheduleBot(g *game) {
 	if !gs.startThinking() {
 		return
 	}
-	gameID := g.ID
+	gameID, delay := g.ID, s.botDelay
+	if g.position.HasNews() {
+		delay *= newsDelay
+	}
 	s.tasks.Go(func() {
 		select {
 		case <-s.tasks.Context().Done():
 			return
-		case <-time.After(s.botDelay):
+		case <-time.After(delay):
 		}
 		ctx, span := telemetry.StartSpan(context.Background(), "bot move")
 		defer span.End()

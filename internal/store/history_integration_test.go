@@ -12,6 +12,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/auth"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/rating"
 	"github.com/google/uuid"
 )
 
@@ -30,18 +31,18 @@ func TestGameHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	newUser := func(rating int) (id, name string) {
+	newUser := func() (id, name string) {
 		id = uuid.NewString()
 		name = "it_" + strings.ReplaceAll(id, "-", "")[:16]
-		exec(`INSERT INTO users (id, username, password_hash, rating) VALUES ($1, $2, 'x', $3)`, id, name, rating)
+		exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, name)
 		t.Cleanup(func() {
 			exec(`DELETE FROM players WHERE id = $1`, id)
 			exec(`DELETE FROM users WHERE id = $1`, id)
 		})
 		return id, name
 	}
-	me, myName := newUser(1500)
-	bob, bobName := newUser(1500)
+	me, myName := newUser()
+	bob, bobName := newUser()
 	newGame := func() *db.GameModel {
 		g := &db.GameModel{
 			ID: "it-" + uuid.NewString(), Kind: "durak", CurrentPlayerID: me, PlayerIDs: []string{me, bob}, Position: []byte(`{}`),
@@ -93,10 +94,10 @@ func TestGameHistory(t *testing.T) {
 	if err := repo.FinishGame(ctx, friendly, db.GameEvent{Action: "test"}, bob); err != nil {
 		t.Fatal(err)
 	}
-	if user, err := repo.User(ctx, me); err != nil || user.Rating != 1500 || user.Wins != 0 {
+	if user, err := repo.User(ctx, me); err != nil || len(user.Ratings) != 0 {
 		t.Errorf("a game with a friend has changed the statistics: %+v, %v", user, err)
 	}
-	check(history(me, "", 1)[0], db.HistoryEntry{GameID: friendly.ID, LoserID: bob, Opponent: bobName})
+	check(history(me, "", 1)[0], db.HistoryEntry{GameID: friendly.ID, Kind: "durak", LoserID: bob, Opponent: bobName})
 	exec(`DELETE FROM games WHERE id = $1`, friendly.ID)
 
 	withBot := &db.GameModel{ID: "it-" + uuid.NewString(), Kind: "durak", CurrentPlayerID: me, PlayerIDs: []string{me, db.BotID}, Position: []byte(`{}`), Unrated: true}
@@ -108,7 +109,7 @@ func TestGameHistory(t *testing.T) {
 	if err := repo.FinishGame(ctx, withBot, db.GameEvent{Action: "test"}, db.BotID); err != nil {
 		t.Fatal(err)
 	}
-	if user, err := repo.User(ctx, me); err != nil || user.Rating != 1500 || user.Wins != 0 {
+	if user, err := repo.User(ctx, me); err != nil || len(user.Ratings) != 0 {
 		t.Errorf("a game with the bot has changed the statistics: %+v, %v", user, err)
 	}
 	if entries := history(me, "", 10); len(entries) != 0 {
@@ -122,9 +123,9 @@ func TestGameHistory(t *testing.T) {
 	if len(mine) != 2 {
 		t.Fatalf("history = %+v", mine)
 	}
-	check(mine[0], db.HistoryEntry{GameID: draw, FinishReason: "missed_turns", Opponent: bobName, RatingBefore: n(1524), RatingAfter: n(1524)})
-	check(mine[1], db.HistoryEntry{GameID: won, LoserID: bob, FinishReason: "give_up", Opponent: bobName, RatingBefore: n(1500), RatingAfter: n(1524)})
-	check(history(bob, "", 10)[1], db.HistoryEntry{GameID: won, LoserID: bob, FinishReason: "give_up", Opponent: myName, RatingBefore: n(1500), RatingAfter: n(1476)})
+	check(mine[0], db.HistoryEntry{GameID: draw, Kind: "durak", FinishReason: "missed_turns", Opponent: bobName, RatingBefore: n(1524), RatingAfter: n(1524)})
+	check(mine[1], db.HistoryEntry{GameID: won, Kind: "durak", LoserID: bob, FinishReason: "give_up", Opponent: bobName, RatingBefore: n(1500), RatingAfter: n(1524)})
+	check(history(bob, "", 10)[1], db.HistoryEntry{GameID: won, Kind: "durak", LoserID: bob, FinishReason: "give_up", Opponent: myName, RatingBefore: n(1500), RatingAfter: n(1476)})
 
 	if first := history(me, "", 1); len(first) != 1 || first[0].GameID != draw {
 		t.Errorf("first page = %+v", first)
@@ -138,11 +139,11 @@ func TestGameHistory(t *testing.T) {
 
 	// The opponent of a rematch, and what repeated wins bring
 	since := time.Now().Add(-time.Minute)
-	if id, rated, err := repo.LastOpponent(ctx, me, since); id != bob || !rated || err != nil {
-		t.Errorf("last opponent = %q, %t, %v", id, rated, err)
+	if last, err := repo.LastGame(ctx, me, since); last != (db.LastGame{OpponentID: bob, Kind: "durak", Rated: true}) || err != nil {
+		t.Errorf("last game = %+v, %v", last, err)
 	}
-	if id, _, err := repo.LastOpponent(ctx, me, time.Now().Add(time.Minute)); id != "" || err != nil {
-		t.Errorf("long ago: %q, %v", id, err)
+	if last, err := repo.LastGame(ctx, me, time.Now().Add(time.Minute)); last != (db.LastGame{}) || err != nil {
+		t.Errorf("long ago: %+v, %v", last, err)
 	}
 	change := func(id string) int64 {
 		t.Helper()
@@ -165,9 +166,51 @@ func TestGameHistory(t *testing.T) {
 	}
 	exec(`DELETE FROM games WHERE id <> $2 AND id IN (SELECT game_id FROM game_players WHERE player_id = $1)`, me, draw)
 
+	// Another game has a rating of its own, and its wins do not make those in Durak repeated
+	other := newGame()
+	exec(`UPDATE games SET kind = 'twenty_one' WHERE id = $1`, other.ID)
+	other.Kind, other.Finished, other.WinnerID = "twenty_one", true, bob
+	// Results of one player wait for each other, and each starts from the rating that the other has left
+	tx, err := database.Conn().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, me); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- repo.FinishGame(ctx, other, db.GameEvent{Action: "test"}, bob) }()
+	select {
+	case err := <-done:
+		t.Fatalf("the result did not wait: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := tx.Exec(`INSERT INTO ratings (user_id, kind, rating, wins) VALUES ($1, 'twenty_one', 1600, 1)`, me); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	user, err := repo.User(ctx, me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 48 * 0.36 for an expected win, and half of that
+	if got := user.StatsIn("twenty_one"); got != (rating.Stats{Rating: 1609, Wins: 2}) {
+		t.Errorf("in Twenty-one: %+v", got)
+	}
+	if got := user.StatsIn("durak"); got.Wins != 3 || got.Losses != 1 {
+		t.Errorf("in Durak: %+v", got)
+	}
+	exec(`DELETE FROM games WHERE id = $1`, other.ID)
+
 	// Columns that may be empty, and an opponent that no longer exists
 	exec(`UPDATE games SET finish_reason = NULL WHERE id = $1`, draw)
 	exec(`UPDATE game_players SET rating_before = NULL, rating_after = NULL WHERE game_id = $1`, draw)
 	exec(`DELETE FROM game_players WHERE game_id = $1 AND player_id = $2`, draw, bob)
-	check(history(me, "", 1)[0], db.HistoryEntry{GameID: draw})
+	check(history(me, "", 1)[0], db.HistoryEntry{GameID: draw, Kind: "durak"})
 }

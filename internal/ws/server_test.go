@@ -242,7 +242,7 @@ func TestQueries(t *testing.T) {
 	_, url := startServer(t, testConfig, repo)
 	c := dial(t, url, repo.AddUser(1600))
 	for request, want := range map[string]string{
-		`{"type":"get_user_info"}`:                 `"rating":1600`,
+		`{"type":"get_user_info"}`:                 `"wins":0,"losses":0,"rating":1600,"ratings":[{"kind":"durak","rating":1600,"wins":0,"losses":0}]`,
 		`{"type":"get_active_game"}`:               `"game_id":""`,
 		`{"type":"get_game_state","game_id":"42"}`: "Game not found",
 		`{"type":"unknown"}`:                       "unknown command",

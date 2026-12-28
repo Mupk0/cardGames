@@ -11,7 +11,7 @@ import (
 
 // HistoryEntry is a finished game as seen by one of its players.
 type HistoryEntry struct {
-	GameID                    string
+	GameID, Kind              string
 	FinishedAt                time.Time
 	LoserID                   string // empty for a draw
 	FinishReason              string
@@ -20,7 +20,7 @@ type HistoryEntry struct {
 }
 
 const sqlGameHistory = `
-	SELECT g.id, g.finished_at, g.winner, COALESCE(g.finish_reason, ''),
+	SELECT g.id, g.kind, g.finished_at, g.winner, COALESCE(g.finish_reason, ''),
 		COALESCE((SELECT u.username
 			FROM game_players o
 			INNER JOIN users u ON u.id = o.player_id
@@ -52,7 +52,7 @@ func (d *DB) GameHistory(ctx context.Context, playerID, before string, limit int
 	var entries []HistoryEntry
 	for rows.Next() {
 		var e HistoryEntry
-		if err := rows.Scan(&e.GameID, &e.FinishedAt, &e.LoserID, &e.FinishReason, &e.Opponent, &e.RatingBefore, &e.RatingAfter); err != nil {
+		if err := rows.Scan(&e.GameID, &e.Kind, &e.FinishedAt, &e.LoserID, &e.FinishReason, &e.Opponent, &e.RatingBefore, &e.RatingAfter); err != nil {
 			return nil, fmt.Errorf("game history: scan (playerID=%s): %w", playerID, err)
 		}
 		entries = append(entries, e)

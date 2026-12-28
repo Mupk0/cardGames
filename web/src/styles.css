@@ -1089,7 +1089,7 @@ button:disabled {
     line-height: 1.5;
 }
 
-/* ---- Header: title, connection, sound, language, player ---- */
+/* ---- Header: title, connection, language, player ---- */
 .visually-hidden {
     position: absolute;
     width: 1px;
@@ -1116,7 +1116,7 @@ button:disabled {
     mask: url("./assets/spade.svg") center / contain no-repeat;
 }
 .app-header h1 {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: var(--font-lg);
     white-space: nowrap;
 }
@@ -1129,9 +1129,6 @@ button:disabled {
 }
 .btn--icon:hover {
     background: var(--color-bg-hover);
-}
-#turnSoundBtn {
-    margin-left: auto;
 }
 .reconnect-btn {
     display: flex;
@@ -1158,9 +1155,6 @@ button:disabled {
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
-}
-[aria-pressed="true"] .icon__off {
-    display: none;
 }
 .locale-switcher {
     display: flex;
@@ -1266,21 +1260,33 @@ button:disabled {
     text-align: left;
     background: var(--color-bg-tertiary);
 }
-.theme-switcher {
+/* ---- Settings ---- */
+.settings {
+    display: grid;
+    gap: var(--spacing-sm);
+}
+.settings .btn {
+    margin: 0;
+    padding: 10px var(--spacing-md);
+    color: inherit;
+    font-size: var(--font-sm);
+    text-align: left;
+    background: var(--color-bg-tertiary);
+}
+.settings__choice {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--spacing-xs);
     align-items: center;
-    padding-left: var(--spacing-md);
     font-size: var(--font-sm);
 }
-.theme-switcher span {
+.settings__choice span {
     flex: 1;
-    margin-right: var(--spacing-xs);
 }
-.menu__items .theme-switcher .btn {
+.settings__choice .btn {
     padding-inline: 10px;
 }
-.menu__items .theme-switcher .btn[aria-pressed="true"] {
+.settings__choice .btn[aria-pressed="true"] {
     color: #3a2a05;
     background: var(--accent);
 }
@@ -1313,14 +1319,24 @@ button:disabled {
     display: flex;
     justify-content: space-between;
 }
-.user-stats__wins {
-    color: var(--color-success);
+.user-stats__rows {
+    display: grid;
+    gap: var(--spacing-sm);
 }
-.user-stats__losses {
-    color: var(--color-error);
+.user-stats__row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: var(--spacing-md);
+}
+.user-stats__row > :first-child {
+    color: var(--color-text-primary);
 }
 .user-stats__rating {
     color: var(--color-info);
+}
+.user-stats__record {
+    grid-column: 1 / -1;
+    font-size: var(--font-xs);
 }
 
 /* ---- Login and lobby ---- */
@@ -1375,7 +1391,8 @@ button:disabled {
 }
 .auth-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     margin-bottom: var(--spacing-lg);
     padding: 4px;
     background: var(--felt-dark);
@@ -1455,9 +1472,6 @@ button:disabled {
 .password-field__eye[aria-pressed="false"] .icon__off {
     display: none;
 }
-.password-field__eye[aria-pressed="true"] .icon__off {
-    display: inline;
-}
 /* One line under the password is kept for its strength or an error, so that the button does not move */
 .auth-card .password-strength {
     display: flex;
@@ -1477,14 +1491,11 @@ button:disabled {
 .auth-card .field-error {
     line-height: 17px; /* as high as the strength of the password, which it replaces */
 }
-#turnSoundBtn.hidden + .locale-switcher {
-    margin-left: auto;
-}
 .lobby {
     display: grid;
     gap: var(--spacing-md);
     justify-items: center;
-    max-width: 720px;
+    max-width: 780px;
     margin: 5vh auto var(--spacing-xl);
     padding: 48px var(--spacing-lg) var(--spacing-2xl);
     text-align: center;
@@ -1505,6 +1516,9 @@ button:disabled {
 .lobby-fan .card:nth-child(2) { transform: rotate(-5deg); }
 .lobby-fan .card:nth-child(3) { transform: rotate(5deg); }
 .lobby-fan .card:nth-child(4) { transform: translateY(12px) rotate(15deg); }
+.lobby-fan .card:nth-child(1):nth-last-child(3) { transform: translateY(8px) rotate(-10deg); }
+.lobby-fan .card:nth-child(2):nth-last-child(2) { transform: none; }
+.lobby-fan .card:nth-child(3):nth-last-child(1) { transform: translateY(8px) rotate(10deg); }
 .lobby-backs {
     gap: var(--spacing-md);
 }
@@ -1526,6 +1540,75 @@ button:disabled {
 .lobby__title {
     font-size: var(--font-2xl);
     font-weight: bold;
+}
+.lobby__game {
+    margin-top: var(--spacing-xs);
+    color: var(--color-text-secondary);
+}
+/* The list of games next to the chosen one */
+.lobby--choosing {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+}
+#gameChoice {
+    width: 100%;
+}
+.lobby__main {
+    display: grid;
+    gap: inherit;
+    justify-items: center;
+    width: 100%;
+}
+.lobby__head {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
+}
+.lobby__head h3 {
+    margin: 0;
+    color: inherit;
+}
+#closeGamePageBtn {
+    display: none;
+}
+.game-list {
+    display: grid;
+    gap: var(--spacing-sm);
+}
+.game-card {
+    --card-width: 34px;
+    --card-height: 48px;
+    display: flex;
+    gap: var(--spacing-md);
+    align-items: center;
+    width: 100%;
+    margin: 0;
+    padding: 8px var(--spacing-md);
+    color: var(--on-felt);
+    text-align: left;
+    background: var(--felt-dark);
+    border: 2px solid transparent;
+    border-radius: 12px;
+}
+.game-card:hover {
+    background: var(--color-bg-tertiary);
+}
+.game-card[aria-pressed="true"] {
+    border-color: var(--accent);
+}
+.game-card .card {
+    flex: none;
+    margin: 0;
+    pointer-events: none;
+}
+.game-card__text {
+    display: grid;
+    min-width: 0;
+}
+.game-card__note {
+    color: var(--on-felt-muted);
+    font-size: var(--font-sm);
+    font-weight: normal;
 }
 .lobby__time {
     margin-top: var(--spacing-xs);
@@ -1602,6 +1685,22 @@ button:disabled {
     font-weight: bold;
     text-align: center;
 }
+.lobby__actions {
+    display: grid;
+    gap: var(--spacing-md);
+    justify-items: center;
+}
+.lobby__actions #inviteBtn {
+    min-width: 240px;
+    margin: 0;
+}
+.lobby__links {
+    display: flex;
+    gap: var(--spacing-md);
+}
+.lobby__links .link-btn {
+    margin: 0;
+}
 .lobby #searchBtn {
     min-width: 240px;
     margin: 0;
@@ -1648,12 +1747,8 @@ button:disabled {
         font-size: var(--font-md);
     }
     /* Room for the button to reconnect */
-    .reconnect-btn span,
-    .app-header--offline #turnSoundBtn {
+    .reconnect-btn span {
         display: none;
-    }
-    .app-header--offline .locale-switcher {
-        margin-left: auto;
     }
     .player-menu summary {
         padding: 3px;
@@ -1695,6 +1790,43 @@ button:disabled {
     .auth-card:has(#registerForm:not(.hidden)) .auth-intro__text {
         display: none;
     }
+}
+
+/* The same width as in js/gameChoice.ts: the list with a quick start of the last game, or the page of one game */
+@media (max-width: 559px), (max-width: 720px) and (min-height: 561px) {
+    .lobby--choosing {
+        grid-template-columns: minmax(0, 1fr);
+        margin-top: var(--spacing-md);
+        padding-block: var(--spacing-lg);
+    }
+    .lobby--choosing .lobby__main {
+        order: -1;
+        margin-bottom: var(--spacing-sm);
+    }
+    /* Leads to the page of the game */
+    .game-card::after {
+        content: "›" / "";
+        margin-left: auto;
+        font-size: var(--font-xl);
+    }
+    .lobby--choosing:not(.lobby--page) :is(.lobby-fan, #inviteBtn, .lobby__links),
+    .lobby--page #gameChoice {
+        display: none;
+    }
+    .lobby--page .lobby__head {
+        position: relative;
+        justify-content: center;
+        width: 100%;
+    }
+    .lobby--page #closeGamePageBtn {
+        position: absolute;
+        left: 0;
+        display: block;
+    }
+}
+/* The list has the number of players who search */
+.lobby--choosing:not(.lobby--page) #searchStatus {
+    display: none;
 }
 
 /* A phone on its side: sign-in and lobby without scrolling. With the address bar about 270px are left */
@@ -1787,7 +1919,7 @@ button:disabled {
         --card-height: clamp(40px, calc(100dvh - 268px), 100px);
     }
     .player-menu .menu__items {
-        grid-template-columns: repeat(3, auto);
+        grid-template-columns: repeat(4, auto);
         gap: 6px;
         width: min(560px, 100vw - 24px);
         max-height: calc(100dvh - 48px);
@@ -1797,25 +1929,32 @@ button:disabled {
     .player-menu .menu__items .btn {
         padding: 7px 10px;
     }
-    /* In one cell, like the other buttons: the words say enough without the label */
-    .theme-switcher {
-        padding: 0;
+    /* All the settings without scrolling */
+    #settingsDialog {
+        width: 560px;
     }
-    .theme-switcher span {
-        display: none;
+    #settingsDialog .dialog__body {
+        padding: var(--spacing-md);
     }
-    .player-menu .menu__items .theme-switcher .btn {
-        flex: 1;
-        padding-inline: 4px;
-        font-size: var(--font-xs);
-        text-align: center;
+    #settingsDialog .section-head {
+        margin-bottom: var(--spacing-sm);
+    }
+    .settings .btn {
+        padding-block: 7px;
+    }
+    .settings {
+        grid-template-columns: 1fr 1fr;
+    }
+    .settings__choice {
+        grid-column: 1 / -1;
     }
     .player-menu__title,
     .user-stats {
         grid-column: 1 / -1;
     }
-    .user-stats {
-        grid-auto-flow: column;
+    .user-stats__rows {
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 4px var(--spacing-lg);
     }
     .user-stats > span {
         justify-content: center;
@@ -1828,6 +1967,28 @@ button:disabled {
     }
     .lobby #searchBtn {
         padding-block: 10px;
+    }
+    .lobby__actions {
+        gap: 8px;
+    }
+    :is(.lobby--searching, .lobby--inviting) .lobby__links {
+        display: none;
+    }
+    /* The list says which game is chosen */
+    .lobby__head {
+        display: none;
+    }
+    .game-list {
+        gap: 6px;
+    }
+    .game-card {
+        --card-width: 24px;
+        --card-height: 34px;
+        gap: var(--spacing-sm);
+        padding: 3px var(--spacing-sm);
+    }
+    .game-card__note {
+        font-size: var(--font-xs);
     }
     /* The offer takes the place of the cards */
     .lobby:has(:is(#rematchNotice, #botOffer):not(.hidden)) :is(.lobby-fan, .lobby-backs) {

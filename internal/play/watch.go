@@ -22,7 +22,7 @@ func (s *Service) ListGames(ctx context.Context, playerID string) {
 	}
 	games := make([]message.ListedGame, 0, len(active))
 	for _, g := range active {
-		listed := message.ListedGame{GameID: g.ID, DeckSize: g.DeckSize, ElapsedTime: max(0, int(time.Since(g.StartTime).Seconds()))}
+		listed := message.ListedGame{GameID: g.ID, Kind: g.Kind, DeckSize: g.DeckSize, ElapsedTime: max(0, int(time.Since(g.StartTime).Seconds()))}
 		for _, p := range g.Players {
 			listed.Players = append(listed.Players, message.ListedPlayer(p))
 		}

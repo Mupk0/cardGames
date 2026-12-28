@@ -4,7 +4,8 @@ import { SERVER_MESSAGE_TYPES, type ServerMessage } from "../wsproto/messages.ge
 import { handleBotOffer } from "./bot";
 import { handleTurnMissed, updateGameState } from "./game";
 import { handleInvite, handleInviteClosed } from "./invite";
-import { handleActiveGame, handleError, handleNewGame, handleUserInfo } from "./lobby";
+import { handleActiveGame, handleError, handleNewGame } from "./lobby";
+import { handleUserInfo } from "./playerStats";
 import { handleRematch } from "./rematch";
 import { setState } from "./state";
 import { handleGames, handleWatchState } from "./watch";
@@ -12,7 +13,7 @@ import { handleGames, handleWatchState } from "./watch";
 export function handleMessage(data: ServerMessage): void {
   switch (data.type) {
     case SERVER_MESSAGE_TYPES.LOBBY_UPDATE:
-      setState({ lobby: { online: data.online, searching: data.searching } });
+      setState({ lobby: { online: data.online, searching: data.searching_by_kind } });
       break;
     case SERVER_MESSAGE_TYPES.INVITE:
       handleInvite(data);
@@ -30,12 +31,14 @@ export function handleMessage(data: ServerMessage): void {
       handleNewGame(data.game_id);
       break;
     case SERVER_MESSAGE_TYPES.GAME_STATE:
+    case SERVER_MESSAGE_TYPES.TWENTY_ONE_STATE:
       void updateGameState(data);
       break;
     case SERVER_MESSAGE_TYPES.GAMES:
       handleGames(data);
       break;
     case SERVER_MESSAGE_TYPES.WATCH_STATE:
+    case SERVER_MESSAGE_TYPES.TWENTY_ONE_WATCH_STATE:
       handleWatchState(data);
       break;
     case SERVER_MESSAGE_TYPES.TURN_MISSED:

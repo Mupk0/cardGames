@@ -1,4 +1,4 @@
-import type { TableCards } from "../../../gameTypes";
+import type { TableCards } from "./state";
 import { CardValueOrder, parseCard } from "../../cards";
 import type { GameStateShape } from "../../state";
 import type { DurakState } from "./state";

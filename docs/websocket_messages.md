@@ -55,17 +55,21 @@ Only the listed fields are allowed; an unknown or missing one gets `error` with 
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `set_ready` | `ready`: boolean, or `"true"` / `"false"` | Start or stop looking for an opponent. If the search could not start, `search_failed` comes, and the request can be repeated |
+| `set_ready` | `ready`: boolean, or `"true"` / `"false"`; `kind`, optional: [which game](#kinds-of-games) | Start or stop looking for an opponent. Choosing another game starts the search again. If the search could not start, `search_failed` comes, and the request can be repeated |
 | `leave_lobby` | — | Leave the lobby |
 | `get_user_info` | — | Ask for `user_info` |
 
-Players are paired by rating every 2 seconds and whenever the lobby changes. The allowed difference starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
+Only players who look for the same game are paired: by their rating in it, every 2 seconds and whenever the lobby changes. The allowed difference starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
+
+### Kinds of games
+
+`kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the other one is `twenty_one`. Every game has its own rating, wins and losses. An unknown one gets `error` with the code `invalid_request`.
 
 ### Game with a friend
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `create_invite` | — | Get `invite` with a code for the link `/?invite=CODE`. A repeated request returns the same code |
+| `create_invite` | `kind`, optional: [which game](#kinds-of-games) | Get `invite` with a code for the link `/?invite=CODE`. A repeated request returns the same code; with another `kind` it closes the old invite and makes a new one |
 | `accept_invite` | `code`, up to 64 characters | Accept an invite. The game starts at once, or when its creator is back in the lobby |
 | `cancel_invite` | — | The creator closes the invite; a guest only leaves it |
 
@@ -78,7 +82,7 @@ Players are paired by rating every 2 seconds and whenever the lobby changes. The
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `accept_bot` | — | Stop the search and play with the bot. The game starts at once |
+| `accept_bot` | — | Stop the search and play the same game with the bot. The game starts at once |
 
 - The server sends `bot_offer` once in every search, when it has lasted for a minute (`BOT_OFFER_DELAY`) and there is still no opponent. To refuse, send nothing: the search goes on.
 - The game does not change ratings, wins and losses, cannot be watched and is not in the history. There is no rematch.
@@ -112,6 +116,15 @@ Players are paired by rating every 2 seconds and whenever the lobby changes. The
 
 **A card** is a rank (`2`–`10`, `J`, `Q`, `K`, `A`) and a suit (`S`, `H`, `D`, `C`): `AS`, `10H`. The game has no cards below `6`.
 
+These are the moves of Durak; `give_up` works in every game. Twenty-one has its own:
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `take_card` | — | Take one more card. More than 21 points lose the deal at once. With 21 or two aces the error is `hand_complete` |
+| `stand` | — | Take no more cards. Then the dealer moves, and after the dealer the hands are compared |
+
+Out of turn the error is `not_your_turn`. A move that the game of the player does not have gets `wrong_game`.
+
 A successful move sends `game_state` to both players; choosing cards for the defence, only to the defender. Otherwise the player gets an error:
 
 ```json
@@ -125,7 +138,7 @@ A successful move sends `game_state` to both players; choosing cards for the def
 | `get_active_game` | — | Ask for `active_game` |
 | `get_game_state` | `game_id` | Ask for `game_state` of one's own unfinished game. **Without a `game_id` nothing is sent** |
 | `list_games` | — | Ask for `games`, which can be watched |
-| `watch_game` | `game_id` | Get `watch_state` now and after every move |
+| `watch_game` | `game_id` | Get `watch_state` or `twenty_one_watch_state` now and after every move |
 | `stop_watching` | — | Stop it |
 
 Only rated games can be watched, and only by those who do not play. Watching ends with the connection and when the watcher's own game starts. Errors: `game_not_found`, `game_finished`, `already_in_game`.
@@ -134,21 +147,25 @@ Only rated games can be watched, and only by those who do not play. Watching end
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `lobby_update` | `online`, `searching` | How many players are connected, including those who play, and how many look for an opponent. Only for players in the lobby; changes within 150 ms are sent together |
-| `new_game` | `game_id` | A game has started; `game_state` follows |
-| `game_state` | [see below](#game_state) | The game as this player may see it |
-| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards. Follows the `game_state` with the result; not sent if the game has ended |
-| `invite` | `code`, `host` | The player waits for a friend. `host` is `true` for the creator of the link |
+| `lobby_update` | `online`, `searching`, `searching_by_kind` | How many players are connected, including those who play, and how many look for an opponent. `searching_by_kind` counts them for every game, for example `{"durak": 2}`, without the games that nobody looks for; `searching` counts only Durak. Only for players in the lobby; changes within 150 ms are sent together |
+| `new_game` | `game_id` | A game has started; its state follows |
+| `game_state` | [see below](#game_state) | The game of Durak as this player may see it |
+| `twenty_one_state` | [see below](#twenty_one_state) | The same for Twenty-one |
+| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards, `stand` — took no more cards in Twenty-one. Follows the state with the result; not sent if the game has ended |
+| `invite` | `code`, `host`, `kind` | The player waits for a friend to play the game `kind`. `host` is `true` for the creator of the link |
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
 | `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
 | `rematch` | `status`, `seconds` | `offered` — the offer is sent; `received` — the opponent offers a rematch and waits for `seconds`; `closed` — the opponent has refused or cannot play; `expired` — the player has not answered in time |
-| `games` | `games`: `game_id`, `players` (`username`, `rating`), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
+| `games` | `games`: `game_id`, `kind`, `players` (`username`, `rating` in this game), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
 | `watch_state` | as in `game_state` | Somebody else's game. `hand`, `pending_attacks` and `pending_defence` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
+| `twenty_one_watch_state` | as in `twenty_one_state` | The same for Twenty-one. `hand` is empty and `points` is 0; `last_deal` has the open cards, as for the players |
 | `active_game` | `data.game_id` | The unfinished game of the player, or an empty string |
-| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating` | The profile |
+| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating`, `ratings` | The profile. `ratings` is a list of `kind`, `rating`, `wins` and `losses` for the games that the player has finished; in the others the rating is 1500. The fields next to it are those of Durak, for old clients |
 | `error` | `code`, `message`, `params` | As in [HTTP answers](API.md#response-format) |
 
 ### `game_state`
+
+The state of a game of Durak. The fields `game_id`, `players`, `current_player`, `finished`, `winner`, `finish_reason` and those about time and missed turns are the same for every kind of game: they are in the type `TableState` of the schema.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -172,7 +189,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `max_missed_turns` | number | After so many the game is lost |
 | `finished` | boolean | |
 | `winner` | string | **The id of the loser**; the name is historical. Empty during the game and for a draw |
-| `finish_reason` | string? | `cards` — somebody has run out of cards, `give_up`, or `missed_turns`. Only in the last message of the game |
+| `finish_reason` | string? | `cards` — somebody has run out of cards, `deals` — somebody has won enough deals of Twenty-one, `give_up`, or `missed_turns`. Only in the last message of the game |
 
 ### Phases
 
@@ -182,6 +199,22 @@ Only rated games can be watched, and only by those who do not play. Watching end
 - `pickup`: the defender has nothing to beat with. Only the defender sees it; the attacker gets `defend`, because this would reveal something about the hand.
 - `finished`: the game is over.
 
+### `twenty_one_state`
+
+It has the fields of `TableState`, as `game_state` does, and these:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `hand` | string[] | The cards of the receiver. Of the opponent's cards only `hand_size` in `players` is sent |
+| `points` | number | The points of this hand; 22 are two aces, the best one |
+| `dealer_id` | string | Who deals. The other player moves first; when it is the dealer's turn, that player has stopped |
+| `deal` | number | The number of the deal, from 1 |
+| `won` | object | Player id → how many deals they have won |
+| `deals_to_win` | number | So many win the game |
+| `last_deal` | object? | The deal before this one: `dealer_id`, `winner_id` (here it is really the winner) and `hands` of both players with `player_id`, `cards` and `points`. Not sent in the first deal |
+
+The next deal begins in the same message that tells the end of the last one: `deal` grows, and `last_deal` has the open cards. The last deal of a game leaves `deal` as it is.
+
 ## In the code
 
 | What | Where |
@@ -190,10 +223,12 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | Types made from it by `make messages` | `internal/message/messages.gen.go`, `web/src/wsproto/messages.gen.ts` |
 | Connections, close codes, tickets | `internal/ws` |
 | Checks of client messages | `internal/message/message.go` |
-| `game_state` | `internal/games/durak.go` |
+| `game_state`, `twenty_one_state` | `internal/games/durak.go`, `internal/games/twentyone.go` |
 | Codec of the web client | `web/src/wsproto/index.ts` |
 
 To change the messages, edit the schema, run `make messages` and update this file. `make test` fails if the generated files are out of date, or if a message or a field is missing here.
+
+A message of the server may have `"includes": "TableState"`: then it has the fields of this type besides its own. `"same_as"` repeats another message.
 
 A field in the schema has a `name`, a `type`, and may have a `doc` and `optional`. The types are:
 

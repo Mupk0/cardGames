@@ -1,8 +1,9 @@
 // The state of the client. It is changed only by setState and setGame, and the screen follows it: see ./view.
 
 import type { CardCode, GamePlayer } from "../gameTypes";
-import type { RematchStatus } from "../wsproto/messages.gen";
+import type { KindRating, RematchStatus } from "../wsproto/messages.gen";
 import { type DurakState, emptyDurakState } from "./games/durak/state";
+import { emptyTwentyOneState, type TwentyOneState } from "./games/twentyone/state";
 
 /** What all games have, and the part of each kind of game. */
 export interface GameStateShape {
@@ -11,6 +12,8 @@ export interface GameStateShape {
   /** The game of other players: the player only looks on */
   watching: boolean;
   gameId: string | null;
+  /** The kind of the game, as in the messages of the lobby */
+  kind: string;
   hand: CardCode[];
   currentPlayer: string | null;
   players: GamePlayer[];
@@ -27,6 +30,7 @@ export interface GameStateShape {
   lastTurnElapsedTime: number;
   lastTurnElapsedTimeUpdate: number | null;
   durak: DurakState;
+  twentyOne: TwentyOneState;
 }
 
 export interface AppStateShape {
@@ -42,17 +46,23 @@ export interface AppStateShape {
   /** The server is not in production */
   testEnvironment: boolean;
   authToken: string;
+  /** The player's results in the games that they have finished; null until the server has told them */
+  ratings: KindRating[] | null;
+  /** The kind of game that the player wants to play next */
+  chosenKind: string;
+  /** An upright phone shows the page of the chosen game, not the list of games. Wider screens show both */
+  gamePage: boolean;
   isSearchingForGame: boolean;
   /** The player waits for a friend: as the host, who sends the link, or as the one who has opened it */
-  invite: { code: string; host: boolean } | null;
+  invite: { code: string; host: boolean; kind: string } | null;
   /** The code of a link that the server has not been asked about or has not answered yet */
   openedInvite: string;
   /** Another game with the last opponent: offered by the player or by the opponent, impossible, or not accepted in time */
   rematch: RematchStatus | null;
   /** A game with the bot: offered in this search, or refused until the next one */
   botOffer: "offered" | "declined" | null;
-  /** Players in the lobby, as the server last reported; null if it has not yet */
-  lobby: { online: number; searching: number } | null;
+  /** Players in the lobby, and how many of them look for each kind of game, as the server last reported; null if it has not yet */
+  lobby: { online: number; searching: Record<string, number> } | null;
 }
 
 export function emptyGameState(): GameStateShape {
@@ -60,6 +70,7 @@ export function emptyGameState(): GameStateShape {
     open: false,
     watching: false,
     gameId: null,
+    kind: "durak",
     hand: [],
     currentPlayer: null,
     players: [],
@@ -74,6 +85,7 @@ export function emptyGameState(): GameStateShape {
     lastTurnElapsedTime: 0,
     lastTurnElapsedTimeUpdate: null,
     durak: emptyDurakState(),
+    twentyOne: emptyTwentyOneState(),
   };
 }
 
@@ -88,6 +100,9 @@ function emptyState(): AppStateShape {
     username: "",
     testEnvironment: false,
     authToken: "",
+    ratings: null,
+    chosenKind: "durak",
+    gamePage: false,
     isSearchingForGame: false,
     invite: null,
     openedInvite: "",
@@ -141,6 +156,11 @@ export function setGame(change: Partial<GameStateShape>): void {
 /** For tests. */
 export function resetState(): void {
   setState(emptyState());
+}
+
+/** The player's results in one kind of game. Everybody starts with the same rating. */
+export function statsIn(kind: string): Omit<KindRating, "kind"> {
+  return current.ratings?.find((r) => r.kind === kind) ?? { rating: 1500, wins: 0, losses: 0 };
 }
 
 /** Whose place is at the bottom of the screen: the player, or one of those who are watched. */

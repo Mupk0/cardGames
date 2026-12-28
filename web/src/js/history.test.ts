@@ -18,6 +18,8 @@ describe("a row of the history", () => {
     [{ outcome: "lost", finish_reason: "cards", rating_after: 1476 }, "Lost", "vs Bob · out of cards", "Rating: 1476 (−24)"],
     [{ outcome: "draw", finish_reason: "missed_turns", rating_after: 1500 }, "Draw", "vs Bob · missed turns", "Rating: 1500 (no change)"],
     [{ finish_reason: undefined, opponent: undefined, rating_before: undefined, rating_after: undefined }, "Won", "vs Unknown", ""],
+    [{ kind: "twenty_one", finish_reason: "deals" }, "Won", "Twenty-one · vs Bob · by deals", "Rating: 1524 (+24)"],
+    [{ kind: "chess" }, "Won", "vs Bob · gave up", "Rating: 1524 (+24)"],
     [{ finish_reason: "something_new" }, "Won", "vs Bob", "Rating: 1524 (+24)"],
   ] as [Partial<HistoryGame>, string, string, string][])("%j", (change, outcome, details, rating) => {
     expect(describeGame(game(change))).toMatchObject({ outcome, details, rating });

@@ -48,14 +48,14 @@ const RETURN_MS = 220;
 
 const CLASS_DRAG_SOURCE_HIDDEN = 'card-drag-source-hidden';
 
-let rules: () => DropRules;
+let rules: () => DropRules | undefined;
 
 let drag: Drag | null = null;
 /** Cards on their way back to their places, hidden there until they arrive */
 const returning = new Set<CardCode>();
 
-/** Call once. `currentRules` returns the rules of the game that is being played. */
-export function initDragAndDrop(currentRules: () => DropRules) {
+/** Call once. `currentRules` returns the rules of the game that is being played, if it has any. */
+export function initDragAndDrop(currentRules: () => DropRules | undefined) {
     rules = currentRules;
     document.addEventListener('pointermove', handleMove);
     document.addEventListener('pointerup', (e) => handleEnd(e, true));
@@ -67,6 +67,7 @@ export function initDragAndDrop(currentRules: () => DropRules) {
 
 /** Lets the player drag a card that has just been put in the hand, or one on the table that can be taken back. */
 export function makeCardDraggable(cardElement: HTMLElement, card: CardCode, from: Origin = "hand") {
+    if (!rules()) return;
     cardElement.classList.add('draggable-card');
     cardElement.addEventListener('pointerdown', (e) => handleStart(e, card, from));
     // Everything has been rebuilt while the card is held or goes back
@@ -173,27 +174,29 @@ function cancelDrag() {
 
 /** Moves the card, or explains why it cannot be put there. False if it stays where it was. */
 function dropAt({ card, from }: Drag, x: number, y: number): boolean {
+    const game = rules();
+    if (!game) return false;
     const overTable = isOverTable(x, y);
     if (from === "table") {
         if (!sourceOf(card, from)) return true; // the round has ended meanwhile
         if (!overTable) {
             noteDrop(card, x, y);
-            rules().takeBack(card);
+            game.takeBack(card);
             return !sourceOf(card, from);
         }
     } else if (!overTable) {
         return false;
     }
     const target = targetAt(x, y)?.dataset.dropTarget ?? null;
-    if (rules().staysOnTable(card, target)) return false;
-    const problem = rules().dropProblem(card, target);
+    if (game.staysOnTable(card, target)) return false;
+    const problem = game.dropProblem(card, target);
     if (problem !== null) {
         showWarning(problem);
         return false;
     }
     noteDrop(card, x, y);
-    rules().drop(card, target);
-    return rules().staysOnTable(card, target) || !state.gameState.hand.includes(card);
+    game.drop(card, target);
+    return game.staysOnTable(card, target) || !state.gameState.hand.includes(card);
 }
 
 /** The card goes from the pointer straight to its place, and only then appears there. */

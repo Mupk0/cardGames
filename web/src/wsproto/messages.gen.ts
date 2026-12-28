@@ -12,6 +12,8 @@ export const CLIENT_MESSAGE_TYPES = {
   GET_GAME_STATE: "get_game_state",
   GIVE_UP: "give_up",
   PICKUP: "pickup",
+  TAKE_CARD: "take_card",
+  STAND: "stand",
   CREATE_INVITE: "create_invite",
   ACCEPT_INVITE: "accept_invite",
   CANCEL_INVITE: "cancel_invite",
@@ -34,12 +36,14 @@ export const SERVER_MESSAGE_TYPES = {
   BOT_OFFER: "bot_offer",
   NEW_GAME: "new_game",
   GAME_STATE: "game_state",
+  TWENTY_ONE_STATE: "twenty_one_state",
   TURN_MISSED: "turn_missed",
   ERROR: "error",
   USER_INFO: "user_info",
   ACTIVE_GAME: "active_game",
   GAMES: "games",
   WATCH_STATE: "watch_state",
+  TWENTY_ONE_WATCH_STATE: "twenty_one_watch_state",
 } as const;
 
 /** The phase of a game as the receiver may see it. */
@@ -57,6 +61,8 @@ export type Phase =
 export type FinishReason =
   /** somebody ran out of cards */
   | "cards"
+  /** somebody won enough deals of Twenty-one */
+  | "deals"
   /** the loser gave up */
   | "give_up"
   /** the loser, or both players in a draw, missed too many turns in a row */
@@ -71,7 +77,9 @@ export type MissedAction =
   /** nothing was thrown in, the round is over */
   | "end_round"
   /** the cards on the table were picked up */
-  | "pickup";
+  | "pickup"
+  /** no more cards were taken in Twenty-one */
+  | "stand";
 
 /** What has become of a rematch offer. */
 export type RematchStatus =
@@ -94,6 +102,44 @@ export interface Player {
   bot?: boolean;
 }
 
+/** What the state of a game of any kind has. */
+export interface TableState {
+  game_id: string;
+  players: Player[];
+  current_player: string;
+  finished: boolean;
+  /** the id of the LOSER; empty during the game and for a draw */
+  winner: string;
+  /** only in the last message of a game */
+  finish_reason?: FinishReason;
+  /** seconds since the start of the game */
+  elapsed_time: number;
+  /** seconds since the start of the turn */
+  turn_elapsed_time: number;
+  /** seconds a player has for a turn */
+  turn_timeout: number;
+  /** how many turns in a row the receiver has missed */
+  missed_turns: number;
+  /** after so many the game is lost */
+  max_missed_turns: number;
+}
+
+/** The cards of a player in a finished deal of Twenty-one. */
+export interface DealHand {
+  player_id: string;
+  cards: CardCode[];
+  /** 22 for two aces, the best hand */
+  points: number;
+}
+
+/** A finished deal of Twenty-one, when both players may see all the cards. */
+export interface FinishedDeal {
+  dealer_id: string;
+  /** the id of the player who has won it */
+  winner_id: string;
+  hands: DealHand[];
+}
+
 /** A successful defence. */
 export interface DefendedPair {
   attack_card: CardCode;
@@ -109,6 +155,8 @@ export interface ListedPlayer {
 /** A game that can be watched. */
 export interface ListedGame {
   game_id: string;
+  /** which game is played, for example "durak" */
+  kind: string;
   players: ListedPlayer[];
   deck_size: number;
   /** seconds */
@@ -121,13 +169,24 @@ export interface ActiveGameData {
   game_id: string;
 }
 
+/** What a player has reached in one kind of game. */
+export interface KindRating {
+  kind: string;
+  rating: number;
+  wins: number;
+  losses: number;
+}
+
 /** The profile of a player. */
 export interface UserInfoData {
   user_id: string;
   username: string;
+  /** in Durak, like losses and rating */
   wins: number;
   losses: number;
   rating: number;
+  /** only the games that the player has finished; in the others the rating is 1500 */
+  ratings: KindRating[];
 }
 
 /** Start or stop looking for an opponent. */
@@ -135,6 +194,8 @@ export interface SetReadyMessage {
   type: "set_ready";
   /** a boolean, or "true" / "false" */
   ready: boolean | "true" | "false";
+  /** which game, "durak" without it */
+  kind?: string;
 }
 
 /** Select a card for an attack, throw one in, or beat attack_card. */
@@ -184,9 +245,21 @@ export interface PickupMessage {
   type: "pickup";
 }
 
+/** Take one more card in Twenty-one. */
+export interface TakeCardMessage {
+  type: "take_card";
+}
+
+/** Take no more cards in Twenty-one. */
+export interface StandMessage {
+  type: "stand";
+}
+
 /** Get a code for a friend. */
 export interface CreateInviteMessage {
   type: "create_invite";
+  /** which game, "durak" without it */
+  kind?: string;
 }
 
 /** Accept the invite of a friend. */
@@ -235,7 +308,7 @@ export interface ListGamesMessage {
   type: "list_games";
 }
 
-/** Get watch_state now and after every move. */
+/** Get watch_state or twenty_one_watch_state now and after every move. */
 export interface WatchGameMessage {
   type: "watch_game";
   game_id: string;
@@ -250,7 +323,10 @@ export interface StopWatchingMessage {
 export interface LobbyUpdateMessage {
   type: "lobby_update";
   online: number;
+  /** in Durak */
   searching: number;
+  /** in every game that somebody looks for */
+  searching_by_kind: Record<string, number>;
 }
 
 /** The player waits for a friend. */
@@ -259,6 +335,8 @@ export interface InviteMessage {
   code: string;
   /** the player has created the invite, and has not opened the link */
   host: boolean;
+  /** which game they will play */
+  kind: string;
 }
 
 /** The invite is over without a game. */
@@ -285,14 +363,12 @@ export interface NewGameMessage {
   game_id: string;
 }
 
-/** The game as the receiver may see it. */
-export interface GameStateMessage {
+/** The game of Durak as the receiver may see it. */
+export interface GameStateMessage extends TableState {
   type: "game_state";
-  game_id: string;
   /** the cards of the receiver; empty for a watcher */
   hand: CardCode[];
   round: number;
-  current_player: string;
   attacker_id: string;
   defender_id: string;
   /** "defend" instead of "pickup" for everybody but the defender */
@@ -307,25 +383,26 @@ export interface GameStateMessage {
   pending_attacks_count: number;
   /** attacking card -> the card chosen to beat it; sent to the defender only */
   pending_defence: Record<string, CardCode>;
-  players: Player[];
-  finished: boolean;
-  /** the id of the LOSER; empty during the game and for a draw */
-  winner: string;
-  /** only in the last message of a game */
-  finish_reason?: FinishReason;
-  /** seconds since the start of the game */
-  elapsed_time: number;
-  /** seconds since the start of the turn */
-  turn_elapsed_time: number;
-  /** seconds a player has for a turn */
-  turn_timeout: number;
-  /** how many turns in a row the receiver has missed */
-  missed_turns: number;
-  /** after so many the game is lost */
-  max_missed_turns: number;
   last_defended_pair?: DefendedPair;
   /** all the pairs, if a defence has just ended the round at once */
   last_table?: Record<string, CardCode>;
+}
+
+/** The game of Twenty-one as the receiver may see it. The dealer moves second. */
+export interface TwentyOneStateMessage extends TableState {
+  type: "twenty_one_state";
+  /** the cards of the receiver; empty for a watcher */
+  hand: CardCode[];
+  /** of this hand */
+  points: number;
+  dealer_id: string;
+  /** the number of the deal, from 1 */
+  deal: number;
+  /** player id -> how many deals they have won */
+  won: Record<string, number>;
+  deals_to_win: number;
+  /** how the deal before this one has ended */
+  last_deal?: FinishedDeal;
 }
 
 /** What was done for the player. Follows the game_state with the result. */
@@ -367,6 +444,9 @@ export interface GamesMessage {
 /** Somebody else's game, without anything that only one of the players knows. */
 export type WatchStateMessage = Omit<GameStateMessage, "type"> & { type: "watch_state" };
 
+/** The same for Twenty-one: the hand is empty and has 0 points. */
+export type TwentyOneWatchStateMessage = Omit<TwentyOneStateMessage, "type"> & { type: "twenty_one_watch_state" };
+
 /** Everything that the client may send. */
 export type ClientMessage =
   | SetReadyMessage
@@ -377,6 +457,8 @@ export type ClientMessage =
   | GetGameStateMessage
   | GiveUpMessage
   | PickupMessage
+  | TakeCardMessage
+  | StandMessage
   | CreateInviteMessage
   | AcceptInviteMessage
   | CancelInviteMessage
@@ -399,9 +481,11 @@ export type ServerMessage =
   | BotOfferMessage
   | NewGameMessage
   | GameStateMessage
+  | TwentyOneStateMessage
   | TurnMissedMessage
   | ErrorMessage
   | UserInfoMessage
   | ActiveGameMessage
   | GamesMessage
-  | WatchStateMessage;
+  | WatchStateMessage
+  | TwentyOneWatchStateMessage;

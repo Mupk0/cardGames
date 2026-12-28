@@ -14,8 +14,11 @@ func TestLeaderboard(t *testing.T) {
 	add := func(name string, rating, wins, losses int) string {
 		t.Helper()
 		id := uuid.NewString()
-		if _, err := testDB.conn.Exec(`INSERT INTO users (id, username, password_hash, rating, wins, losses) VALUES ($1, $2, 'x', $3, $4, $5)`,
-			id, name+"_"+id[:8], rating, wins, losses); err != nil {
+		if _, err := testDB.conn.Exec(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, id, name+"_"+id[:8]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := testDB.conn.Exec(`INSERT INTO ratings (user_id, kind, rating, wins, losses) VALUES ($1, 'durak', $2, $3, $4), ($1, 'other', $2 + 10, 1, 1)`,
+			id, rating, wins, losses); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _, _ = testDB.conn.Exec(`DELETE FROM users WHERE id = $1`, id) })
@@ -28,7 +31,7 @@ func TestLeaderboard(t *testing.T) {
 
 	check := func(playerID string, limit int, ids []string, places []int) {
 		t.Helper()
-		got, err := testDB.Leaderboard(t.Context(), playerID, limit)
+		got, err := testDB.Leaderboard(t.Context(), "durak", playerID, limit)
 		if err != nil || len(got) != len(ids) {
 			t.Fatalf("leaders = %+v, %v, want %d", got, err, len(ids))
 		}
@@ -42,7 +45,7 @@ func TestLeaderboard(t *testing.T) {
 	check(third, 1, []string{first, third}, []int{1, 3})            // ranked lower than the table shows
 	check(newcomer, 2, []string{first, second}, []int{1, 1})        // has not played yet
 
-	if got, err := testDB.Leaderboard(t.Context(), third, 1); err != nil || got[1].Rating != top+1 || got[1].Wins != 0 || got[1].Losses != 1 {
+	if got, err := testDB.Leaderboard(t.Context(), "durak", third, 1); err != nil || got[1].Rating != top+1 || got[1].Wins != 0 || got[1].Losses != 1 {
 		t.Errorf("own row = %+v, %v", got, err)
 	}
 }

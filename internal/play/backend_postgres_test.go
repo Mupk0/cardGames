@@ -49,12 +49,14 @@ func createUser(t *testing.T) string {
 	return id
 }
 
-func loadStats(t *testing.T, userID string) (s stats) {
+func loadStatsIn(t *testing.T, kind, userID string) stats {
 	t.Helper()
-	if err := testDB.Conn().QueryRow(`SELECT wins, losses, rating FROM users WHERE id = $1`, userID).Scan(&s.wins, &s.losses, &s.rating); err != nil {
+	u, err := testAccounts.GetUserByID(t.Context(), userID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	s := u.StatsIn(kind)
+	return stats{s.Wins, s.Losses, s.Rating}
 }
 
 func deleteGame(gameID string) { _, _ = testDB.Conn().Exec(`DELETE FROM games WHERE id = $1`, gameID) }

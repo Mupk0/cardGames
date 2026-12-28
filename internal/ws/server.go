@@ -4,6 +4,7 @@ package ws
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/lobby"
 	"github.com/Mupk0/cardsGo/internal/play"
 	"github.com/Mupk0/cardsGo/internal/tasks"
+	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/gorilla/websocket"
 )
@@ -84,6 +86,7 @@ func NewServer(ctx context.Context, cfg Config, jwt *auth.JWTService, repo Repos
 		upgrader: newUpgrader(cfg.AllowedOrigins, cfg.Compression),
 	}
 	engines := games.All()
+	telemetry.RegisterKinds(maps.Keys(engines))
 	s.games = play.New(play.Config{
 		Repo: repo, Engines: engines, Players: repo, Connections: s.hub, Tasks: s.tasks, TurnTimeout: cfg.TurnTimeout,
 		// The players are back in the lobby and see its numbers again

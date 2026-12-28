@@ -19,17 +19,20 @@ const README_IMAGES = [
   { device: "mobile", shot: "lobby", file: "lobby-phone.webp", width: 780 },
   { device: "mobile", shot: "game-defend-several", file: "game-phone.webp", width: 780 },
   { device: "mobile", shot: "result-won", file: "result-phone.webp", width: 780 },
+  { device: "mobile", shot: "twenty-one-middle", file: "twenty-one-phone.webp", width: 780 },
 ];
 const PASSWORD = "screenshots-1";
 
 const DEVICES = {
   desktop: {
     names: ["Anna", "Boris", "Viktor"],
+    twentyOneNames: ["Olga", "Pavel"],
     context: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 },
     overview: { columns: 3, width: 640, perPage: 12 },
   },
   mobile: {
     names: ["Elena", "Denis", "Maxim"],
+    twentyOneNames: ["Irina", "Roman"],
     context: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
     overview: { columns: 8, width: 300, perPage: 24 },
   },
@@ -39,7 +42,7 @@ const DEVICES = {
 const SHOTS = [
   "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
   "auth-new-password", "invite-guest-signin",
-  "lobby", "player-menu", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
+  "lobby", "game-page", "player-menu", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
   "game-throw-in", "game-table-full", "game-middle", "game-deck-empty", "game-opponent-no-cards",
@@ -49,6 +52,9 @@ const SHOTS = [
   "rematch-waiting", "rematch-offered", "lobby-rematch-notice", "rematch-refused",
   "history", "leaderboard", "lobby-english", "connection-lost",
   "lobby-light", "game-light",
+  "twenty-one-lobby", "twenty-one-rules", "twenty-one-invite", "twenty-one-search",
+  "twenty-one-turn", "twenty-one-waiting", "twenty-one-middle", "twenty-one-light", "twenty-one-complete", "twenty-one-deal-end",
+  "twenty-one-info", "twenty-one-result-won", "twenty-one-result-lost", "twenty-one-history",
 ];
 
 const fileName = (shot) => `${String(SHOTS.indexOf(shot) + 1).padStart(2, "0")}-${shot}.png`;
@@ -114,7 +120,7 @@ async function startServer(binary, device) {
 }
 
 async function capture(browser, base, device) {
-  const { names, context: contextOptions } = DEVICES[device];
+  const { names, twentyOneNames, context: contextOptions } = DEVICES[device];
   const dir = join(OUT, device);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -164,6 +170,13 @@ async function capture(browser, base, device) {
     await openMenu(page);
     await page.click(`#${item}Btn`);
   }
+  /** Only a phone opens it: on a wide screen it is next to the list. */
+  const openGamePage = (page) => page.click('#gameChoiceButtons [aria-pressed="true"]');
+  async function setLanguage(page, locale) {
+    await choose(page, "settings");
+    await page.click(`#settingsDialog [data-locale="${locale}"]`);
+    await page.click("#settingsCloseBtn");
+  }
   async function chooseInGame(page, button) {
     await page.click("#gameMenu summary");
     await page.click(button);
@@ -178,6 +191,43 @@ async function capture(browser, base, device) {
         )
       )
     );
+
+  async function captureTwentyOne() {
+    const pages = [];
+    for (const name of twentyOneNames) {
+      const page = await open();
+      await register(page, name);
+      await page.locator("#gameChoiceButtons button").nth(1).click();
+      pages.push(page);
+    }
+    const [host, other] = pages;
+    await shot(host, "twenty-one-lobby", { delay: 1500 });
+    await host.click("#rulesBtn");
+    await shot(host, "twenty-one-rules");
+    await host.keyboard.press("Escape");
+    await host.click("#inviteBtn");
+    await host.waitForFunction(() => document.querySelector("#inviteLink").value);
+    await shot(host, "twenty-one-invite");
+    await host.click("#cancelInviteBtn");
+    await host.click("#searchBtn");
+    await wait(1500);
+    await shot(host, "twenty-one-search");
+    await other.click("#searchBtn");
+    for (const page of pages) {
+      await page.waitForFunction(() => document.querySelectorAll("#hand .card").length === 2, null, { timeout: 25_000 });
+    }
+    await wait(1500);
+    await playTwentyOne(pages, shot, shotInLight);
+
+    const hostLost = await host.locator('#gameResult[data-outcome="lost"]').count();
+    const [loser, winner] = hostLost ? pages : [other, host];
+    await shot(winner, "twenty-one-result-won", { delay: 3000 });
+    await shot(loser, "twenty-one-result-lost");
+    await winner.click("#closeResultBtn");
+    await choose(winner, "history");
+    await shot(winner, "twenty-one-history");
+    for (const page of pages) await page.context().close();
+  }
 
   // ---- Sign-in and the lobby
   const first = await open();
@@ -211,15 +261,20 @@ async function capture(browser, base, device) {
 
   await shot(first, "lobby", { delay: 1500 });
   await shotInLight(first, "lobby-light");
+  await openGamePage(first);
+  await shot(first, "game-page");
+  await first.click("#rulesBtn");
+  await shot(first, "rules");
+  await first.keyboard.press("Escape");
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");
-  for (const [item, name] of [["rules", "rules"], ["history", "history-empty"], ["watch", "watch-list-empty"]]) {
+  for (const [item, name] of [["settings", "settings"], ["history", "history-empty"], ["watch", "watch-list-empty"]]) {
     await choose(first, item);
     await shot(first, name);
     await first.keyboard.press("Escape");
   }
-  await choose(first, "invite");
+  await first.click("#inviteBtn");
   await first.waitForFunction(() => document.querySelector("#inviteLink").value);
   await shot(first, "invite-host");
   const guest = await open(await first.inputValue("#inviteLink"));
@@ -249,6 +304,10 @@ async function capture(browser, base, device) {
   await winner.click("#acceptRematchBtn");
   await gameBegins(players);
 
+  // Twenty-one is played by others at the same time: this game mostly waits for missed turns
+  const twentyOne = captureTwentyOne();
+  twentyOne.catch(() => {}); // the error is thrown below, where it is awaited
+
   // ---- The second game: menus, a watcher and missed turns
   await wait(3500);
   const [attacker, defender] = await byTurn(players);
@@ -270,12 +329,16 @@ async function capture(browser, base, device) {
   await watcher.waitForSelector("#stopWatchBtn:visible");
   await shot(watcher, "watch-game", { delay: 3000 });
 
-  await choose(attacker, "fourColors");
+  await openMenu(attacker);
   await shot(attacker, "player-menu-in-game", { delay: 400 });
+  await attacker.keyboard.press("Escape");
+  await choose(attacker, "settings");
+  await attacker.click("#fourColorsBtn");
   await attacker.keyboard.press("Escape");
   await shot(attacker, "game-four-colors", { delay: 400 });
   await shotInLight(attacker, "game-light");
-  await choose(attacker, "fourColors");
+  await choose(attacker, "settings");
+  await attacker.click("#fourColorsBtn");
   await attacker.keyboard.press("Escape");
 
   // Nobody moves: the time of the attacker runs out twice
@@ -295,14 +358,16 @@ async function capture(browser, base, device) {
 
   // ---- After the games
   await defender.click("#closeResultBtn");
-  for (const list of ["history", "leaderboard"]) {
-    await choose(defender, list);
-    await shot(defender, list);
-    await defender.keyboard.press("Escape");
-  }
-  await defender.click('[data-locale="en"]');
+  await choose(defender, "history");
+  await shot(defender, "history");
+  await defender.keyboard.press("Escape");
+  if (await defender.isVisible("#gameChoice")) await openGamePage(defender);
+  await defender.click("#leaderboardBtn");
+  await shot(defender, "leaderboard");
+  await defender.keyboard.press("Escape");
+  await setLanguage(defender, "en");
   await shot(defender, "lobby-english");
-  await defender.click(`[data-locale="${FOR_README ? "en" : "ru"}"]`);
+  await setLanguage(defender, FOR_README ? "en" : "ru");
 
   await watcher.click("#closeResultBtn");
   let online = true;
@@ -320,6 +385,7 @@ async function capture(browser, base, device) {
   await shot(watcher, "connection-lost", { delay: 1500, messages: true });
 
   await captureDraw(defender, names, shot);
+  await twentyOne;
 
   const missing = SHOTS.filter((name) => !taken.has(name));
   console.log(`${device}: ${taken.size} of ${SHOTS.length}`);
@@ -409,6 +475,46 @@ async function playToTheEnd(players, shot) {
     await click(me.locator("#endTurnBtn"));
   }
   throw new Error("The game does not end");
+}
+
+/** Plays Twenty-one: takes cards up to 16 points and takes a picture of every new kind of position. */
+async function playTwentyOne(players, shot, shotInLight) {
+  for (let move = 0; move < 150; move++) {
+    const turn = await byTurn(players);
+    if (!turn) return;
+    const [me, opponent] = turn;
+    // The table is behind the end of the deal
+    if (await me.locator(".deal-end").isVisible()) {
+      await shot(me, "twenty-one-deal-end", { delay: 600, messages: true });
+      for (const page of players) await page.locator(".deal-end").click({ timeout: 1000 }).catch(() => {});
+      await wait(400);
+    }
+    await wait(500);
+    if (!(await me.locator("#standBtn").isVisible())) continue;
+
+    const canTake = await me.locator("#takeCardBtn").isVisible();
+    const cards = await me.locator("#hand .card").count();
+    if (!canTake) {
+      await shot(me, "twenty-one-complete");
+    } else if (cards === 2) {
+      await shot(me, "twenty-one-turn");
+      await shot(opponent, "twenty-one-waiting");
+    } else if (move > 5) {
+      await shot(me, "twenty-one-middle");
+      await shotInLight(me, "twenty-one-light");
+      if (await me.locator("#toggleGameInfoBtn").count()) {
+        await me.click("#gameMenu summary");
+        await me.click("#toggleGameInfoBtn");
+        await shot(me, "twenty-one-info", { delay: 500 });
+        await me.keyboard.press("Escape");
+      }
+    }
+    const points = parseInt((await me.locator("#turnHint").textContent()) ?? "", 10);
+    // The turn may pass on its own at any moment, so a click that is late is not an error
+    await me.locator(canTake && points < 16 ? "#takeCardBtn" : "#standBtn").click({ timeout: 3000 }).catch(() => {});
+    await wait(700);
+  }
+  throw new Error("The game of Twenty-one does not end");
 }
 
 /** A draw is too rare to wait for, so its messages come from here and not from the server. */

@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ServerGameStatePayload } from "../../../gameTypes";
+import type { DurakMessage } from "./state";
 import { updateGameState } from "../../game";
 import { resetState, setState, state } from "../../state";
 import { BEATEN_CARDS_MS } from "./beatenCards";
 
-function receive(tableCards: Record<string, string>, extra: Partial<ServerGameStatePayload> = {}): void {
+function receive(tableCards: Record<string, string>, extra: Partial<DurakMessage> = {}): void {
   updateGameState({
     table_cards: tableCards,
     pending_attacks: [],
     pending_attacks_count: 0,
     ...extra,
-  } as ServerGameStatePayload);
+  } as DurakMessage);
 }
 
 describe("beaten cards", () => {
@@ -22,7 +22,7 @@ describe("beaten cards", () => {
     setState({ playerId: "me" });
     receive({ "7H": "" });
     // The server clears the table together with the last defence
-    receive({}, { last_defended_pair: { attack_card: "7H", defend_card: "8H" } } as Partial<ServerGameStatePayload>);
+    receive({}, { last_defended_pair: { attack_card: "7H", defend_card: "8H" } } as Partial<DurakMessage>);
   });
 
   afterEach(() => {
@@ -63,7 +63,7 @@ describe("beaten cards", () => {
   it("of the next defence are shown for the full time", () => {
     vi.advanceTimersByTime(1500);
     receive({ "9S": "" });
-    receive({}, { last_defended_pair: { attack_card: "9S", defend_card: "10S" } } as Partial<ServerGameStatePayload>);
+    receive({}, { last_defended_pair: { attack_card: "9S", defend_card: "10S" } } as Partial<DurakMessage>);
     vi.advanceTimersByTime(BEATEN_CARDS_MS - 1);
     expect(state.gameState.durak.beatenCardsSnapshot).toEqual({ "9S": "10S" });
   });

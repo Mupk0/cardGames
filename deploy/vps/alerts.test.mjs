@@ -195,7 +195,7 @@ test("setup finds the chat, turns on one schedule and sends the summary", () => 
   assert.deepEqual(g.triggers, ["check 5"]);
   assert.deepEqual(g.sent[0], {
     chat_id: "42",
-    text: "<b>Durak online</b>\n\n🔔 Оповещения включены\n\n✅ <b>Сводка за сутки: всё работает</b>",
+    text: "<b>Cards for Two</b>\n\n🔔 Оповещения включены\n\n✅ <b>Сводка за сутки: всё работает</b>",
     parse_mode: "HTML",
     disable_notification: true,
   });

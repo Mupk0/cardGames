@@ -1,7 +1,7 @@
 // After a successful defence the server clears the table at once. The beaten cards stay on the screen a
 // little longer, but only as a picture: `state.gameState.durak.tableCards` always holds the real table.
 
-import type { TableCards } from "../../../gameTypes";
+import type { TableCards } from "./state";
 import { state } from "../../state";
 import { setDurak } from "./setDurak";
 

@@ -61,9 +61,39 @@ func TestParseRejectsMistakes(t *testing.T) {
 		"same field twice":     `{"server": [{"name": "a", "fields": [{"name": "b", "type": "int"}, {"name": "b", "type": "int"}]}]}`,
 		"reserved field":       `{"client": [{"name": "a", "fields": [{"name": "type", "type": "string"}]}]}`,
 		"same as nothing":      `{"server": [{"name": "a", "same_as": "b"}]}`,
+		"includes nothing":     `{"server": [{"name": "a", "includes": "B"}]}`,
+		"includes a message":   `{"server": [{"name": "a"}, {"name": "b", "includes": "a"}]}`,
+		"client includes":      `{"types": [{"name": "B"}], "client": [{"name": "a", "includes": "B"}]}`,
+		"part includes":        `{"types": [{"name": "B"}, {"name": "C", "includes": "B"}]}`,
+		"includes and same_as": `{"types": [{"name": "B"}], "server": [{"name": "a"}, {"name": "b", "same_as": "a", "includes": "B"}]}`,
+		"included field twice": `{"types": [{"name": "B", "fields": [{"name": "x", "type": "int"}]}], "server": [{"name": "a", "includes": "B", "fields": [{"name": "x", "type": "int"}]}]}`,
 	} {
 		if _, err := parse([]byte(raw)); err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func TestIncludedFields(t *testing.T) {
+	s, err := parse([]byte(`{
+		"types": [{"name": "Common", "fields": [{"name": "x", "type": "int"}]}],
+		"server": [
+			{"name": "one_state", "includes": "Common", "fields": [{"name": "y", "type": "int"}]},
+			{"name": "one_watch", "same_as": "one_state"},
+			{"name": "other_state", "includes": "Common"}
+		]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for code, wants := range map[string][]string{
+		string(s.goCode()): {"TypeOneState or TypeOneWatch\nCommon\nY int", "TypeOtherState\nCommon\n}"},
+		string(s.tsCode()): {"interface OneStateMessage extends Common {\n  type: \"one_state\";\n  y: number;\n}", "interface OtherStateMessage extends Common {"},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(code, want) {
+				t.Errorf("no %q in\n%s", want, code)
+			}
 		}
 	}
 }

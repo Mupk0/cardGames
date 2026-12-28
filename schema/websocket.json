@@ -15,6 +15,7 @@
       "doc": "Why a game has ended.",
       "values": [
         { "value": "cards", "doc": "somebody ran out of cards" },
+        { "value": "deals", "doc": "somebody won enough deals of Twenty-one" },
         { "value": "give_up", "doc": "the loser gave up" },
         { "value": "missed_turns", "doc": "the loser, or both players in a draw, missed too many turns in a row" }
       ]
@@ -26,7 +27,8 @@
         { "value": "attack", "doc": "the cards were played" },
         { "value": "defend", "doc": "the cards chosen for the defence were played" },
         { "value": "end_round", "doc": "nothing was thrown in, the round is over" },
-        { "value": "pickup", "doc": "the cards on the table were picked up" }
+        { "value": "pickup", "doc": "the cards on the table were picked up" },
+        { "value": "stand", "doc": "no more cards were taken in Twenty-one" }
       ]
     },
     {
@@ -52,6 +54,41 @@
       ]
     },
     {
+      "name": "TableState",
+      "doc": "What the state of a game of any kind has.",
+      "fields": [
+        { "name": "game_id", "type": "string" },
+        { "name": "players", "type": "Player[]" },
+        { "name": "current_player", "type": "string" },
+        { "name": "finished", "type": "bool" },
+        { "name": "winner", "type": "string", "doc": "the id of the LOSER; empty during the game and for a draw" },
+        { "name": "finish_reason", "type": "FinishReason", "optional": true, "doc": "only in the last message of a game" },
+        { "name": "elapsed_time", "type": "int", "doc": "seconds since the start of the game" },
+        { "name": "turn_elapsed_time", "type": "int", "doc": "seconds since the start of the turn" },
+        { "name": "turn_timeout", "type": "int", "doc": "seconds a player has for a turn" },
+        { "name": "missed_turns", "type": "int", "doc": "how many turns in a row the receiver has missed" },
+        { "name": "max_missed_turns", "type": "int", "doc": "after so many the game is lost" }
+      ]
+    },
+    {
+      "name": "DealHand",
+      "doc": "The cards of a player in a finished deal of Twenty-one.",
+      "fields": [
+        { "name": "player_id", "type": "string" },
+        { "name": "cards", "type": "card[]" },
+        { "name": "points", "type": "int", "doc": "22 for two aces, the best hand" }
+      ]
+    },
+    {
+      "name": "FinishedDeal",
+      "doc": "A finished deal of Twenty-one, when both players may see all the cards.",
+      "fields": [
+        { "name": "dealer_id", "type": "string" },
+        { "name": "winner_id", "type": "string", "doc": "the id of the player who has won it" },
+        { "name": "hands", "type": "DealHand[]" }
+      ]
+    },
+    {
       "name": "DefendedPair",
       "doc": "A successful defence.",
       "fields": [
@@ -72,6 +109,7 @@
       "doc": "A game that can be watched.",
       "fields": [
         { "name": "game_id", "type": "string" },
+        { "name": "kind", "type": "string", "doc": "which game is played, for example \"durak\"" },
         { "name": "players", "type": "ListedPlayer[]" },
         { "name": "deck_size", "type": "int" },
         { "name": "elapsed_time", "type": "int", "doc": "seconds" }
@@ -83,14 +121,25 @@
       "fields": [{ "name": "game_id", "type": "string", "doc": "empty if there is no such game" }]
     },
     {
+      "name": "KindRating",
+      "doc": "What a player has reached in one kind of game.",
+      "fields": [
+        { "name": "kind", "type": "string" },
+        { "name": "rating", "type": "int" },
+        { "name": "wins", "type": "int" },
+        { "name": "losses", "type": "int" }
+      ]
+    },
+    {
       "name": "UserInfoData",
       "doc": "The profile of a player.",
       "fields": [
         { "name": "user_id", "type": "string" },
         { "name": "username", "type": "string" },
-        { "name": "wins", "type": "int" },
+        { "name": "wins", "type": "int", "doc": "in Durak, like losses and rating" },
         { "name": "losses", "type": "int" },
-        { "name": "rating", "type": "int" }
+        { "name": "rating", "type": "int" },
+        { "name": "ratings", "type": "KindRating[]", "doc": "only the games that the player has finished; in the others the rating is 1500" }
       ]
     }
   ],
@@ -98,7 +147,10 @@
     {
       "name": "set_ready",
       "doc": "Start or stop looking for an opponent.",
-      "fields": [{ "name": "ready", "type": "flag", "doc": "a boolean, or \"true\" / \"false\"" }]
+      "fields": [
+        { "name": "ready", "type": "flag", "doc": "a boolean, or \"true\" / \"false\"" },
+        { "name": "kind", "type": "string", "optional": true, "doc": "which game, \"durak\" without it" }
+      ]
     },
     {
       "name": "play_card",
@@ -131,7 +183,13 @@
     },
     { "name": "give_up", "doc": "Lose the game." },
     { "name": "pickup", "doc": "Take the cards from the table." },
-    { "name": "create_invite", "doc": "Get a code for a friend." },
+    { "name": "take_card", "doc": "Take one more card in Twenty-one." },
+    { "name": "stand", "doc": "Take no more cards in Twenty-one." },
+    {
+      "name": "create_invite",
+      "doc": "Get a code for a friend.",
+      "fields": [{ "name": "kind", "type": "string", "optional": true, "doc": "which game, \"durak\" without it" }]
+    },
     {
       "name": "accept_invite",
       "doc": "Accept the invite of a friend.",
@@ -147,7 +205,7 @@
     { "name": "list_games", "doc": "Ask for games." },
     {
       "name": "watch_game",
-      "doc": "Get watch_state now and after every move.",
+      "doc": "Get watch_state or twenty_one_watch_state now and after every move.",
       "fields": [{ "name": "game_id", "type": "string" }]
     },
     { "name": "stop_watching", "doc": "Stop watching." }
@@ -158,7 +216,8 @@
       "doc": "How many players are connected, and how many look for an opponent.",
       "fields": [
         { "name": "online", "type": "int" },
-        { "name": "searching", "type": "int" }
+        { "name": "searching", "type": "int", "doc": "in Durak" },
+        { "name": "searching_by_kind", "type": "map<int>", "doc": "in every game that somebody looks for" }
       ]
     },
     {
@@ -166,7 +225,8 @@
       "doc": "The player waits for a friend.",
       "fields": [
         { "name": "code", "type": "string" },
-        { "name": "host", "type": "bool", "doc": "the player has created the invite, and has not opened the link" }
+        { "name": "host", "type": "bool", "doc": "the player has created the invite, and has not opened the link" },
+        { "name": "kind", "type": "string", "doc": "which game they will play" }
       ]
     },
     { "name": "invite_closed", "doc": "The invite is over without a game." },
@@ -186,12 +246,11 @@
     },
     {
       "name": "game_state",
-      "doc": "The game as the receiver may see it.",
+      "doc": "The game of Durak as the receiver may see it.",
+      "includes": "TableState",
       "fields": [
-        { "name": "game_id", "type": "string" },
         { "name": "hand", "type": "card[]", "doc": "the cards of the receiver; empty for a watcher" },
         { "name": "round", "type": "int" },
-        { "name": "current_player", "type": "string" },
         { "name": "attacker_id", "type": "string" },
         { "name": "defender_id", "type": "string" },
         { "name": "phase", "type": "Phase", "doc": "\"defend\" instead of \"pickup\" for everybody but the defender" },
@@ -201,17 +260,22 @@
         { "name": "pending_attacks", "type": "card[]", "doc": "selected but not yet played cards; sent to the attacker only" },
         { "name": "pending_attacks_count", "type": "int", "doc": "the number of selected cards; sent to both players" },
         { "name": "pending_defence", "type": "map<card>", "doc": "attacking card -> the card chosen to beat it; sent to the defender only" },
-        { "name": "players", "type": "Player[]" },
-        { "name": "finished", "type": "bool" },
-        { "name": "winner", "type": "string", "doc": "the id of the LOSER; empty during the game and for a draw" },
-        { "name": "finish_reason", "type": "FinishReason", "optional": true, "doc": "only in the last message of a game" },
-        { "name": "elapsed_time", "type": "int", "doc": "seconds since the start of the game" },
-        { "name": "turn_elapsed_time", "type": "int", "doc": "seconds since the start of the turn" },
-        { "name": "turn_timeout", "type": "int", "doc": "seconds a player has for a turn" },
-        { "name": "missed_turns", "type": "int", "doc": "how many turns in a row the receiver has missed" },
-        { "name": "max_missed_turns", "type": "int", "doc": "after so many the game is lost" },
         { "name": "last_defended_pair", "type": "DefendedPair", "optional": true },
         { "name": "last_table", "type": "map<card>", "optional": true, "doc": "all the pairs, if a defence has just ended the round at once" }
+      ]
+    },
+    {
+      "name": "twenty_one_state",
+      "doc": "The game of Twenty-one as the receiver may see it. The dealer moves second.",
+      "includes": "TableState",
+      "fields": [
+        { "name": "hand", "type": "card[]", "doc": "the cards of the receiver; empty for a watcher" },
+        { "name": "points", "type": "int", "doc": "of this hand" },
+        { "name": "dealer_id", "type": "string" },
+        { "name": "deal", "type": "int", "doc": "the number of the deal, from 1" },
+        { "name": "won", "type": "map<int>", "doc": "player id -> how many deals they have won" },
+        { "name": "deals_to_win", "type": "int" },
+        { "name": "last_deal", "type": "FinishedDeal", "optional": true, "doc": "how the deal before this one has ended" }
       ]
     },
     {
@@ -247,6 +311,7 @@
       "doc": "Games to watch, the strongest players first.",
       "fields": [{ "name": "games", "type": "ListedGame[]" }]
     },
-    { "name": "watch_state", "doc": "Somebody else's game, without anything that only one of the players knows.", "same_as": "game_state" }
+    { "name": "watch_state", "doc": "Somebody else's game, without anything that only one of the players knows.", "same_as": "game_state" },
+    { "name": "twenty_one_watch_state", "doc": "The same for Twenty-one: the hand is empty and has 0 points.", "same_as": "twenty_one_state" }
   ]
 }

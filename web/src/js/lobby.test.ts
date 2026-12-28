@@ -5,7 +5,7 @@ import { currentScreen, resetState, setGame, setState, state } from "./state";
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
 vi.mock("./websocket", () => ({ connectWebSocket: vi.fn() }));
 
-const START = '{"type":"set_ready","ready":true}';
+const START = '{"type":"set_ready","ready":true,"kind":"durak"}';
 const STOP = '{"type":"set_ready","ready":false}';
 
 class FakeWebSocket {

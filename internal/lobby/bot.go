@@ -37,7 +37,7 @@ func (s *Service) offerBot(ctx context.Context) {
 	s.botOffers = offers
 }
 
-// AcceptBot starts a game with the bot instead of the search, if it has been offered.
+// AcceptBot starts the game that the player looks for with the bot, if it has been offered.
 func (s *Service) AcceptBot(ctx context.Context, playerID string) {
 	gameID, err := s.createBotGame(playerID)
 	if err != nil {
@@ -64,9 +64,10 @@ func (s *Service) createBotGame(playerID string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to get lobby list: %w", err)
 	}
-	offered := false
+	offered, kind := false, ""
 	for _, e := range entries {
 		if e.PlayerID == playerID && e.Ready {
+			kind = e.Kind
 			start, ok := s.botOffers[playerID]
 			offered = ok && start.Equal(e.SearchStartedAt)
 		}
@@ -77,5 +78,5 @@ func (s *Service) createBotGame(playerID string) (string, error) {
 	if busy, err := s.anyPlayerHasActiveGame(ctx, playerID); err != nil || busy {
 		return "", err
 	}
-	return s.startTwoPlayerGame(ctx, playerID, db.BotID, false)
+	return s.startTwoPlayerGame(ctx, kind, playerID, db.BotID, false)
 }

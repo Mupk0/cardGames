@@ -185,7 +185,7 @@ const docTemplate = `{
         },
         "/api/leaderboard": {
             "get": {
-                "description": "Returns 20 players with the highest rating who have won or lost at least one game. If the player who asks is ranked lower, their row is added at the end. Requires ` + "`" + `Authorization: Bearer \u003caccess JWT\u003e` + "`" + `. Rate limit: 60 requests/minute per IP.",
+                "description": "Returns 20 players with the highest rating in one kind of game who have won or lost it at least once. If the player who asks is ranked lower, their row is added at the end. Requires ` + "`" + `Authorization: Bearer \u003caccess JWT\u003e` + "`" + `. Rate limit: 60 requests/minute per IP.",
                 "produces": [
                     "application/json"
                 ],
@@ -200,6 +200,12 @@ const docTemplate = `{
                         "name": "Authorization",
                         "in": "header",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Which game: durak (default) or twenty_one",
+                        "name": "kind",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -207,6 +213,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/internal_leaderboard.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
                     "401": {
@@ -827,6 +839,7 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "cards",
+                        "deals",
                         "give_up",
                         "missed_turns"
                     ]
@@ -836,6 +849,10 @@ const docTemplate = `{
                 },
                 "game_id": {
                     "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "durak"
                 },
                 "opponent": {
                     "type": "string"
