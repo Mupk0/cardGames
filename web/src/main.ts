@@ -33,7 +33,7 @@ import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
 import { initInstall, install, registerServiceWorker } from "./js/install";
 import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
-import { closeLeaderboard, initLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
+import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
 import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
@@ -108,10 +108,7 @@ bindClick("historyBtn", () => {
   closeMenu("userInfo");
   toggleHistory();
 });
-bindClick("leaderboardBtn", () => {
-  closeMenu("userInfo");
-  toggleLeaderboard();
-});
+bindClick("leaderboardBtn", toggleLeaderboard);
 bindClick("speechBtn", toggleSpeech);
 bindClick("fourColorsBtn", toggleFourColors);
 bindClick("settingsBtn", () => {
@@ -167,13 +164,11 @@ bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
   closeMenu("gameMenu");
 });
-for (const id of ["rulesBtn", "gameRulesBtn"]) {
-  bindClick(id, () => {
-    // First, so that the dialog returns the focus to the menu button
-    closeMenu(id === "rulesBtn" ? "userInfo" : "gameMenu");
-    openRules();
-  });
-}
+bindClick("rulesBtn", openRules);
+bindClick("gameRulesBtn", () => {
+  closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
+  openRules();
+});
 for (const id of ["rulesCloseBtn", "rulesDoneBtn"]) {
   bindClick(id, () => {
     setDialogOpen("rulesDialog", false);
@@ -227,7 +222,6 @@ window.addEventListener("load", () => {
   initMenus();
   initGameInfo();
   initGameChoice();
-  initLeaderboard();
   renderLobbyCards();
   dealAuthFan();
   bindDialog("historySection", closeHistory);

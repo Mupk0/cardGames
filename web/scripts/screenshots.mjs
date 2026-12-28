@@ -170,6 +170,8 @@ async function capture(browser, base, device) {
     await openMenu(page);
     await page.click(`#${item}Btn`);
   }
+  /** Only a phone opens it: on a wide screen it is next to the list. */
+  const openGamePage = (page) => page.click('#gameChoiceButtons [aria-pressed="true"]');
   async function setLanguage(page, locale) {
     await choose(page, "settings");
     await page.click(`#settingsDialog [data-locale="${locale}"]`);
@@ -200,7 +202,7 @@ async function capture(browser, base, device) {
     }
     const [host, other] = pages;
     await shot(host, "twenty-one-lobby", { delay: 1500 });
-    await choose(host, "rules");
+    await host.click("#rulesBtn");
     await shot(host, "twenty-one-rules");
     await host.keyboard.press("Escape");
     await host.click("#inviteBtn");
@@ -259,12 +261,15 @@ async function capture(browser, base, device) {
 
   await shot(first, "lobby", { delay: 1500 });
   await shotInLight(first, "lobby-light");
-  await first.click('#gameChoiceButtons [aria-pressed="true"]'); // a phone opens the page of the game
+  await openGamePage(first);
   await shot(first, "game-page");
+  await first.click("#rulesBtn");
+  await shot(first, "rules");
+  await first.keyboard.press("Escape");
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");
-  for (const [item, name] of [["settings", "settings"], ["rules", "rules"], ["history", "history-empty"], ["watch", "watch-list-empty"]]) {
+  for (const [item, name] of [["settings", "settings"], ["history", "history-empty"], ["watch", "watch-list-empty"]]) {
     await choose(first, item);
     await shot(first, name);
     await first.keyboard.press("Escape");
@@ -353,11 +358,13 @@ async function capture(browser, base, device) {
 
   // ---- After the games
   await defender.click("#closeResultBtn");
-  for (const list of ["history", "leaderboard"]) {
-    await choose(defender, list);
-    await shot(defender, list);
-    await defender.keyboard.press("Escape");
-  }
+  await choose(defender, "history");
+  await shot(defender, "history");
+  await defender.keyboard.press("Escape");
+  if (await defender.isVisible("#gameChoice")) await openGamePage(defender);
+  await defender.click("#leaderboardBtn");
+  await shot(defender, "leaderboard");
+  await defender.keyboard.press("Escape");
   await setLanguage(defender, "en");
   await shot(defender, "lobby-english");
   await setLanguage(defender, FOR_README ? "en" : "ru");

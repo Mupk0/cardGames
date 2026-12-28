@@ -17,25 +17,6 @@ export function chooseGame(kind: string): void {
   setState({ chosenKind: kind });
 }
 
-/** A button with the name of every game. */
-export function gameButtons(choose: (kind: string) => void): HTMLButtonElement[] {
-  return modules.map(({ kind, name }) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.kind = kind;
-    button.dataset.i18n = name;
-    button.textContent = t(name);
-    button.addEventListener("click", () => choose(kind));
-    return button;
-  });
-}
-
-export function markGameButton(containerId: string, kind: string): void {
-  document.querySelectorAll<HTMLElement>(`#${containerId} button`).forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.kind === kind));
-  });
-}
-
 /** Chooses the game from the list. On a phone its page opens, and the Back button of the browser closes it. */
 function openGame(kind: string): void {
   chooseGame(kind);
@@ -99,7 +80,6 @@ export function initGameChoice(): void {
 export function renderGameChoice(visible: boolean): void {
   const { kind, name } = chosenModule();
   setVisible("gameChoice", visible);
-  markGameButton("gameChoiceButtons", kind);
   setText("searchGame", t(name));
   setText("gameTitle", t(name));
   setVisible("gameHead", visible);
@@ -107,6 +87,7 @@ export function renderGameChoice(visible: boolean): void {
   lobby?.classList.toggle("lobby--choosing", visible);
   lobby?.classList.toggle("lobby--page", visible && state.gamePage);
   document.querySelectorAll<HTMLElement>("#gameChoiceButtons .game-card").forEach((card) => {
+    card.setAttribute("aria-pressed", String(card.dataset.kind === kind));
     const note = card.querySelector(".game-card__note");
     const text = gameNote(card.dataset.kind ?? "");
     if (note && note.textContent !== text) note.textContent = text;

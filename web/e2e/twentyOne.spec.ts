@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { choose, giveUp, openClient, register } from "./players";
+import { choose, giveUp, openClient, register, stats } from "./players";
 
 const game = (page: Page, name: string) => page.locator("#gameChoiceButtons").getByRole("button", { name });
 
@@ -111,18 +111,18 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   await expect(winner.locator("#resultChange")).toHaveText("+12");
   await expect(loser.locator("#resultChange")).toHaveText("−12");
   await winner.locator("#closeResultBtn").click();
-  const stats = async (values: string[]) => {
-    for (const [i, id] of ["#userStatsGame", "#userRating", "#userWins", "#userLosses"].entries()) await expect(winner.locator(id)).toHaveText(values[i]!);
-  };
-  await stats(["Twenty-one", "1512", "1", "0"]);
-  await choose(winner, "leaderboard");
+  await expect(stats(winner, "twenty_one")).toHaveText("Twenty-one1512Wins: 1 · Losses: 0");
+  await expect(stats(winner)).toHaveText("Durak1500Wins: 0 · Losses: 0");
+  await winner.locator("#leaderboardBtn").click();
   await expect(winner.locator(".leaderboard-me")).toHaveText(/\(you\)151210$/);
-  await winner.locator("#leaderboardGames").getByRole("button", { name: "Durak" }).click();
+  await expect(winner.locator("#leaderboard-heading")).toHaveText("Best players: Twenty-one");
+  await winner.keyboard.press("Escape");
+  await game(winner, "Durak").click();
+  await winner.locator("#leaderboardBtn").click();
+  await expect(winner.locator("#leaderboard-heading")).toHaveText("Best players: Durak");
   await expect(winner.locator("#leaderboardStatus")).toContainText("Win or lose");
   await expect(winner.locator(".leaderboard-me")).toHaveCount(0);
   await winner.keyboard.press("Escape");
-  await game(winner, "Durak").click();
-  await stats(["Durak", "1500", "0", "0"]);
   await loser.locator("#closeResultBtn").click();
   await expect(game(loser, "Twenty-one")).toHaveAttribute("aria-pressed", "true");
   await choose(loser, "history");
@@ -207,12 +207,15 @@ test("on a phone every game has a page, and Back returns to the list", async ({ 
   await expect(list.locator("button").last()).toBeInViewport({ ratio: 1 });
   await expect(game(page, "Durak")).toContainText("1500");
   await expect(invite).toBeHidden();
+  await expect(page.locator("#rulesBtn")).toBeHidden();
 
   await game(page, "Twenty-one").click();
   await expect(list).toBeHidden();
   await expect(title).toHaveText("Twenty-one");
   await expect(title).toBeFocused();
   await expect(invite).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#rulesBtn")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#leaderboardBtn")).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload();
   await expect(invite).toBeVisible();

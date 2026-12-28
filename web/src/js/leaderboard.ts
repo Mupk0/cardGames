@@ -1,10 +1,9 @@
-// The best players of each game by rating: loaded from the server when the player opens the list.
+// The best players of a game by rating: loaded from the server when the player opens the list.
 
 import { t } from "../i18n/i18n";
 import { getWithToken } from "./api";
 import { setDialogOpen, setText } from "./dom";
-import { gameButtons, markGameButton } from "./gameChoice";
-import { shownModule } from "./games";
+import { gameNameKey, shownModule } from "./games";
 import { initials } from "./timers";
 
 export interface Leader {
@@ -59,17 +58,6 @@ export function toggleLeaderboard(): void {
   void load();
 }
 
-function showGame(chosen: string): void {
-  if (chosen === kind) return;
-  kind = chosen;
-  players = []; // these are of the other game
-  void load();
-}
-
-export function initLeaderboard(): void {
-  document.getElementById("leaderboardGames")?.replaceChildren(...gameButtons(showGame));
-}
-
 export function closeLeaderboard(): void {
   request++;
   isOpen = false;
@@ -101,7 +89,8 @@ function playerRow(player: Leader, index: number): HTMLTableRowElement {
 /** Also called when the language changes. */
 export function renderLeaderboard(): void {
   setDialogOpen("leaderboardSection", isOpen);
-  markGameButton("leaderboardGames", kind);
+  const name = gameNameKey(kind);
+  if (name) setText("leaderboard-heading", t("leaderboard.heading", { game: t(name) }));
   document.getElementById("leaderboardBtn")?.setAttribute("aria-expanded", String(isOpen));
   document.getElementById("leaderboardTable")?.classList.toggle("hidden", players.length === 0);
   document.getElementById("leaderboardRows")?.replaceChildren(...players.map(playerRow));

@@ -1,26 +1,27 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { handleUserInfo, renderPlayerStats } from "./playerStats";
-import { resetState, setGame, setState } from "./state";
+import { resetState } from "./state";
 
-let texts: Record<string, { textContent: string }>;
+interface FakeElement { textContent: string; dataset: Record<string, string>; children: FakeElement[] }
+let rows: FakeElement[];
 
 beforeEach(() => {
   resetState();
-  texts = {};
-  vi.stubGlobal("document", { getElementById: (id: string) => (id === "log" ? null : (texts[id] ??= { textContent: "" })) });
+  rows = [];
+  const createElement = () => {
+    const el = { textContent: "", dataset: {}, children: [] as FakeElement[], append: (...parts: FakeElement[]) => el.children.push(...parts) };
+    return el;
+  };
+  const list = { replaceChildren: (...children: FakeElement[]) => (rows = children) };
+  vi.stubGlobal("document", { createElement, getElementById: (id: string) => (id === "userStatsRows" ? list : null) });
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const shown = () => {
-  renderPlayerStats();
-  return ["userStatsGame", "userRating", "userWins", "userLosses"].map((id) => texts[id].textContent);
-};
-
-it("shows the results in the chosen game, or in the one on the table", () => {
+it("shows the results in every game, also in one that the player has not played", () => {
   handleUserInfo({ data: { ratings: [{ kind: "twenty_one", rating: 1512, wins: 1, losses: 0 }] } } as Parameters<typeof handleUserInfo>[0]);
-  expect(shown()).toEqual(["Durak", "1500", "0", "0"]);
-  setState({ chosenKind: "twenty_one" });
-  expect(shown()).toEqual(["Twenty-one", "1512", "1", "0"]);
-  setGame({ open: true, kind: "durak" });
-  expect(shown()[0]).toBe("Durak");
+  renderPlayerStats();
+  expect(rows.map((row) => row.children.map((part) => part.textContent))).toEqual([
+    ["Durak", "1500", "Wins: 0 · Losses: 0"],
+    ["Twenty-one", "1512", "Wins: 1 · Losses: 0"],
+  ]);
 });

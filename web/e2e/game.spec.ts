@@ -1,6 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { Mailbox } from "./mailbox";
-import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, register, setLanguage, startGame } from "./players";
+import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, register, setLanguage, startGame, stats } from "./players";
 import { openSite } from "./site";
 
 async function expectEmptyForms(page: Page): Promise<void> {
@@ -275,7 +275,7 @@ test("the bot is offered to a player who finds nobody, and the search goes on af
   await expect(page.locator("#gameResult")).toBeVisible();
   await expect(page.locator("#rematchBtn")).toBeHidden();
   await expect(page.locator("#playAgainBtn")).toBeVisible();
-  await expect(page.locator("#userLosses")).toHaveText("0");
+  await expect(stats(page)).toContainText("Losses: 0");
   await page.locator("#closeResultBtn").click();
   await choose(page, "history");
   await expect(page.locator("#historyStatus")).not.toBeEmpty();
@@ -441,9 +441,9 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   await expect(winner.locator("#searchBtn")).toHaveText("New game");
   await expect(winner.locator("#inviteBtn")).toBeInViewport({ ratio: 1 });
   // The rest is in the menu
-  await expect(winner.locator("#userRating")).toBeHidden();
+  await expect(stats(winner)).toBeHidden();
   await winner.locator("#userInfo summary").click();
-  await expect(winner.locator("#userRating")).toHaveText("1524");
+  await expect(stats(winner)).toContainText("1524");
 });
 
 test("attack, defend by dragging and give up", async ({ browser }) => {
@@ -497,8 +497,8 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   await expect(winner.locator("#gameResultReason")).toHaveText(/^\S+ gave up\.$/);
   await expect(loser.locator("#gameResultReason")).toHaveText("You gave up.");
   await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 +24");
-  await expect(loser.locator("#userLosses")).toHaveText("1");
-  await expect(winner.locator("#userWins")).toHaveText("1");
+  await expect(stats(loser)).toContainText("Losses: 1");
+  await expect(stats(winner)).toContainText("Wins: 1");
 
   // Both see the game in the history
   for (const [page, row] of [[loser, /Lost.*vs \S+ · gave up.*1476 \(−24\)/], [winner, /Won.*vs \S+ · gave up.*1524 \(\+24\)/]] as const) {
@@ -518,7 +518,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await expect(page.locator("#gameResult")).toBeHidden();
     if (page === pages[0]) {
       await expect(page.locator("#searchTime")).toHaveText(/^0:0\d$/);
-      await choose(page, "leaderboard");
+      await page.locator("#leaderboardBtn").click();
       await expect(page.locator("#leaderboardSection")).toBeVisible();
     }
   }
@@ -539,7 +539,8 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
 
   // Each player finds themselves in the leaderboard, wherever they are ranked
   for (const page of pages) {
-    await choose(page, "leaderboard");
+    await page.locator("#closeResultBtn").click();
+    await page.locator("#leaderboardBtn").click();
     await expect(page.locator(".leaderboard-me")).toHaveText(/\(you\)\d+11$/); // one win, one loss
     await page.mouse.click(5, 300); // outside of the list
     await expect(page.locator("#leaderboardSection")).toBeHidden();
@@ -1597,7 +1598,7 @@ test("a new player can read the rules and is warned about missed turns", async (
   const page = await openClient(browser);
   await register(page);
   const rules = page.locator("#rulesDialog");
-  await choose(page, "rules");
+  await page.locator("#rulesBtn").click();
   await expect(rules).toBeVisible();
   await expect(rules).toContainText("36 cards");
   await expect(rules.locator("h4")).toHaveCount(10);
@@ -1624,7 +1625,7 @@ test("a new player can read the rules and is warned about missed turns", async (
   await page.reload();
 
   // The rules do not cover a game that has just begun
-  await choose(page, "rules");
+  await page.locator("#rulesBtn").click();
   await expect(rules).toBeVisible();
   await expect.poll(() => !!socket).toBe(true);
   send(1);

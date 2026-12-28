@@ -55,10 +55,13 @@ export async function byRole(pages: [Page, Page]): Promise<[Page, Page]> {
 }
 
 /** Chooses an item of the player's menu. */
-export async function choose(page: Page, item: "history" | "leaderboard" | "logout" | "rules" | "settings" | "watch"): Promise<void> {
+export async function choose(page: Page, item: "history" | "logout" | "settings" | "watch"): Promise<void> {
   await page.locator("#userInfo summary").click();
   await page.locator(`#${item}Btn`).click();
 }
+
+/** The results of the player in a game, in the menu. */
+export const stats = (page: Page, kind = "durak") => page.locator(`#userStatsRows [data-kind="${kind}"]`);
 
 /** Chooses the language of a signed-in player. */
 export async function setLanguage(page: Page, locale: "ru" | "en"): Promise<void> {
