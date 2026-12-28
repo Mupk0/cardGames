@@ -137,10 +137,11 @@ func TestWhoWinsTheDeal(t *testing.T) {
 func TestTakingCards(t *testing.T) {
 	s := position([]string{"6S", "7S"}, []string{"10D", "6D"}, []string{"JH", "9H", "KH"})
 	must(t, s.Take(ann))
-	if got := s.player(ann).Hand; !slices.Equal(got, []string{"6S", "7S", "JH"}) || s.CurrentPlayerID() != ann || len(s.Deck) != 2 {
+	if got := s.player(ann).Hand; !slices.Equal(got, []string{"6S", "7S", "JH"}) || s.CurrentPlayerID() != bob || len(s.Deck) != 2 {
 		t.Fatalf("hand %v, next is %s, deck %v", got, s.CurrentPlayerID(), s.Deck)
 	}
-	must(t, s.Take(ann)) // 24: the dealer does not have to move
+	must(t, s.Stand(bob))
+	must(t, s.Take(ann)) // 24: nobody else has to move
 	if s.LastDeal == nil || s.LastDeal.WinnerID != bob || len(s.LastDeal.Hands[ann]) != 4 {
 		t.Errorf("last deal = %+v", s.LastDeal)
 	}
@@ -158,6 +159,27 @@ func TestTakingCards(t *testing.T) {
 	must(t, s.Take(bob)) // 23
 	if s.LastDeal == nil || s.LastDeal.WinnerID != ann {
 		t.Errorf("last deal = %+v", s.LastDeal)
+	}
+}
+
+func TestPlayersTakeCardsInTurn(t *testing.T) {
+	s := position([]string{"6S", "JS"}, []string{"6D", "JD"}, []string{"JH", "JC", "QH", "QC", "QS"})
+	for i, id := range []string{ann, bob, ann} {
+		if s.CurrentPlayerID() != id {
+			t.Fatalf("move %d: next is %s", i, s.CurrentPlayerID())
+		}
+		must(t, s.Take(id))
+	}
+	must(t, s.Stand(bob))
+	for range 2 { // the other one has stopped, so there is nobody to wait for
+		if s.CurrentPlayerID() != ann || !s.player(bob).Stopped {
+			t.Fatalf("state = %+v", s)
+		}
+		must(t, s.Take(ann))
+	}
+	must(t, s.Stand(ann))
+	if s.LastDeal == nil || s.LastDeal.WinnerID != ann || s.Players[0].Stopped || s.Players[1].Stopped {
+		t.Errorf("state = %+v", s)
 	}
 }
 

@@ -3,22 +3,18 @@
 import { t } from "../../../i18n/i18n";
 import { showError } from "../../notifications";
 import { sendMessage } from "../../socket";
-import { batch, state } from "../../state";
-import { hideFinishedDeal } from "./finishedDeal";
+import { state } from "../../state";
 import { setTwentyOne } from "./setTwentyOne";
 
 function move(type: "take_card" | "stand"): void {
   const { finished, currentPlayer, twentyOne } = state.gameState;
-  // A second press must not take another card before the first one has been seen
-  if (finished || currentPlayer !== state.playerId || twentyOne.moveSent) return;
+  // The cards of the next deal are not on the screen yet while the last one is. A second press must not take another card before the first one has been seen
+  if (finished || currentPlayer !== state.playerId || twentyOne.moveSent || twentyOne.shownDeal) return;
   if (!sendMessage({ type })) {
     showError(t("game.play.notConnected"));
     return;
   }
-  batch(() => {
-    setTwentyOne({ moveSent: true });
-    hideFinishedDeal();
-  });
+  setTwentyOne({ moveSent: true });
 }
 
 export const takeCard = () => move("take_card");

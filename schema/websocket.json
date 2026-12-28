@@ -198,7 +198,11 @@
     { "name": "cancel_invite", "doc": "Close one's own invite, or leave the one of a friend." },
     { "name": "offer_rematch", "doc": "Offer another game to the last opponent, or accept their offer." },
     { "name": "decline_rematch", "doc": "Refuse the offer, or take one's own back." },
-    { "name": "accept_bot", "doc": "Stop the search and play with the bot, after bot_offer." },
+    {
+      "name": "accept_bot",
+      "doc": "Play with the bot: after bot_offer the game that the player looks for, or at once the named one.",
+      "fields": [{ "name": "kind", "type": "string", "optional": true, "doc": "which game; without it the bot must have been offered" }]
+    },
     { "name": "leave_lobby", "doc": "Leave the lobby." },
     { "name": "get_user_info", "doc": "Ask for user_info." },
     { "name": "get_active_game", "doc": "Ask for active_game." },
@@ -266,13 +270,14 @@
     },
     {
       "name": "twenty_one_state",
-      "doc": "The game of Twenty-one as the receiver may see it. The dealer moves second.",
+      "doc": "The game of Twenty-one as the receiver may see it. The players take cards in turn; the dealer moves second.",
       "includes": "TableState",
       "fields": [
         { "name": "hand", "type": "card[]", "doc": "the cards of the receiver; empty for a watcher" },
         { "name": "points", "type": "int", "doc": "of this hand" },
         { "name": "dealer_id", "type": "string" },
         { "name": "deal", "type": "int", "doc": "the number of the deal, from 1" },
+        { "name": "stopped", "type": "string[]", "doc": "the ids of the players who take no more cards in this deal" },
         { "name": "won", "type": "map<int>", "doc": "player id -> how many deals they have won" },
         { "name": "deals_to_win", "type": "int" },
         { "name": "last_deal", "type": "FinishedDeal", "optional": true, "doc": "how the deal before this one has ended" }

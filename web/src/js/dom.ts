@@ -35,6 +35,12 @@ export function bindDialog(id: string, onClose: () => void): void {
     });
 }
 
+/** After the end of something, when the button that was pressed has disappeared. */
+export function focusLobby(): void {
+    const search = document.getElementById("searchBtn");
+    (search?.offsetParent ? search : document.querySelector<HTMLElement>("#gameChoiceButtons button"))?.focus();
+}
+
 export function setVisible(id: string, visible: boolean): void {
     document.getElementById(id)?.classList.toggle("hidden", !visible);
 }

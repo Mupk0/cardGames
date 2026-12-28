@@ -1,6 +1,6 @@
 import { t } from "../../../i18n/i18n";
 import { GAME_ID, GAME_TIME, type GameModule, STATUS } from "../module";
-import { timeFinishedDeal } from "./finishedDeal";
+import { hideFinishedDeal, timeFinishedDeal } from "./finishedDeal";
 import { applyTwentyOneState } from "./message";
 import { moveRefused, stand, takeCard } from "./moves";
 import { moveNews } from "./news";
@@ -26,6 +26,7 @@ export const twentyOne: GameModule = {
   buttons: [
     { id: "takeCardBtn", label: "twentyOne.takeBtn", move: takeCard, stays: true },
     { id: "standBtn", label: "twentyOne.standBtn", move: stand },
+    { id: "nextDealBtn", label: "twentyOne.nextBtn", move: hideFinishedDeal },
   ],
   info: [
     STATUS,
@@ -38,5 +39,5 @@ export const twentyOne: GameModule = {
   finishReasons: {
     deals: { won: "twentyOne.result.won", lost: "twentyOne.result.lost", watched: "twentyOne.watch.result" },
   },
-  lastLookMs: 3500,
+  lastLookMs: 6500,
 };

@@ -151,7 +151,7 @@ func TestBotPlaysTheGameOfTheSearch(t *testing.T) {
 		t.s.SetReady(ctx, t.host, true, otherKind)
 		t.repo.SetSearchStart(t.host, time.Now().Add(-2*time.Minute))
 		t.s.offerBot(ctx)
-		t.s.AcceptBot(ctx, t.host)
+		t.s.AcceptBot(ctx, t.host, "")
 		t.wantKind(1, otherKind)
 	})
 }

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { acceptBot, declineBot, handleBotOffer, hasBot, withBotName } from "./bot";
+import { acceptBot, declineBot, playBot, handleBotOffer, hasBot, withBotName } from "./bot";
 import { handleActiveGame, handleError, stopSearch, toggleSearch } from "./lobby";
 import { showError, showWarning } from "./notifications";
-import { resetState, setState, state } from "./state";
+import { currentScreen, resetState, setState, state } from "./state";
 
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
 vi.mock("./websocket", () => ({ connectWebSocket: vi.fn() }));
@@ -51,6 +51,19 @@ describe("a game with the bot", () => {
     acceptBot();
     expect(socket.send).toHaveBeenLastCalledWith('{"type":"accept_bot"}');
     expect(state.botOffer).toBeNull();
+    expect(currentScreen(state)).toBe("loading");
+    handleError({ code: "bot_unavailable", message: "" });
+    expect(currentScreen(state)).toBe("searching");
+  });
+
+  it("can be asked for without a search", () => {
+    const socket = connect();
+    setState({ chosenKind: "twenty_one" });
+    playBot();
+    expect(socket.send).toHaveBeenLastCalledWith('{"type":"accept_bot","kind":"twenty_one"}');
+    expect(currentScreen(state)).toBe("loading");
+    handleActiveGame({}); // the connection was lost, and there is no game
+    expect(currentScreen(state)).toBe("lobby");
   });
 
   it("cannot be accepted without a connection", () => {

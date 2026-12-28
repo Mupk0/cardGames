@@ -4,6 +4,14 @@ import { createCardElement } from "../../cards";
 import { createDeck, createDiscard } from "../../gameUi/deck";
 import { hideFinishedDeal } from "./finishedDeal";
 
+interface LaidHand {
+  playerId: string;
+  name: string;
+  points: string;
+  won: boolean;
+  cards: CardCode[];
+}
+
 export interface TwentyOneTableSlice {
   deckSize: number;
   /** The player at the bottom, who may be watched */
@@ -11,8 +19,8 @@ export interface TwentyOneTableSlice {
   opponent: { name: string; won: number };
   score: string;
   notes: string[];
-  /** The deal that has just ended */
-  finished: { number: number; won: boolean; title: string; tie: boolean; hands: { name: string; points: string; cards: CardCode[] }[] } | null;
+  /** The deal that has just ended, with the hands on the table */
+  finished: { title: string; tie: boolean; hands: LaidHand[] } | null;
 }
 
 function element(tag: string, className: string, text = ""): HTMLElement {
@@ -36,36 +44,36 @@ function createScore({ me, opponent, score: label, notes }: TwentyOneTableSlice)
   return box;
 }
 
-/** The number of the finished deal shown last: its panel appears smoothly only once. */
-let shownNumber = 0;
+function createLaidHand({ playerId, name, points, won, cards }: LaidHand): HTMLElement {
+  const hand = element("div", "deal-end__hand");
+  hand.dataset.player = playerId;
+  hand.classList.toggle("deal-end__hand--won", won);
+  const row = element("div", "deal-end__cards");
+  row.append(...cards.map((card) => createCardElement(card)));
+  const caption = element("div", "deal-end__caption");
+  caption.append(element("span", "deal-end__name", name), element("span", "deal-end__points", `: ${points}`));
+  hand.append(caption, row);
+  return hand;
+}
 
-function createFinishedDeal(deal: NonNullable<TwentyOneTableSlice["finished"]>): HTMLElement {
-  const panel = element("div", "deal-end");
-  panel.dataset.outcome = deal.won ? "won" : "lost";
-  panel.classList.toggle("deal-end--new", deal.number !== shownNumber);
-  panel.style.setProperty("--n", String(Math.max(...deal.hands.map((hand) => hand.cards.length))));
-  panel.append(element("div", "deal-end__title", deal.title));
-  const hands = element("div", "deal-end__hands");
-  for (const { name, points, cards } of deal.hands) {
-    const hand = element("div", "deal-end__hand");
-    const row = element("div", "deal-end__cards");
-    row.append(...cards.map((card) => createCardElement(card)));
-    const caption = element("div", "deal-end__caption");
-    caption.append(element("span", "deal-end__name", name), element("span", "deal-end__points", `: ${points}`));
-    hand.append(caption, row);
-    hands.append(hand);
-  }
-  panel.append(hands);
-  if (deal.tie) panel.append(element("div", "deal-end__note", t("twentyOne.tie")));
-  panel.addEventListener("click", hideFinishedDeal);
-  return panel;
+/** Both hands lie open on the felt, the one of the opponent on their side of the table. */
+function createFinishedDeal({ title, tie, hands }: NonNullable<TwentyOneTableSlice["finished"]>): HTMLElement {
+  const table = element("div", "deal-end");
+  table.style.setProperty("--n", String(Math.max(...hands.map((hand) => hand.cards.length))));
+  const result = element("div", "deal-end__result");
+  result.append(element("div", "deal-end__title", title));
+  if (tie) result.append(element("div", "deal-end__note", t("twentyOne.tie")));
+  const [opponent, me] = hands.map(createLaidHand);
+  table.append(opponent, result, me);
+  table.addEventListener("click", hideFinishedDeal);
+  return table;
 }
 
 export function patchTwentyOneTable(slice: TwentyOneTableSlice): void {
   document.getElementById("tableCardsContainer")?.classList.remove("hidden");
   // The empty place of the beaten cards keeps the score in the middle
-  const parts = [createDeck(null, null, slice.deckSize), createScore(slice), createDiscard(0)];
-  if (slice.finished) parts.push(createFinishedDeal(slice.finished) as HTMLDivElement);
-  shownNumber = slice.finished?.number ?? 0;
+  const parts = slice.finished
+    ? [createFinishedDeal(slice.finished)]
+    : [createDeck(null, null, slice.deckSize), createScore(slice), createDiscard(0)];
   document.getElementById("tableCards")?.replaceChildren(...parts);
 }

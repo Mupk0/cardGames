@@ -37,9 +37,22 @@ func (s *Service) offerBot(ctx context.Context) {
 	s.botOffers = offers
 }
 
-// AcceptBot starts the game that the player looks for with the bot, if it has been offered.
-func (s *Service) AcceptBot(ctx context.Context, playerID string) {
-	gameID, err := s.createBotGame(playerID)
+// AcceptBot starts a game with the bot: of the given kind at once, or without a kind the one that the player looks
+// for, if the bot has been offered. A game of a given kind replaces a search, an invite or a rematch.
+func (s *Service) AcceptBot(ctx context.Context, playerID, kind string) {
+	if kind != "" {
+		if _, err := s.engines.Known(kind); err != nil {
+			s.conns.SendError(ctx, playerID, err)
+			return
+		}
+		if err := s.checkNoActiveGame(ctx, playerID); err != nil {
+			s.conns.SendError(ctx, playerID, err)
+			return
+		}
+		s.CancelInvite(ctx, playerID)
+		s.DeclineRematch(ctx, playerID)
+	}
+	gameID, err := s.createBotGame(playerID, kind)
 	if err != nil {
 		util.LogErrorContext(ctx, "Error starting a game with the bot", err, "player_id", playerID)
 	}
@@ -55,28 +68,37 @@ func (s *Service) AcceptBot(ctx context.Context, playerID string) {
 	s.conns.SendError(ctx, playerID, apperr.New(apperr.BotUnavailable, "A game with the bot cannot start now"))
 }
 
-// createBotGame returns "" if the player does not search or has not been offered the bot.
-func (s *Service) createBotGame(playerID string) (string, error) {
+// createBotGame returns "" if the player is in a game, or if no kind is given and the bot has not been offered.
+func (s *Service) createBotGame(playerID, kind string) (string, error) {
 	s.startGameMutex.Lock() // no other opponent may be found in between
 	defer s.startGameMutex.Unlock()
 	ctx := context.Background() // games are started completely even during shutdown
-	entries, err := s.repo.LobbyList(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to get lobby list: %w", err)
-	}
-	offered, kind := false, ""
-	for _, e := range entries {
-		if e.PlayerID == playerID && e.Ready {
-			kind = e.Kind
-			start, ok := s.botOffers[playerID]
-			offered = ok && start.Equal(e.SearchStartedAt)
+	if kind == "" {
+		var err error
+		if kind, err = s.offeredKind(ctx, playerID); err != nil || kind == "" {
+			return "", err
 		}
-	}
-	if !offered {
-		return "", nil
 	}
 	if busy, err := s.anyPlayerHasActiveGame(ctx, playerID); err != nil || busy {
 		return "", err
 	}
 	return s.startTwoPlayerGame(ctx, kind, playerID, db.BotID, false)
+}
+
+// offeredKind returns the game that the player looks for, or "" if they have not been offered the bot in this
+// search. The caller must hold startGameMutex.
+func (s *Service) offeredKind(ctx context.Context, playerID string) (string, error) {
+	entries, err := s.repo.LobbyList(ctx)
+	if err != nil {
+		return "", fmt.Errorf("failed to get lobby list: %w", err)
+	}
+	for _, e := range entries {
+		if e.PlayerID != playerID || !e.Ready {
+			continue
+		}
+		if start, ok := s.botOffers[playerID]; ok && start.Equal(e.SearchStartedAt) {
+			return e.Kind, nil
+		}
+	}
+	return "", nil
 }

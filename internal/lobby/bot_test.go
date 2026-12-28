@@ -81,13 +81,13 @@ func TestBotIsOfferedOnceInASearch(t *testing.T) {
 func TestAcceptBot(t *testing.T) {
 	ctx := context.Background()
 	s, r, repo, id := newBotService(t)
-	s.AcceptBot(ctx, id)
+	s.AcceptBot(ctx, id, "")
 	if got := r.errorCodes(); !slices.Equal(got, []string{apperr.BotUnavailable}) {
 		t.Fatalf("errors = %v: the bot has not been offered yet", got)
 	}
 
 	s.offerBot(ctx)
-	s.AcceptBot(ctx, id)
+	s.AcceptBot(ctx, id, "")
 	gameID, err := repo.GetActiveGameForPlayer(ctx, id)
 	if err != nil || gameID == "" {
 		t.Fatalf("no game: %v", err)
@@ -102,7 +102,7 @@ func TestAcceptBot(t *testing.T) {
 	if left, _ := repo.LobbyList(ctx); len(left) != 0 {
 		t.Errorf("the search goes on: %v", left)
 	}
-	s.AcceptBot(ctx, id) // pressed twice
+	s.AcceptBot(ctx, id, "") // pressed twice
 	if got := r.errorCodes(); len(got) != 1 {
 		t.Errorf("errors = %v", got)
 	}
@@ -110,7 +110,7 @@ func TestAcceptBot(t *testing.T) {
 	// The bot is not busy with the first game
 	other := searchFor(t, repo, 2*time.Minute)
 	s.offerBot(ctx)
-	s.AcceptBot(ctx, other)
+	s.AcceptBot(ctx, other, "")
 	if gameID, _ := repo.GetActiveGameForPlayer(ctx, other); gameID == "" {
 		t.Error("the second player has no game")
 	}
@@ -125,7 +125,7 @@ func TestOpponentFoundBeforeTheBotIsAccepted(t *testing.T) {
 	if err != nil || len(started) != 1 {
 		t.Fatalf("started %v, %v", started, err)
 	}
-	s.AcceptBot(ctx, id)
+	s.AcceptBot(ctx, id, "")
 	if gameID, _ := repo.GetActiveGameForPlayer(ctx, id); gameID != started[0] {
 		t.Errorf("game %s, want %s", gameID, started[0])
 	}
@@ -148,5 +148,46 @@ func TestNoRematchWithTheBot(t *testing.T) {
 	s.OfferRematch(ctx, id)
 	if got := r.errorCodes(); !slices.Equal(got, []string{apperr.RematchUnavailable}) {
 		t.Errorf("errors = %v", got)
+	}
+}
+
+func TestBotWithoutASearch(t *testing.T) {
+	ctx := context.Background()
+	repo := storetest.NewMemory()
+	s, r := newService(t, repo) // the bot is never offered here
+	id := repo.AddUser(1500)
+	s.AcceptBot(ctx, id, "chess")
+	if got := r.errorCodes(); !slices.Equal(got, []string{apperr.InvalidRequest}) {
+		t.Fatalf("errors = %v", got)
+	}
+	s.AcceptBot(ctx, id, games.TwentyOne)
+	gameID, err := repo.GetActiveGameForPlayer(ctx, id)
+	if err != nil || gameID == "" {
+		t.Fatalf("no game: %v", err)
+	}
+	g, err := repo.LoadGame(ctx, gameID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Kind != games.TwentyOne || !g.Unrated || !slices.Contains(g.PlayerIDs, db.BotID) {
+		t.Errorf("game = %+v", g)
+	}
+	s.AcceptBot(ctx, id, games.Durak)
+	if got := r.errorCodes(); !slices.Equal(got[1:], []string{apperr.AlreadyInGame}) {
+		t.Errorf("errors = %v", got)
+	}
+}
+
+func TestBotReplacesASearch(t *testing.T) {
+	ctx := context.Background()
+	s, _, repo, id := newBotService(t) // searches for Durak
+	s.AcceptBot(ctx, id, games.TwentyOne)
+	gameID, _ := repo.GetActiveGameForPlayer(ctx, id)
+	g, err := repo.LoadGame(ctx, gameID)
+	if err != nil || g.Kind != games.TwentyOne {
+		t.Fatalf("game = %+v, %v", g, err)
+	}
+	if left, _ := repo.LobbyList(ctx); len(left) != 0 {
+		t.Errorf("the search goes on: %v", left)
 	}
 }

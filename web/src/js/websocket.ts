@@ -33,7 +33,8 @@ function requestPlayerData(): void {
 
 /** The socket does not tell about it, see AppStateShape. */
 function noteConnection(): void {
-  setState({ connected: isConnected() });
+  const connected = isConnected();
+  setState({ connected, ...(!connected && { startingGame: false }) }); // the next connection tells about the game
 }
 
 /** Intentional WS close after proactive access-token refresh; onclose reconnects without backoff. */
@@ -77,7 +78,7 @@ export function reconnectAfterOffline(): void {
   if (old) {
     old.onopen = old.onmessage = old.onerror = old.onclose = null;
     old.close();
-    setState({ socket: null, connected: false });
+    setState({ socket: null, connected: false, startingGame: false });
   }
   reconnectNow();
 }

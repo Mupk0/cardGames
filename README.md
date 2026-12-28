@@ -13,7 +13,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak) an
 
 ## Features
 
-- Matchmaking by Elo rating, separate for each game, rematches, private games with a friend by a link, and a bot when nobody is found
+- Matchmaking by Elo rating, separate for each game, rematches, private games with a friend by a link, and a bot, at once or when nobody is found
 - Leaderboard, game history, and watching rated games without seeing the hands
 - Resetting a forgotten password by email
 - Reconnection to an unfinished game, even after a restart of the server
@@ -134,7 +134,8 @@ The goal is to get rid of your cards: the player left with cards is the *durak*,
 The goal is to have more points than the opponent, but not more than 21. Whoever is the first to win 5 deals wins the game. There are no bets.
 
 - There are 36 cards. A jack is 2 points, a queen 3, a king 4, an ace 11, the others are worth their number.
-- Both players get two cards. The one who does not deal takes cards or stops first, then the dealer does the same.
+- Both players get two cards. Then they take cards in turn, one at a time, the one who does not deal first. A player who has stopped takes no more in this deal, and the other one goes on alone.
+- All the cards, also those of the dealer, stay hidden until the end of the deal and are then opened on the table.
 - More than 21 points lose the deal at once. With equal points the dealer wins. Two aces beat everything.
 - The players deal in turn, each time from a full deck.
 

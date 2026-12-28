@@ -1,8 +1,8 @@
 // Package twentyone has the rules of Twenty-one ("Ochko") for two players. It knows nothing about the database
 // and network.
 //
-// A game is several deals. In each of them the player takes cards first and the dealer after that; whoever is closer
-// to 21 wins the deal. There are no bets.
+// A game is several deals. In each of them the players take cards in turn, one at a time, until both have stopped;
+// whoever is closer to 21 wins the deal. The one who does not deal goes first. There are no bets.
 package twentyone
 
 import (
@@ -30,6 +30,8 @@ type Player struct {
 	ID   string   `json:"id"`
 	Hand []string `json:"hand,omitempty"`
 	Won  int      `json:"won"` // deals
+	// Stopped is true when the player takes no more cards in this deal
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 // Deal is a finished deal. Only now may both players see all the cards.
@@ -48,7 +50,8 @@ type State struct {
 	DealerID string   `json:"dealer_id"`
 	Number   int      `json:"deal"`           // of this deal, from 1
 	Deck     []string `json:"deck,omitempty"` // dealt from the beginning
-	// DealersTurn is true when the other player has stopped
+	// DealersTurn is true when the dealer is to move. In games saved before the players took cards in turn, the other
+	// player has stopped then, but is not marked so: they get another turn.
 	DealersTurn bool  `json:"dealers_turn,omitempty"`
 	LastDeal    *Deal `json:"last_deal,omitempty"`
 }
@@ -70,6 +73,7 @@ func (s *State) deal(dealerID string) {
 	s.Deck = cards.NewDeck("6", "7", "8", "9", "10", "J", "Q", "K", "A")
 	for i := range s.Players {
 		s.Players[i].Hand = slices.Clone(s.Deck[:startingCards])
+		s.Players[i].Stopped = false
 		s.Deck = s.Deck[startingCards:]
 	}
 }
@@ -131,7 +135,14 @@ func (s *State) checkTurn(playerID string) error {
 	return nil
 }
 
-// Take gives the player another card. Too many points end the deal.
+// passTurn gives the move to the opponent, unless they have stopped.
+func (s *State) passTurn(playerID string) {
+	if next := s.opponent(playerID); !s.player(next).Stopped {
+		s.DealersTurn = next == s.DealerID
+	}
+}
+
+// Take gives the player another card and passes the turn. Too many points end the deal.
 func (s *State) Take(playerID string) error {
 	if err := s.checkTurn(playerID); err != nil {
 		return err
@@ -146,18 +157,21 @@ func (s *State) Take(playerID string) error {
 	p.Hand, s.Deck = append(slices.Clone(p.Hand), s.Deck[0]), s.Deck[1:]
 	if IsBust(p.Hand) {
 		s.finishDeal(s.opponent(playerID))
+		return nil
 	}
+	s.passTurn(playerID)
 	return nil
 }
 
-// Stand ends the turn of the player: the dealer is next, and after the dealer the hands are compared. A turn never
-// ends by itself, even with 21: that would tell the opponent about the hand.
+// Stand means that the player takes no more cards in this deal. When both have stopped, the hands are compared.
+// Nobody stops by themselves, even with 21: that would tell the opponent about the hand.
 func (s *State) Stand(playerID string) error {
 	if err := s.checkTurn(playerID); err != nil {
 		return err
 	}
-	if !s.DealersTurn {
-		s.DealersTurn = true
+	s.player(playerID).Stopped = true
+	if !s.player(s.opponent(playerID)).Stopped {
+		s.passTurn(playerID)
 		return nil
 	}
 	dealer, player := s.DealerID, s.opponent(s.DealerID)
@@ -176,7 +190,7 @@ func (s *State) finishDeal(winnerID string) {
 	s.LastDeal = &Deal{DealerID: s.DealerID, WinnerID: winnerID, Hands: map[string][]string{}}
 	for i := range s.Players {
 		s.LastDeal.Hands[s.Players[i].ID] = s.Players[i].Hand
-		s.Players[i].Hand = nil
+		s.Players[i].Hand, s.Players[i].Stopped = nil, false
 	}
 	s.player(winnerID).Won++
 	if _, over := s.Result(); over {

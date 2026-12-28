@@ -82,12 +82,12 @@ Only players who look for the same game are paired: by their rating in it, every
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `accept_bot` | — | Stop the search and play the same game with the bot. The game starts at once |
+| `accept_bot` | `kind`, optional: [which game](#kinds-of-games) | Play with the bot. With `kind` this game starts at once, instead of a search, an invite or a rematch. Without it the bot must have been offered, and plays the game that the player looks for |
 
 - The server sends `bot_offer` once in every search, when it has lasted for a minute (`BOT_OFFER_DELAY`) and there is still no opponent. To refuse, send nothing: the search goes on.
 - The game does not change ratings, wins and losses, cannot be watched and is not in the history. There is no rematch.
 - The bot has the same time for a turn and knows only what a player in its place would.
-- If there is no offer or the game cannot start, the error is `bot_unavailable`, and the search goes on.
+- If there is no offer or the game cannot start, the error is `bot_unavailable`, and the search goes on. A player with an unfinished game gets `already_in_game`.
 
 ### Rematch
 
@@ -207,7 +207,8 @@ It has the fields of `TableState`, as `game_state` does, and these:
 |-------|------|-------------|
 | `hand` | string[] | The cards of the receiver. Of the opponent's cards only `hand_size` in `players` is sent |
 | `points` | number | The points of this hand; 22 are two aces, the best one |
-| `dealer_id` | string | Who deals. The other player moves first; when it is the dealer's turn, that player has stopped |
+| `dealer_id` | string | Who deals. The other player moves first |
+| `stopped` | string[] | The ids of the players who take no more cards in this deal. The others take cards in turn, one at a time |
 | `deal` | number | The number of the deal, from 1 |
 | `won` | object | Player id → how many deals they have won |
 | `deals_to_win` | number | So many win the game |

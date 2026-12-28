@@ -6,7 +6,7 @@ import { playerName } from "../../gameUi/playerName";
 import { shouldApplySlice } from "../../gameUi/sliceCache";
 import { bottomPlayerId, type GameStateShape, state } from "../../state";
 import { patchTwentyOneHud, type TwentyOneHudSlice } from "./hud";
-import { dealerText, dealTitle, describeHand, isTie } from "./news";
+import { dealerText, dealTitle, describeHand, isTie, stoppedText } from "./news";
 import { patchTwentyOneTable, type TwentyOneTableSlice } from "./table";
 
 const DECK = 36;
@@ -16,21 +16,43 @@ function deckSize({ players }: GameStateShape): number {
   return players.reduce((left, p) => left - (p.hand_size ?? 0), DECK);
 }
 
+/** The game as it is on the screen: while a finished deal is shown, the next one is not. */
+function shownGame(gs: GameStateShape, playerId: string): GameStateShape {
+  const { shownDeal, dealLaid, deal, won } = gs.twentyOne;
+  if (!shownDeal) return gs;
+  const handOf = (id: string) => (dealLaid ? undefined : shownDeal.hands.find((hand) => hand.player_id === id));
+  const winner = shownDeal.winner_id;
+  return {
+    ...gs,
+    hand: handOf(playerId)?.cards ?? [],
+    players: gs.players.map((p) => ({ ...p, hand_size: handOf(p.id)?.cards.length ?? 0 })),
+    twentyOne: {
+      ...gs.twentyOne,
+      points: handOf(playerId)?.points ?? 0,
+      dealerId: shownDeal.dealer_id,
+      deal: gs.finished ? deal : deal - 1,
+      won: dealLaid ? won : { ...won, [winner]: won[winner] - 1 },
+      stopped: [],
+    },
+  };
+}
+
 function hudSlice(gs: GameStateShape, playerId: string): TwentyOneHudSlice {
-  const { points, deal, dealerId } = gs.twentyOne;
-  const watchHint = gs.finished ? "" : t("twentyOne.watch.hint", { name: playerName(gs, gs.currentPlayer) });
+  const { points, deal, dealerId, shownDeal, dealLaid } = gs.twentyOne;
+  const watchHint = gs.finished || shownDeal ? "" : t("twentyOne.watch.hint", { name: playerName(gs, gs.currentPlayer) });
   return {
     watchHint: gs.watching ? watchHint : null,
     hand: gs.hand,
     points,
     deal,
-    myTurn: !gs.finished && gs.currentPlayer === playerId,
+    canMove: !gs.finished && !shownDeal && gs.currentPlayer === playerId,
+    canGoOn: !gs.finished && !gs.watching && dealLaid,
     dealer: dealerId === playerId ? t("game.you") : playerName(gs, dealerId),
   };
 }
 
 function tableSlice(gs: GameStateShape, playerId: string, bottomId: string): TwentyOneTableSlice {
-  const { won, deal, dealsToWin, shownDeal } = gs.twentyOne;
+  const { won, deal, dealsToWin, shownDeal, dealLaid } = gs.twentyOne;
   const opponentId = gs.players.find((p) => p.id !== bottomId)?.id ?? null;
   // The opponent is at the top of the screen
   const hands = [...(shownDeal?.hands ?? [])].sort((a, b) => Number(a.player_id === bottomId) - Number(b.player_id === bottomId));
@@ -42,34 +64,46 @@ function tableSlice(gs: GameStateShape, playerId: string, bottomId: string): Twe
     me,
     opponent,
     score: t(gs.watching ? "twentyOne.watch.score" : "twentyOne.score", score),
-    notes: [t("twentyOne.dealOf", { n: deal, max: dealsToWin }), ...(gs.finished ? [] : [dealerText(gs, playerId)])],
-    finished: shownDeal && {
-      number: deal,
-      won: gs.watching || shownDeal.winner_id === playerId,
-      title: dealTitle(shownDeal, gs, playerId),
+    notes: [t("twentyOne.dealOf", { n: deal, max: dealsToWin }), ...(gs.finished ? [] : [dealerText(gs, playerId)]), ...stoppedText(gs, playerId)],
+    finished: shownDeal && dealLaid ? {
+      title: `${dealTitle(shownDeal, gs, playerId)} · ${me.won} : ${opponent.won}`,
       tie: isTie(shownDeal),
-      hands: hands.map((hand) => ({ ...describeHand(hand, gs, playerId), cards: hand.cards })),
-    },
+      hands: hands.map((hand) => ({
+        ...describeHand(hand, gs, playerId),
+        playerId: hand.player_id,
+        won: hand.player_id === shownDeal.winner_id,
+        cards: hand.cards,
+      })),
+    } : null,
   };
 }
 
-/** Cards only go from the deck to the hands: none of them is played. */
-function motion({ gameId, watching }: GameStateShape, bottomId: string): MotionGame {
+/** The game that is or was on the table: a finished one has no id, but its last cards still move. */
+let lastGameId = "";
+
+/** Every deal has a deck of its own, so for the motion of the cards it is another game. */
+function motionId({ gameId, twentyOne }: GameStateShape): string {
+  lastGameId = gameId ?? lastGameId;
+  return `${lastGameId}:${twentyOne.deal}`;
+}
+
+/** Cards go from the deck to the hands, and from the hands to the table when the deal is over. */
+function motion(gs: GameStateShape, bottomId: string): MotionGame {
   return {
-    gameId,
+    gameId: motionId(gs),
     trumpSuit: null,
-    watching,
+    watching: gs.watching,
     bottomId,
-    findCards: () => ({ table: [], selected: [], hidden: [], discarding: false }),
-    playedBy: () => null,
+    findCards: () => ({ table: [...document.querySelectorAll<HTMLElement>("#tableCards .deal-end .card")], selected: [], hidden: [], discarding: false }),
+    playedBy: (card) => card.closest<HTMLElement>("[data-player]")?.dataset.player ?? null,
     selectorId: null,
     takerId: null,
   };
 }
 
 export function renderTwentyOne(): void {
-  const gs = state.gameState;
   const { playerId } = state;
+  const gs = shownGame(state.gameState, playerId);
   const bottomId = bottomPlayerId(state);
   const player = gs.watching ? gs.players[0] : undefined;
   const watched = player ? { name: playerName(gs, player.id), size: player.hand_size ?? 0 } : null;
@@ -94,5 +128,5 @@ export function renderTwentyOne(): void {
     });
   }
   if (shouldApplySlice("twentyOneHud", hud)) patchTwentyOneHud(hud); // after the hand, which may get the focus
-  renderOpponents({ players: gs.players, playerId: bottomId }, { gameId: gs.gameId, deckSize: table.deckSize });
+  renderOpponents({ players: gs.players, playerId: bottomId }, { gameId: motionId(gs), deckSize: table.deckSize });
 }

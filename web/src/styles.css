@@ -1545,13 +1545,34 @@ button:disabled {
     margin-top: var(--spacing-xs);
     color: var(--color-text-secondary);
 }
-/* The list of games next to the chosen one */
-.lobby--choosing {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    align-items: center;
+/* The list of games. Only notices go with it */
+.lobby--choosing :is(.lobby-fan, .lobby__actions, .lobby__links, #searchStatus),
+.lobby--choosing:not(:has(#rematchNotice:not(.hidden))) .lobby__main {
+    display: none;
+}
+.lobby--choosing .lobby__main {
+    order: -1;
 }
 #gameChoice {
-    width: 100%;
+    width: min(100%, 460px);
+}
+#gameChoice h3 {
+    margin: 0 0 var(--spacing-lg);
+    color: inherit;
+}
+/* While a game begins, in the place of the lobby and of the table */
+.loading-section {
+    display: grid;
+    gap: var(--spacing-md);
+    place-content: center;
+    justify-items: center;
+    max-width: 780px;
+    min-height: min(420px, 60dvh);
+    margin: 5vh auto var(--spacing-xl);
+    font-weight: bold;
+    background: var(--felt);
+    border: 8px solid var(--felt-dark);
+    border-radius: 28px;
 }
 .lobby__main {
     display: grid;
@@ -1560,16 +1581,20 @@ button:disabled {
     width: 100%;
 }
 .lobby__head {
+    position: relative;
     display: flex;
-    gap: var(--spacing-sm);
     align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
 }
 .lobby__head h3 {
     margin: 0;
     color: inherit;
 }
 #closeGamePageBtn {
-    display: none;
+    position: absolute;
+    left: 0;
 }
 .game-list {
     display: grid;
@@ -1593,8 +1618,11 @@ button:disabled {
 .game-card:hover {
     background: var(--color-bg-tertiary);
 }
-.game-card[aria-pressed="true"] {
-    border-color: var(--accent);
+/* Leads to the page of the game */
+.game-card::after {
+    content: "›" / "";
+    margin-left: auto;
+    font-size: var(--font-xl);
 }
 .game-card .card {
     flex: none;
@@ -1690,7 +1718,7 @@ button:disabled {
     gap: var(--spacing-md);
     justify-items: center;
 }
-.lobby__actions #inviteBtn {
+.lobby__actions :is(#inviteBtn, #playBotBtn) {
     min-width: 240px;
     margin: 0;
 }
@@ -1792,41 +1820,11 @@ button:disabled {
     }
 }
 
-/* The same width as in js/gameChoice.ts: the list with a quick start of the last game, or the page of one game */
 @media (max-width: 559px), (max-width: 720px) and (min-height: 561px) {
-    .lobby--choosing {
-        grid-template-columns: minmax(0, 1fr);
+    .lobby:has(:is(#gameChoice, #gameHead):not(.hidden)) {
         margin-top: var(--spacing-md);
         padding-block: var(--spacing-lg);
     }
-    .lobby--choosing .lobby__main {
-        order: -1;
-        margin-bottom: var(--spacing-sm);
-    }
-    /* Leads to the page of the game */
-    .game-card::after {
-        content: "›" / "";
-        margin-left: auto;
-        font-size: var(--font-xl);
-    }
-    .lobby--choosing:not(.lobby--page) :is(.lobby-fan, #inviteBtn, .lobby__links),
-    .lobby--page #gameChoice {
-        display: none;
-    }
-    .lobby--page .lobby__head {
-        position: relative;
-        justify-content: center;
-        width: 100%;
-    }
-    .lobby--page #closeGamePageBtn {
-        position: absolute;
-        left: 0;
-        display: block;
-    }
-}
-/* The list has the number of players who search */
-.lobby--choosing:not(.lobby--page) #searchStatus {
-    display: none;
 }
 
 /* A phone on its side: sign-in and lobby without scrolling. With the address bar about 270px are left */
@@ -1974,9 +1972,23 @@ button:disabled {
     :is(.lobby--searching, .lobby--inviting) .lobby__links {
         display: none;
     }
-    /* The list says which game is chosen */
     .lobby__head {
-        display: none;
+        min-height: 36px;
+    }
+    #gameChoice h3 {
+        margin-bottom: 6px;
+    }
+    /* The three buttons are next to each other */
+    .lobby:not(.lobby--searching) .lobby__actions {
+        display: flex;
+    }
+    .lobby__actions :is(#searchBtn, #inviteBtn, #playBotBtn) {
+        min-width: 0;
+    }
+    .loading-section {
+        margin-block: 0;
+        border-width: 4px;
+        border-radius: 18px;
     }
     .game-list {
         gap: 6px;

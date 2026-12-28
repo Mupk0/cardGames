@@ -42,7 +42,7 @@ func TestTwentyOneState(t *testing.T) {
 	p := decodeTwentyOne(t, savedTwentyOne)
 	const want = `{"type":"twenty_one_state","game_id":"g","players":[{"id":"ann","username":"","hand_size":2},{"id":"bob","username":"","hand_size":2}],` +
 		`"current_player":"ann","finished":false,"winner":"","elapsed_time":0,"turn_elapsed_time":0,"turn_timeout":30,"missed_turns":0,"max_missed_turns":3,` +
-		`"hand":["7S","KC"],"points":11,"dealer_id":"bob","deal":2,"won":{"ann":1,"bob":0},"deals_to_win":5,` +
+		`"hand":["7S","KC"],"points":11,"dealer_id":"bob","deal":2,"stopped":[],"won":{"ann":1,"bob":0},"deals_to_win":5,` +
 		`"last_deal":{"dealer_id":"ann","winner_id":"ann","hands":[{"player_id":"ann","cards":["AC","AH"],"points":22},{"player_id":"bob","cards":["6C","KD"],"points":10}]}}`
 	if got := jsonOf(t, p.View(bob, twentyOneTable(p))); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
@@ -130,6 +130,9 @@ func TestTwentyOneTurns(t *testing.T) {
 		t.Error("the end of the last deal is not news")
 	}
 	turn := Effect{Played: true, RestartTurn: true}
+	if view := p.View("", twentyOneTable(p)).(*message.TwentyOneState); len(view.Stopped) != 0 {
+		t.Errorf("stopped = %v", view.Stopped)
+	}
 	if got, err := p.Move(ann, message.Message{"type": message.TypeTakeCard}); err != nil || got != turn { // 26: the deal is over
 		t.Fatalf("effect = %+v, %v", got, err)
 	}
@@ -144,6 +147,11 @@ func TestTwentyOneTurns(t *testing.T) {
 	}
 	if p.HasNews() || p.CurrentPlayer() != bob {
 		t.Errorf("after the timeout: news %t, next is %s", p.HasNews(), p.CurrentPlayer())
+	}
+	for _, viewer := range []string{ann, bob, ""} {
+		if view := p.View(viewer, twentyOneTable(p)).(*message.TwentyOneState); !slices.Equal(view.Stopped, []string{ann}) {
+			t.Errorf("%q sees that %v have stopped", viewer, view.Stopped)
+		}
 	}
 
 	p.st.Players[1].Won = twentyone.DealsToWin

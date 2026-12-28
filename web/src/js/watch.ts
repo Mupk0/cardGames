@@ -3,7 +3,7 @@
 import type { Incoming, ServerTableState } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type GamesMessage, type ListedGame } from "../wsproto/messages.gen";
-import { setDialogOpen, setText, setVisible } from "./dom";
+import { focusLobby, setDialogOpen, setText, setVisible } from "./dom";
 import { applyGameState } from "./gameMessage";
 import { gameChanged, modules } from "./games";
 import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
@@ -124,7 +124,7 @@ export function stopWatching(): void {
   sendMessage({ type: CLIENT_MESSAGE_TYPES.STOP_WATCHING });
   chosen = "";
   leaveTable();
-  document.getElementById("searchBtn")?.focus(); // the pressed button has disappeared
+  focusLobby(); // the pressed button has disappeared
 }
 
 function leaveTable(): void {
