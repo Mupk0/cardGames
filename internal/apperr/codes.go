@@ -41,14 +41,18 @@ const (
 	SearchFailed       = "search_failed"
 
 	// Moves
+	AlreadyDrawn        = "already_drawn"
 	AttackCardInvalid   = "attack_card_invalid"
 	AttackCardRequired  = "attack_card_required"
 	CardAlreadyBeaten   = "card_already_beaten"
 	CardAlreadySelected = "card_already_selected"
 	CardCannotBeat      = "card_cannot_beat" // card, attack_card
 	CardNotInHand       = "card_not_in_hand" // card
+	CardNotPlayable     = "card_not_playable"
 	CardNotSelected     = "card_not_selected"
 	CardRankMismatch    = "card_rank_mismatch"
+	ColorRequired       = "color_required"
+	DrawFirst           = "draw_first"
 	HandComplete        = "hand_complete"
 	MustPickUp          = "must_pick_up"
 	NotAllBeaten        = "not_all_beaten"
@@ -58,8 +62,10 @@ const (
 	NotYourAttack       = "not_your_attack"
 	NotYourDefence      = "not_your_defence"
 	NotYourTurn         = "not_your_turn"
+	OnlyDrawnCard       = "only_drawn_card"
 	AttackFull          = "attack_full"    // count
 	TooManyCards        = "too_many_cards" // count
+	WildFourNotAllowed  = "wild_four_not_allowed"
 	WrongGame           = "wrong_game"
 	WrongPhase          = "wrong_phase"
 )

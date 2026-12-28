@@ -34,8 +34,13 @@ func NewDeck(ranks ...string) []string {
 			deck = append(deck, rank+string(suit))
 		}
 	}
-	rng.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
+	Shuffle(deck)
 	return deck
+}
+
+// Shuffle puts the cards of any game in a random order.
+func Shuffle(deck []string) {
+	rng.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
 }
 
 // Suit returns the suit of a card ("10H" -> "H"), or "" if it is not a card.

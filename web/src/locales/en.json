@@ -316,6 +316,12 @@
   "serverError.too_many_cards": "More cards than the defender has ({{count}}).",
   "serverError.wrong_game": "This move belongs to another game.",
   "serverError.wrong_phase": "Not possible now.",
+  "serverError.already_drawn": "You have already drawn a card.",
+  "serverError.card_not_playable": "This card has neither the color nor the value of the last one.",
+  "serverError.color_required": "Choose a color.",
+  "serverError.draw_first": "Draw a card first.",
+  "serverError.only_drawn_card": "Now you can play only the card you have drawn.",
+  "serverError.wild_four_not_allowed": "“+4” is allowed only when you have no cards of the color in play.",
 
   "journal.connecting": "🔌 Connecting to the server...",
   "journal.connected": "✅ Connected to the server",

@@ -316,6 +316,12 @@
   "serverError.too_many_cards": "Больше, чем карт у защитника ({{count}}).",
   "serverError.wrong_game": "Это ход из другой игры.",
   "serverError.wrong_phase": "Сейчас нельзя.",
+  "serverError.already_drawn": "Вы уже взяли карту.",
+  "serverError.card_not_playable": "Карта не подходит ни по цвету, ни по значению.",
+  "serverError.color_required": "Выберите цвет.",
+  "serverError.draw_first": "Сначала возьмите карту.",
+  "serverError.only_drawn_card": "Сейчас можно сыграть только взятую карту.",
+  "serverError.wild_four_not_allowed": "«+4» можно сыграть, только если нет карт текущего цвета.",
 
   "journal.connecting": "🔌 Подключаемся к серверу...",
   "journal.connected": "✅ Подключено к серверу",
