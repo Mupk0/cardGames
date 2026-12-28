@@ -821,7 +821,7 @@
     min-width: 44px;
     height: 44px;
     margin: 0;
-    padding: 0 12px;
+    padding: 0;
     font-weight: bold;
     border: 2px solid var(--card-paper);
     border-radius: 8px;
@@ -829,13 +829,16 @@
 .uno-sign {
     font-size: 18px;
 }
-@media (max-width: 480px) {
-    /* Only the signs fit; the buttons keep their names for screen readers */
+/* On a small table only the signs fit next to the deck; the buttons keep their names for screen readers */
+.uno-colors__btn span {
+    display: none;
+}
+@container (min-width: 800px) and (min-height: 280px) {
     .uno-colors__btn {
-        padding: 0;
+        padding: 0 12px;
     }
     .uno-colors__btn span {
-        display: none;
+        display: inline;
     }
 }
 @media (max-width: 340px) {

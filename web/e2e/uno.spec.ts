@@ -3,6 +3,11 @@ import { choose, giveUp, openClient, openGame, register, stats } from "./players
 
 const HAND = "#hand .card[data-card]";
 
+// Otherwise the games of all the tests stay open until the end and slow the browser down
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((context) => context.close()));
+});
+
 /** Registers two players and waits until they are in the same game of Uno. */
 async function startGame(browser: Browser): Promise<[Page, Page]> {
   const pages: [Page, Page] = [await openClient(browser), await openClient(browser)];
@@ -105,8 +110,8 @@ test("a game of Uno with the bot goes on after a reload", async ({ browser }) =>
 });
 
 /** A game whose states come from the test, so that the cards are known. */
-async function stagedGame(browser: Browser, size: { width: number; height: number }) {
-  const page = await openClient(browser, { viewport: size, hasTouch: size.width < 700 });
+async function stagedGame(browser: Browser, size: { width: number; height: number }, locale = "en-US") {
+  const page = await openClient(browser, { viewport: size, locale, hasTouch: size.width < 700 });
   let socket: WebSocketRoute | undefined;
   let last: Record<string, unknown> | undefined;
   const sent: Record<string, unknown>[] = [];
@@ -162,9 +167,9 @@ const misplaced = (page: Page) =>
 
 const LONG_HAND = ["R1a", "R2a", "RSa", "RRa", "RDa", "Y1a", "Y7a", "YDa", "G0a", "G9b", "GSa", "B3a", "B4a", "B6b", "BRa", "Wa", "Wb", "Fa"];
 
-for (const [width, height] of [[1280, 720], [375, 667], [320, 568], [667, 375]]) {
+for (const [width, height] of [[1280, 720], [1024, 600], [768, 1024], [375, 667], [320, 568], [667, 375]]) {
   test(`the table of Uno fits in ${width}x${height}`, async ({ browser }, info) => {
-    const { page, show } = await stagedGame(browser, { width, height });
+    const { page, show } = await stagedGame(browser, { width, height }, "ru-RU"); // the longer texts
     const check = async (name: string) => {
       await expect.poll(() => misplaced(page), name).toEqual([]);
       await page.waitForTimeout(600); // the cards are flying
