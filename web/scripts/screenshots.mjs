@@ -42,7 +42,7 @@ const DEVICES = {
 const SHOTS = [
   "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
   "auth-new-password", "invite-guest-signin",
-  "lobby", "player-menu", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
+  "lobby", "game-page", "player-menu", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
   "game-throw-in", "game-table-full", "game-middle", "game-deck-empty", "game-opponent-no-cards",
@@ -259,6 +259,8 @@ async function capture(browser, base, device) {
 
   await shot(first, "lobby", { delay: 1500 });
   await shotInLight(first, "lobby-light");
+  await first.click('#gameChoiceButtons [aria-pressed="true"]'); // a phone opens the page of the game
+  await shot(first, "game-page");
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");

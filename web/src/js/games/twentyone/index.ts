@@ -11,6 +11,7 @@ export const twentyOne: GameModule = {
   kind: "twenty_one",
   name: "twentyOne.name",
   shareText: "twentyOne.shareText",
+  fan: ["7S", "7C", "7H"], // make 21
   watchNote: "twentyOne.watch.about",
   messages: ["twenty_one_state", "twenty_one_watch_state"],
   applyState: (before, data: TwentyOneMessage) => ({

@@ -8,10 +8,8 @@ async function startGame(browser: Browser): Promise<[Page, Page]> {
   const pages: [Page, Page] = [await openClient(browser), await openClient(browser)];
   for (const page of pages) {
     await register(page);
-    const width = async () => (await page.locator("#gameChoiceButtons").boundingBox())?.width;
-    const before = await width();
     await game(page, "Twenty-one").click();
-    expect(await width()).toBe(before);
+    await expect(page.locator("#gameTitle")).toHaveText("Twenty-one");
     await page.locator("#searchBtn").click();
   }
   for (const page of pages) await expect(page.locator("#hand .card")).toHaveCount(2, { timeout: 20_000 });
@@ -140,7 +138,7 @@ test("players of different games do not meet, and the bot plays the chosen one",
   await register(page);
   await game(page, "Twenty-one").click();
   await page.reload(); // the choice is remembered
-  await expect(game(page, "Twenty-one")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#gameTitle")).toHaveText("Twenty-one");
   await page.locator("#searchBtn").click();
   await expect(page.locator("#searchGame")).toHaveText("Twenty-one");
   await expect(page.locator("#gameChoice")).toBeHidden();
@@ -197,4 +195,41 @@ test("a friend is invited to Twenty-one", async ({ browser }) => {
   for (const button of ["#takeCardBtn", "#standBtn", "#gameMenu"]) {
     if (await me.locator(button).isVisible()) await expect(me.locator(button)).toBeInViewport({ ratio: 1 });
   }
+});
+
+test("on a phone every game has a page, and Back returns to the list", async ({ browser }) => {
+  const page = await openClient(browser, { viewport: { width: 360, height: 640 } });
+  await register(page);
+  const [list, title, invite] = ["#gameChoiceButtons", "#gameTitle", "#inviteBtn"].map((id) => page.locator(id));
+  await expect(title).toHaveText("Durak"); // the quick start
+  await expect(page.locator("#searchBtn")).toBeInViewport({ ratio: 1 });
+  await expect(list.locator("button")).toHaveCount(2);
+  await expect(list.locator("button").last()).toBeInViewport({ ratio: 1 });
+  await expect(game(page, "Durak")).toContainText("1500");
+  await expect(invite).toBeHidden();
+
+  await game(page, "Twenty-one").click();
+  await expect(list).toBeHidden();
+  await expect(title).toHaveText("Twenty-one");
+  await expect(title).toBeFocused();
+  await expect(invite).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload();
+  await expect(invite).toBeVisible();
+
+  await page.goBack();
+  await expect(list).toBeVisible();
+  await expect(title).toHaveText("Twenty-one"); // the choice stays
+  await game(page, "Durak").click();
+  await expect(title).toHaveText("Durak");
+  await page.locator("#closeGamePageBtn").click();
+  await expect(list).toBeVisible();
+  await expect(game(page, "Durak")).toBeFocused();
+
+  // A wide screen has room for both
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await game(page, "Twenty-one").click();
+  await expect(list).toBeVisible();
+  await expect(invite).toBeVisible();
+  await expect(page.locator("#closeGamePageBtn")).toBeHidden();
 });

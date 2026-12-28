@@ -157,6 +157,7 @@
 
   "lobby.online": "Online:",
   "lobby.searching": "{{n}} searching for game",
+  "lobby.allGames": "All games",
   "lobby.searchTitle": "Looking for an opponent",
   "invite.create": "Play with a friend",
   "invite.hostTitle": "Waiting for your friend",

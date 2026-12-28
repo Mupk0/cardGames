@@ -24,7 +24,7 @@ import { bindDialog, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
 import { acceptBot, declineBot } from "./js/bot";
 import { giveUp } from "./js/game";
-import { initGameChoice } from "./js/gameChoice";
+import { closeGamePage, initGameChoice, makeGameCards } from "./js/gameChoice";
 import { currentModule } from "./js/games";
 import { endCardMotion } from "./js/gameUi/cardMotion";
 import { openRules } from "./js/gameUi/gameParts";
@@ -59,6 +59,7 @@ initInstall();
 setLocaleChangeHandler(() => {
   refreshGameInfoI18n();
   renderLobbyCards();
+  makeGameCards();
   renderHistory();
   renderLeaderboard();
   renderWatchList();
@@ -147,6 +148,7 @@ bindClick("declineBotBtn", declineBot);
 bindClick("rematchBtn", offerRematch);
 bindClick("acceptRematchBtn", offerRematch);
 bindClick("inviteBtn", createInvite);
+bindClick("closeGamePageBtn", closeGamePage);
 bindClick("watchBtn", () => {
   closeMenu("userInfo");
   openWatchList();

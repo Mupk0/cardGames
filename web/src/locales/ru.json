@@ -157,6 +157,7 @@
 
   "lobby.online": "В сети:",
   "lobby.searching": "Ищут игру: {{n}}",
+  "lobby.allGames": "Все игры",
   "lobby.searchTitle": "Ищем соперника",
   "invite.create": "Сыграть с другом",
   "invite.hostTitle": "Ждём друга",

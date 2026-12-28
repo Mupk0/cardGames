@@ -50,6 +50,8 @@ export interface AppStateShape {
   ratings: KindRating[] | null;
   /** The kind of game that the player wants to play next */
   chosenKind: string;
+  /** An upright phone shows the page of the chosen game, not the list of games. Wider screens show both */
+  gamePage: boolean;
   isSearchingForGame: boolean;
   /** The player waits for a friend: as the host, who sends the link, or as the one who has opened it */
   invite: { code: string; host: boolean; kind: string } | null;
@@ -100,6 +102,7 @@ function emptyState(): AppStateShape {
     authToken: "",
     ratings: null,
     chosenKind: "durak",
+    gamePage: false,
     isSearchingForGame: false,
     invite: null,
     openedInvite: "",

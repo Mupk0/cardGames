@@ -1,4 +1,4 @@
-import type { Incoming, ServerTableState } from "../../gameTypes";
+import type { CardCode, Incoming, ServerTableState } from "../../gameTypes";
 import type { TurnMissedMessage } from "../../wsproto/messages.gen";
 import type { DropRules } from "../dragDrop";
 import type { GameStateShape } from "../state";
@@ -27,6 +27,8 @@ export interface GameModule {
   /** The keys of its name and of the text that goes with a link for a friend. */
   name: string;
   shareText: string;
+  /** The cards on its page in the lobby; the last one is its picture in the list of games. */
+  fan: readonly CardCode[];
   /** The key of the note about a game in the list of games to watch, with `time` and the size of the deck, `n`. */
   watchNote: string;
   /** The types of the messages with its state. */

@@ -1385,7 +1385,8 @@ button:disabled {
 }
 :is(.auth-tabs, .game-choice) {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     margin-bottom: var(--spacing-lg);
     padding: 4px;
     background: var(--felt-dark);
@@ -1488,7 +1489,7 @@ button:disabled {
     display: grid;
     gap: var(--spacing-md);
     justify-items: center;
-    max-width: 720px;
+    max-width: 780px;
     margin: 5vh auto var(--spacing-xl);
     padding: 48px var(--spacing-lg) var(--spacing-2xl);
     text-align: center;
@@ -1509,6 +1510,9 @@ button:disabled {
 .lobby-fan .card:nth-child(2) { transform: rotate(-5deg); }
 .lobby-fan .card:nth-child(3) { transform: rotate(5deg); }
 .lobby-fan .card:nth-child(4) { transform: translateY(12px) rotate(15deg); }
+.lobby-fan .card:nth-child(1):nth-last-child(3) { transform: translateY(8px) rotate(-10deg); }
+.lobby-fan .card:nth-child(2):nth-last-child(2) { transform: none; }
+.lobby-fan .card:nth-child(3):nth-last-child(1) { transform: translateY(8px) rotate(10deg); }
 .lobby-backs {
     gap: var(--spacing-md);
 }
@@ -1535,8 +1539,70 @@ button:disabled {
     margin-top: var(--spacing-xs);
     color: var(--color-text-secondary);
 }
+/* The list of games next to the chosen one */
+.lobby--choosing {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+}
 #gameChoice {
-    width: 100%; /* the same with and without the note */
+    width: 100%;
+}
+.lobby__main {
+    display: grid;
+    gap: inherit;
+    justify-items: center;
+    width: 100%;
+}
+.lobby__head {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
+}
+.lobby__head h3 {
+    margin: 0;
+    color: inherit;
+}
+#closeGamePageBtn {
+    display: none;
+}
+.game-list {
+    display: grid;
+    gap: var(--spacing-sm);
+}
+.game-card {
+    --card-width: 34px;
+    --card-height: 48px;
+    display: flex;
+    gap: var(--spacing-md);
+    align-items: center;
+    width: 100%;
+    margin: 0;
+    padding: 8px var(--spacing-md);
+    color: var(--on-felt);
+    text-align: left;
+    background: var(--felt-dark);
+    border: 2px solid transparent;
+    border-radius: 12px;
+}
+.game-card:hover {
+    background: var(--color-bg-tertiary);
+}
+.game-card[aria-pressed="true"] {
+    border-color: var(--accent);
+}
+.game-card .card {
+    flex: none;
+    margin: 0;
+    pointer-events: none;
+}
+.game-card__text {
+    display: grid;
+    min-width: 0;
+}
+.game-card__note {
+    color: var(--on-felt-muted);
+    font-size: var(--font-sm);
+    font-weight: normal;
 }
 .game-choice {
     width: min(100%, 300px);
@@ -1717,6 +1783,43 @@ button:disabled {
     }
 }
 
+/* The same width as in js/gameChoice.ts: the list with a quick start of the last game, or the page of one game */
+@media (max-width: 559px), (max-width: 720px) and (min-height: 561px) {
+    .lobby--choosing {
+        grid-template-columns: minmax(0, 1fr);
+        margin-top: var(--spacing-md);
+        padding-block: var(--spacing-lg);
+    }
+    .lobby--choosing .lobby__main {
+        order: -1;
+        margin-bottom: var(--spacing-sm);
+    }
+    /* Leads to the page of the game */
+    .game-card::after {
+        content: "›" / "";
+        margin-left: auto;
+        font-size: var(--font-xl);
+    }
+    .lobby--choosing:not(.lobby--page) :is(.lobby-fan, #inviteBtn),
+    .lobby--page #gameChoice {
+        display: none;
+    }
+    .lobby--page .lobby__head {
+        position: relative;
+        justify-content: center;
+        width: 100%;
+    }
+    .lobby--page #closeGamePageBtn {
+        position: absolute;
+        left: 0;
+        display: block;
+    }
+}
+/* The list has the number of players who search */
+.lobby--choosing:not(.lobby--page) #searchStatus {
+    display: none;
+}
+
 /* A phone on its side: sign-in and lobby without scrolling. With the address bar about 270px are left */
 @media (orientation: landscape) and (max-height: 560px) {
     body {
@@ -1855,13 +1958,24 @@ button:disabled {
     .lobby #searchBtn {
         padding-block: 10px;
     }
-    /* Side by side: there is no room for one more line */
     .lobby__actions {
-        grid-auto-flow: column;
-        align-items: center;
+        gap: 8px;
     }
-    .lobby__actions #inviteBtn {
-        min-width: 0;
+    /* The list says which game is chosen */
+    .lobby__head {
+        display: none;
+    }
+    .game-list {
+        gap: 6px;
+    }
+    .game-card {
+        --card-width: 24px;
+        --card-height: 34px;
+        gap: var(--spacing-sm);
+        padding: 3px var(--spacing-sm);
+    }
+    .game-card__note {
+        font-size: var(--font-xs);
     }
     /* The offer takes the place of the cards */
     .lobby:has(:is(#rematchNotice, #botOffer):not(.hidden)) :is(.lobby-fan, .lobby-backs) {
