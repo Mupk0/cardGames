@@ -1,12 +1,9 @@
 import { expect, test, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
-import { choose, giveUp, openClient, openGame, register, stats } from "./players";
+import { choose, closeClients, giveUp, openClient, openGame, register, stats } from "./players";
 
 const HAND = "#hand .card[data-card]";
 
-// Otherwise the games of all the tests stay open until the end and slow the browser down
-test.afterEach(async ({ browser }) => {
-  await Promise.all(browser.contexts().map((context) => context.close()));
-});
+test.afterEach(closeClients);
 
 /** Registers two players and waits until they are in the same game of Uno. */
 async function startGame(browser: Browser): Promise<[Page, Page]> {

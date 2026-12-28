@@ -1,10 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { choose, giveUp, openClient, openGame, register, stats } from "./players";
+import { choose, closeClients, giveUp, openClient, openGame, register, stats } from "./players";
 
-// Otherwise the games of all the tests stay open until the end and slow the browser down
-test.afterEach(async ({ browser }) => {
-  await Promise.all(browser.contexts().map((context) => context.close()));
-});
+test.afterEach(closeClients);
 
 const game = (page: Page, name: string) => page.locator("#gameChoiceButtons").getByRole("button", { name });
 
