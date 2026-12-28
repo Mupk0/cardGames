@@ -109,21 +109,10 @@ func (s *Service) Join(ctx context.Context, playerID string) {
 // PlayerOnline tells the lobby about a connected player who goes straight to their game.
 func (s *Service) PlayerOnline() { s.scheduleUpdate() }
 
-// knownKind returns the game that a client has asked for. Clients made for Durak only do not name any.
-func (s *Service) knownKind(kind string) (string, error) {
-	if kind == "" {
-		return games.Durak, nil
-	}
-	if _, ok := s.engines[kind]; !ok {
-		return "", apperr.New(apperr.InvalidRequest, "Unknown kind of game")
-	}
-	return kind, nil
-}
-
 // SetReady processes a player's ready status update: true starts the search for an opponent in a game of this
 // kind ("" is Durak), which replaces an invite or a rematch.
 func (s *Service) SetReady(ctx context.Context, playerID string, ready bool, kind string) {
-	kind, err := s.knownKind(kind)
+	kind, err := s.engines.Known(kind)
 	if err != nil {
 		s.conns.SendError(ctx, playerID, err)
 		return

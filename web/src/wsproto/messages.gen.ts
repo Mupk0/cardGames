@@ -43,6 +43,7 @@ export const SERVER_MESSAGE_TYPES = {
   ACTIVE_GAME: "active_game",
   GAMES: "games",
   WATCH_STATE: "watch_state",
+  TWENTY_ONE_WATCH_STATE: "twenty_one_watch_state",
 } as const;
 
 /** The phase of a game as the receiver may see it. */
@@ -168,13 +169,24 @@ export interface ActiveGameData {
   game_id: string;
 }
 
+/** What a player has reached in one kind of game. */
+export interface KindRating {
+  kind: string;
+  rating: number;
+  wins: number;
+  losses: number;
+}
+
 /** The profile of a player. */
 export interface UserInfoData {
   user_id: string;
   username: string;
+  /** in Durak, like losses and rating */
   wins: number;
   losses: number;
   rating: number;
+  /** only the games that the player has finished; in the others the rating is 1500 */
+  ratings: KindRating[];
 }
 
 /** Start or stop looking for an opponent. */
@@ -296,7 +308,7 @@ export interface ListGamesMessage {
   type: "list_games";
 }
 
-/** Get watch_state now and after every move. */
+/** Get watch_state or twenty_one_watch_state now and after every move. */
 export interface WatchGameMessage {
   type: "watch_game";
   game_id: string;
@@ -379,7 +391,7 @@ export interface GameStateMessage extends TableState {
 /** The game of Twenty-one as the receiver may see it. The dealer moves second. */
 export interface TwentyOneStateMessage extends TableState {
   type: "twenty_one_state";
-  /** the cards of the receiver */
+  /** the cards of the receiver; empty for a watcher */
   hand: CardCode[];
   /** of this hand */
   points: number;
@@ -432,6 +444,9 @@ export interface GamesMessage {
 /** Somebody else's game, without anything that only one of the players knows. */
 export type WatchStateMessage = Omit<GameStateMessage, "type"> & { type: "watch_state" };
 
+/** The same for Twenty-one: the hand is empty and has 0 points. */
+export type TwentyOneWatchStateMessage = Omit<TwentyOneStateMessage, "type"> & { type: "twenty_one_watch_state" };
+
 /** Everything that the client may send. */
 export type ClientMessage =
   | SetReadyMessage
@@ -472,4 +487,5 @@ export type ServerMessage =
   | UserInfoMessage
   | ActiveGameMessage
   | GamesMessage
-  | WatchStateMessage;
+  | WatchStateMessage
+  | TwentyOneWatchStateMessage;

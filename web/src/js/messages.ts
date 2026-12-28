@@ -4,7 +4,8 @@ import { SERVER_MESSAGE_TYPES, type ServerMessage } from "../wsproto/messages.ge
 import { handleBotOffer } from "./bot";
 import { handleTurnMissed, updateGameState } from "./game";
 import { handleInvite, handleInviteClosed } from "./invite";
-import { handleActiveGame, handleError, handleNewGame, handleUserInfo } from "./lobby";
+import { handleActiveGame, handleError, handleNewGame } from "./lobby";
+import { handleUserInfo } from "./playerStats";
 import { handleRematch } from "./rematch";
 import { setState } from "./state";
 import { handleGames, handleWatchState } from "./watch";
@@ -37,6 +38,7 @@ export function handleMessage(data: ServerMessage): void {
       handleGames(data);
       break;
     case SERVER_MESSAGE_TYPES.WATCH_STATE:
+    case SERVER_MESSAGE_TYPES.TWENTY_ONE_WATCH_STATE:
       handleWatchState(data);
       break;
     case SERVER_MESSAGE_TYPES.TURN_MISSED:

@@ -3,6 +3,7 @@ package play
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func createTwentyOne(t *testing.T, players ...string) (gameID string) {
 	now := time.Now().UTC()
 	g := &db.GameModel{
 		ID: gameID, Kind: games.TwentyOne, PlayerIDs: players, CurrentPlayerID: position.CurrentPlayer(), Position: data,
-		StartTime: now, TurnStartTime: now, Unrated: true,
+		StartTime: now, TurnStartTime: now, Unrated: slices.Contains(players, db.BotID),
 	}
 	if err := repo.CreateGame(context.Background(), g); err != nil {
 		t.Fatal(err)
@@ -49,13 +50,26 @@ func readTwentyOne(t *testing.T, in *inbox) message.TwentyOneState {
 	return msg
 }
 
+func readWatchedDeal(t *testing.T, in *inbox) message.TwentyOneState {
+	t.Helper()
+	raw := in.next(t)
+	var msg message.TwentyOneState
+	if err := json.Unmarshal(raw, &msg); err != nil || msg.Type != message.TypeTwentyOneWatchState || len(msg.Hand) != 0 || msg.Points != 0 {
+		t.Fatalf("the watcher got %s", raw)
+	}
+	return msg
+}
+
 func TestTwentyOneIsPlayedToTheEnd(t *testing.T) {
 	ctx := context.Background()
 	ann, bob := createUser(t), createUser(t)
-	before := loadStats(t, ann)
 	id := createTwentyOne(t, ann, bob)
 	in := map[string]*inbox{ann: attachConn(t, ann), bob: attachConn(t, bob)}
-	moves := 0
+	watcher := createUser(t)
+	watching := attachConn(t, watcher)
+	svc.Watch(ctx, watcher, id)
+	readWatchedDeal(t, watching)
+	loser, moves := "", 0
 	for player := loadForPlay(t, id).CurrentPlayerID; ; moves++ {
 		if moves > 200 {
 			t.Fatal("the game does not end")
@@ -70,15 +84,28 @@ func TestTwentyOneIsPlayedToTheEnd(t *testing.T) {
 		if other := readTwentyOne(t, in[bob]); other.CurrentPlayer != st.CurrentPlayer || other.Deal != st.Deal {
 			t.Fatalf("ann got %+v, bob got %+v", st, other)
 		}
+		if watched := readWatchedDeal(t, watching); watched.CurrentPlayer != st.CurrentPlayer || watched.Finished != st.Finished {
+			t.Fatalf("ann got %+v, the watcher got %+v", st, watched)
+		}
 		if player = st.CurrentPlayer; st.Finished {
+			loser = st.Winner
 			if st.FinishReason != message.FinishReasonDeals || st.Won[st.Winner] >= st.DealsToWin || st.LastDeal == nil {
 				t.Errorf("the last state = %+v", st)
 			}
 			break
 		}
 	}
-	if after := loadStats(t, ann); after != before {
-		t.Errorf("statistics changed from %+v to %+v", before, after)
+	for _, player := range []string{ann, bob} {
+		want := stats{1, 0, 1512}
+		if player == loser {
+			want = stats{0, 1, 1488}
+		}
+		if got := loadStatsIn(t, games.TwentyOne, player); got != want {
+			t.Errorf("in Twenty-one %+v, want %+v", got, want)
+		}
+		if got := loadStats(t, player); got != (stats{0, 0, 1500}) {
+			t.Errorf("Durak has changed too: %+v", got)
+		}
 	}
 	if events := loadEvents(t, id); len(events) != moves+2 { // the start and every move
 		t.Errorf("%d events after %d moves", len(events), moves+1)

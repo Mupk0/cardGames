@@ -24,7 +24,7 @@ import (
 func createPlayer(t *testing.T, rating int) string {
 	t.Helper()
 	id := createUser(t)
-	if _, err := testDB.Conn().Exec(`UPDATE users SET rating = $2 WHERE id = $1`, id, rating); err != nil {
+	if _, err := testDB.Conn().Exec(`INSERT INTO ratings (user_id, kind, rating) VALUES ($1, 'durak', $2)`, id, rating); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

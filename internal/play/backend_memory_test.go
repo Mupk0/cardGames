@@ -13,13 +13,14 @@ var repo = storetest.NewMemory()
 
 func createUser(*testing.T) string { return repo.AddUser(1500) }
 
-func loadStats(t *testing.T, userID string) stats {
+func loadStatsIn(t *testing.T, kind, userID string) stats {
 	t.Helper()
 	u, err := repo.User(t.Context(), userID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return stats{u.Wins, u.Losses, u.Rating}
+	s := u.StatsIn(kind)
+	return stats{s.Wins, s.Losses, s.Rating}
 }
 
 func deleteGame(string) {}

@@ -133,6 +133,14 @@ describe("news", () => {
     expect(moveNews(theirTurn, apply(theirTurn), "me")).toEqual(["Your opponent stops"]);
   });
 
+  it("name the players for a watcher", () => {
+    const watching = { ...first, watching: true };
+    const theirTurn = apply(watching, { current_player: "bob", type: "twenty_one_watch_state" });
+    expect(moveNews(watching, theirTurn, "watcher")).toEqual(["Me stops"]);
+    expect(moveNews(theirTurn, apply(theirTurn, { current_player: "bob", players: players(2, 3) }), "watcher")).toEqual(["Bob takes a card"]);
+    expect(moveNews(theirTurn, apply(theirTurn, nextDeal), "watcher")).toEqual(["Bob wins the deal", "Me: 23 points, too many", "Bob: 19 points", "Me deals"]);
+  });
+
   it("tell how a deal has ended, once", () => {
     const second = apply(first, nextDeal);
     expect(moveNews(first, second, "me")).toEqual(["Bob wins the deal", "You: 23 points, too many", "Bob: 19 points", "You deal"]);

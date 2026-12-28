@@ -15,7 +15,7 @@ export const durak: GameModule = {
   kind: "durak",
   name: "durak.name",
   shareText: "invite.shareText",
-  rated: true,
+  watchNote: "watch.about",
   messages: ["game_state", "watch_state"],
   applyState: (before, data: DurakMessage) => {
     const next = {

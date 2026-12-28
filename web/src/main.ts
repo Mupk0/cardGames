@@ -33,7 +33,7 @@ import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
 import { initInstall, install, registerServiceWorker } from "./js/install";
 import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
-import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
+import { closeLeaderboard, initLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
 import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
@@ -223,6 +223,7 @@ window.addEventListener("load", () => {
   initMenus();
   initGameInfo();
   initGameChoice();
+  initLeaderboard();
   renderLobbyCards();
   dealAuthFan();
   bindDialog("historySection", closeHistory);

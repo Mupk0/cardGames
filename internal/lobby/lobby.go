@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -58,7 +57,7 @@ func (s *Service) TryStartGames() ([]string, error) {
 			continue
 		}
 
-		gameID, err := s.startTwoPlayerGame(ctx, pa.Kind, pa.PlayerID, pb.PlayerID, games.Rated(pa.Kind))
+		gameID, err := s.startTwoPlayerGame(ctx, pa.Kind, pa.PlayerID, pb.PlayerID, true)
 		if err != nil {
 			return started, err
 		}

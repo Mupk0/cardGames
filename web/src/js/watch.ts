@@ -5,7 +5,7 @@ import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type GamesMessage, type ListedGame } from "../wsproto/messages.gen";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { applyGameState } from "./gameMessage";
-import { currentModule, gameChanged } from "./games";
+import { gameChanged, modules } from "./games";
 import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
 import { reportNews } from "./gameUi/moveNews";
 import { showWarning } from "./notifications";
@@ -45,7 +45,9 @@ export function handleGames(data: Incoming<GamesMessage>): void {
   renderWatchList();
 }
 
-function gameRow(game: ListedGame): HTMLLIElement {
+function gameRow(game: ListedGame): HTMLLIElement[] {
+  const module = modules.find((m) => m.kind === game.kind);
+  if (!module) return []; // the server is newer than this page
   const row = document.createElement("li");
   row.className = "watch-row";
   const text = document.createElement("div");
@@ -54,7 +56,7 @@ function gameRow(game: ListedGame): HTMLLIElement {
   names.textContent = game.players.map((p) => `${p.username} (${p.rating})`).join(" — ");
   const note = document.createElement("span");
   note.className = "watch-row__note";
-  note.textContent = t("watch.about", { time: formatGameTime(game.elapsed_time), n: game.deck_size });
+  note.textContent = `${t(module.name)} · ${t(module.watchNote, { time: formatGameTime(game.elapsed_time), n: game.deck_size })}`;
   text.append(names, note);
   const button = document.createElement("button");
   button.type = "button";
@@ -63,13 +65,14 @@ function gameRow(game: ListedGame): HTMLLIElement {
   button.setAttribute("aria-label", `${t("watch.start")}: ${names.textContent}`);
   button.addEventListener("click", () => watchGame(game.game_id));
   row.append(text, button);
-  return row;
+  return [row];
 }
 
 /** Also called when the language changes. */
 export function renderWatchList(): void {
-  document.getElementById("watchRows")?.replaceChildren(...(games ?? []).map(gameRow));
-  setText("watchStatus", !isOpen || games?.length ? "" : t(games ? "watch.none" : "watch.loading"));
+  const rows = (games ?? []).flatMap(gameRow);
+  document.getElementById("watchRows")?.replaceChildren(...rows);
+  setText("watchStatus", !isOpen || rows.length ? "" : t(games ? "watch.none" : "watch.loading"));
   setDialogOpen("watchDialog", isOpen);
 }
 
@@ -137,5 +140,5 @@ export function renderWatchControls(): void {
   const { watching, finished } = state.gameState;
   setVisible("stopWatchBtn", watching && !finished);
   setVisible("giveUpBtn", !watching);
-  setVisible("gameResultRating", !watching && currentModule().rated);
+  setVisible("gameResultRating", !watching);
 }

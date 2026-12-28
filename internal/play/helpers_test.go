@@ -122,6 +122,11 @@ func readError(t *testing.T, in *inbox) string {
 
 type stats struct{ wins, losses, rating int }
 
+func loadStats(t *testing.T, userID string) stats {
+	t.Helper()
+	return loadStatsIn(t, games.Durak, userID)
+}
+
 // createGame saves a game in the attack phase; hearts are trumps.
 func createGame(t *testing.T, attackerHand, defenderHand, deck []string) (gameID, attacker, defender string) {
 	t.Helper()

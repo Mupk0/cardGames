@@ -166,9 +166,9 @@ The finished games of the player, the latest first, 20 at a time. Games with the
 
 An invalid `before` gets `400`.
 
-### `GET /api/leaderboard`
+### `GET /api/leaderboard?kind=`
 
-The 20 players with the highest rating among those with at least one win or loss.
+The 20 players with the highest rating in one kind of game among those who have won or lost it at least once. `kind` is `durak`, also when it is absent, or `twenty_one`; another one gets `400`.
 
 ```json
 {

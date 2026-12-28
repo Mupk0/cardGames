@@ -50,6 +50,7 @@
                         <strong id="menuUsername"></strong>
                     </div>
                     <div id="userStats" class="user-stats">
+                        <strong id="userStatsGame" class="user-stats__game"></strong>
                         <span><span data-i18n="auth.statRating"></span> <strong id="userRating" class="user-stats__rating">1500</strong></span>
                         <span><span data-i18n="auth.statWins"></span> <strong id="userWins" class="user-stats__wins">0</strong></span>
                         <span><span data-i18n="auth.statLosses"></span> <strong id="userLosses" class="user-stats__losses">0</strong></span>
@@ -302,7 +303,6 @@
             <!-- The games are in js/games/index.ts, and the buttons are made by js/gameChoice.ts -->
             <div id="gameChoice" class="hidden">
                 <div id="gameChoiceButtons" class="game-choice" role="group" data-i18n-aria-label="lobby.gameChoice"></div>
-                <p id="gameChoiceNote" class="game-choice__note" role="status"></p>
             </div>
             <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">New game</button>
             <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -340,6 +340,7 @@
                     <h3 id="leaderboard-heading" data-i18n="leaderboard.heading">Best players</h3>
                     <button type="button" id="leaderboardCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
                 </div>
+                <div id="leaderboardGames" class="game-choice" role="group" data-i18n-aria-label="leaderboard.game"></div>
                 <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">
                     <thead>
                         <tr>

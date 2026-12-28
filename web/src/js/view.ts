@@ -9,6 +9,7 @@ import { chosenModule } from "./games";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
 import { showInvite, showSearching } from "./lobbyView";
+import { renderPlayerStats } from "./playerStats";
 import { renderRematch } from "./rematch";
 import { renderGame } from "./render";
 import { currentScreen, state } from "./state";
@@ -56,6 +57,7 @@ function showScreen(): void {
   setText("searchBtn", t(searching ? "connection.cancelSearch" : "connection.searchGame"));
   showSearching(searching);
   renderGameChoice(screen === "lobby");
+  renderPlayerStats();
   setText("searchStatus", lobbyText(state.lobby, chosenModule().kind));
   const online = state.lobby?.online ?? 0; // not known during a game
   setVisible("onlineStat", online > 0);

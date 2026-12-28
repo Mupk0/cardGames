@@ -34,7 +34,7 @@ describe("the leaderboard", () => {
       };
       return el;
     };
-    vi.stubGlobal("document", { getElementById: (id: string) => (elements[id] ??= create()), createElement: create });
+    vi.stubGlobal("document", { querySelectorAll: () => [], getElementById: (id: string) => (elements[id] ??= create()), createElement: create });
     get.mockReset();
   });
   afterEach(() => {
@@ -46,6 +46,7 @@ describe("the leaderboard", () => {
     get.mockResolvedValueOnce({ players: [leader(1), leader(42, true)] });
     toggleLeaderboard();
     await settled();
+    expect(get).toHaveBeenCalledWith("/api/leaderboard?kind=durak");
     expect(texts()).toEqual(["1|p1|1500|1|0", "42|p42 (you)|1500|1|0"]);
     expect(rows().map((r) => r.className)).toEqual(["", "leaderboard-me"]);
     expect(rows()[1].classes.has("leaderboard-gap")).toBe(true);

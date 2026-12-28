@@ -8,14 +8,16 @@ The database is the only source of truth. Every action loads the game from it, c
 
 | Column | Meaning |
 |--------|---------|
-| `games.kind` | Which game is played: `durak` |
+| `games.kind` | Which game is played: `durak` or `twenty_one` |
 | `games.position` | Everything the rules depend on, including the hands and the order of the players, as JSON. Only the engine of this kind reads it. |
 | `games.winner` | The id of the **loser**. Empty in an unfinished game; empty with `finished = true` is a draw |
-| `games.finish_reason` | `cards`, `give_up` or `missed_turns` |
+| `games.finish_reason` | `cards`, `deals`, `give_up` or `missed_turns` |
 | `games.turn_start_time` | When the turn began, for the time limit |
-| `games.rated` | `false` for a game with a friend or the bot, and for every game of Twenty-one, which has no rating yet |
+| `games.rated` | `false` for a game with a friend or the bot |
 | `games.current_player` | A copy from the position, for the time limit; empty in a finished game |
 | `game_players.rating_before`, `rating_after` | Written together with the result, for the history |
+
+`ratings` holds the rating, wins and losses of a player in one kind of game. **No row means 1500 and no games.** A result locks the rows of `users`, which always exist, and then reads the ratings. The columns `rating`, `wins` and `losses` of `users` are not used any more.
 
 The bot is one player, `db.BotID`, with a row in `players` but not in `users`. It plays many games at once, so its moves (`internal/play/bot.go`) go by the id of the game, never by the player.
 

@@ -40,9 +40,12 @@ export function moveNews(before: GameStateShape, after: GameStateShape, playerId
     return after.finished ? result : [...result, dealerText(after, playerId)];
   }
   if (after.finished || after.twentyOne.deal !== before.twentyOne.deal) return [];
-  const opponent = after.players.find((p) => p.id !== playerId);
-  const size = before.players.find((p) => p.id === opponent?.id)?.hand_size;
-  if (size !== undefined && (opponent?.hand_size ?? 0) > size) return [t("twentyOne.news.take")];
-  const passed = before.currentPlayer === opponent?.id && after.currentPlayer === playerId;
-  return passed ? [t("twentyOne.news.stand")] : [];
+  const mover = before.players.find((p) => p.id === before.currentPlayer);
+  if (!mover || mover.id === playerId) return [];
+  const news = (key: string) => [
+    after.watching ? t(`twentyOne.watch.${key}`, { name: playerName(after, mover.id) }) : t(`twentyOne.news.${key}`),
+  ];
+  const size = after.players.find((p) => p.id === mover.id)?.hand_size ?? 0;
+  if (size > (mover.hand_size ?? size)) return news("take");
+  return after.currentPlayer !== mover.id ? news("stand") : [];
 }

@@ -103,7 +103,8 @@ type stats struct{ wins, losses, rating int }
 
 func loadStats(t *testing.T, userID string) (s stats) {
 	t.Helper()
-	if err := testDB.Conn().QueryRow(`SELECT wins, losses, rating FROM users WHERE id = $1`, userID).Scan(&s.wins, &s.losses, &s.rating); err != nil {
+	if err := testDB.Conn().QueryRow(`
+		SELECT COALESCE(sum(wins), 0), COALESCE(sum(losses), 0), COALESCE(max(rating), 1500) FROM ratings WHERE user_id = $1 AND kind = 'durak'`, userID).Scan(&s.wins, &s.losses, &s.rating); err != nil {
 		t.Fatal(err)
 	}
 	return s

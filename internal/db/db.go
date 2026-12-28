@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/rating"
 	"github.com/Mupk0/cardsGo/internal/util"
 	"github.com/XSAM/otelsql"
 	"github.com/lib/pq"
@@ -98,7 +99,7 @@ type GameModel struct {
 	CurrentPlayerID string          // whose turn it is; empty in a finished game
 	WinnerID        string          // the id of the LOSER; empty for a draw and in an unfinished game
 	Finished        bool
-	Unrated         bool      // a game with a friend, with the bot or of a kind without a rating: it does not change the statistics of the players
+	Unrated         bool      // a game with a friend or with the bot: it does not change the statistics of the players
 	FinishReason    string    // why the game has ended; empty if it is not finished or the reason is unknown
 	StartTime       time.Time // UTC
 	TurnStartTime   time.Time // when the current player's turn started, UTC
@@ -264,7 +265,7 @@ type LobbyEntry struct {
 	Ready           bool      // Whether player has marked themselves as ready
 	Kind            string    // The game a ready player looks for; means nothing for the others
 	SearchStartedAt time.Time // When the current search session started (widens match range over time)
-	Rating          int       // Cached rating from users.rating for matchmaking
+	Rating          int       // In the game of Kind, for matchmaking
 }
 
 // LobbyUpsert adds or updates a player's lobby entry.
@@ -318,7 +319,7 @@ func (d *DB) LobbyList(ctx context.Context) ([]LobbyEntry, error) {
 	}
 
 	version := d.lobby.currentVersion()
-	rows, err := d.query(ctx, sqlLobbyList)
+	rows, err := d.query(ctx, sqlLobbyList, rating.DefaultRating)
 	if err != nil {
 		return nil, fmt.Errorf("lobby list: query lobby: %w", err)
 	}

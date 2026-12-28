@@ -1,8 +1,10 @@
-// The best players by rating: loaded from the server when the player opens the list.
+// The best players of each game by rating: loaded from the server when the player opens the list.
 
 import { t } from "../i18n/i18n";
 import { getWithToken } from "./api";
 import { setDialogOpen, setText } from "./dom";
+import { gameButtons, markGameButton } from "./gameChoice";
+import { shownModule } from "./games";
 import { initials } from "./timers";
 
 export interface Leader {
@@ -19,6 +21,7 @@ type Status = "loading" | "ready" | "failed";
 let players: Leader[] = [];
 let status: Status = "ready";
 let isOpen = false;
+let kind = "";
 /** Changes with every request and on closing, so that a late response is ignored. */
 let request = 0;
 
@@ -34,7 +37,7 @@ async function load(): Promise<void> {
   status = "loading";
   renderLeaderboard();
   try {
-    const data = await getWithToken<{ players: Leader[] }>("/api/leaderboard");
+    const data = await getWithToken<{ players: Leader[] }>(`/api/leaderboard?kind=${encodeURIComponent(kind)}`);
     if (current !== request) return;
     players = data.players;
     status = "ready";
@@ -52,7 +55,19 @@ export function toggleLeaderboard(): void {
     return;
   }
   isOpen = true;
+  kind = shownModule().kind;
   void load();
+}
+
+function showGame(chosen: string): void {
+  if (chosen === kind) return;
+  kind = chosen;
+  players = []; // these are of the other game
+  void load();
+}
+
+export function initLeaderboard(): void {
+  document.getElementById("leaderboardGames")?.replaceChildren(...gameButtons(showGame));
 }
 
 export function closeLeaderboard(): void {
@@ -86,6 +101,7 @@ function playerRow(player: Leader, index: number): HTMLTableRowElement {
 /** Also called when the language changes. */
 export function renderLeaderboard(): void {
   setDialogOpen("leaderboardSection", isOpen);
+  markGameButton("leaderboardGames", kind);
   document.getElementById("leaderboardBtn")?.setAttribute("aria-expanded", String(isOpen));
   document.getElementById("leaderboardTable")?.classList.toggle("hidden", players.length === 0);
   document.getElementById("leaderboardRows")?.replaceChildren(...players.map(playerRow));

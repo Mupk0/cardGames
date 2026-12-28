@@ -91,9 +91,17 @@ func All() Engines {
 	return Engines{Durak: durakEngine{}, TwentyOne: twentyOneEngine{}}
 }
 
-// Rated reports whether games of this kind change the ratings of the players, and are paired by them. There is one
-// rating so far, and it is that of Durak.
-func Rated(kind string) bool { return kind == Durak }
+// Known returns the kind that a client has asked for, or an error if there is no such game. Clients made for Durak
+// only do not name any.
+func (e Engines) Known(kind string) (string, error) {
+	if kind == "" {
+		return Durak, nil
+	}
+	if _, ok := e[kind]; !ok {
+		return "", apperr.New(apperr.InvalidRequest, "Unknown kind of game")
+	}
+	return kind, nil
+}
 
 // New starts a game of the given kind.
 func (e Engines) New(kind string, playerIDs []string) (Position, error) {

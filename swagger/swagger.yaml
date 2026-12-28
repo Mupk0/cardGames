@@ -334,15 +334,19 @@ paths:
       - games
   /api/leaderboard:
     get:
-      description: 'Returns 20 players with the highest rating who have won or lost
-        at least one game. If the player who asks is ranked lower, their row is added
-        at the end. Requires `Authorization: Bearer <access JWT>`. Rate limit: 60
-        requests/minute per IP.'
+      description: 'Returns 20 players with the highest rating in one kind of game
+        who have won or lost it at least once. If the player who asks is ranked lower,
+        their row is added at the end. Requires `Authorization: Bearer <access JWT>`.
+        Rate limit: 60 requests/minute per IP.'
       parameters:
       - description: Bearer <access JWT>
         in: header
         name: Authorization
         required: true
+        type: string
+      - description: 'Which game: durak (default) or twenty_one'
+        in: query
+        name: kind
         type: string
       produces:
       - application/json
@@ -351,6 +355,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_leaderboard.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "401":
           description: Unauthorized
           schema:

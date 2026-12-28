@@ -13,7 +13,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak) an
 
 ## Features
 
-- Matchmaking by Elo rating, rematches, private games with a friend by a link, and a bot when nobody is found
+- Matchmaking by Elo rating, separate for each game, rematches, private games with a friend by a link, and a bot when nobody is found
 - Leaderboard, game history, and watching rated games without seeing the hands
 - Resetting a forgotten password by email
 - Reconnection to an unfinished game, even after a restart of the server
@@ -93,7 +93,7 @@ make clean-db migrate
 - **The moves of a game go one at a time.** Each game has its own lock, and on shutdown the server waits for the moves in progress.
 - **A turn takes 30 seconds.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done". Three missed turns in a row lose the game.
 - **Matchmaking widens with time.** The allowed difference in rating starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
-- **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them.
+- **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them. In Twenty-one, where more depends on luck, the changes are half of those in Durak.
 - **One session per account.** A new sign-in ends the previous one. Access tokens live for 15 minutes; refresh tokens change on every use and stay in an `HttpOnly` cookie.
 - **One server instance.** Connections, locks and limits live in memory, so a second instance on the same database is not supported.
 
@@ -131,7 +131,7 @@ The goal is to get rid of your cards: the player left with cards is the *durak*,
 
 ### Twenty-one
 
-The goal is to have more points than the opponent, but not more than 21. Whoever is the first to win 5 deals wins the game. These games have no bets and do not change the rating.
+The goal is to have more points than the opponent, but not more than 21. Whoever is the first to win 5 deals wins the game. There are no bets.
 
 - There are 36 cards. A jack is 2 points, a queen 3, a king 4, an ace 11, the others are worth their number.
 - Both players get two cards. The one who does not deal takes cards or stops first, then the dealer does the same.
@@ -152,7 +152,6 @@ The goal is to have more points than the opponent, but not more than 21. Whoever
 | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | How the pictures are taken |
 | [IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | Known limits and plans |
 | [TELEGRAM_MINI_APP.md](docs/TELEGRAM_MINI_APP.md) | Plan of a Telegram Mini App |
-| [SECOND_GAME.md](docs/SECOND_GAME.md) | Plan of a second game |
 
 ## License
 

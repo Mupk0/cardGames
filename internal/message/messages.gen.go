@@ -24,26 +24,27 @@ const (
 	TypeGetUserInfo    = "get_user_info"   // Ask for user_info.
 	TypeGetActiveGame  = "get_active_game" // Ask for active_game.
 	TypeListGames      = "list_games"      // Ask for games.
-	TypeWatchGame      = "watch_game"      // Get watch_state now and after every move.
+	TypeWatchGame      = "watch_game"      // Get watch_state or twenty_one_watch_state now and after every move.
 	TypeStopWatching   = "stop_watching"   // Stop watching.
 )
 
 // Types of the messages from the server.
 const (
-	TypeLobbyUpdate    = "lobby_update"     // How many players are connected, and how many look for an opponent.
-	TypeInvite         = "invite"           // The player waits for a friend.
-	TypeInviteClosed   = "invite_closed"    // The invite is over without a game.
-	TypeRematch        = "rematch"          // News about a rematch offer.
-	TypeBotOffer       = "bot_offer"        // Nobody has been found for a while: the player may go on searching, or play with the bot.
-	TypeNewGame        = "new_game"         // A game has started; game_state follows.
-	TypeGameState      = "game_state"       // The game of Durak as the receiver may see it.
-	TypeTwentyOneState = "twenty_one_state" // The game of Twenty-one as the receiver may see it. The dealer moves second.
-	TypeTurnMissed     = "turn_missed"      // What was done for the player. Follows the game_state with the result.
-	TypeError          = "error"            // The last command has failed.
-	TypeUserInfo       = "user_info"        // The profile of the player.
-	TypeActiveGame     = "active_game"      // The unfinished game of the player.
-	TypeGames          = "games"            // Games to watch, the strongest players first.
-	TypeWatchState     = "watch_state"      // Somebody else's game, without anything that only one of the players knows.
+	TypeLobbyUpdate         = "lobby_update"           // How many players are connected, and how many look for an opponent.
+	TypeInvite              = "invite"                 // The player waits for a friend.
+	TypeInviteClosed        = "invite_closed"          // The invite is over without a game.
+	TypeRematch             = "rematch"                // News about a rematch offer.
+	TypeBotOffer            = "bot_offer"              // Nobody has been found for a while: the player may go on searching, or play with the bot.
+	TypeNewGame             = "new_game"               // A game has started; game_state follows.
+	TypeGameState           = "game_state"             // The game of Durak as the receiver may see it.
+	TypeTwentyOneState      = "twenty_one_state"       // The game of Twenty-one as the receiver may see it. The dealer moves second.
+	TypeTurnMissed          = "turn_missed"            // What was done for the player. Follows the game_state with the result.
+	TypeError               = "error"                  // The last command has failed.
+	TypeUserInfo            = "user_info"              // The profile of the player.
+	TypeActiveGame          = "active_game"            // The unfinished game of the player.
+	TypeGames               = "games"                  // Games to watch, the strongest players first.
+	TypeWatchState          = "watch_state"            // Somebody else's game, without anything that only one of the players knows.
+	TypeTwentyOneWatchState = "twenty_one_watch_state" // The same for Twenty-one: the hand is empty and has 0 points.
 )
 
 // Phase: The phase of a game as the receiver may see it.
@@ -168,13 +169,22 @@ type ActiveGameData struct {
 	GameID string `json:"game_id"` // empty if there is no such game
 }
 
+// KindRating: What a player has reached in one kind of game.
+type KindRating struct {
+	Kind   string `json:"kind"`
+	Rating int    `json:"rating"`
+	Wins   int    `json:"wins"`
+	Losses int    `json:"losses"`
+}
+
 // UserInfoData: The profile of a player.
 type UserInfoData struct {
-	UserID   string `json:"user_id"`
-	Username string `json:"username"`
-	Wins     int    `json:"wins"`
-	Losses   int    `json:"losses"`
-	Rating   int    `json:"rating"`
+	UserID   string       `json:"user_id"`
+	Username string       `json:"username"`
+	Wins     int          `json:"wins"` // in Durak, like losses and rating
+	Losses   int          `json:"losses"`
+	Rating   int          `json:"rating"`
+	Ratings  []KindRating `json:"ratings"` // only the games that the player has finished; in the others the rating is 1500
 }
 
 // LobbyUpdate: How many players are connected, and how many look for an opponent.
@@ -237,9 +247,9 @@ type GameState struct {
 
 // TwentyOneState: The game of Twenty-one as the receiver may see it. The dealer moves second.
 type TwentyOneState struct {
-	Type string `json:"type"` // TypeTwentyOneState
+	Type string `json:"type"` // TypeTwentyOneState or TypeTwentyOneWatchState
 	TableState
-	Hand       []string       `json:"hand"`   // the cards of the receiver
+	Hand       []string       `json:"hand"`   // the cards of the receiver; empty for a watcher
 	Points     int            `json:"points"` // of this hand
 	DealerID   string         `json:"dealer_id"`
 	Deal       int            `json:"deal"` // the number of the deal, from 1
@@ -284,3 +294,6 @@ type Games struct {
 
 // WatchState: Somebody else's game, without anything that only one of the players knows.
 type WatchState = GameState
+
+// TwentyOneWatchState: The same for Twenty-one: the hand is empty and has 0 points.
+type TwentyOneWatchState = TwentyOneState

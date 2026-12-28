@@ -59,11 +59,11 @@ Only the listed fields are allowed; an unknown or missing one gets `error` with 
 | `leave_lobby` | — | Leave the lobby |
 | `get_user_info` | — | Ask for `user_info` |
 
-Only players who look for the same game are paired: by rating, every 2 seconds and whenever the lobby changes. The allowed difference starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
+Only players who look for the same game are paired: by their rating in it, every 2 seconds and whenever the lobby changes. The allowed difference starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
 
 ### Kinds of games
 
-`kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the other one is `twenty_one`. Twenty-one has no rating: its games change no ratings, wins and losses, cannot be watched, and the players are paired by the time they have waited. An unknown one gets `error` with the code `invalid_request`.
+`kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the other one is `twenty_one`. Every game has its own rating, wins and losses. An unknown one gets `error` with the code `invalid_request`.
 
 ### Game with a friend
 
@@ -138,7 +138,7 @@ A successful move sends `game_state` to both players; choosing cards for the def
 | `get_active_game` | — | Ask for `active_game` |
 | `get_game_state` | `game_id` | Ask for `game_state` of one's own unfinished game. **Without a `game_id` nothing is sent** |
 | `list_games` | — | Ask for `games`, which can be watched |
-| `watch_game` | `game_id` | Get `watch_state` now and after every move |
+| `watch_game` | `game_id` | Get `watch_state` or `twenty_one_watch_state` now and after every move |
 | `stop_watching` | — | Stop it |
 
 Only rated games can be watched, and only by those who do not play. Watching ends with the connection and when the watcher's own game starts. Errors: `game_not_found`, `game_finished`, `already_in_game`.
@@ -156,10 +156,11 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
 | `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
 | `rematch` | `status`, `seconds` | `offered` — the offer is sent; `received` — the opponent offers a rematch and waits for `seconds`; `closed` — the opponent has refused or cannot play; `expired` — the player has not answered in time |
-| `games` | `games`: `game_id`, `kind`, `players` (`username`, `rating`), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
+| `games` | `games`: `game_id`, `kind`, `players` (`username`, `rating` in this game), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
 | `watch_state` | as in `game_state` | Somebody else's game. `hand`, `pending_attacks` and `pending_defence` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
+| `twenty_one_watch_state` | as in `twenty_one_state` | The same for Twenty-one. `hand` is empty and `points` is 0; `last_deal` has the open cards, as for the players |
 | `active_game` | `data.game_id` | The unfinished game of the player, or an empty string |
-| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating` | The profile |
+| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating`, `ratings` | The profile. `ratings` is a list of `kind`, `rating`, `wins` and `losses` for the games that the player has finished; in the others the rating is 1500. The fields next to it are those of Durak, for old clients |
 | `error` | `code`, `message`, `params` | As in [HTTP answers](API.md#response-format) |
 
 ### `game_state`

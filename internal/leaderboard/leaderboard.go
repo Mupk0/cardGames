@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -15,7 +16,7 @@ const size = 20
 
 // Repository is implemented by db.DB.
 type Repository interface {
-	Leaderboard(ctx context.Context, playerID string, limit int) ([]db.Leader, error)
+	Leaderboard(ctx context.Context, kind, playerID string, limit int) ([]db.Leader, error)
 }
 
 // Player is a row of the leaderboard.
@@ -42,17 +43,19 @@ type Response struct {
 // Handler returns the leaderboard for the player that authenticate finds in the request.
 //
 //	@Summary		Leaderboard
-//	@Description	Returns 20 players with the highest rating who have won or lost at least one game. If the player who asks is ranked lower, their row is added at the end. Requires `Authorization: Bearer <access JWT>`. Rate limit: 60 requests/minute per IP.
+//	@Description	Returns 20 players with the highest rating in one kind of game who have won or lost it at least once. If the player who asks is ranked lower, their row is added at the end. Requires `Authorization: Bearer <access JWT>`. Rate limit: 60 requests/minute per IP.
 //	@Tags			games
 //	@Produce		json
 //	@Param			Authorization	header		string	true	"Bearer <access JWT>"
+//	@Param			kind			query		string	false	"Which game: durak (default) or twenty_one"
 //	@Success		200				{object}	Response
+//	@Failure		400				{object}	apperr.Response
 //	@Failure		401				{object}	apperr.Response
 //	@Failure		405				{object}	apperr.Response
 //	@Failure		429				{object}	apperr.Response
 //	@Failure		500				{object}	apperr.Response
 //	@Router			/api/leaderboard [get]
-func Handler(repo Repository, authenticate func(*http.Request) (playerID string, err error)) http.HandlerFunc {
+func Handler(repo Repository, engines games.Engines, authenticate func(*http.Request) (playerID string, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -65,7 +68,12 @@ func Handler(repo Repository, authenticate func(*http.Request) (playerID string,
 			apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.SessionExpired, "Invalid or expired access token"))
 			return
 		}
-		leaders, err := repo.Leaderboard(r.Context(), playerID, size)
+		kind, err := engines.Known(r.URL.Query().Get("kind"))
+		if err != nil {
+			apperr.Write(w, http.StatusBadRequest, err)
+			return
+		}
+		leaders, err := repo.Leaderboard(r.Context(), kind, playerID, size)
 		if err != nil {
 			util.LogErrorContext(r.Context(), "Error loading the leaderboard", err, "player_id", playerID)
 			apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Error loading the leaderboard"))

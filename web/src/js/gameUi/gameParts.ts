@@ -3,8 +3,7 @@
 
 import { t } from "../../i18n/i18n";
 import { setDialogOpen } from "../dom";
-import { chosenModule, currentModule, type GameModule } from "../games";
-import { state } from "../state";
+import { currentModule, type GameModule, shownModule } from "../games";
 import { focusHand } from "./cardKeyboard";
 import { resetSliceCache } from "./sliceCache";
 
@@ -44,23 +43,18 @@ function moveButton({ id, label, move, stays }: GameModule["buttons"][number]): 
 
 /** Puts the buttons and the information of the game on the page. Call before anything is shown in them. */
 export function showGameParts(): void {
-  const { kind, info, buttons, rated } = currentModule();
+  const { kind, info, buttons } = currentModule();
   if (kind === shownKind) return;
   shownKind = kind;
   document.getElementById("gameInfoContainer")?.replaceChildren(...info.map(infoItem));
   document.querySelectorAll("[data-move]").forEach((button) => button.remove());
   document.getElementById("moveButtons")?.prepend(...buttons.map(moveButton));
-  const warning = document.getElementById("giveUpDialogText");
-  if (warning) {
-    warning.dataset.i18n = rated ? "game.giveUpConfirm.text" : "game.giveUpHint";
-    warning.textContent = t(warning.dataset.i18n);
-  }
   resetSliceCache(); // the new elements are empty, and the table is that of another game
 }
 
 /** The rules of the game on the table, or of the one chosen in the lobby. */
 export function openRules(): void {
-  const { rules } = state.gameState.open ? currentModule() : chosenModule();
+  const { rules } = shownModule();
   const sections = rules.flatMap((name) => [translated("h4", `${name}.title`), translated("p", `${name}.text`)]);
   document.getElementById("rulesText")?.replaceChildren(...sections);
   setDialogOpen("rulesDialog", true);

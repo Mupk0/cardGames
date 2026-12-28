@@ -126,6 +126,9 @@ func (p twentyOnePosition) View(viewerID string, table Table) any {
 		Won:        make(map[string]int, len(p.st.Players)),
 		DealsToWin: twentyone.DealsToWin,
 	}
+	if viewerID == "" {
+		msg.Type = message.TypeTwentyOneWatchState
+	}
 	for _, player := range p.st.Players {
 		msg.Won[player.ID] = player.Won
 		if player.ID == viewerID {

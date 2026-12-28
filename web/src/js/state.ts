@@ -1,7 +1,7 @@
 // The state of the client. It is changed only by setState and setGame, and the screen follows it: see ./view.
 
 import type { CardCode, GamePlayer } from "../gameTypes";
-import type { RematchStatus } from "../wsproto/messages.gen";
+import type { KindRating, RematchStatus } from "../wsproto/messages.gen";
 import { type DurakState, emptyDurakState } from "./games/durak/state";
 import { emptyTwentyOneState, type TwentyOneState } from "./games/twentyone/state";
 
@@ -46,6 +46,8 @@ export interface AppStateShape {
   /** The server is not in production */
   testEnvironment: boolean;
   authToken: string;
+  /** The player's results in the games that they have finished; null until the server has told them */
+  ratings: KindRating[] | null;
   /** The kind of game that the player wants to play next */
   chosenKind: string;
   isSearchingForGame: boolean;
@@ -96,6 +98,7 @@ function emptyState(): AppStateShape {
     username: "",
     testEnvironment: false,
     authToken: "",
+    ratings: null,
     chosenKind: "durak",
     isSearchingForGame: false,
     invite: null,
@@ -150,6 +153,11 @@ export function setGame(change: Partial<GameStateShape>): void {
 /** For tests. */
 export function resetState(): void {
   setState(emptyState());
+}
+
+/** The player's results in one kind of game. Everybody starts with the same rating. */
+export function statsIn(kind: string): Omit<KindRating, "kind"> {
+  return current.ratings?.find((r) => r.kind === kind) ?? { rating: 1500, wins: 0, losses: 0 };
 }
 
 /** Whose place is at the bottom of the screen: the player, or one of those who are watched. */

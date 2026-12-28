@@ -50,14 +50,18 @@ func TestOnlySearchersOfOneGameAreMatched(t *testing.T) {
 	})
 }
 
-func TestGameWithoutRating(t *testing.T) {
+func TestPlayersArePairedByTheRatingInTheirGame(t *testing.T) {
 	testKinds(t, func(t *inviteTest) {
 		ctx := t.Context()
+		t.repo.SetRating(t.other, games.TwentyOne, 1900)
+		t.s.SetReady(ctx, t.other, true, games.TwentyOne)
 		t.s.SetReady(ctx, t.host, true, games.TwentyOne)
-		t.s.SetReady(ctx, t.guest, true, games.TwentyOne) // 1000 points of rating more
+		t.wantGames("equal only in Durak", 0)
+		t.s.SetReady(ctx, t.guest, true, games.TwentyOne) // 1000 points more, but in Durak
 		t.wantKind(1, games.TwentyOne)
-		if !t.load(t.r.games()[0]).Unrated {
-			t.Error("the game would change the rating of Durak")
+		g := t.load(t.r.games()[0])
+		if g.Unrated || !slices.Contains(g.PlayerIDs, t.host) || !slices.Contains(g.PlayerIDs, t.guest) {
+			t.Errorf("game = %+v", g)
 		}
 	})
 }

@@ -24,7 +24,7 @@ const (
 // CreateInvite sends the player the code for a friend: a new one, or the one they already have for a game of this
 // kind ("" is Durak).
 func (s *Service) CreateInvite(ctx context.Context, playerID, kind string) {
-	kind, err := s.knownKind(kind)
+	kind, err := s.engines.Known(kind)
 	if err != nil {
 		s.conns.SendError(ctx, playerID, err)
 		return

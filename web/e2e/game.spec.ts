@@ -1861,7 +1861,9 @@ test("the game can be installed and says when there is no network", async ({ bro
   await expect(page.getByRole("heading", { name: "No connection" })).toBeVisible();
   await expect(page.locator("body")).toHaveCSS("display", "grid"); // with its styles
   await page.context().setOffline(false);
+  // Not the address after it: the server soon says that there is no such invite, and the page removes it
+  const opened = page.waitForRequest((request) => request.isNavigationRequest() && request.url().includes("invite=abc"));
   await page.getByRole("link", { name: "Try again" }).click();
+  await opened;
   await expect(page.locator("#main")).toBeVisible();
-  expect(page.url()).toContain("invite=abc");
 });

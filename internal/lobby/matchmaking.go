@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/games"
 )
 
 const (
@@ -33,7 +32,7 @@ func absInt(x int) int {
 
 // pickMatchPair chooses two ready players who look for the same game: rating distance within an expanding window
 // for the longest-waiting candidate A; tie-break on rating distance, then prefer B who
-// has been waiting longer (earlier SearchStartedAt). In a game without a rating only the waiting time counts.
+// has been waiting longer (earlier SearchStartedAt).
 func pickMatchPair(ready []db.LobbyEntry, now time.Time) (a, b db.LobbyEntry, ok bool) {
 	if len(ready) < 2 {
 		return db.LobbyEntry{}, db.LobbyEntry{}, false
@@ -58,10 +57,7 @@ func pickMatchPair(ready []db.LobbyEntry, now time.Time) (a, b db.LobbyEntry, ok
 			if i == j || A.Kind != B.Kind {
 				continue
 			}
-			rd := 0
-			if games.Rated(A.Kind) {
-				rd = absInt(A.Rating - B.Rating)
-			}
+			rd := absInt(A.Rating - B.Rating)
 			if rd > delta {
 				continue
 			}

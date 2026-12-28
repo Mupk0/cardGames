@@ -30,6 +30,11 @@ export function chosenModule(): GameModule {
   return moduleOf(state.chosenKind);
 }
 
+/** The one that the screen is about: the game on the table, or the one chosen in the lobby. */
+export function shownModule(): GameModule {
+  return state.gameState.open ? currentModule() : chosenModule();
+}
+
 /** The game that sends such messages about its state, if there is one. */
 export function moduleOfMessage(type: string | undefined): GameModule | undefined {
   return modules.find((m) => m.messages.some((name) => name === type));

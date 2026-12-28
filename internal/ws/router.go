@@ -2,8 +2,11 @@ package ws
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/telemetry"
 	"github.com/Mupk0/cardsGo/internal/util"
@@ -65,7 +68,14 @@ func (s *Server) sendUserInfo(ctx context.Context, playerID string) {
 		return
 	}
 
-	s.hub.Send(ctx, playerID, message.UserInfo{Type: message.TypeUserInfo, Data: message.UserInfoData{
-		UserID: user.ID, Username: user.Username, Wins: user.Wins, Losses: user.Losses, Rating: user.Rating,
-	}})
+	durak := user.StatsIn(games.Durak)
+	info := message.UserInfoData{
+		UserID: user.ID, Username: user.Username, Wins: durak.Wins, Losses: durak.Losses, Rating: durak.Rating,
+		Ratings: []message.KindRating{},
+	}
+	for _, kind := range slices.Sorted(maps.Keys(user.Ratings)) {
+		stats := user.Ratings[kind]
+		info.Ratings = append(info.Ratings, message.KindRating{Kind: kind, Rating: stats.Rating, Wins: stats.Wins, Losses: stats.Losses})
+	}
+	s.hub.Send(ctx, playerID, message.UserInfo{Type: message.TypeUserInfo, Data: info})
 }

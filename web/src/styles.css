@@ -1313,6 +1313,10 @@ button:disabled {
     display: flex;
     justify-content: space-between;
 }
+.user-stats__game {
+    grid-column: 1 / -1;
+    color: var(--color-text-primary);
+}
 .user-stats__wins {
     color: var(--color-success);
 }
@@ -1536,14 +1540,7 @@ button:disabled {
 }
 .game-choice {
     width: min(100%, 300px);
-    margin: 0 auto;
-}
-/* The place is kept, so that the button below does not move under the finger */
-.game-choice__note {
-    min-height: 1.4em;
-    margin: var(--spacing-sm) 0 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-sm);
+    margin: 0 auto var(--spacing-lg);
 }
 .lobby__time {
     margin-top: var(--spacing-xs);

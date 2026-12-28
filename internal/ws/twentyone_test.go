@@ -30,7 +30,7 @@ func TestTwentyOneOverTheConnection(t *testing.T) {
 	repo := storetest.NewMemory()
 	_, url := startServer(t, testConfig, repo)
 	conns := map[string]*websocket.Conn{}
-	for _, rating := range []int{1500, 2500} {
+	for _, rating := range []int{1500, 2500} { // in Durak, so it does not matter here
 		id := repo.AddUser(rating)
 		conns[id] = dial(t, url, id)
 		send(t, conns[id], `{"type":"set_ready","ready":true,"kind":"twenty_one"}`)

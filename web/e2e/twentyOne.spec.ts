@@ -12,7 +12,6 @@ async function startGame(browser: Browser): Promise<[Page, Page]> {
     const before = await width();
     await game(page, "Twenty-one").click();
     expect(await width()).toBe(before);
-    await expect(page.locator("#gameChoiceNote")).toContainText("does not change the rating");
     await page.locator("#searchBtn").click();
   }
   for (const page of pages) await expect(page.locator("#hand .card")).toHaveCount(2, { timeout: 20_000 });
@@ -36,6 +35,23 @@ const points = async (page: Page) => parseInt((await page.locator("#turnHint").t
 test("a whole game of Twenty-one", async ({ browser }) => {
   test.setTimeout(120_000);
   const pages = await startGame(browser);
+  const name = (await pages[0].locator("#currentUsername").textContent())!;
+  const watcher = await openClient(browser, { viewport: { width: 375, height: 667 } });
+  const received: { type: string; hand?: string[]; points?: number }[] = [];
+  watcher.on("websocket", (ws) => ws.on("framereceived", (f) => received.push(JSON.parse(String(f.payload)))));
+  await register(watcher);
+  await choose(watcher, "watch");
+  const row = watcher.locator(".watch-row", { hasText: name });
+  await expect(row).toContainText("(1500)");
+  await expect(row).toContainText("Twenty-one");
+  await row.getByRole("button").click();
+  await expect(watcher.locator("#hand .face-down")).toHaveCount(2);
+  await expect(watcher.locator(".opponent-hand .face-down")).toHaveCount(2);
+  await expect(watcher.locator("#turnHint")).toContainText("Deciding: ");
+  await expect(watcher.locator("[data-move]:visible")).toHaveCount(0);
+  const size = await watcher.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
+  expect(size[0]).toBeLessThanOrEqual(375);
+  expect(size[1]).toBeLessThanOrEqual(667);
   let ends = 0;
   for (let move = 0; move < 120; move++) {
     const turn = await byTurn(pages);
@@ -71,6 +87,9 @@ test("a whole game of Twenty-one", async ({ browser }) => {
         await expect(end).toContainText("points");
         await expect(end).toContainText("You: ");
       }
+      await expect(watcher.locator(".deal-end .deal-end__hand")).toHaveCount(2);
+      await expect(watcher.locator(".deal-end")).toContainText(name);
+      await expect(watcher.locator(".deal-end")).not.toContainText("You");
       await pages[0].locator(".deal-end").click();
       await expect(pages[0].locator(".deal-end")).toBeHidden();
     }
@@ -80,17 +99,41 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   const outcomes = await Promise.all(pages.map((page) => page.locator("#gameResult").getAttribute("data-outcome")));
   expect(outcomes.sort()).toEqual(["lost", "won"]);
 
-  // The rating is that of Durak
-  await pages[0].waitForTimeout(1000); // the server has told it by now
-  await expect(pages[0].locator("#gameResultRating")).toBeHidden();
-  for (const id of ["#userWins", "#userLosses"]) await expect(pages[0].locator(id)).toHaveText("0");
-  await pages[0].locator("#closeResultBtn").click();
-  await expect(game(pages[0], "Twenty-one")).toHaveAttribute("aria-pressed", "true");
-  await choose(pages[0], "history");
-  await expect(pages[0].locator("#historyList li")).toContainText("Twenty-one");
+  await expect(watcher.locator("#gameResultReason")).toHaveText(/^\S+ has won 5 deals\.$/);
+  await expect(watcher.locator("#gameResultRating")).toBeHidden();
+  const states = received.filter((m) => m.type === "twenty_one_watch_state");
+  expect(states.length).toBeGreaterThan(5);
+  expect(states.every((m) => m.hand?.length === 0 && m.points === 0)).toBe(true);
+  expect(received.some((m) => m.type === "twenty_one_state")).toBe(false);
+
+  // Half of the change in Durak, which has a rating of its own
+  const winner = (await pages[0].locator("#gameResult").getAttribute("data-outcome")) === "won" ? pages[0] : pages[1];
+  const loser = winner === pages[0] ? pages[1] : pages[0];
+  await expect(winner.locator("#resultRating")).toHaveText("1512");
+  await expect(winner.locator("#resultChange")).toHaveText("+12");
+  await expect(loser.locator("#resultChange")).toHaveText("−12");
+  await winner.locator("#closeResultBtn").click();
+  const stats = async (values: string[]) => {
+    for (const [i, id] of ["#userStatsGame", "#userRating", "#userWins", "#userLosses"].entries()) await expect(winner.locator(id)).toHaveText(values[i]!);
+  };
+  await stats(["Twenty-one", "1512", "1", "0"]);
+  await choose(winner, "leaderboard");
+  await expect(winner.locator(".leaderboard-me")).toHaveText(/\(you\)151210$/);
+  await winner.locator("#leaderboardGames").getByRole("button", { name: "Durak" }).click();
+  await expect(winner.locator("#leaderboardStatus")).toContainText("Win or lose");
+  await expect(winner.locator(".leaderboard-me")).toHaveCount(0);
+  await winner.keyboard.press("Escape");
+  await game(winner, "Durak").click();
+  await stats(["Durak", "1500", "0", "0"]);
+  await loser.locator("#closeResultBtn").click();
+  await expect(game(loser, "Twenty-one")).toHaveAttribute("aria-pressed", "true");
+  await choose(loser, "history");
+  await expect(loser.locator("#historyList li")).toContainText("Twenty-one");
+  await expect(loser.locator("#historyList li")).toContainText("1488 (−12)");
 });
 
 test("players of different games do not meet, and the bot plays the chosen one", async ({ browser }) => {
+  test.setTimeout(120_000);
   const [durak, page] = [await openClient(browser), await openClient(browser, { viewport: { width: 375, height: 667 } })];
   await register(durak);
   await durak.locator("#searchBtn").click();

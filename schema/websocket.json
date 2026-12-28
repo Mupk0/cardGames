@@ -121,14 +121,25 @@
       "fields": [{ "name": "game_id", "type": "string", "doc": "empty if there is no such game" }]
     },
     {
+      "name": "KindRating",
+      "doc": "What a player has reached in one kind of game.",
+      "fields": [
+        { "name": "kind", "type": "string" },
+        { "name": "rating", "type": "int" },
+        { "name": "wins", "type": "int" },
+        { "name": "losses", "type": "int" }
+      ]
+    },
+    {
       "name": "UserInfoData",
       "doc": "The profile of a player.",
       "fields": [
         { "name": "user_id", "type": "string" },
         { "name": "username", "type": "string" },
-        { "name": "wins", "type": "int" },
+        { "name": "wins", "type": "int", "doc": "in Durak, like losses and rating" },
         { "name": "losses", "type": "int" },
-        { "name": "rating", "type": "int" }
+        { "name": "rating", "type": "int" },
+        { "name": "ratings", "type": "KindRating[]", "doc": "only the games that the player has finished; in the others the rating is 1500" }
       ]
     }
   ],
@@ -194,7 +205,7 @@
     { "name": "list_games", "doc": "Ask for games." },
     {
       "name": "watch_game",
-      "doc": "Get watch_state now and after every move.",
+      "doc": "Get watch_state or twenty_one_watch_state now and after every move.",
       "fields": [{ "name": "game_id", "type": "string" }]
     },
     { "name": "stop_watching", "doc": "Stop watching." }
@@ -258,7 +269,7 @@
       "doc": "The game of Twenty-one as the receiver may see it. The dealer moves second.",
       "includes": "TableState",
       "fields": [
-        { "name": "hand", "type": "card[]", "doc": "the cards of the receiver" },
+        { "name": "hand", "type": "card[]", "doc": "the cards of the receiver; empty for a watcher" },
         { "name": "points", "type": "int", "doc": "of this hand" },
         { "name": "dealer_id", "type": "string" },
         { "name": "deal", "type": "int", "doc": "the number of the deal, from 1" },
@@ -300,6 +311,7 @@
       "doc": "Games to watch, the strongest players first.",
       "fields": [{ "name": "games", "type": "ListedGame[]" }]
     },
-    { "name": "watch_state", "doc": "Somebody else's game, without anything that only one of the players knows.", "same_as": "game_state" }
+    { "name": "watch_state", "doc": "Somebody else's game, without anything that only one of the players knows.", "same_as": "game_state" },
+    { "name": "twenty_one_watch_state", "doc": "The same for Twenty-one: the hand is empty and has 0 points.", "same_as": "twenty_one_state" }
   ]
 }

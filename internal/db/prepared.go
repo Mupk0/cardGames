@@ -43,9 +43,10 @@ const (
 	sqlGetExpiredGames = `SELECT id FROM games WHERE finished = false AND turn_start_time <= $1`
 	sqlRestartTurns    = `UPDATE games SET turn_start_time = $1 WHERE finished = false AND turn_start_time < $1`
 	sqlLobbyList       = `
-		SELECT l.player_id, l.ready, l.kind, l.search_started_at, u.rating
+		SELECT l.player_id, l.ready, l.kind, l.search_started_at, COALESCE(r.rating, $1)
 		FROM lobby l
 		INNER JOIN users u ON u.id = l.player_id
+		LEFT JOIN ratings r ON r.user_id = u.id AND r.kind = l.kind
 		ORDER BY l.search_started_at ASC`
 	sqlUserExists        = `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)`
 	sqlLobbyRemove       = `DELETE FROM lobby WHERE player_id=$1`

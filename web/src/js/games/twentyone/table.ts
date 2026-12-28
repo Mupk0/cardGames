@@ -6,8 +6,10 @@ import { hideFinishedDeal } from "./finishedDeal";
 
 export interface TwentyOneTableSlice {
   deckSize: number;
+  /** The player at the bottom, who may be watched */
   me: { name: string; won: number };
   opponent: { name: string; won: number };
+  score: string;
   notes: string[];
   /** The deal that has just ended */
   finished: { number: number; won: boolean; title: string; tie: boolean; hands: { name: string; points: string; cards: CardCode[] }[] } | null;
@@ -20,11 +22,11 @@ function element(tag: string, className: string, text = ""): HTMLElement {
   return el;
 }
 
-function createScore({ me, opponent, notes }: TwentyOneTableSlice): HTMLElement {
+function createScore({ me, opponent, score: label, notes }: TwentyOneTableSlice): HTMLElement {
   const box = element("div", "deal-score");
   const score = element("div", "deal-score__players");
   score.setAttribute("role", "img");
-  score.setAttribute("aria-label", t("twentyOne.score", { mine: me.won, name: opponent.name, theirs: opponent.won }));
+  score.setAttribute("aria-label", label);
   for (const { name, won } of [me, opponent]) {
     const player = element("div", "deal-score__player");
     player.append(element("div", "deal-score__number", String(won)), element("div", "deal-score__name", name));

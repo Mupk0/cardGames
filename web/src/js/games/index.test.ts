@@ -16,6 +16,7 @@ describe("games", () => {
     expect(moduleOfMessage("game_state")).toBe(durak);
     expect(moduleOfMessage("watch_state")).toBe(durak);
     expect(moduleOfMessage("twenty_one_state")).toBe(twentyOne);
+    expect(moduleOfMessage("twenty_one_watch_state")).toBe(twentyOne);
     expect(moduleOfMessage("lobby_update")).toBeUndefined();
     const other = { ...emptyGameState(), kind: "other" };
     expect(applyGameState(other, { type: "game_state", game_id: "g1" }, 0).kind).toBe("durak");
@@ -27,10 +28,11 @@ describe("games", () => {
     expect([currentModule(), chosenModule()]).toEqual([durak, durak]);
   });
 
-  it.each(modules)("has the texts of $kind in both languages", ({ name, shareText, buttons, info, rules, finishReasons }) => {
+  it.each(modules)("has the texts of $kind in both languages", ({ name, shareText, watchNote, buttons, info, rules, finishReasons }) => {
     const keys = [
       name,
       shareText,
+      watchNote,
       ...buttons.map((b) => b.label),
       ...info.map((row) => row.label),
       ...rules.flatMap((name) => [`${name}.title`, `${name}.text`]),

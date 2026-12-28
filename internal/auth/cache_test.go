@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/rating"
 	"github.com/google/uuid"
 )
 
@@ -25,13 +26,13 @@ func TestUserIsCachedUntilInvalidated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first.Rating = 1 // neither the first caller nor the next ones may change the cached user
+	first.Username = "changed" // neither the first caller nor the next ones may change the cached user
 	for range 2 {
 		user, err := a.GetUserByIDCached(t.Context(), uid)
-		if err != nil || user.Rating != 1500 {
+		if err != nil || user.Username != uid || user.StatsIn("durak") != (rating.Stats{Rating: 1524, Wins: 1}) || user.StatsIn("twenty_one").Rating != 1500 {
 			t.Fatalf("cached user: %+v, %v", user, err)
 		}
-		user.Rating = 2
+		user.Username = "changed too"
 	}
 
 	a.InvalidateUserCache(uid)

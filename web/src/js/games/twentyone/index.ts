@@ -11,8 +11,8 @@ export const twentyOne: GameModule = {
   kind: "twenty_one",
   name: "twentyOne.name",
   shareText: "twentyOne.shareText",
-  rated: false,
-  messages: ["twenty_one_state"],
+  watchNote: "twentyOne.watch.about",
+  messages: ["twenty_one_state", "twenty_one_watch_state"],
   applyState: (before, data: TwentyOneMessage) => ({
     hand: data.hand ?? before.hand,
     twentyOne: applyTwentyOneState(before, data),
@@ -35,7 +35,7 @@ export const twentyOne: GameModule = {
   ],
   rules: ["goal", "cards", "course", "end", "game", "time", "rating"].map((name) => `twentyOne.rules.${name}`),
   finishReasons: {
-    deals: { won: "twentyOne.result.won", lost: "twentyOne.result.lost" },
+    deals: { won: "twentyOne.result.won", lost: "twentyOne.result.lost", watched: "twentyOne.watch.result" },
   },
   lastLookMs: 3500,
 };
