@@ -1,11 +1,11 @@
 {
-  "app.pageTitle": "Durak online",
-  "app.yourTurnTitle": "🔔 Your turn! — Durak online",
+  "app.name": "Cards for Two",
+  "app.pageTitle": "Cards for Two: durak and 21 online",
+  "app.yourTurnTitle": "🔔 Your turn! — Cards for Two",
   "app.skipLink": "Skip to main content",
   "turnSound.label": "Sound when it is your turn",
   "locale.label": "Language",
 
-  "auth.introTitle": "Durak online",
   "auth.introText": "One-on-one games against a live opponent",
   "auth.usernameLabel": "Name",
   "auth.passwordLabel": "Password",

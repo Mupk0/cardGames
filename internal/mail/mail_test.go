@@ -59,7 +59,7 @@ func mailServer(t *testing.T) (addr string, received <-chan string) {
 
 func TestSend(t *testing.T) {
 	addr, received := mailServer(t)
-	s, err := NewSMTP(addr, "", "", "Дурак онлайн <game@example.com>", "play.example.com")
+	s, err := NewSMTP(addr, "", "", "Карты на двоих <game@example.com>", "play.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestSend(t *testing.T) {
 	if subject, err := new(mime.WordDecoder).DecodeHeader(m.Header.Get("Subject")); err != nil || subject != "Новый пароль" {
 		t.Errorf("subject = %q, %v", subject, err)
 	}
-	if from, err := m.Header.AddressList("From"); err != nil || from[0].Name != "Дурак онлайн" {
+	if from, err := m.Header.AddressList("From"); err != nil || from[0].Name != "Карты на двоих" {
 		t.Errorf("from = %v, %v", from, err)
 	}
 	if text, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, m.Body)); err != nil || string(text) != body {

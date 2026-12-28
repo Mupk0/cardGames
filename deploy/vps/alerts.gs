@@ -266,7 +266,7 @@ function send(messages) {
   const chat = PropertiesService.getScriptProperties().getProperty("CHAT_ID");
   telegram("sendMessage", {
     chat_id: chat,
-    text: "<b>Durak online</b>\n\n" + messages.map(({ text }) => text).join("\n\n"),
+    text: "<b>Cards for Two</b>\n\n" + messages.map(({ text }) => text).join("\n\n"),
     parse_mode: "HTML",
     disable_notification: !messages.some(({ loud }) => loud),
   });

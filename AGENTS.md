@@ -1,4 +1,4 @@
-# Durak online
+# Cards for Two
 
 Go server, TypeScript client without a UI framework, WebSocket, PostgreSQL. Setup, commands and the code map are in [README.md](README.md); `make help` lists all commands.
 

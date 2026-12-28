@@ -1,4 +1,4 @@
-# Durak online
+# Cards for Two
 
 Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak) and twenty-one: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
 

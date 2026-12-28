@@ -75,7 +75,7 @@ METRICS_ADDR=127.0.0.1:9090
 #SMTP_ADDR=smtp.example.com:587
 #SMTP_USERNAME=
 #SMTP_PASSWORD=''
-#MAIL_FROM='Durak online <game@example.com>'
+#MAIL_FROM='Cards for Two <game@example.com>'
 EOF
 	)
 elif ! grep -qxF "PUBLIC_URL=$url" /etc/cardsgo/env; then

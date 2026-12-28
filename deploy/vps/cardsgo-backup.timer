@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily backup of Durak online
+Description=Daily backup of Cards for Two
 
 [Timer]
 OnCalendar=*-*-* 04:00

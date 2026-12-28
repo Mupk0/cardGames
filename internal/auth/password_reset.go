@@ -183,7 +183,7 @@ func passwordResetLetter(locale, username, link string) mail.Message {
 	hours := int(passwordResetTTL / time.Hour)
 	if locale == "ru" {
 		return mail.Message{
-			Subject: "Новый пароль в игре «Дурак онлайн»",
+			Subject: "Новый пароль на сайте «Карты на двоих»",
 			Body: fmt.Sprintf(`Здравствуйте, %s!
 
 Чтобы задать новый пароль, откройте ссылку:
@@ -196,7 +196,7 @@ func passwordResetLetter(locale, username, link string) mail.Message {
 		}
 	}
 	return mail.Message{
-		Subject: "New password for Durak online",
+		Subject: "New password: Cards for Two",
 		Body: fmt.Sprintf(`Hello, %s!
 
 To set a new password, open this link:

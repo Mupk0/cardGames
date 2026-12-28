@@ -1531,6 +1531,9 @@ button:disabled {
     margin-top: var(--spacing-xs);
     color: var(--color-text-secondary);
 }
+#gameChoice {
+    width: 100%; /* the same with and without the note */
+}
 .game-choice {
     width: min(100%, 300px);
     margin: 0 auto;

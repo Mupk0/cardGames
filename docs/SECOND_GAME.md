@@ -1,6 +1,6 @@
 # Plan: a second game, Twenty-one
 
-**This is a plan.** The second game, Twenty-one ("Очко"), works on the server and in the client: a player chooses the game in the lobby. Before the release the site needs a name for two games; a rating comes after it.
+**This is a plan.** The second game, Twenty-one ("Очко"), works on the server and in the client: a player chooses the game in the lobby. The rating comes after the release.
 
 | Step | What | Size | Depends on |
 |------|------|------|------------|
@@ -9,7 +9,7 @@
 | 6 | The border in the client | done | — |
 | 7 | The rules of Twenty-one | done | — |
 | 8 | Twenty-one on the server: messages, engine, bot, games without a rating | done | 7 |
-| 9 | Twenty-one in the client: the choice in the lobby, the table, rules and texts | done, except the name of the site | 6, 8 |
+| 9 | Twenty-one in the client: the choice in the lobby, the table, rules and texts | done | 6, 8 |
 | 10 | A rating for each kind, after the game has been released | M | 9 |
 
 Durak works as before after every step. Steps 7–9 are separate commits, but go to `master` in one pull request: a merge deploys the game, and a server that knows Twenty-one without a client that shows it would let an invite lead to an empty table.
@@ -60,7 +60,6 @@ Durak works as before after every step. Steps 7–9 are separate commits, but go
 
 ## 9. Before the release
 
-- **The name of the site**: "Durak online" is in `index.html`, `offline.html`, `manifest.json` and both languages.
 - **Pictures**: `web/scripts/screenshots.mjs` plays only Durak. It needs the screens of Twenty-one, and the README new pictures of the lobby.
 - **The pull request**: the label `minor`.
 

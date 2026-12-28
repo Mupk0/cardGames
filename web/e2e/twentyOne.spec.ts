@@ -8,7 +8,10 @@ async function startGame(browser: Browser): Promise<[Page, Page]> {
   const pages: [Page, Page] = [await openClient(browser), await openClient(browser)];
   for (const page of pages) {
     await register(page);
+    const width = async () => (await page.locator("#gameChoiceButtons").boundingBox())?.width;
+    const before = await width();
     await game(page, "Twenty-one").click();
+    expect(await width()).toBe(before);
     await expect(page.locator("#gameChoiceNote")).toContainText("does not change the rating");
     await page.locator("#searchBtn").click();
   }

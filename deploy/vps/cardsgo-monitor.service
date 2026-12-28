@@ -1,5 +1,5 @@
 [Unit]
-Description=State of Durak online
+Description=State of Cards for Two
 
 [Service]
 Type=oneshot

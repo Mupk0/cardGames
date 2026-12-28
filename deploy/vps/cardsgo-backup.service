@@ -1,5 +1,5 @@
 [Unit]
-Description=Backup of Durak online
+Description=Backup of Cards for Two
 After=postgresql.service
 
 [Service]

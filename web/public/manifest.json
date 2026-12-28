@@ -1,7 +1,7 @@
 {
-  "name": "Дурак онлайн · Durak online",
-  "short_name": "Durak",
-  "description": "Дурак онлайн: партии один на один с живым соперником. Durak online: one-on-one games against a live opponent.",
+  "name": "Карты на двоих · Cards for Two",
+  "short_name": "На двоих",
+  "description": "Карты на двоих: дурак и 21 онлайн, один на один с живым соперником. Cards for Two: durak and twenty-one online, one-on-one against a live opponent.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

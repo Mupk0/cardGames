@@ -1,11 +1,11 @@
 {
-  "app.pageTitle": "Дурак онлайн",
-  "app.yourTurnTitle": "🔔 Ваш ход! — Дурак онлайн",
+  "app.name": "Карты на двоих",
+  "app.pageTitle": "Карты на двоих: дурак и 21 онлайн",
+  "app.yourTurnTitle": "🔔 Ваш ход! — Карты на двоих",
   "app.skipLink": "Перейти к содержимому",
   "turnSound.label": "Звук, когда наступает ваш ход",
   "locale.label": "Язык",
 
-  "auth.introTitle": "Дурак онлайн",
   "auth.introText": "Партии один на один с живым соперником",
   "auth.usernameLabel": "Имя",
   "auth.passwordLabel": "Пароль",
