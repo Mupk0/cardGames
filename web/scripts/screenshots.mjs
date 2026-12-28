@@ -42,7 +42,7 @@ const DEVICES = {
 const SHOTS = [
   "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
   "auth-new-password", "invite-guest-signin",
-  "lobby", "player-menu", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
+  "lobby", "player-menu", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
   "game-throw-in", "game-table-full", "game-middle", "game-deck-empty", "game-opponent-no-cards",
@@ -170,6 +170,11 @@ async function capture(browser, base, device) {
     await openMenu(page);
     await page.click(`#${item}Btn`);
   }
+  async function setLanguage(page, locale) {
+    await choose(page, "settings");
+    await page.click(`#settingsDialog [data-locale="${locale}"]`);
+    await page.click("#settingsCloseBtn");
+  }
   async function chooseInGame(page, button) {
     await page.click("#gameMenu summary");
     await page.click(button);
@@ -198,7 +203,7 @@ async function capture(browser, base, device) {
     await choose(host, "rules");
     await shot(host, "twenty-one-rules");
     await host.keyboard.press("Escape");
-    await choose(host, "invite");
+    await host.click("#inviteBtn");
     await host.waitForFunction(() => document.querySelector("#inviteLink").value);
     await shot(host, "twenty-one-invite");
     await host.click("#cancelInviteBtn");
@@ -257,12 +262,12 @@ async function capture(browser, base, device) {
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");
-  for (const [item, name] of [["rules", "rules"], ["history", "history-empty"], ["watch", "watch-list-empty"]]) {
+  for (const [item, name] of [["settings", "settings"], ["rules", "rules"], ["history", "history-empty"], ["watch", "watch-list-empty"]]) {
     await choose(first, item);
     await shot(first, name);
     await first.keyboard.press("Escape");
   }
-  await choose(first, "invite");
+  await first.click("#inviteBtn");
   await first.waitForFunction(() => document.querySelector("#inviteLink").value);
   await shot(first, "invite-host");
   const guest = await open(await first.inputValue("#inviteLink"));
@@ -317,12 +322,16 @@ async function capture(browser, base, device) {
   await watcher.waitForSelector("#stopWatchBtn:visible");
   await shot(watcher, "watch-game", { delay: 3000 });
 
-  await choose(attacker, "fourColors");
+  await openMenu(attacker);
   await shot(attacker, "player-menu-in-game", { delay: 400 });
+  await attacker.keyboard.press("Escape");
+  await choose(attacker, "settings");
+  await attacker.click("#fourColorsBtn");
   await attacker.keyboard.press("Escape");
   await shot(attacker, "game-four-colors", { delay: 400 });
   await shotInLight(attacker, "game-light");
-  await choose(attacker, "fourColors");
+  await choose(attacker, "settings");
+  await attacker.click("#fourColorsBtn");
   await attacker.keyboard.press("Escape");
 
   // Nobody moves: the time of the attacker runs out twice
@@ -347,9 +356,9 @@ async function capture(browser, base, device) {
     await shot(defender, list);
     await defender.keyboard.press("Escape");
   }
-  await defender.click('[data-locale="en"]');
+  await setLanguage(defender, "en");
   await shot(defender, "lobby-english");
-  await defender.click(`[data-locale="${FOR_README ? "en" : "ru"}"]`);
+  await setLanguage(defender, FOR_README ? "en" : "ru");
 
   await watcher.click("#closeResultBtn");
   let online = true;

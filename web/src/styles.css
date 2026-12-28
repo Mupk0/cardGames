@@ -1089,7 +1089,7 @@ button:disabled {
     line-height: 1.5;
 }
 
-/* ---- Header: title, connection, sound, language, player ---- */
+/* ---- Header: title, connection, language, player ---- */
 .visually-hidden {
     position: absolute;
     width: 1px;
@@ -1116,7 +1116,7 @@ button:disabled {
     mask: url("./assets/spade.svg") center / contain no-repeat;
 }
 .app-header h1 {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: var(--font-lg);
     white-space: nowrap;
 }
@@ -1129,9 +1129,6 @@ button:disabled {
 }
 .btn--icon:hover {
     background: var(--color-bg-hover);
-}
-#turnSoundBtn {
-    margin-left: auto;
 }
 .reconnect-btn {
     display: flex;
@@ -1158,9 +1155,6 @@ button:disabled {
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
-}
-[aria-pressed="true"] .icon__off {
-    display: none;
 }
 .locale-switcher {
     display: flex;
@@ -1266,21 +1260,33 @@ button:disabled {
     text-align: left;
     background: var(--color-bg-tertiary);
 }
-.theme-switcher {
+/* ---- Settings ---- */
+.settings {
+    display: grid;
+    gap: var(--spacing-sm);
+}
+.settings .btn {
+    margin: 0;
+    padding: 10px var(--spacing-md);
+    color: inherit;
+    font-size: var(--font-sm);
+    text-align: left;
+    background: var(--color-bg-tertiary);
+}
+.settings__choice {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--spacing-xs);
     align-items: center;
-    padding-left: var(--spacing-md);
     font-size: var(--font-sm);
 }
-.theme-switcher span {
+.settings__choice span {
     flex: 1;
-    margin-right: var(--spacing-xs);
 }
-.menu__items .theme-switcher .btn {
+.settings__choice .btn {
     padding-inline: 10px;
 }
-.menu__items .theme-switcher .btn[aria-pressed="true"] {
+.settings__choice .btn[aria-pressed="true"] {
     color: #3a2a05;
     background: var(--accent);
 }
@@ -1459,9 +1465,6 @@ button:disabled {
 .password-field__eye[aria-pressed="false"] .icon__off {
     display: none;
 }
-.password-field__eye[aria-pressed="true"] .icon__off {
-    display: inline;
-}
 /* One line under the password is kept for its strength or an error, so that the button does not move */
 .auth-card .password-strength {
     display: flex;
@@ -1480,9 +1483,6 @@ button:disabled {
 }
 .auth-card .field-error {
     line-height: 17px; /* as high as the strength of the password, which it replaces */
-}
-#turnSoundBtn.hidden + .locale-switcher {
-    margin-left: auto;
 }
 .lobby {
     display: grid;
@@ -1617,6 +1617,15 @@ button:disabled {
     font-weight: bold;
     text-align: center;
 }
+.lobby__actions {
+    display: grid;
+    gap: var(--spacing-md);
+    justify-items: center;
+}
+.lobby__actions #inviteBtn {
+    min-width: 240px;
+    margin: 0;
+}
 .lobby #searchBtn {
     min-width: 240px;
     margin: 0;
@@ -1663,12 +1672,8 @@ button:disabled {
         font-size: var(--font-md);
     }
     /* Room for the button to reconnect */
-    .reconnect-btn span,
-    .app-header--offline #turnSoundBtn {
+    .reconnect-btn span {
         display: none;
-    }
-    .app-header--offline .locale-switcher {
-        margin-left: auto;
     }
     .player-menu summary {
         padding: 3px;
@@ -1812,18 +1817,24 @@ button:disabled {
     .player-menu .menu__items .btn {
         padding: 7px 10px;
     }
-    /* In one cell, like the other buttons: the words say enough without the label */
-    .theme-switcher {
-        padding: 0;
+    /* All the settings without scrolling */
+    #settingsDialog {
+        width: 560px;
     }
-    .theme-switcher span {
-        display: none;
+    #settingsDialog .dialog__body {
+        padding: var(--spacing-md);
     }
-    .player-menu .menu__items .theme-switcher .btn {
-        flex: 1;
-        padding-inline: 4px;
-        font-size: var(--font-xs);
-        text-align: center;
+    #settingsDialog .section-head {
+        margin-bottom: var(--spacing-sm);
+    }
+    .settings .btn {
+        padding-block: 7px;
+    }
+    .settings {
+        grid-template-columns: 1fr 1fr;
+    }
+    .settings__choice {
+        grid-column: 1 / -1;
     }
     .player-menu__title,
     .user-stats {
@@ -1843,6 +1854,14 @@ button:disabled {
     }
     .lobby #searchBtn {
         padding-block: 10px;
+    }
+    /* Side by side: there is no room for one more line */
+    .lobby__actions {
+        grid-auto-flow: column;
+        align-items: center;
+    }
+    .lobby__actions #inviteBtn {
+        min-width: 0;
     }
     /* The offer takes the place of the cards */
     .lobby:has(:is(#rematchNotice, #botOffer):not(.hidden)) :is(.lobby-fan, .lobby-backs) {

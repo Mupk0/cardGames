@@ -187,6 +187,7 @@
   "access.speech": "Read moves aloud",
   "access.speechOn": "Moves will be read aloud",
   "access.fourColors": "Four suit colours",
+  "settings.open": "Settings",
   "theme.label": "Theme",
   "theme.system": "Auto",
   "theme.light": "Light",

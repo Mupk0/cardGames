@@ -55,9 +55,16 @@ export async function byRole(pages: [Page, Page]): Promise<[Page, Page]> {
 }
 
 /** Chooses an item of the player's menu. */
-export async function choose(page: Page, item: "history" | "invite" | "leaderboard" | "logout" | "rules" | "watch"): Promise<void> {
+export async function choose(page: Page, item: "history" | "leaderboard" | "logout" | "rules" | "settings" | "watch"): Promise<void> {
   await page.locator("#userInfo summary").click();
   await page.locator(`#${item}Btn`).click();
+}
+
+/** Chooses the language of a signed-in player. */
+export async function setLanguage(page: Page, locale: "ru" | "en"): Promise<void> {
+  await choose(page, "settings");
+  await page.locator(`#settingsDialog [data-locale="${locale}"]`).click();
+  await page.locator("#settingsCloseBtn").click();
 }
 
 /** Chooses "Give up" in the menu of the game. */

@@ -20,7 +20,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak) an
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
 - Light and dark themes with the contrast of WCAG AA
 - English and Russian, desktop and phone in both orientations
-- Installation as an app: from the player's menu, or from the menu of the browser if it does not offer it itself
+- Installation as an app: from the settings, or from the menu of the browser if it does not offer it itself
 
 ## Quick start
 

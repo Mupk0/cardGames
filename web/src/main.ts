@@ -113,8 +113,15 @@ bindClick("leaderboardBtn", () => {
 });
 bindClick("speechBtn", toggleSpeech);
 bindClick("fourColorsBtn", toggleFourColors);
+bindClick("settingsBtn", () => {
+  closeMenu("userInfo"); // first, so that the dialog returns the focus to the menu button
+  setDialogOpen("settingsDialog", true);
+});
+bindClick("settingsCloseBtn", () => {
+  setDialogOpen("settingsDialog", false);
+});
 bindClick("installBtn", () => {
-  closeMenu("userInfo");
+  setDialogOpen("settingsDialog", false);
   install();
 });
 bindClick("historyCloseBtn", () => {
@@ -139,10 +146,7 @@ bindClick("acceptBotBtn", acceptBot);
 bindClick("declineBotBtn", declineBot);
 bindClick("rematchBtn", offerRematch);
 bindClick("acceptRematchBtn", offerRematch);
-bindClick("inviteBtn", () => {
-  closeMenu("userInfo");
-  createInvite();
-});
+bindClick("inviteBtn", createInvite);
 bindClick("watchBtn", () => {
   closeMenu("userInfo");
   openWatchList();
@@ -177,9 +181,7 @@ bindClick("reconnectBtn", () => {
   reconnectNow();
 });
 bindClick("playHereBtn", playInThisTab);
-bindClick("turnSoundBtn", () => {
-  toggleTurnSound();
-});
+bindClick("turnSoundBtn", toggleTurnSound);
 bindClick("giveUpBtn", () => {
   closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
   setDialogOpen("giveUpDialog", true);
@@ -230,6 +232,7 @@ window.addEventListener("load", () => {
   bindDialog("leaderboardSection", closeLeaderboard);
   bindDialog("watchDialog", closeWatchList);
   bindDialog("rulesDialog", () => {});
+  bindDialog("settingsDialog", () => {});
   setConnectionHandlers({
     onMessage: handleMessage,
     onReconnectFailed: () => {

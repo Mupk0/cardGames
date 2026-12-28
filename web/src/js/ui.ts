@@ -33,7 +33,8 @@ export function revealPassword(button: HTMLElement, reveal: boolean): void {
 
 /** The header for a player or for a visitor. `changed` is false for the first call, when the page opens. */
 export function showPlayer(playerId: string, username: string, changed: boolean): void {
-    for (const id of ["userInfo", "turnSoundBtn", "logSection"]) setVisible(id, !!playerId);
+    for (const id of ["userInfo", "logSection"]) setVisible(id, !!playerId);
+    setVisible("localeSwitcher", !playerId);
     showAuthForm("login"); // also hides a password that was shown
     if (changed) clearAuthForms();
     setText("currentUsername", username);

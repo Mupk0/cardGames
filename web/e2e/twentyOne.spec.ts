@@ -183,7 +183,7 @@ test("a friend is invited to Twenty-one", async ({ browser }) => {
   const host = await openClient(browser);
   await register(host);
   await game(host, "Twenty-one").click();
-  await choose(host, "invite");
+  await host.locator("#inviteBtn").click();
   await expect(host.locator("#inviteGame")).toHaveText("Twenty-one");
   const field = host.locator("#inviteLink");
   await expect(field).toHaveValue(/\?invite=/);

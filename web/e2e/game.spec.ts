@@ -1,6 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { Mailbox } from "./mailbox";
-import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, register, startGame } from "./players";
+import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, register, setLanguage, startGame } from "./players";
 import { openSite } from "./site";
 
 async function expectEmptyForms(page: Page): Promise<void> {
@@ -123,7 +123,7 @@ test("the build does not publish its sources, a list of files or messages for de
 
 test("server errors are shown in the chosen language", async ({ browser }) => {
   const page = await openClient(browser);
-  await page.locator('[data-locale="ru"]').click();
+  await page.locator('#localeSwitcher [data-locale="ru"]').click();
   await page.locator("#loginUsername").fill("nobody_here");
   await page.locator("#loginPassword").fill("wrong-password");
   await page.locator("#loginBtn").click();
@@ -141,10 +141,11 @@ test("the header fits on a phone, also without a connection", async ({ browser }
     ws.connectToServer();
   });
   await page.reload(); // the route works only for a page loaded after it
-  await page.locator('[data-locale="ru"]').click(); // the longer texts
-  await expect(page.locator('[data-locale="ru"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator('[data-locale="en"]')).toHaveAttribute("aria-pressed", "false");
+  await page.locator('#localeSwitcher [data-locale="ru"]').click(); // the longer texts
+  await expect(page.locator('#localeSwitcher [data-locale="ru"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('#localeSwitcher [data-locale="en"]')).toHaveAttribute("aria-pressed", "false");
   await register(page);
+  await expect(page.locator("#localeSwitcher")).toBeHidden(); // players have it in the settings
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   expect(await fits()).toBe(true);
   await page.locator("#userInfo summary").click();
@@ -201,7 +202,7 @@ test("a new visitor sees the language of their browser and gets the page afresh"
   expect(response?.headers()["cache-control"]).toBe("no-store");
   await expect(page.locator("html")).toHaveAttribute("lang", "ru");
   await expect(page.locator("#loginBtn")).toHaveText("Войти");
-  await page.locator('[data-locale="en"]').click();
+  await page.locator('#localeSwitcher [data-locale="en"]').click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "en"); // the choice is remembered
   for (const icon of await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').all()) {
@@ -290,7 +291,7 @@ async function inviteLink(host: Page): Promise<string> {
 test("a friend opens a link, registers and gets into the game", async ({ browser }) => {
   const host = await openClient(browser);
   await register(host);
-  await choose(host, "invite");
+  await host.locator("#inviteBtn").click();
   const link = await inviteLink(host);
   await expect(host.locator("#searchBtn")).toBeHidden();
   // The link works after the host has reloaded the page
@@ -337,7 +338,7 @@ test("the game works under a path of another site", async ({ browser, baseURL })
       expect((await host.request.get(new URL(src, manifestURL).href)).status(), src).toBe(200);
     }
 
-    await choose(host, "invite");
+    await host.locator("#inviteBtn").click();
     const link = await inviteLink(host);
     expect(link).toContain(`${site.url}?invite=`);
     const guest = await openClient(browser, options, link);
@@ -352,7 +353,7 @@ test("the game works under a path of another site", async ({ browser, baseURL })
 test("a guest waits for a host who is away, and sees that the invite is cancelled", async ({ browser }) => {
   const host = await openClient(browser);
   await register(host);
-  await choose(host, "invite");
+  await host.locator("#inviteBtn").click();
   const link = await inviteLink(host);
   await host.goto("about:blank");
 
@@ -437,12 +438,12 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   await expect.poll(height).toBe(270);
   await expect(loser.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
 
-  // The rest is in the menu
   await expect(winner.locator("#searchBtn")).toHaveText("New game");
+  await expect(winner.locator("#inviteBtn")).toBeInViewport({ ratio: 1 });
+  // The rest is in the menu
   await expect(winner.locator("#userRating")).toBeHidden();
   await winner.locator("#userInfo summary").click();
   await expect(winner.locator("#userRating")).toHaveText("1524");
-  await expect(winner.locator("#inviteBtn")).toBeVisible();
 });
 
 test("attack, defend by dragging and give up", async ({ browser }) => {
@@ -543,7 +544,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await page.mouse.click(5, 300); // outside of the list
     await expect(page.locator("#leaderboardSection")).toBeHidden();
   }
-  await loser.locator('[data-locale="ru"]').click();
+  await setLanguage(loser, "ru");
   await choose(loser, "history");
   await expect(loser.locator("#historyList li").first()).toContainText("Победа");
   await loser.keyboard.press("Escape");
@@ -607,6 +608,7 @@ test("players do not see the journal, and the choice of sound is remembered", as
   await expect(page.locator("#logSection")).toHaveCount(0); // only `npm run dev` has it
 
   const sound = page.locator("#turnSoundBtn");
+  await choose(page, "settings");
   await expect(sound).toHaveAttribute("aria-pressed", "false");
   await sound.click();
   await page.reload();
@@ -939,12 +941,16 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await page.setViewportSize({ width: 568, height: 270 });
   await expect(page.locator("#logoutBtn")).toBeInViewport({ ratio: 1 });
   await page.locator("#userInfo summary").click();
+  await choose(page, "settings");
+  await expect(page.locator("#fourColorsBtn")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#settingsDialog")).toBeHidden();
   const search = page.locator("#searchBtn");
   await search.click();
   await expect(search).toHaveClass(/search-btn--cancel/);
   await fits("search");
   await search.click();
-  await choose(page, "invite");
+  await page.locator("#inviteBtn").click();
   await expect(page.locator("#inviteLink")).toBeVisible();
   await fits("invite");
   await page.locator("#cancelInviteBtn").click();
@@ -1526,7 +1532,6 @@ test("the sign-in screen: the cards stay clear of the form, and the password can
     await page.setViewportSize({ width, height });
     await expect(fan.first()).toBeInViewport({ ratio: 1 }); // the cards stay for a new player too
   }
-  await expect(page.locator("#turnSoundBtn")).toBeHidden();
 
   const password = page.locator("#regPassword");
   const eye = page.locator('[data-reveals="regPassword"]');
@@ -1574,7 +1579,7 @@ test("moves are read aloud and the suits get their own colours if the player wan
 
   const colour = (card: string) => page.locator(`#hand [data-card="${card}"]`).evaluate((e) => getComputedStyle(e).color);
   expect([await colour("9D"), await colour("QC")]).toEqual(["rgb(200, 36, 47)", "rgb(28, 36, 48)"]);
-  await page.locator("#userInfo summary").click();
+  await choose(page, "settings");
   await page.locator("#fourColorsBtn").click();
   await page.locator("#speechBtn").click();
   await expect(page.locator("#speechBtn")).toHaveAttribute("aria-pressed", "true");
@@ -1714,7 +1719,7 @@ test("a game can be watched without seeing the cards in the hands", async ({ bro
 test("nothing moves or covers the table during a game", async ({ browser }) => {
   const page = await openClient(browser);
   await register(page);
-  await page.locator('[data-locale="ru"]').click(); // the longer texts
+  await setLanguage(page, "ru"); // the longer texts
   const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
   let socket: WebSocketRoute | undefined;
   await page.routeWebSocket(/\/ws/, (ws) => {
@@ -1816,7 +1821,7 @@ test("the theme is dark until the player chooses another one", async ({ browser 
   expect(await background()).toBe("rgb(12, 42, 32)");
 
   await register(page);
-  await page.locator("#userInfo summary").click();
+  await choose(page, "settings");
   await expect(page.locator('[data-theme-choice="dark"]')).toHaveAttribute("aria-pressed", "true");
   await page.locator('[data-theme-choice="system"]').click();
   await expect(html).toHaveAttribute("data-theme", "light");
@@ -1843,13 +1848,13 @@ test("the game can be installed and says when there is no network", async ({ bro
     expect((await page.request.get(icon.src)).headers()["content-type"], icon.src).toBe("image/png");
   }
 
-  // Offered in the menu only if the browser can do it
+  // Offered in the settings only if the browser can do it
   await register(page);
   await page.evaluate(() => {
     const offer = Object.assign(new Event("beforeinstallprompt"), { prompt: () => (document.title = "asked") });
     window.dispatchEvent(offer);
   });
-  await page.locator("#userInfo summary").click();
+  await choose(page, "settings");
   await page.locator("#installBtn").click();
   await expect(page).toHaveTitle("asked");
   await expect(page.locator("#installBtn")).toHaveClass(/hidden/);
