@@ -390,6 +390,59 @@ test("the game works under a path of another site", async ({ browser, baseURL })
   }
 });
 
+test("a cancelled invite comes back with the same link", async ({ browser }) => {
+  const host = await openClient(browser);
+  await register(host);
+  await openGame(host);
+  await host.locator("#inviteBtn").click();
+  const link = await inviteLink(host);
+  await host.locator("#cancelInviteBtn").click();
+  await expect(host.locator("#invitePanel")).toBeHidden();
+  await host.locator("#inviteBtn").click();
+  expect(await inviteLink(host)).toBe(link);
+
+  const guest = await openClient(browser);
+  await register(guest);
+  await guest.goto(link);
+  for (const page of [host, guest]) await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+});
+
+test("the title is in the middle, and only the keyboard outlines the menu after a dialog", async ({ browser }) => {
+  const page = await openClient(browser, { viewport: { width: 375, height: 667 } });
+  const fromMiddle = () =>
+    page.locator("#app-title").evaluate((title) => {
+      const { left, right } = title.getBoundingClientRect();
+      return Math.abs((left + right) / 2 - document.documentElement.clientWidth / 2);
+    });
+  expect(await fromMiddle()).toBeLessThan(1); // with the flags
+  await register(page);
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 667 });
+    expect(await fromMiddle()).toBeLessThan(1);
+  }
+
+  const button = page.locator("#userInfo summary");
+  const outline = () => button.evaluate((el) => getComputedStyle(el).outlineStyle);
+  const dialog = page.locator("#settingsDialog");
+  await choose(page, "settings");
+  await page.locator("#settingsCloseBtn").click();
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  expect(await outline()).toBe("none");
+  await choose(page, "settings");
+  await page.mouse.click(5, 5); // outside of the dialog
+  await expect(dialog).toBeHidden();
+  expect(await outline()).toBe("none");
+
+  await page.keyboard.press("Enter");
+  await page.locator("#settingsBtn").focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  expect(await outline()).toBe("solid");
+});
+
 test("a guest waits for a host who is away, and sees that the invite is cancelled", async ({ browser }) => {
   const host = await openClient(browser);
   await register(host);

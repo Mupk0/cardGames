@@ -76,7 +76,10 @@ type Service struct {
 
 	invitesMutex sync.Mutex   // guards invites and rematches; locked before startGameMutex
 	invites      []*db.Invite // the same as in the repository
-	rematches    []*rematch
+	// closedInvites were closed by their hosts and cannot be accepted. A host who invites again gets the same
+	// link until it expires. They are not stored: after a restart the link is a new one.
+	closedInvites []*db.Invite
+	rematches     []*rematch
 
 	updateScheduled atomic.Bool // a lobby_update is going to be sent
 	updateMutex     sync.Mutex  // keeps the updates in order: older numbers must not arrive last

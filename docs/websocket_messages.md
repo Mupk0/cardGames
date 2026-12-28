@@ -69,11 +69,11 @@ Only players who look for the same game are paired: by their rating in it, every
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `create_invite` | `kind`, optional: [which game](#kinds-of-games) | Get `invite` with a code for the link `/?invite=CODE`. A repeated request returns the same code; with another `kind` it closes the old invite and makes a new one |
+| `create_invite` | `kind`, optional: [which game](#kinds-of-games) | Get `invite` with a code for the link `/?invite=CODE`. A repeated request returns the same code until it expires, also after the invite was cancelled. With another `kind` it closes the old invite, and the code is another one |
 | `accept_invite` | `code`, up to 64 characters | Accept an invite. The game starts at once, or when its creator is back in the lobby |
-| `cancel_invite` | — | The creator closes the invite; a guest only leaves it |
+| `cancel_invite` | — | The creator closes the invite: its code does not work until they send `create_invite` again. A guest only leaves it |
 
-- An invite is good for one game and 10 minutes. It survives a lost connection and a restart of the server.
+- An invite is good for one game and 10 minutes. It survives a lost connection and a restart of the server; the code of a cancelled one is forgotten at a restart.
 - Creating or accepting one stops the search. `set_ready` with `true` and `leave_lobby` cancel it.
 - The game does not change ratings, wins and losses.
 - Errors: `invite_not_found` (expired, cancelled or used), `invite_taken` (another guest is waiting), `already_in_game`.

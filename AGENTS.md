@@ -33,7 +33,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 
 ## Branches
 
-Never push to `master`, with or without force: it changes only through a pull request from `dev`, and a merge deploys the game. Merge only after CI passes: it does not run on `master`. Put the label `minor` or `major` on the pull request if players will notice the change ([Versions](docs/DEPLOYMENT.md#versions)); do not create tags by hand. Do not skip the hook from `make hooks` with `--no-verify`.
+Never push to `master`, with or without force: it changes only through a pull request from `dev`, and a merge deploys the game. Merge only after CI passes: it does not run on `master`. Put a label on the pull request: `major` or `minor` if players get something new, `improvement` or `bug` for a patch version ([Versions](docs/DEPLOYMENT.md#versions)); do not create tags by hand. Do not skip the hook from `make hooks` with `--no-verify`.
 
 ## Changes that go together
 

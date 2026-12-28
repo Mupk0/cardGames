@@ -165,6 +165,47 @@ func TestInviteCanBeClosed(t *testing.T) {
 	}
 }
 
+func TestClosedInviteKeepsItsLink(t *testing.T) {
+	testInvites(t, func(t *inviteTest) {
+		ctx := t.Context()
+		t.s.StartMatchmaker()
+		create := func(kind string) string {
+			t.s.CreateInvite(ctx, t.host, kind)
+			return t.r.code
+		}
+		code := create("")
+		t.s.Drop(ctx, t.host)
+		t.s.AcceptInvite(ctx, t.guest, code)
+		t.s.CancelInvite(ctx, t.host)
+		t.s.Join(ctx, t.host)
+		if again := create(""); again != code {
+			t.Errorf("the link has changed from %q to %q", code, again)
+		}
+		t.wantGames("the guest has been told that the invite is closed", 0)
+		t.s.SetReady(ctx, t.host, true, "")
+		t.s.SetReady(ctx, t.host, false, "")
+
+		time.Sleep(inviteLifetime - time.Minute)
+		if again := create(""); again != code {
+			t.Errorf("the link has changed from %q to %q after a search", code, again)
+		}
+		t.s.CancelInvite(ctx, t.host)
+		time.Sleep(2 * time.Minute) // the first request counts
+		renewed := create("")
+		if renewed == code {
+			t.Error("the link has not changed after its time")
+		}
+		t.s.CancelInvite(ctx, t.host)
+		create("")
+		t.s.AcceptInvite(ctx, t.guest, renewed)
+		t.wantGames("the link works again", 1)
+		if len(t.s.closedInvites) != 0 {
+			t.Errorf("closed invites left: %v", t.s.closedInvites)
+		}
+		t.wantCodes()
+	})
+}
+
 func (t *inviteTest) otherInvite() string {
 	t.s.CreateInvite(t.Context(), t.other, "")
 	return t.r.code

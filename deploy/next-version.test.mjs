@@ -46,7 +46,15 @@ function repository(t) {
 }
 
 test("the label of the pull request says what grows", (t) => {
-  for (const [labels, expected] of [[[], "1.9.11"], [["bug"], "1.9.11"], [["minor"], "1.10.0"], [["minor", "major"], "2.0.0"]]) {
+  const cases = [
+    [[], "1.9.11"],
+    [["bug"], "1.9.11"],
+    [["improvement"], "1.9.11"],
+    [["minor"], "1.10.0"],
+    [["bug", "minor"], "1.10.0"],
+    [["minor", "major"], "2.0.0"],
+  ];
+  for (const [labels, expected] of cases) {
     const repo = repository(t);
     repo.git("tag", "1.9.9");
     repo.git("tag", "1.9.10");
