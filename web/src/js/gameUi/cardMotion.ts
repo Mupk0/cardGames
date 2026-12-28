@@ -23,6 +23,8 @@ export interface CardsOnScreen {
   selected: string[];
   /** Cards that leave the table now go out of the game, and not to a player */
   discarding: boolean;
+  /** Cards that leave the table now have been covered by others: they do not go anywhere */
+  covered?: boolean;
 }
 
 /** The cards on the table as they are drawn. */
@@ -32,6 +34,7 @@ export interface TableElements {
   /** Selected by the opponent, face down */
   hidden: HTMLElement[];
   discarding: boolean;
+  covered?: boolean;
 }
 
 export interface MotionPlan {
@@ -52,7 +55,7 @@ export function planMotion(before: CardsOnScreen, after: CardsOnScreen): MotionP
   const fromTable = new Set([...before.table, ...before.selected]);
   const arrived = after.hand.filter((card) => !before.hand.includes(card));
   const still = new Set([...after.hand, ...after.table, ...after.selected]);
-  const gone = before.table.filter((card) => !still.has(card));
+  const gone = before.covered ? [] : before.table.filter((card) => !still.has(card));
   return {
     drawn: arrived.filter((card) => !fromTable.has(card)),
     returned: arrived.filter((card) => fromTable.has(card)),
@@ -152,7 +155,7 @@ function cards(selector: string): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(selector)];
 }
 
-function captureCards({ table, selected, hidden, discarding }: TableElements): Snapshot {
+function captureCards({ table, selected, hidden, discarding, covered }: TableElements): Snapshot {
   const hand = cards("#hand .card").filter((el) => el.dataset.card); // not the face-down ones
   const code = (el: HTMLElement) => el.dataset.card ?? "";
   const all = [...hand, ...table, ...selected];
@@ -161,6 +164,7 @@ function captureCards({ table, selected, hidden, discarding }: TableElements): S
     table: table.map(code),
     selected: selected.map(code),
     discarding,
+    covered,
     elements: new Map(all.map((el) => [code(el), el])),
     places: new Map(all.map((el) => [code(el), placeOf(el)])),
     hidden: hidden.map((el) => ({ el, place: placeOf(el) })),
@@ -244,7 +248,7 @@ function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: num
   // Only a picture: nothing may find it as a card
   for (const name of ghost.getAttributeNames()) if (name !== "style") ghost.removeAttribute(name);
   ghost.setAttribute("aria-hidden", "true");
-  ghost.className = `${[...el.classList].filter((c) => ["card", "red", "black", "trump"].includes(c)).join(" ")} card-ghost`;
+  ghost.className = `${[...el.classList].filter((c) => ["card", "red", "black", "trump"].includes(c) || c.startsWith("look-")).join(" ")} card-ghost`;
   ghost.style.left = `${from.x}px`;
   ghost.style.top = `${from.y}px`;
   ghost.style.transform = `translate(-50%, -50%) ${tilt}`;

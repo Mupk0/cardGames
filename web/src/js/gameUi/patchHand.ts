@@ -1,6 +1,6 @@
 import type { CardCode } from "../../gameTypes";
 import { cardCount, t } from "../../i18n/i18n";
-import { createCardElement, createFaceDownCardElement, sortCards } from "../cards";
+import { createFaceDownCardElement } from "../cards";
 import { setText } from "../dom";
 import { makeCardDraggable } from "../dragDrop";
 import { showWarning } from "../notifications";
@@ -19,10 +19,11 @@ export interface CardUse {
 export interface HandView {
   /** Instead of the own hand: a player whose cards are not known */
   watched: { name: string; size: number } | null;
+  /** In the order in which the cards are shown */
   hand: CardCode[];
   /** Cards of the hand that are shown somewhere else */
   away: CardCode[];
-  trumpSuit: string | null;
+  createCard(card: CardCode): HTMLElement;
   useOf(card: CardCode): CardUse;
   onPlay(card: CardCode): void;
 }
@@ -52,13 +53,13 @@ function rebuildHand(view: HandView): void {
     return;
   }
 
-  const shown = sortCards(view.hand, view.trumpSuit).filter((card) => !view.away.includes(card));
+  const shown = view.hand.filter((card) => !view.away.includes(card));
   layOutHand(handEl, shown.map((card) => createHandCard(card, view)));
 }
 
 function createHandCard(card: CardCode, view: HandView): HTMLElement {
   const { playable, dimmed, problem } = view.useOf(card);
-  const el = createCardElement(card, view.trumpSuit);
+  const el = view.createCard(card);
   el.classList.toggle("hand-card--playable", playable);
   el.classList.toggle("hand-card--dimmed", dimmed);
   el.setAttribute("aria-disabled", String(!playable));

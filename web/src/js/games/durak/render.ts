@@ -1,5 +1,6 @@
 import type { CardCode, GamePlayer } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
+import { createCardElement, sortCards } from "../../cards";
 import { withCardMotion } from "../../gameUi/cardMotion";
 import { type CardUse, type HandView, patchHand } from "../../gameUi/patchHand";
 import { renderOpponents } from "../../gameUi/patchOpponents";
@@ -112,9 +113,9 @@ function useOf(card: CardCode, slice: HandSlice): CardUse {
 function showHand(slice: HandSlice): void {
   patchHand({
     watched: slice.watched,
-    hand: slice.hand,
+    hand: sortCards(slice.hand, slice.trumpSuit),
     away: [...slice.pendingAttacks, ...Object.values(slice.pendingDefence)],
-    trumpSuit: slice.trumpSuit,
+    createCard: (card) => createCardElement(card, slice.trumpSuit),
     useOf: (card) => useOf(card, slice),
     onPlay: (card) => void playCard(card),
   });

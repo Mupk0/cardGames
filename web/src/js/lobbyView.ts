@@ -30,10 +30,10 @@ export function renderLobbyCards(): void {
 
 /** The cards of the chosen game. */
 export function renderLobbyFan(): void {
-  const { kind, fan } = chosenModule();
+  const { kind, fan, createCard } = chosenModule();
   if (kind === fanKind) return;
   fanKind = kind;
-  document.getElementById("lobbyFan")?.replaceChildren(...fan.map((card) => createCardElement(card)));
+  document.getElementById("lobbyFan")?.replaceChildren(...fan.map(createCard));
 }
 
 /** Once, when the page opens: not again when the language changes. */

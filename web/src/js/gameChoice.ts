@@ -1,7 +1,6 @@
 // The games in the lobby: the list, and the page of the chosen one. The Back button of the browser closes the page.
 
 import { t } from "../i18n/i18n";
-import { createCardElement } from "./cards";
 import { setText, setVisible } from "./dom";
 import { chosenModule, type GameModule, modules } from "./games";
 import { renderLobbyFan } from "./lobbyView";
@@ -28,12 +27,12 @@ export function closeGamePage(): void {
   else setState({ gamePage: false });
 }
 
-function gameCard({ kind, name, fan }: GameModule): HTMLButtonElement {
+function gameCard({ kind, name, fan, createCard }: GameModule): HTMLButtonElement {
   const card = document.createElement("button");
   card.type = "button";
   card.className = "game-card";
   card.dataset.kind = kind;
-  const picture = createCardElement(fan[fan.length - 1]);
+  const picture = createCard(fan[fan.length - 1]);
   picture.setAttribute("aria-hidden", "true");
   const text = document.createElement("span");
   text.className = "game-card__text";

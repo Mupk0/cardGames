@@ -1,4 +1,5 @@
 import { t } from "../../../i18n/i18n";
+import { createCardElement } from "../../cards";
 import { GAME_ID, GAME_TIME, type GameModule, STATUS } from "../module";
 import { hideFinishedDeal, timeFinishedDeal } from "./finishedDeal";
 import { applyTwentyOneState } from "./message";
@@ -12,6 +13,7 @@ export const twentyOne: GameModule = {
   name: "twentyOne.name",
   shareText: "twentyOne.shareText",
   fan: ["7S", "7C", "7H"], // make 21
+  createCard: (card) => createCardElement(card),
   watchNote: "twentyOne.watch.about",
   messages: ["twenty_one_state", "twenty_one_watch_state"],
   applyState: (before, data: TwentyOneMessage) => ({

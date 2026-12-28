@@ -1,3 +1,4 @@
+import { createCardElement } from "../../cards";
 import { cardLabel } from "../../gameUi/cardKeyboard";
 import { state } from "../../state";
 import { GAME_ID, GAME_TIME, type GameModule, STATUS } from "../module";
@@ -16,6 +17,7 @@ export const durak: GameModule = {
   name: "durak.name",
   shareText: "invite.shareText",
   fan: ["JS", "QH", "KC", "AD"],
+  createCard: (card) => createCardElement(card),
   watchNote: "watch.about",
   messages: ["game_state", "watch_state"],
   applyState: (before, data: DurakMessage) => {

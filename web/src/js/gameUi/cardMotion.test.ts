@@ -26,6 +26,11 @@ describe("planMotion", () => {
     expect(planMotion(attack, screen({ hand: ["6S"], table: ["7H", "8H"], discarding: true }))).toEqual({ ...nothing, played: ["8H"] });
   });
 
+  it("a card on a pile covers the others", () => {
+    const pile = screen({ hand: ["6S"], table: ["7H", "8H"], covered: true });
+    expect(planMotion(pile, screen({ hand: ["6S"], table: ["8H", "9H"] }))).toEqual({ ...nothing, played: ["9H"] });
+  });
+
   it("I select a card, and beat one", () => {
     expect(planMotion(screen({ hand: ["6S", "8H"] }), screen({ hand: ["6S"], selected: ["8H"] }))).toEqual({ ...nothing, mine: ["8H"] });
     const attacked = screen({ hand: ["6S", "8H"], table: ["7H"] });
