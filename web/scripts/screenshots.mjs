@@ -20,6 +20,7 @@ const README_IMAGES = [
   { device: "mobile", shot: "game-defend-several", file: "game-phone.webp", width: 780 },
   { device: "mobile", shot: "result-won", file: "result-phone.webp", width: 780 },
   { device: "mobile", shot: "twenty-one-middle", file: "twenty-one-phone.webp", width: 780 },
+  { device: "mobile", shot: "uno-turn", file: "uno-phone.webp", width: 780 },
 ];
 const PASSWORD = "screenshots-1";
 
@@ -27,12 +28,14 @@ const DEVICES = {
   desktop: {
     names: ["Anna", "Boris", "Viktor"],
     twentyOneNames: ["Olga", "Pavel"],
+    unoNames: ["Nina", "Gleb"],
     context: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 },
     overview: { columns: 3, width: 640, perPage: 12 },
   },
   mobile: {
     names: ["Elena", "Denis", "Maxim"],
     twentyOneNames: ["Irina", "Roman"],
+    unoNames: ["Vera", "Artem"],
     context: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
     overview: { columns: 8, width: 300, perPage: 24 },
   },
@@ -55,6 +58,8 @@ const SHOTS = [
   "twenty-one-lobby", "twenty-one-rules", "twenty-one-invite", "twenty-one-search",
   "twenty-one-turn", "twenty-one-waiting", "twenty-one-middle", "twenty-one-light", "twenty-one-complete", "twenty-one-deal-end",
   "twenty-one-info", "twenty-one-result-won", "twenty-one-result-lost", "twenty-one-history",
+  "uno-lobby", "uno-rules", "uno-turn", "uno-waiting", "uno-light", "uno-colors", "uno-drawn", "uno-last-card",
+  "uno-result-won", "uno-result-lost",
 ];
 
 const fileName = (shot) => `${String(SHOTS.indexOf(shot) + 1).padStart(2, "0")}-${shot}.png`;
@@ -120,7 +125,7 @@ async function startServer(binary, device) {
 }
 
 async function capture(browser, base, device) {
-  const { names, twentyOneNames, context: contextOptions } = DEVICES[device];
+  const { names, twentyOneNames, unoNames, context: contextOptions } = DEVICES[device];
   const dir = join(OUT, device);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -228,6 +233,33 @@ async function capture(browser, base, device) {
     for (const page of pages) await page.context().close();
   }
 
+  async function captureUno() {
+    const pages = [];
+    for (const name of unoNames) {
+      const page = await open();
+      await register(page, name);
+      await page.click('#gameChoiceButtons [data-kind="uno"]');
+      pages.push(page);
+    }
+    const [first, second] = pages;
+    await shot(first, "uno-lobby", { delay: 1500 });
+    await first.click("#rulesBtn");
+    await shot(first, "uno-rules");
+    await first.keyboard.press("Escape");
+    for (const page of pages) await page.click("#searchBtn");
+    for (const page of pages) {
+      await page.waitForFunction(() => document.querySelectorAll("#hand .card").length >= 7, null, { timeout: 25_000 });
+    }
+    await wait(1500);
+    await playUno(pages, shot, shotInLight);
+
+    const firstLost = await first.locator('#gameResult[data-outcome="lost"]').count();
+    const [loser, winner] = firstLost ? pages : [second, first];
+    await shot(winner, "uno-result-won", { delay: 3000 });
+    await shot(loser, "uno-result-lost");
+    for (const page of pages) await page.context().close();
+  }
+
   // ---- Sign-in and the lobby
   const first = await open();
   const second = await open();
@@ -304,9 +336,10 @@ async function capture(browser, base, device) {
   await winner.click("#acceptRematchBtn");
   await gameBegins(players);
 
-  // Twenty-one is played by others at the same time: this game mostly waits for missed turns
+  // The other games are played by others at the same time: this game mostly waits for missed turns
   const twentyOne = captureTwentyOne();
-  twentyOne.catch(() => {}); // the error is thrown below, where it is awaited
+  const uno = captureUno();
+  for (const other of [twentyOne, uno]) other.catch(() => {}); // the error is thrown below, where it is awaited
 
   // ---- The second game: menus, a watcher and missed turns
   await wait(3500);
@@ -386,6 +419,7 @@ async function capture(browser, base, device) {
 
   await captureDraw(defender, names, shot);
   await twentyOne;
+  await uno;
 
   const missing = SHOTS.filter((name) => !taken.has(name));
   console.log(`${device}: ${taken.size} of ${SHOTS.length}`);
@@ -515,6 +549,39 @@ async function playTwentyOne(players, shot, shotInLight) {
     await wait(700);
   }
   throw new Error("The game of Twenty-one does not end");
+}
+
+/** Plays Uno and takes a picture of every new kind of position. */
+async function playUno(players, shot, shotInLight) {
+  for (let move = 0; move < 400; move++) {
+    const turn = await byTurn(players);
+    if (!turn) return;
+    const [me, opponent] = turn;
+    await wait(500);
+    const playable = me.locator("#hand .hand-card--playable");
+    const keep = me.locator("#keepCardBtn");
+    if (await me.locator(".uno-note").count()) await shot(me, "uno-last-card");
+    if (await keep.isVisible()) {
+      await shot(me, "uno-drawn");
+    } else if (move > 5 && (await playable.count())) {
+      await shot(me, "uno-turn");
+      await shot(opponent, "uno-waiting");
+      await shotInLight(me, "uno-light");
+    }
+    // The turn may pass on its own at any moment, so a click that is late is not an error
+    if (await playable.count()) {
+      // From the keyboard: the cards of a fan are turned and cover each other
+      await playable.last().press("Enter", { timeout: 3000 }).catch(() => {});
+      if (await me.locator(".uno-colors").isVisible()) {
+        await shot(me, "uno-colors");
+        await me.locator(".uno-colors button").last().click({ timeout: 3000 }).catch(() => {});
+      }
+    } else {
+      await me.locator("#drawCardBtn").click({ timeout: 3000 }).catch(() => {});
+    }
+    await wait(700);
+  }
+  throw new Error("The game of Uno does not end");
 }
 
 /** A draw is too rare to wait for, so its messages come from here and not from the server. */

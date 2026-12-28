@@ -203,7 +203,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Which game: durak (default) or twenty_one",
+                        "description": "Which game: durak (default), twenty_one or uno",
                         "name": "kind",
                         "in": "query"
                     }

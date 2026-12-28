@@ -344,7 +344,7 @@ paths:
         name: Authorization
         required: true
         type: string
-      - description: 'Which game: durak (default) or twenty_one'
+      - description: 'Which game: durak (default), twenty_one or uno'
         in: query
         name: kind
         type: string

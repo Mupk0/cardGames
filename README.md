@@ -1,14 +1,15 @@
 # Cards for Two
 
-Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak) and twenty-one: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
+Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), twenty-one and Uno: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
 
 ![A game of Durak in a desktop browser: two cards to beat, and the cards in the hand that cannot beat them are dimmed](docs/images/game-desktop.webp)
 
 <p align="center">
-  <img src="docs/images/lobby-phone.webp" width="24%" alt="The main screen on a phone">
-  <img src="docs/images/game-phone.webp" width="24%" alt="A game of Durak on a phone">
-  <img src="docs/images/twenty-one-phone.webp" width="24%" alt="A game of Twenty-one on a phone">
-  <img src="docs/images/result-phone.webp" width="24%" alt="The result of a won game with the new rating">
+  <img src="docs/images/lobby-phone.webp" width="19%" alt="The main screen on a phone">
+  <img src="docs/images/game-phone.webp" width="19%" alt="A game of Durak on a phone">
+  <img src="docs/images/twenty-one-phone.webp" width="19%" alt="A game of Twenty-one on a phone">
+  <img src="docs/images/uno-phone.webp" width="19%" alt="A game of Uno on a phone">
+  <img src="docs/images/result-phone.webp" width="19%" alt="The result of a won game with the new rating">
 </p>
 
 ## Features
@@ -91,9 +92,9 @@ make clean-db migrate
 - **The database is the source of truth.** Every move saves the whole game in one transaction, and the copy in memory can be restored from it at any time ([docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md)).
 - **The server checks every move.** The client only sends intentions. It never receives the opponent's cards, just their number, and the cards chosen for an attack stay hidden until the turn ends.
 - **The moves of a game go one at a time.** Each game has its own lock, and on shutdown the server waits for the moves in progress.
-- **A turn takes 30 seconds.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done". Three missed turns in a row lose the game.
+- **A turn takes 30 seconds.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done"; in Uno it draws a card. Three missed turns in a row lose the game.
 - **Matchmaking widens with time.** The allowed difference in rating starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
-- **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them. In Twenty-one, where more depends on luck, the changes are half of those in Durak.
+- **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them. In Twenty-one and Uno, where more depends on luck, the changes are half of those in Durak.
 - **One session per account.** A new sign-in ends the previous one. Access tokens live for 15 minutes; refresh tokens change on every use and stay in an `HttpOnly` cookie.
 - **One server instance.** Connections, locks and limits live in memory, so a second instance on the same database is not supported.
 
@@ -138,6 +139,17 @@ The goal is to have more points than the opponent, but not more than 21. Whoever
 - All the cards, also those of the dealer, stay hidden until the end of the deal and are then opened on the table.
 - More than 21 points lose the deal at once. With equal points the dealer wins. Two aces beat everything.
 - The players deal in turn, each time from a full deck.
+
+### Uno
+
+The goal is to be the first to play all the cards. A game is one deal, without points and without a penalty for not saying "Uno": the game says it itself.
+
+- There are 108 cards in four colors. Both players get 7, and a card with a number is opened on the table. Who goes first is random.
+- A card goes on one of the same color or with the same value. A wild card goes on anything, and its player chooses the next color.
+- After a skip or a reverse the same player moves again.
+- After a "draw two" or a "wild draw four" the opponent draws the cards and misses the turn. A "wild draw four" is allowed only without cards of the color in play.
+- A player may draw one card instead of playing, and may then play it at once if it fits.
+- When the deck runs out, the played cards except the top one are shuffled into a new deck. If nobody can draw or play, it is a draw.
 
 ## Documentation
 
