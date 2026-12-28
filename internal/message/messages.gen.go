@@ -14,6 +14,9 @@ const (
 	TypePickup         = "pickup"          // Take the cards from the table.
 	TypeTakeCard       = "take_card"       // Take one more card in Twenty-one.
 	TypeStand          = "stand"           // Take no more cards in Twenty-one.
+	TypeUnoPlay        = "uno_play"        // Play a card in Uno.
+	TypeUnoDraw        = "uno_draw"        // Draw a card in Uno. If it cannot be played, the turn is over.
+	TypeUnoPass        = "uno_pass"        // Keep the card just drawn in Uno and end the turn.
 	TypeCreateInvite   = "create_invite"   // Get a code for a friend.
 	TypeAcceptInvite   = "accept_invite"   // Accept the invite of a friend.
 	TypeCancelInvite   = "cancel_invite"   // Close one's own invite, or leave the one of a friend.
@@ -24,7 +27,7 @@ const (
 	TypeGetUserInfo    = "get_user_info"   // Ask for user_info.
 	TypeGetActiveGame  = "get_active_game" // Ask for active_game.
 	TypeListGames      = "list_games"      // Ask for games.
-	TypeWatchGame      = "watch_game"      // Get watch_state or twenty_one_watch_state now and after every move.
+	TypeWatchGame      = "watch_game"      // Get the state of the game for watchers, for example watch_state, now and after every move.
 	TypeStopWatching   = "stop_watching"   // Stop watching.
 )
 
@@ -38,6 +41,7 @@ const (
 	TypeNewGame             = "new_game"               // A game has started; game_state follows.
 	TypeGameState           = "game_state"             // The game of Durak as the receiver may see it.
 	TypeTwentyOneState      = "twenty_one_state"       // The game of Twenty-one as the receiver may see it. The players take cards in turn; the dealer moves second.
+	TypeUnoState            = "uno_state"              // The game of Uno as the receiver may see it.
 	TypeTurnMissed          = "turn_missed"            // What was done for the player. Follows the game_state with the result.
 	TypeError               = "error"                  // The last command has failed.
 	TypeUserInfo            = "user_info"              // The profile of the player.
@@ -45,6 +49,7 @@ const (
 	TypeGames               = "games"                  // Games to watch, the strongest players first.
 	TypeWatchState          = "watch_state"            // Somebody else's game, without anything that only one of the players knows.
 	TypeTwentyOneWatchState = "twenty_one_watch_state" // The same for Twenty-one: the hand is empty and has 0 points.
+	TypeUnoWatchState       = "uno_watch_state"        // The same for Uno: the hand is empty.
 )
 
 // Phase: The phase of a game as the receiver may see it.
@@ -70,6 +75,8 @@ const (
 	MissedActionEndRound = "end_round" // nothing was thrown in, the round is over
 	MissedActionPickup   = "pickup"    // the cards on the table were picked up
 	MissedActionStand    = "stand"     // no more cards were taken in Twenty-one
+	MissedActionDraw     = "draw"      // a card was drawn in Uno, and the turn is over
+	MissedActionPass     = "pass"      // the card drawn in Uno was not played, or there was none to draw
 )
 
 // RematchStatus: What has become of a rematch offer.
@@ -92,6 +99,9 @@ var clientMessages = []clientMessage{
 	{name: TypePickup},
 	{name: TypeTakeCard},
 	{name: TypeStand},
+	{name: TypeUnoPlay, fields: []clientField{{name: "card"}, {name: "color", optional: true}}},
+	{name: TypeUnoDraw},
+	{name: TypeUnoPass},
 	{name: TypeCreateInvite, fields: []clientField{{name: "kind", optional: true}}},
 	{name: TypeAcceptInvite, fields: []clientField{{name: "code"}}},
 	{name: TypeCancelInvite},
@@ -259,6 +269,17 @@ type TwentyOneState struct {
 	LastDeal   *FinishedDeal  `json:"last_deal,omitempty"` // how the deal before this one has ended
 }
 
+// UnoState: The game of Uno as the receiver may see it.
+type UnoState struct {
+	Type string `json:"type"` // TypeUnoState or TypeUnoWatchState
+	TableState
+	Hand      []string `json:"hand"`                 // the cards of the receiver; empty for a watcher
+	TopCard   string   `json:"top_card"`             // the last played card
+	Color     string   `json:"color"`                // R, Y, G or B: the color in play, which was chosen if the top card is black
+	DrawnCard string   `json:"drawn_card,omitempty"` // the card just drawn, which may be played now; sent only to the player who has drawn it
+	DeckSize  int      `json:"deck_size"`
+}
+
 // TurnMissed: What was done for the player. Follows the game_state with the result.
 type TurnMissed struct {
 	Type   string   `json:"type"` // TypeTurnMissed
@@ -298,3 +319,6 @@ type WatchState = GameState
 
 // TwentyOneWatchState: The same for Twenty-one: the hand is empty and has 0 points.
 type TwentyOneWatchState = TwentyOneState
+
+// UnoWatchState: The same for Uno: the hand is empty.
+type UnoWatchState = UnoState

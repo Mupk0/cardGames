@@ -126,6 +126,22 @@ func TestValidateSelectDefence(t *testing.T) {
 	}
 }
 
+func TestValidateUnoPlay(t *testing.T) {
+	for _, tt := range []struct {
+		fields Message
+		ok     bool
+	}{
+		{Message{"card": "R7a"}, true}, {Message{"card": "Wd", "color": "B"}, true},
+		{Message{"card": "AS"}, false}, {Message{"card": "R0b"}, false}, {Message{"card": 7.0}, false},
+		{Message{"card": "Wd", "color": ""}, false}, {Message{"card": "Wd", "color": "W"}, false}, {Message{"card": "Wd", "color": 1.0}, false},
+	} {
+		tt.fields["type"] = TypeUnoPlay
+		if err := Validate(tt.fields); (err == nil) != tt.ok {
+			t.Errorf("%v: %v", tt.fields, err)
+		}
+	}
+}
+
 func TestValidate_unknownType(t *testing.T) {
 	err := Validate(Message{"type": "nope"})
 	if err == nil {
@@ -156,7 +172,9 @@ func TestValidateFollowsSchema(t *testing.T) {
 	values := map[string]any{
 		"ready": true, "card": "AS", "attack_card": "10H", "defending_card": "KD", "card_index": 1.0,
 		"game_id": "ab", "code": "ABC", "kind": "durak",
+		"color": "R",
 	}
+	cards := map[string]string{TypeUnoPlay: "R7a"} // of the games that have their own
 	for _, m := range clientMessages {
 		full := Message{"type": m.name}
 		for _, f := range m.fields {
@@ -164,6 +182,9 @@ func TestValidateFollowsSchema(t *testing.T) {
 				t.Fatalf("%s: add a value of %q to this test", m.name, f.name)
 			}
 			full[f.name] = values[f.name]
+			if own, ok := cards[m.name]; ok && f.name == "card" {
+				full[f.name] = own
+			}
 		}
 		if err := Validate(full); err != nil {
 			t.Errorf("%v: %v", full, err)

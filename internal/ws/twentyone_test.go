@@ -43,7 +43,7 @@ func startedGames(t *testing.T) map[string]float64 {
 		}
 		found[m[1]] = n
 	}
-	if len(found) != 2 { // also those that nobody has played yet
+	if len(found) != 3 { // also those that nobody has played yet
 		t.Fatalf("started games = %v", found)
 	}
 	return found

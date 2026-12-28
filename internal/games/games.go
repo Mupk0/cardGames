@@ -88,7 +88,7 @@ type Engines map[string]Engine
 
 // All returns the engines of all games.
 func All() Engines {
-	return Engines{Durak: durakEngine{}, TwentyOne: twentyOneEngine{}}
+	return Engines{Durak: durakEngine{}, TwentyOne: twentyOneEngine{}, Uno: unoEngine{}}
 }
 
 // Known returns the kind that a client has asked for, or an error if there is no such game. Clients made for Durak

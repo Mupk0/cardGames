@@ -28,7 +28,9 @@
         { "value": "defend", "doc": "the cards chosen for the defence were played" },
         { "value": "end_round", "doc": "nothing was thrown in, the round is over" },
         { "value": "pickup", "doc": "the cards on the table were picked up" },
-        { "value": "stand", "doc": "no more cards were taken in Twenty-one" }
+        { "value": "stand", "doc": "no more cards were taken in Twenty-one" },
+        { "value": "draw", "doc": "a card was drawn in Uno, and the turn is over" },
+        { "value": "pass", "doc": "the card drawn in Uno was not played, or there was none to draw" }
       ]
     },
     {
@@ -186,6 +188,16 @@
     { "name": "take_card", "doc": "Take one more card in Twenty-one." },
     { "name": "stand", "doc": "Take no more cards in Twenty-one." },
     {
+      "name": "uno_play",
+      "doc": "Play a card in Uno.",
+      "fields": [
+        { "name": "card", "type": "card" },
+        { "name": "color", "type": "string", "optional": true, "doc": "R, Y, G or B; required for a black card" }
+      ]
+    },
+    { "name": "uno_draw", "doc": "Draw a card in Uno. If it cannot be played, the turn is over." },
+    { "name": "uno_pass", "doc": "Keep the card just drawn in Uno and end the turn." },
+    {
       "name": "create_invite",
       "doc": "Get a code for a friend.",
       "fields": [{ "name": "kind", "type": "string", "optional": true, "doc": "which game, \"durak\" without it" }]
@@ -209,7 +221,7 @@
     { "name": "list_games", "doc": "Ask for games." },
     {
       "name": "watch_game",
-      "doc": "Get watch_state or twenty_one_watch_state now and after every move.",
+      "doc": "Get the state of the game for watchers, for example watch_state, now and after every move.",
       "fields": [{ "name": "game_id", "type": "string" }]
     },
     { "name": "stop_watching", "doc": "Stop watching." }
@@ -284,6 +296,18 @@
       ]
     },
     {
+      "name": "uno_state",
+      "doc": "The game of Uno as the receiver may see it.",
+      "includes": "TableState",
+      "fields": [
+        { "name": "hand", "type": "card[]", "doc": "the cards of the receiver; empty for a watcher" },
+        { "name": "top_card", "type": "card", "doc": "the last played card" },
+        { "name": "color", "type": "string", "doc": "R, Y, G or B: the color in play, which was chosen if the top card is black" },
+        { "name": "drawn_card", "type": "card", "optional": true, "doc": "the card just drawn, which may be played now; sent only to the player who has drawn it" },
+        { "name": "deck_size", "type": "int" }
+      ]
+    },
+    {
       "name": "turn_missed",
       "doc": "What was done for the player. Follows the game_state with the result.",
       "fields": [
@@ -317,6 +341,7 @@
       "fields": [{ "name": "games", "type": "ListedGame[]" }]
     },
     { "name": "watch_state", "doc": "Somebody else's game, without anything that only one of the players knows.", "same_as": "game_state" },
-    { "name": "twenty_one_watch_state", "doc": "The same for Twenty-one: the hand is empty and has 0 points.", "same_as": "twenty_one_state" }
+    { "name": "twenty_one_watch_state", "doc": "The same for Twenty-one: the hand is empty and has 0 points.", "same_as": "twenty_one_state" },
+    { "name": "uno_watch_state", "doc": "The same for Uno: the hand is empty.", "same_as": "uno_state" }
   ]
 }

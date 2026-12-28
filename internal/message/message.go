@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Mupk0/cardsGo/internal/game/uno"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -217,6 +218,20 @@ func validateUnselectCard(msg Message) error {
 	return validateCardField(msg)
 }
 
+// validateUnoPlay validates a "uno_play" message. Whether the card needs a color, the rules know.
+func validateUnoPlay(msg Message) error {
+	if err := rejectInvalidJSONValueKinds(msg); err != nil {
+		return err
+	}
+	if !uno.IsCard(msg.String("card")) {
+		return fmt.Errorf("set \"card\" to a card of Uno, e.g. \"R7a\" or \"Wb\"")
+	}
+	if _, exists := msg["color"]; exists && !uno.IsColor(msg.String("color")) {
+		return fmt.Errorf("\"color\" must be one of the letters %s", uno.Colors)
+	}
+	return nil
+}
+
 // validateGetGameState validates a "get_game_state" message.
 func validateGetGameState(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
@@ -306,6 +321,8 @@ func Validate(msg Message) error {
 		return validateSelectDefence(msg)
 	case TypeUnselectCard:
 		return validateUnselectCard(msg)
+	case TypeUnoPlay:
+		return validateUnoPlay(msg)
 	case TypeGetGameState:
 		return validateGetGameState(msg)
 	case TypeWatchGame:
