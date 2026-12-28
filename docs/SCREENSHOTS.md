@@ -9,7 +9,7 @@ make screenshots DEVICES=mobile   # only the phone
 
 The directory is not kept in git: the pictures become outdated with every change of the interface, and the cards are random.
 
-The pictures in the README are taken by another command. It plays in English, puts the pictures in `screenshots/en/` and smaller copies of four of them in `docs/images/`, which is in git:
+The pictures in the README are taken by another command. It plays in English, puts the pictures in `screenshots/en/` and smaller copies of five of them in `docs/images/`, which is in git:
 
 ```bash
 make readme-images
@@ -20,8 +20,9 @@ Both need a running PostgreSQL where `DATABASE_URL` may create databases, `psql`
 ## How it works
 
 - `web/scripts/screenshots.mjs` builds the client and the server, starts them with temporary databases and plays real games. The databases are deleted at the end, also after an error or Ctrl+C. The database in `DATABASE_URL` is not changed.
+- Twenty-one is played by two other players while the second game of Durak waits for missed turns.
 - The list `SHOTS` sets the numbers and names of the files. Add a new screen there and take it with `shot`.
-- The pictures are in the dark theme, except for `lobby-light` and `game-light`.
+- The pictures are in the dark theme, except for `lobby-light`, `game-light` and `twenty-one-light`.
 - `overview-*.png` show all the pictures together.
 - A draw is too rare, so its state is made up; so is an opponent without cards if the games had no such moment. The lost connection is simulated.
 - If some state did not occur, the script names the missing pictures. Run it again.

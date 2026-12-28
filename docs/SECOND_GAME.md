@@ -60,7 +60,6 @@ Durak works as before after every step. Steps 7–9 are separate commits, but go
 
 ## 9. Before the release
 
-- **Pictures**: `web/scripts/screenshots.mjs` plays only Durak. It needs the screens of Twenty-one, and the README new pictures of the lobby.
 - **The pull request**: the label `minor`.
 
 ## 10. Ratings

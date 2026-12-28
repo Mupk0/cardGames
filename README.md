@@ -2,12 +2,13 @@
 
 Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak) and twenty-one: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
 
-![A game in a desktop browser: two cards to beat, with the playable ones raised in the hand](docs/images/game-desktop.webp)
+![A game of Durak in a desktop browser: two cards to beat, and the cards in the hand that cannot beat them are dimmed](docs/images/game-desktop.webp)
 
 <p align="center">
-  <img src="docs/images/lobby-phone.webp" width="30%" alt="The main screen on a phone">
-  <img src="docs/images/game-phone.webp" width="30%" alt="A game on a phone">
-  <img src="docs/images/result-phone.webp" width="30%" alt="The result of a won game with the new rating">
+  <img src="docs/images/lobby-phone.webp" width="24%" alt="The main screen on a phone">
+  <img src="docs/images/game-phone.webp" width="24%" alt="A game of Durak on a phone">
+  <img src="docs/images/twenty-one-phone.webp" width="24%" alt="A game of Twenty-one on a phone">
+  <img src="docs/images/result-phone.webp" width="24%" alt="The result of a won game with the new rating">
 </p>
 
 ## Features
