@@ -137,7 +137,9 @@ Every merge to `master` is a release with its own version, `MAJOR.MINOR.PATCH`. 
 |-------|-------|------|
 | `major` | `1.4.2` → `2.0.0` | The product becomes something else: the public launch, a second game |
 | `minor` | `1.4.2` → `1.5.0` | Players notice something new: a mode, a screen, other rules or rating |
-| None | `1.4.2` → `1.4.3` | Everything else: fixes, refactoring, dependencies, monitoring |
+| `improvement` | `1.4.2` → `1.4.3` | Something that players already have works better |
+| `bug` | `1.4.2` → `1.4.3` | A fix |
+| None of these | `1.4.2` → `1.4.3` | Everything else: refactoring, dependencies, monitoring |
 
 Put the label before the merge. `deploy/next-version.sh` counts from the last tag, and the version with the commit goes to the file `VERSION` of the release, which the alerts show. After the new version has started, the workflow tags the merge commit and creates a release on GitHub with the list of pull requests. So a tag means that this version has worked on the server:
 
