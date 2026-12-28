@@ -8,7 +8,10 @@ export interface TwentyOneHudSlice {
   watchHint: string | null;
   hand: CardCode[];
   points: number;
-  myTurn: boolean;
+  /** The player can take a card or stop */
+  canMove: boolean;
+  /** The hands of the last deal are on the table, and the next deal can be shown */
+  canGoOn: boolean;
   deal: number;
   dealer: string;
 }
@@ -22,10 +25,11 @@ function showButton(id: string, visible: boolean): void {
 }
 
 /** The points of the hand, the information about the deal, and the buttons of the moves. */
-export function patchTwentyOneHud({ watchHint, hand, points, myTurn, deal, dealer }: TwentyOneHudSlice): void {
+export function patchTwentyOneHud({ watchHint, hand, points, canMove, canGoOn, deal, dealer }: TwentyOneHudSlice): void {
   setText("turnHint", watchHint ?? (hand.length > 0 ? pointsText(hand, points) : ""));
   setText("dealNumber", String(deal));
   setText("dealerName", dealer);
-  showButton("standBtn", myTurn);
-  showButton("takeCardBtn", myTurn && !isComplete(hand, points));
+  showButton("standBtn", canMove);
+  showButton("takeCardBtn", canMove && !isComplete(hand, points));
+  showButton("nextDealBtn", canGoOn);
 }

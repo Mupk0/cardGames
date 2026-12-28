@@ -24,6 +24,13 @@ export function dealerText(game: GameStateShape, playerId: string): string {
   return dealerId === playerId ? t("twentyOne.youDeal") : t("twentyOne.deals", { name: playerName(game, dealerId) });
 }
 
+/** Who takes no more cards: the others may still take them. */
+export function stoppedText(game: GameStateShape, playerId: string): string[] {
+  return game.twentyOne.stopped.map((id) =>
+    id === playerId ? t("twentyOne.youStopped") : t("twentyOne.watch.stand", { name: playerName(game, id) })
+  );
+}
+
 /** What the opponent has done, and the end of a deal. The player's own moves are not news to them. */
 export function moveNews(before: GameStateShape, after: GameStateShape, playerId: string): string[] {
   if (after.gameId && after.gameId !== before.gameId) return [dealerText(after, playerId)];

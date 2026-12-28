@@ -34,7 +34,7 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 	case message.TypeDeclineRematch:
 		s.lobby.DeclineRematch(ctx, playerID)
 	case message.TypeAcceptBot:
-		s.lobby.AcceptBot(ctx, playerID)
+		s.lobby.AcceptBot(ctx, playerID, m.String("kind"))
 	case message.TypeLeaveLobby:
 		s.lobby.Leave(ctx, playerID)
 	case message.TypePlayCard, message.TypeSelectDefence, message.TypeUnselectCard, message.TypeEndTurn, message.TypePickup,

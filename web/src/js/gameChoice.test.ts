@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { chooseGame, closeGamePage, gameNote, initGameChoice } from "./gameChoice";
+import { closeGamePage, gameNote, initGameChoice, openGame } from "./gameChoice";
 import { resetState, setGame, setState, state } from "./state";
 import { playAgain } from "./lobby";
 
@@ -14,7 +14,7 @@ beforeEach(() => {
   saved.clear();
   vi.stubGlobal("localStorage", { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) });
   const element = () => ({ dataset: {}, addEventListener: () => {}, append: () => {} });
-  vi.stubGlobal("history", { state: null, back: vi.fn() });
+  vi.stubGlobal("history", { state: null, back: vi.fn(), pushState: vi.fn() });
   vi.stubGlobal("addEventListener", (_: string, listener: typeof popstate) => (popstate = listener));
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal("document", { getElementById: () => null, querySelector: () => null, createElement: element });
@@ -24,7 +24,8 @@ afterEach(() => {
 });
 
 it("remembers the choice", () => {
-  chooseGame("twenty_one");
+  openGame("twenty_one");
+  expect(state.gamePage).toBe(true);
   expect(state.chosenKind).toBe("twenty_one");
   resetState();
   initGameChoice();
@@ -41,6 +42,7 @@ it("offers the game that has just been played, but not the one that has been wat
   setGame({ kind: "twenty_one", finished: true, watching: true });
   playAgain();
   expect(state.chosenKind).toBe("durak");
+  expect(state.gamePage).toBe(true); // where a cancelled search ends
   setGame({ kind: "twenty_one", finished: true, watching: false });
   playAgain();
   expect(state.chosenKind).toBe("twenty_one");

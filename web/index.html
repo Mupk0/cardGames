@@ -237,13 +237,18 @@
             <button type="button" id="playHereBtn" class="btn btn--primary" data-i18n="otherTab.playHere">Play here</button>
         </section>
 
+        <section class="section loading-section hidden" id="loadingSection" role="status">
+            <div class="loading-spinner" aria-hidden="true"></div>
+            <div data-i18n="lobby.gameStarts">Dealing the cards…</div>
+        </section>
         <section class="section lobby hidden" id="lobbySection" aria-labelledby="lobby-heading">
             <h2 id="lobby-heading" class="visually-hidden" data-i18n="connection.heading">New game</h2>
             <!-- The games are in js/games/index.ts, and the buttons are made by js/gameChoice.ts -->
             <div id="gameChoice" class="hidden">
-                <div id="gameChoiceButtons" class="game-list" role="group" data-i18n-aria-label="lobby.gameChoice"></div>
+                <h3 id="gameChoiceTitle" class="lobby__title" data-i18n="lobby.gameChoice">Choose your game</h3>
+                <div id="gameChoiceButtons" class="game-list" role="group" aria-labelledby="gameChoiceTitle"></div>
             </div>
-            <!-- The chosen game. On an upright phone it is a page of its own, see gamePage in js/state.ts -->
+            <!-- The page of the chosen game, see gamePage in js/state.ts. The notices are also shown above the list -->
             <div class="lobby__main">
                 <div id="gameHead" class="lobby__head hidden">
                     <button type="button" id="closeGamePageBtn" class="btn btn--icon" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
@@ -298,6 +303,7 @@
                 </div>
                 <div class="lobby__actions">
                     <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">New game</button>
+                    <button type="button" id="playBotBtn" class="btn btn--outline" data-i18n="bot.accept">Play with the bot</button>
                     <button type="button" id="inviteBtn" class="btn btn--outline" data-i18n="invite.create">Play with a friend</button>
                 </div>
                 <!-- About the chosen game -->

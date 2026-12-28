@@ -4,6 +4,7 @@ import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type InviteMessage } from "../wsproto/messages.gen";
 import { chosenModule, modules } from "./games";
+import { focusLobby } from "./dom";
 import { dismissGameResult } from "./gameUi/gameResult";
 import { showError, showInfo, showSuccess, showWarning } from "./notifications";
 import { sendMessage } from "./socket";
@@ -82,7 +83,7 @@ export function handleInviteClosed(): void {
 export function cancelInvite(): void {
   sendMessage({ type: CLIENT_MESSAGE_TYPES.CANCEL_INVITE });
   setState({ invite: null });
-  document.getElementById("searchBtn")?.focus();
+  focusLobby();
 }
 
 /** The invite has led to a game or to nothing. The server is not told about it. */

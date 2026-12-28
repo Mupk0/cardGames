@@ -355,15 +355,14 @@ export function withCardMotion(game: MotionGame, rebuild: () => void): void {
   const takerPlace = placeOfPlayer(game.takerId);
   moveOpponentCards(before, after, plan.played, (card) => placeOfPlayer(game.playedBy(card)), placeOfPlayer(game.selectorId), opponent);
 
-  const pile = document.querySelector<HTMLElement>("#tableCards .discard")!;
-  const pileCard = pile.querySelector<HTMLElement>(".card:last-child");
+  const pile = document.querySelector<HTMLElement>("#tableCards .discard"); // the table of a finished deal has none
+  const pileCard = pile?.querySelector<HTMLElement>(".card:last-child");
   const gone = [...plan.discarded, ...plan.taken];
   gone.forEach((card, i) => {
     const from = before.places.get(card)!;
     const toPlayer = plan.taken.length > 0 && takerPlace;
-    const to = toPlayer
-      ? takerPlace
-      : { ...placeOf(pile), width: pileCard?.offsetWidth ?? from.width };
+    const to = toPlayer ? takerPlace : pile && { ...placeOf(pile), width: pileCard?.offsetWidth ?? from.width };
+    if (!to) return;
     leave(before.elements.get(card)!, tilts.get(card)!, from, to, i * STEP_MS, !toPlayer);
   });
   // The pile grows when the cards reach it

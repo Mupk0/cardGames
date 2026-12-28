@@ -51,11 +51,15 @@ describe("currentScreen", () => {
     expect(currentScreen(state)).toBe("lobby");
     setState({ isSearchingForGame: true });
     expect(currentScreen(state)).toBe("searching");
-    setState({ isSearchingForGame: false, invite: { code: "ABC", host: true, kind: "durak" } });
+    setState({ startingGame: true });
+    expect(currentScreen(state)).toBe("loading");
+    setState({ startingGame: false, isSearchingForGame: false, invite: { code: "ABC", host: true, kind: "durak" } });
     expect(currentScreen(state)).toBe("inviting");
     setGame({ gameId: "g1" });
     expect(currentScreen(state)).toBe("rejoin");
     setGame({ open: true });
+    expect(currentScreen(state)).toBe("loading");
+    setGame({ players: [{ id: "me", username: "me" }] });
     expect(currentScreen(state)).toBe("game");
     setGame({ finished: true, gameId: null });
     expect(currentScreen(state)).toBe("result");

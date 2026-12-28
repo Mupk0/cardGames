@@ -15,7 +15,7 @@ import (
 const TwentyOne = "twenty_one"
 
 const (
-	// The bot takes cards while it has fewer points. In a simulation these limits won the most deals.
+	// The bot takes cards while it has fewer points. In a simulation no other limits won noticeably more deals.
 	botStandsWith       = 16
 	botDealerStandsWith = 17
 )
@@ -60,7 +60,7 @@ func checkTwentyOne(st *twentyone.State) error {
 	return util.ValidateCards(cards)
 }
 
-// BotMove takes cards up to a limit. The dealer needs a little more: the opponent has stopped and is not over 21.
+// BotMove takes cards up to a limit.
 func (twentyOneEngine) BotMove(view any) (message.Message, error) {
 	state, ok := view.(*message.TwentyOneState)
 	if !ok {
@@ -123,6 +123,7 @@ func (p twentyOnePosition) View(viewerID string, table Table) any {
 		Hand:       []string{},
 		DealerID:   p.st.DealerID,
 		Deal:       p.st.Number,
+		Stopped:    []string{},
 		Won:        make(map[string]int, len(p.st.Players)),
 		DealsToWin: twentyone.DealsToWin,
 	}
@@ -131,6 +132,9 @@ func (p twentyOnePosition) View(viewerID string, table Table) any {
 	}
 	for _, player := range p.st.Players {
 		msg.Won[player.ID] = player.Won
+		if player.Stopped {
+			msg.Stopped = append(msg.Stopped, player.ID)
+		}
 		if player.ID == viewerID {
 			msg.Hand = append(msg.Hand, player.Hand...)
 			msg.Points = twentyone.Points(player.Hand)

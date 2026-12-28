@@ -31,7 +31,7 @@ func TestValidateSetReadyMessage(t *testing.T) {
 }
 
 func TestValidateKind(t *testing.T) {
-	for _, base := range []Message{{"type": "set_ready", "ready": true}, {"type": "create_invite"}} {
+	for _, base := range []Message{{"type": "set_ready", "ready": true}, {"type": "create_invite"}, {"type": "accept_bot"}} {
 		for kind, ok := range map[any]bool{"durak": true, "": false, 5.0: false, true: false} {
 			if err := Validate(base); err != nil {
 				t.Errorf("%v: %v", base, err)

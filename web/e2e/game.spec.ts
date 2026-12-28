@@ -1,6 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { Mailbox } from "./mailbox";
-import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, register, setLanguage, startGame, stats } from "./players";
+import { askToGiveUp, byRole, choose, giveUp, HAND_SIZE, openClient, PASSWORD, openGame, register, setLanguage, startGame, stats } from "./players";
 import { openSite } from "./site";
 
 async function expectEmptyForms(page: Page): Promise<void> {
@@ -236,6 +236,7 @@ test("an unexpected client error is reported without personal data", async ({ br
 test("the search can be cancelled", async ({ browser }) => {
   const page = await openClient(browser);
   await register(page);
+  await openGame(page);
   const button = page.locator("#searchBtn");
   await button.click();
   await expect(button).toHaveClass(/search-btn--cancel/);
@@ -246,6 +247,7 @@ test("the search can be cancelled", async ({ browser }) => {
 test("the bot is offered to a player who finds nobody, and the search goes on after a refusal", async ({ browser }) => {
   const page = await openClient(browser);
   await register(page);
+  await openGame(page);
   const offer = page.locator("#botOffer");
   const search = page.locator("#searchBtn");
   await search.click();
@@ -282,6 +284,42 @@ test("the bot is offered to a player who finds nobody, and the search goes on af
   await expect(page.locator("#historyList li")).toHaveCount(0);
 });
 
+test("a game with the bot begins at once, and nothing but a loader is seen before it", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  await openGame(page);
+  const loader = page.locator("#loadingSection");
+  // The answer of the server is late
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    let delay = 0;
+    ws.onMessage((raw) => {
+      if (JSON.parse(String(raw)).type === "accept_bot") delay = 700;
+      server.send(raw);
+    });
+    server.onMessage((raw) => void setTimeout(() => ws.send(raw), delay));
+  });
+  await page.reload();
+  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const note = () => {
+      const now = ["lobbySection", "loadingSection", "gameSection"].filter((id) => document.getElementById(id)?.getClientRects().length).join();
+      if (seen.at(-1) !== now) seen.push(now);
+      requestAnimationFrame(note);
+    };
+    note();
+  });
+  await page.locator("#playBotBtn").click();
+  await expect(loader).toBeVisible();
+  await expect(page.locator("#lobbySection")).toBeHidden();
+  await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  await expect(loader).toBeHidden();
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(["lobbySection", "loadingSection", "gameSection"]);
+  await expect(page.locator("#gameSection")).toContainText("Bot");
+});
+
 async function inviteLink(host: Page): Promise<string> {
   const field = host.locator("#inviteLink");
   await expect(field).toHaveValue(/\/\?invite=[A-Z2-7]{12}$/);
@@ -291,6 +329,7 @@ async function inviteLink(host: Page): Promise<string> {
 test("a friend opens a link, registers and gets into the game", async ({ browser }) => {
   const host = await openClient(browser);
   await register(host);
+  await openGame(host);
   await host.locator("#inviteBtn").click();
   const link = await inviteLink(host);
   await expect(host.locator("#searchBtn")).toBeHidden();
@@ -313,7 +352,7 @@ test("a friend opens a link, registers and gets into the game", async ({ browser
   const late = await openClient(browser, {}, link);
   await register(late);
   await expect(late.locator("#toast-container")).toContainText("no longer valid");
-  await expect(late.locator("#searchBtn")).toBeVisible();
+  await expect(late.locator("#gameChoice")).toBeVisible();
 });
 
 test("the game works under a path of another site", async ({ browser, baseURL }) => {
@@ -338,6 +377,7 @@ test("the game works under a path of another site", async ({ browser, baseURL })
       expect((await host.request.get(new URL(src, manifestURL).href)).status(), src).toBe(200);
     }
 
+    await openGame(host);
     await host.locator("#inviteBtn").click();
     const link = await inviteLink(host);
     expect(link).toContain(`${site.url}?invite=`);
@@ -353,6 +393,7 @@ test("the game works under a path of another site", async ({ browser, baseURL })
 test("a guest waits for a host who is away, and sees that the invite is cancelled", async ({ browser }) => {
   const host = await openClient(browser);
   await register(host);
+  await openGame(host);
   await host.locator("#inviteBtn").click();
   const link = await inviteLink(host);
   await host.goto("about:blank");
@@ -363,7 +404,7 @@ test("a guest waits for a host who is away, and sees that the invite is cancelle
   await expect(guest.locator("#inviteTitle")).toHaveText("Your friend is away");
   await expect(guest.locator("#inviteLink")).toBeHidden();
   await guest.locator("#cancelInviteBtn").click();
-  await expect(guest.locator("#searchBtn")).toBeVisible();
+  await expect(guest.locator("#gameChoice")).toBeVisible();
 
   await guest.goto(link);
   await expect(guest.locator("#inviteTitle")).toBeVisible();
@@ -937,6 +978,8 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await page.reload();
   await register(page, "a_long_");
   await fits("lobby");
+  await openGame(page);
+  await fits("the page of the game");
   await page.locator("#userInfo summary").click();
   await fits("menu");
   await page.setViewportSize({ width: 568, height: 270 });
@@ -1158,6 +1201,8 @@ test("the search goes on after a lost connection", async ({ browser }) => {
   await first.reload(); // the route works only for a page loaded after it
   await register(first);
   await register(second);
+  await openGame(first);
+  await openGame(second);
   await first.locator("#searchBtn").click();
   await expect(first.locator("#searchStatus")).toContainText("1");
 
@@ -1189,6 +1234,7 @@ test("a game that ended without a connection does not stay on the screen", async
   await first.reload(); // the route works only for a page loaded after it
   for (const page of [first, second]) {
     await register(page);
+    await openGame(page);
     await page.locator("#searchBtn").click();
   }
   await expect(first.locator("#hand .card")).toHaveCount(HAND_SIZE, { timeout: 20_000 });
@@ -1597,6 +1643,7 @@ test("moves are read aloud and the suits get their own colours if the player wan
 test("a new player can read the rules and is warned about missed turns", async ({ browser }) => {
   const page = await openClient(browser);
   await register(page);
+  await openGame(page);
   const rules = page.locator("#rulesDialog");
   await page.locator("#rulesBtn").click();
   await expect(rules).toBeVisible();
@@ -1701,7 +1748,7 @@ test("a game can be watched without seeing the cards in the hands", async ({ bro
   }
 
   await watcher.locator("#stopWatchBtn").click();
-  await expect(watcher.locator("#searchBtn")).toBeVisible();
+  await expect(watcher.locator("#gameChoice")).toBeVisible();
   await defender.locator("#pickUpBtn").click();
   await expect(attacker.locator(".table-card-pair")).toHaveCount(0);
 
@@ -1714,7 +1761,7 @@ test("a game can be watched without seeing the cards in the hands", async ({ bro
   await expect(watcher.locator("#gameResultRating")).toBeHidden();
   await expect(watcher.locator("#rematchBtn")).toBeHidden();
   await watcher.locator("#closeResultBtn").click();
-  await expect(watcher.locator("#searchBtn")).toBeVisible();
+  await expect(watcher.locator("#gameChoice")).toBeVisible();
 });
 
 test("nothing moves or covers the table during a game", async ({ browser }) => {

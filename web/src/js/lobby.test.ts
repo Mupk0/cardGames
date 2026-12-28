@@ -100,7 +100,7 @@ describe("search for an opponent", () => {
     setGame({ hand: ["7S"], durak: { ...state.gameState.durak, tableCards: { "7H": "" } } });
     toggleSearch();
     handleNewGame("g2");
-    expect(currentScreen(state)).toBe("game");
+    expect(currentScreen(state)).toBe("loading"); // until its cards come
     expect(state.isSearchingForGame).toBe(false);
     expect(state.gameState).toMatchObject({ gameId: "g2", hand: [], durak: { tableCards: {} } });
     handleActiveGame({}); // the game has ended without us
@@ -113,10 +113,10 @@ describe("search for an opponent", () => {
     handleActiveGame({ data: { game_id: "g1" } });
     expect(currentScreen(state)).toBe("rejoin");
     await rejoinGame();
-    expect(currentScreen(state)).toBe("game");
+    expect(currentScreen(state)).toBe("loading"); // until its cards come
     expect(socket.send.mock.calls).toEqual([['{"type":"get_game_state","game_id":"g1"}']]);
     handleActiveGame({ data: { game_id: "g1" } }); // a repeated answer does not close the table
-    expect(currentScreen(state)).toBe("game");
+    expect(currentScreen(state)).toBe("loading"); // until its cards come
   });
 
   it("needs a signed-in player", () => {

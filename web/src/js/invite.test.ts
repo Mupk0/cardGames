@@ -98,7 +98,7 @@ describe("a game by a link", () => {
     handleInvite({ code: "ABC", host: true });
     handleNewGame("g1");
     expect(state.invite).toBeNull();
-    expect(currentScreen(state)).toBe("game");
+    expect(currentScreen(state)).toBe("loading"); // until its cards come
     vi.useRealTimers();
   });
 

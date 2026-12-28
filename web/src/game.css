@@ -667,49 +667,30 @@
     color: var(--on-felt-muted);
     font-size: var(--font-sm);
 }
-/* A finished deal: both hands for a few seconds, over the score and the deck. The largest cards that fit: the
-   texts take 116px, and the cards of a hand cover each other by half */
+/* A finished deal: both hands lie open on the felt instead of the score and the deck. The largest cards that fit:
+   the texts take 100px, and the cards of a hand cover each other by half */
 .deal-end {
     --card-height: min(
         var(--full-height),
-        max(56px, (100cqh - 116px) / 2),
+        max(52px, (100cqh - 100px) / 2),
         (min(100cqw, 640px) - 40px) / (0.7 * (1 + (var(--n) - 1) * 0.5))
     );
     --card-width: calc(var(--card-height) * 0.7);
-    position: absolute;
-    z-index: 2;
-    top: 50%;
-    left: 50%;
-    box-sizing: border-box;
-    width: max-content;
-    max-width: 100%;
-    padding: 10px 18px;
+    display: grid;
+    flex: 1;
+    gap: 6px;
+    justify-items: center;
+    min-width: 0;
     text-align: center;
-    background: var(--felt-dark);
-    border: 2px solid var(--felt-light);
-    border-radius: 16px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-    transform: translate(-50%, -50%);
     cursor: pointer;
-}
-.deal-end[data-outcome="won"] {
-    border-color: var(--accent);
-}
-.deal-end--new {
-    animation: deal-end 0.25s ease-out;
-}
-@keyframes deal-end {
-    from {
-        opacity: 0;
-        scale: 0.9;
-    }
 }
 .deal-end__title {
     font-weight: bold;
 }
-.deal-end__hands {
-    display: grid;
-    gap: 4px;
+.deal-end__result,
+.deal-end__hand {
+    min-width: 0;
+    max-width: 100%;
 }
 /* A long name is cut, but not the points */
 .deal-end__caption {
@@ -725,8 +706,9 @@
     color: var(--on-felt-muted);
     font-size: var(--font-sm);
 }
-.deal-end__hand {
-    min-width: 0;
+.deal-end__hand--won .deal-end__caption {
+    color: var(--on-felt);
+    font-weight: bold;
 }
 .deal-end__cards {
     display: flex;
@@ -743,16 +725,10 @@
             100cqh - 72px,
             (50cqw - 40px) / (0.7 * (1 + (var(--n) - 1) * 0.5))
         );
-        padding: 4px 14px;
-    }
-    .deal-end__hands {
         grid-template-columns: 1fr 1fr;
-        gap: 14px;
     }
-}
-@media (prefers-reduced-motion: reduce) {
-    .deal-end--new {
-        animation: none;
+    .deal-end__result {
+        grid-area: 1 / 1 / 2 / 3;
     }
 }
 

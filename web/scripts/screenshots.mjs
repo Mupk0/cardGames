@@ -170,8 +170,7 @@ async function capture(browser, base, device) {
     await openMenu(page);
     await page.click(`#${item}Btn`);
   }
-  /** Only a phone opens it: on a wide screen it is next to the list. */
-  const openGamePage = (page) => page.click('#gameChoiceButtons [aria-pressed="true"]');
+  const openGamePage = (page) => page.click('#gameChoiceButtons [data-kind="durak"]');
   async function setLanguage(page, locale) {
     await choose(page, "settings");
     await page.click(`#settingsDialog [data-locale="${locale}"]`);
@@ -274,6 +273,7 @@ async function capture(browser, base, device) {
     await shot(first, name);
     await first.keyboard.press("Escape");
   }
+  await openGamePage(second);
   await first.click("#inviteBtn");
   await first.waitForFunction(() => document.querySelector("#inviteLink").value);
   await shot(first, "invite-host");
@@ -483,10 +483,10 @@ async function playTwentyOne(players, shot, shotInLight) {
     const turn = await byTurn(players);
     if (!turn) return;
     const [me, opponent] = turn;
-    // The table is behind the end of the deal
+    // The hands of the last deal are on the table
     if (await me.locator(".deal-end").isVisible()) {
       await shot(me, "twenty-one-deal-end", { delay: 600, messages: true });
-      for (const page of players) await page.locator(".deal-end").click({ timeout: 1000 }).catch(() => {});
+      for (const page of players) await page.locator("#nextDealBtn").click({ timeout: 1000 }).catch(() => {});
       await wait(400);
     }
     await wait(500);

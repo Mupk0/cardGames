@@ -1,4 +1,4 @@
-// The games in the lobby: the list, and the page of the chosen one. The browser remembers the choice.
+// The games in the lobby: the list, and the page of the chosen one. The Back button of the browser closes the page.
 
 import { t } from "../i18n/i18n";
 import { createCardElement } from "./cards";
@@ -8,22 +8,19 @@ import { renderLobbyFan } from "./lobbyView";
 import { setState, state, statsIn } from "./state";
 
 const STORAGE_KEY = "cardsgo_game";
-/** Where the list and the page do not fit side by side: the same as in styles.css. */
-const NARROW = "(max-width: 559px), (max-width: 720px) and (min-height: 561px)";
 
-export function chooseGame(kind: string): void {
+function chooseGame(kind: string): void {
   if (kind === state.chosenKind) return;
   localStorage.setItem(STORAGE_KEY, kind);
   setState({ chosenKind: kind });
 }
 
-/** Chooses the game from the list. On a phone its page opens, and the Back button of the browser closes it. */
-function openGame(kind: string): void {
+/** Opens the page of the game. */
+export function openGame(kind: string): void {
   chooseGame(kind);
-  if (state.gamePage || !matchMedia(NARROW).matches) return;
+  if (state.gamePage) return;
   history.pushState({ gamePage: true }, "");
   setState({ gamePage: true });
-  document.getElementById("gameTitle")?.focus(); // the pressed button has disappeared
 }
 
 export function closeGamePage(): void {
@@ -46,7 +43,10 @@ function gameCard({ kind, name, fan }: GameModule): HTMLButtonElement {
   note.className = "game-card__note";
   text.append(title, note);
   card.append(picture, text);
-  card.addEventListener("click", () => openGame(kind));
+  card.addEventListener("click", () => {
+    openGame(kind);
+    document.getElementById("gameTitle")?.focus(); // the pressed button has disappeared
+  });
   return card;
 }
 
@@ -78,16 +78,14 @@ export function initGameChoice(): void {
 
 /** `visible`: the player can choose now, and is not searching or waiting for a friend. */
 export function renderGameChoice(visible: boolean): void {
-  const { kind, name } = chosenModule();
-  setVisible("gameChoice", visible);
+  const { name } = chosenModule();
+  setVisible("gameChoice", visible && !state.gamePage);
   setText("searchGame", t(name));
   setText("gameTitle", t(name));
-  setVisible("gameHead", visible);
+  setVisible("gameHead", visible && state.gamePage);
   const lobby = document.getElementById("lobbySection");
-  lobby?.classList.toggle("lobby--choosing", visible);
-  lobby?.classList.toggle("lobby--page", visible && state.gamePage);
+  lobby?.classList.toggle("lobby--choosing", visible && !state.gamePage);
   document.querySelectorAll<HTMLElement>("#gameChoiceButtons .game-card").forEach((card) => {
-    card.setAttribute("aria-pressed", String(card.dataset.kind === kind));
     const note = card.querySelector(".game-card__note");
     const text = gameNote(card.dataset.kind ?? "");
     if (note && note.textContent !== text) note.textContent = text;

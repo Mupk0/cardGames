@@ -50,9 +50,11 @@ export interface AppStateShape {
   ratings: KindRating[] | null;
   /** The kind of game that the player wants to play next */
   chosenKind: string;
-  /** An upright phone shows the page of the chosen game, not the list of games. Wider screens show both */
+  /** The lobby shows the page of the chosen game, not the list of games */
   gamePage: boolean;
   isSearchingForGame: boolean;
+  /** The server has been asked for a game that begins at once */
+  startingGame: boolean;
   /** The player waits for a friend: as the host, who sends the link, or as the one who has opened it */
   invite: { code: string; host: boolean; kind: string } | null;
   /** The code of a link that the server has not been asked about or has not answered yet */
@@ -104,6 +106,7 @@ function emptyState(): AppStateShape {
     chosenKind: "durak",
     gamePage: false,
     isSearchingForGame: false,
+    startingGame: false,
     invite: null,
     openedInvite: "",
     rematch: null,
@@ -168,12 +171,14 @@ export function bottomPlayerId({ playerId, gameState }: ReadonlyState): string {
   return gameState.watching ? (gameState.players[0]?.id ?? "") : playerId;
 }
 
-export type Screen = "auth" | "otherTab" | "lobby" | "searching" | "inviting" | "rejoin" | "game" | "result";
+export type Screen = "auth" | "otherTab" | "lobby" | "searching" | "inviting" | "rejoin" | "loading" | "game" | "result";
 
 /** What the player sees. Nothing else decides it. */
-export function currentScreen({ playerId, otherTab, gameState, isSearchingForGame, invite }: ReadonlyState): Screen {
+export function currentScreen({ playerId, otherTab, gameState, isSearchingForGame, startingGame, invite }: ReadonlyState): Screen {
   if (!playerId) return "auth";
   if (otherTab) return "otherTab";
+  // A game without players has been announced, but its cards are on the way
+  if (startingGame || (gameState.open && !gameState.finished && gameState.players.length === 0)) return "loading";
   if (gameState.open) return gameState.finished ? "result" : "game";
   if (gameState.gameId) return "rejoin";
   if (invite) return "inviting";

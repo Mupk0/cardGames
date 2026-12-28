@@ -1,9 +1,11 @@
-// A game with the bot. The server offers it, once in a search, when nobody has been found for a while.
+// A game with the bot. The player asks for it on the page of a game, or the server offers it, once in a search, when
+// nobody has been found for a while.
 
 import type { GamePlayer, ServerTableState } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "../wsproto/messages.gen";
 import { setVisible } from "./dom";
+import { chosenModule } from "./games";
 import { showWarning } from "./notifications";
 import { sendMessage } from "./socket";
 import { setState, state } from "./state";
@@ -13,13 +15,17 @@ export function handleBotOffer(): void {
   if (state.isSearchingForGame && state.botOffer !== "declined") setState({ botOffer: "offered" });
 }
 
-export function acceptBot(): void {
-  if (!sendMessage({ type: CLIENT_MESSAGE_TYPES.ACCEPT_BOT })) {
+/** Accepts the offer, or with a kind begins this game at once. */
+function askForBot(kind?: string): void {
+  if (!sendMessage({ type: CLIENT_MESSAGE_TYPES.ACCEPT_BOT, ...(kind && { kind }) })) {
     showWarning(t("invite.offline"));
     return;
   }
-  setState({ botOffer: null }); // new_game follows, or an error, and the search goes on
+  setState({ botOffer: null, startingGame: true }); // new_game follows, or an error, and a search goes on
 }
+
+export const acceptBot = () => askForBot();
+export const playBot = () => askForBot(chosenModule().kind);
 
 /** The server is not told: the search goes on as it was. */
 export function declineBot(): void {

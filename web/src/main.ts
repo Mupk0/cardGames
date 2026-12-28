@@ -20,9 +20,9 @@ import {
   restoreSession,
   signOut,
 } from "./js/auth";
-import { bindDialog, setDialogOpen } from "./js/dom";
+import { bindDialog, focusLobby, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
-import { acceptBot, declineBot } from "./js/bot";
+import { acceptBot, declineBot, playBot } from "./js/bot";
 import { giveUp } from "./js/game";
 import { closeGamePage, initGameChoice, makeGameCards } from "./js/gameChoice";
 import { currentModule } from "./js/games";
@@ -140,6 +140,7 @@ bindClick("rejoinGameBtn", () => {
 bindClick("searchBtn", () => {
   void toggleSearch();
 });
+bindClick("playBotBtn", playBot);
 bindClick("acceptBotBtn", acceptBot);
 bindClick("declineBotBtn", declineBot);
 bindClick("rematchBtn", offerRematch);
@@ -195,7 +196,7 @@ bindClick("playAgainBtn", () => {
 });
 bindClick("closeResultBtn", () => {
   closeResult();
-  document.getElementById("searchBtn")?.focus();
+  focusLobby();
 });
 
 for (const [submit, ids] of [

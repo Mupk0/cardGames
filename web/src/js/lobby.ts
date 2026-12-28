@@ -4,7 +4,7 @@
 import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import type { ActiveGameMessage } from "../wsproto/messages.gen";
-import { chooseGame } from "./gameChoice";
+import { openGame } from "./gameChoice";
 import { chosenModule, currentModule, gameChanged } from "./games";
 import { expectDeal } from "./gameUi/cardMotion";
 import { dismissGameResult } from "./gameUi/gameResult";
@@ -30,6 +30,7 @@ export function handleNewGame(gameId: string) {
         // Nothing of the previous game may stay: the cards come with the next message
         setState({
             isSearchingForGame: false,
+            startingGame: false,
             rematch: null,
             botOffer: null,
             lobby: null,
@@ -43,6 +44,7 @@ export function handleNewGame(gameId: string) {
 /** The answer to get_active_game. The server also sends the game itself, so it may already be on the screen. */
 export function handleActiveGame(data: Incoming<ActiveGameMessage>) {
     const gameId = data.data?.game_id;
+    setState({ startingGame: false });
     if (gameId) {
         console.debug("🎮 Found active game: " + gameId);
         batch(() => {
@@ -96,6 +98,7 @@ export function handleError(data: ServerError) {
         // The server is not looking for an opponent, so the player must not go on waiting
         resetSearch();
     }
+    setState({ startingGame: false });
     currentModule().moveRefused();
     showError(text);
 }
@@ -131,7 +134,7 @@ function doStartSearch() {
 /** Closes the result of the last game and looks for the next opponent in the same kind of game. */
 export function playAgain(): void {
     const { finished, watching } = state.gameState;
-    if (finished && !watching) chooseGame(currentModule().kind); // it may have begun by the link of a friend
+    openGame(finished && !watching ? currentModule().kind : state.chosenKind); // it may have begun by the link of a friend
     if (!state.isSearchingForGame) {
         toggleSearch();
     }

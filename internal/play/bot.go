@@ -14,7 +14,8 @@ const (
 	// botDelay lets the player see what has happened, and throw a card in while the bot is defending.
 	botDelay = 1500 * time.Millisecond
 	// newsDelay is how many times longer the bot waits when the players have more to look at, see Position.HasNews.
-	newsDelay = 3
+	// By then the client has shown the end of a deal: see finishedDeal.ts.
+	newsDelay = 5
 	// maxBotCommands is more than any turn needs.
 	maxBotCommands = 20
 )

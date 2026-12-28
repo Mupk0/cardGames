@@ -37,7 +37,8 @@ function showScreen(): void {
   const playing = screen === "game" || screen === "result";
   setVisible("authSection", screen === "auth");
   setVisible("otherTabSection", screen === "otherTab");
-  setVisible("lobbySection", screen !== "auth" && screen !== "otherTab"); // during a game CSS hides it: it has nothing to offer
+  setVisible("loadingSection", screen === "loading");
+  setVisible("lobbySection", screen !== "auth" && screen !== "otherTab" && screen !== "loading"); // during a game CSS hides it: it has nothing to offer
   setVisible("gameSection", playing);
   setVisible("activeGameNotice", screen === "rejoin");
 
@@ -48,6 +49,7 @@ function showScreen(): void {
     searchBtn.classList.toggle("search-btn--default", !searching);
     searchBtn.classList.toggle("hidden", screen === "game" || screen === "rejoin" || screen === "inviting");
   }
+  setVisible("playBotBtn", screen === "lobby");
   setVisible("inviteBtn", screen === "lobby");
   setVisible("watchBtn", screen === "lobby" || screen === "result");
   showInvite(screen === "inviting" ? state.invite : null);

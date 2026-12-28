@@ -86,8 +86,8 @@ func validateKind(msg Message) error {
 	return nil
 }
 
-// validateCreateInvite validates a "create_invite" message.
-func validateCreateInvite(msg Message) error {
+// validateOnlyKind validates a message that has no other fields than "kind".
+func validateOnlyKind(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
 		return err
 	}
@@ -298,8 +298,8 @@ func Validate(msg Message) error {
 	switch known.name {
 	case TypeSetReady:
 		return validateSetReady(msg)
-	case TypeCreateInvite:
-		return validateCreateInvite(msg)
+	case TypeCreateInvite, TypeAcceptBot:
+		return validateOnlyKind(msg)
 	case TypePlayCard:
 		return validatePlayCard(msg)
 	case TypeSelectDefence:

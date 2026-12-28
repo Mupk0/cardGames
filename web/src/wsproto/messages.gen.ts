@@ -283,9 +283,11 @@ export interface DeclineRematchMessage {
   type: "decline_rematch";
 }
 
-/** Stop the search and play with the bot, after bot_offer. */
+/** Play with the bot: after bot_offer the game that the player looks for, or at once the named one. */
 export interface AcceptBotMessage {
   type: "accept_bot";
+  /** which game; without it the bot must have been offered */
+  kind?: string;
 }
 
 /** Leave the lobby. */
@@ -388,7 +390,7 @@ export interface GameStateMessage extends TableState {
   last_table?: Record<string, CardCode>;
 }
 
-/** The game of Twenty-one as the receiver may see it. The dealer moves second. */
+/** The game of Twenty-one as the receiver may see it. The players take cards in turn; the dealer moves second. */
 export interface TwentyOneStateMessage extends TableState {
   type: "twenty_one_state";
   /** the cards of the receiver; empty for a watcher */
@@ -398,6 +400,8 @@ export interface TwentyOneStateMessage extends TableState {
   dealer_id: string;
   /** the number of the deal, from 1 */
   deal: number;
+  /** the ids of the players who take no more cards in this deal */
+  stopped: string[];
   /** player id -> how many deals they have won */
   won: Record<string, number>;
   deals_to_win: number;

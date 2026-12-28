@@ -29,6 +29,12 @@ export async function register(page: Page, prefix = "e2e_"): Promise<string> {
   return username;
 }
 
+/** Opens the page of a game from the list in the lobby. */
+export async function openGame(page: Page, kind: "durak" | "twenty_one" = "durak"): Promise<void> {
+  await page.locator(`#gameChoiceButtons [data-kind="${kind}"]`).click();
+  await expect(page.locator("#gameTitle")).toBeVisible();
+}
+
 /** Cards dealt to each player: MinHandSize on the server. */
 export const HAND_SIZE = 6;
 
@@ -37,6 +43,7 @@ export async function startGame(browser: Browser): Promise<[Page, Page]> {
   const pages: [Page, Page] = [await openClient(browser), await openClient(browser)];
   for (const page of pages) {
     await register(page);
+    await openGame(page);
     await page.locator("#searchBtn").click();
   }
   for (const page of pages) {

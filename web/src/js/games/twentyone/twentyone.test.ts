@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyGameState } from "../../gameMessage";
 import { emptyGameState, type GameStateShape, resetState, setGame, setState, state } from "../../state";
 import { gameChanged } from "..";
-import { FINISHED_DEAL_MS } from "./finishedDeal";
+import { FINISHED_DEAL_MS, hideFinishedDeal, LAST_CARD_MS } from "./finishedDeal";
 import { moveRefused, stand, takeCard } from "./moves";
 import { moveNews } from "./news";
 import { isComplete, pointsText } from "./points";
@@ -11,6 +11,7 @@ import type { FinishedDeal, TwentyOneMessage } from "./state";
 vi.mock("../../accessibility", () => ({ announce: vi.fn(), speak: vi.fn() }));
 vi.mock("../../notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
 const send = vi.hoisted(() => vi.fn(() => true));
+vi.mock("../../gameUi/cardMotion", async (original) => ({ ...(await original<object>()), expectDeal: vi.fn() }));
 vi.mock("../../socket", () => ({ sendMessage: send, isConnected: () => true }));
 
 const players = (mine: number, theirs: number) => [
@@ -27,7 +28,7 @@ const lastDeal: FinishedDeal = {
 };
 const message = (change: Partial<TwentyOneMessage> = {}): TwentyOneMessage => ({
   type: "twenty_one_state", game_id: "g1", finished: false, current_player: "me", players: players(2, 2),
-  hand: ["10S", "10H"], points: 20, dealer_id: "bob", deal: 1, won: { me: 0, bob: 0 }, deals_to_win: 5, ...change,
+  hand: ["10S", "10H"], points: 20, dealer_id: "bob", deal: 1, stopped: [], won: { me: 0, bob: 0 }, deals_to_win: 5, ...change,
 });
 const apply = (before: GameStateShape, change: Partial<TwentyOneMessage> = {}) => applyGameState(before, message(change), 0);
 const nextDeal = { deal: 2, last_deal: lastDeal, dealer_id: "me", current_player: "bob", won: { me: 0, bob: 1 } };
@@ -66,19 +67,44 @@ describe("a finished deal", () => {
     gameChanged();
   });
   afterEach(() => {
+    resetState();
+    gameChanged(); // stops the timer
     vi.useRealTimers();
   });
 
-  it("disappears in time", () => {
+  it("is laid on the table after the last card has been seen, and disappears in time", () => {
+    expect(state.gameState.twentyOne.dealLaid).toBe(false);
+    hideFinishedDeal(); // too early
+    vi.advanceTimersByTime(LAST_CARD_MS - 1);
+    expect(state.gameState.twentyOne).toMatchObject({ shownDeal: lastDeal, dealLaid: false });
+    vi.advanceTimersByTime(1);
+    expect(state.gameState.twentyOne.dealLaid).toBe(true);
     vi.advanceTimersByTime(FINISHED_DEAL_MS - 1);
     expect(state.gameState.twentyOne.shownDeal).toBe(lastDeal);
     vi.advanceTimersByTime(1);
     expect(state.gameState.twentyOne.shownDeal).toBeNull();
   });
 
-  it("makes way for a move", () => {
+  it("can be closed earlier, and only then a move can be made", () => {
+    vi.advanceTimersByTime(LAST_CARD_MS);
     takeCard();
-    expect(state.gameState.twentyOne.shownDeal).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    hideFinishedDeal();
+    expect(state.gameState.twentyOne).toMatchObject({ shownDeal: null, dealLaid: false });
+    takeCard();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("is laid at once if nobody has taken a card", () => {
+    const before = apply(emptyGameState(), { players: players(3, 2) });
+    expect(apply(before, nextDeal).twentyOne.dealLaid).toBe(true);
+  });
+
+  it("stays under the result of the game", () => {
+    setState({ gameState: apply(apply(emptyGameState()), { finished: true, finish_reason: "deals", last_deal: lastDeal, hand: [] }) });
+    gameChanged();
+    vi.advanceTimersByTime(LAST_CARD_MS + 2 * FINISHED_DEAL_MS);
+    expect(state.gameState.twentyOne).toMatchObject({ shownDeal: lastDeal, dealLaid: true });
   });
 });
 
