@@ -154,7 +154,6 @@
   "card.rank.K": "король",
   "card.rank.A": "туз",
 
-  "lobby.online": "В сети:",
   "lobby.searching": "Ищут игру: {{n}}",
   "lobby.allGames": "Все игры",
   "lobby.searchTitle": "Ищем соперника",
@@ -344,7 +343,7 @@
   "journal.turnEnded": "✅ Атака сделана, {{cards}}",
   "journal.defenceEnded": "✅ Атака отбита, {{cards}}",
   "journal.pickedUp": "📥 Забираем карты со стола",
-  "history.toggle": "История партий",
+  "history.toggle": "Мои игры",
   "history.heading": "Сыгранные партии",
   "history.loading": "Загрузка...",
   "history.empty": "Сыгранных партий пока нет.",

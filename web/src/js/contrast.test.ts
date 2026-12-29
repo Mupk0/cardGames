@@ -70,6 +70,7 @@ it("everything on the felt is clear", () => {
     ...unclear(felt, 4.5, ["--on-felt"], ["--felt-middle", "--felt-dark"]),
     ...unclear(felt, 3, ["--suit-red", "--suit-diamonds", "--suit-clubs"], ["--felt-middle", "--felt-light", "--felt"]),
     ...unclear(felt, 3, ["--color-border-control"], ["--felt", "--color-bg-primary"]),
+    ...unclear(felt, 3, ["--on-felt-muted"], ["--felt", "--felt-dark"]), // the edge of the button "Back"
     ...unclear(felt, 3, ["--card-gold"], ["--card-paper"]),
   ]).toEqual([]);
 });

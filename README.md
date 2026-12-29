@@ -59,7 +59,7 @@ cd web && npm install && npm run dev
 |---------|--------------|
 | `make test` | Go tests with the race detector, no database needed |
 | `make test-integration` | Go tests on a real database; stop the server that uses it |
-| `make test-e2e` | Browser tests; once before: `cd web && npx playwright install chromium webkit` |
+| `make test-e2e` | Browser tests, on databases of their own that are made next to the one of `DATABASE_URL` and need `psql`; `E2E_ARGS="--project=webkit --workers=2"` passes options to Playwright. Once before: `cd web && npx playwright install chromium webkit` |
 | `make go-verify`, `make web-verify` | The Go and client checks of CI: formatting, linters, types, tests, build |
 | `make messages` | Updates the types of the WebSocket messages, for Go and TypeScript, from `schema/websocket.json` |
 | `make swagger` | Updates the OpenAPI description, served at `/swagger/` outside production |
@@ -69,7 +69,7 @@ cd web && npm install && npm run dev
 | `make release` | `release.tar.gz` for a server without Docker |
 | `make load-test` | Simulated players; only for a disposable database |
 
-The integration and browser tests need `DATABASE_URL` with the migrations applied. `make help` lists all the commands.
+The integration tests need `DATABASE_URL` with the migrations applied; for the browser tests its user must be allowed to create databases. `make help` lists all the commands.
 
 ### Branches
 

@@ -51,9 +51,6 @@ func (h *Handlers) writeSession(w http.ResponseWriter, r *http.Request, code int
 		"user_id":  user.ID,
 		"username": user.Username,
 	}
-	if h.TestEnvironment {
-		data["test_environment"] = true
-	}
 	if useCookie {
 		h.setRefreshCookie(w, refresh, int(h.accounts.refreshTTL/time.Second))
 	} else {

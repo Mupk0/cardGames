@@ -1,5 +1,6 @@
-import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { byRole, choose, closeClients, giveUp, HAND_SIZE, openClient, register, setLanguage, startGame } from "./players";
+import { expect, type WebSocketRoute } from "@playwright/test";
+import { byRole, choose, closeClients, expectConnected, giveUp, HAND_SIZE, openClient, register, setLanguage, startGame } from "./players";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 
@@ -203,7 +204,7 @@ test("the effects mark the trump, the turn and the victory", async ({ browser })
     socket = ws;
   });
   await page.reload();
-  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(page);
   const newGame = (id: string) => socket?.send(JSON.stringify({ type: "new_game", game_id: id }));
   const send = (id: string, extra = {}) =>
     socket?.send(

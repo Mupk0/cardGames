@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { closeGamePage, gameNote, initGameChoice, openGame } from "./gameChoice";
+import { closeGamePage, gameNote, initGameChoice, openGame, renderGameChoice } from "./gameChoice";
 import { resetState, setGame, setState, state } from "./state";
 import { playAgain } from "./lobby";
 
@@ -65,8 +65,23 @@ it("keeps the page of the game after a reload, and goes back in the history to c
   expect(history.back).toHaveBeenCalledOnce();
 });
 
+it("deals the cards every time the page of the game appears, but not while it stays", () => {
+  const add = vi.fn();
+  const fan = { classList: { add }, replaceChildren: () => {} };
+  vi.stubGlobal("document", { getElementById: (id: string) => (id === "lobbyFan" ? fan : null), querySelectorAll: () => [] });
+  renderGameChoice(true); // the list of games
+  expect(add).not.toHaveBeenCalled();
+  setState({ gamePage: true });
+  renderGameChoice(true);
+  renderGameChoice(true);
+  expect(add).toHaveBeenCalledExactlyOnceWith("lobby-fan--deal");
+  renderGameChoice(false); // a search
+  renderGameChoice(true);
+  expect(add).toHaveBeenCalledTimes(2);
+});
+
 it("shows the rating in every game, and the searching players if there are any", () => {
-  setState({ ratings: [{ kind: "durak", rating: 1540, wins: 3, losses: 1 }], lobby: { online: 2, searching: { twenty_one: 2 } } });
+  setState({ ratings: [{ kind: "durak", rating: 1540, wins: 3, losses: 1 }], lobby: { searching: { twenty_one: 2 } } });
   expect(gameNote("durak")).toMatch(/1540$/);
   expect(gameNote("twenty_one")).toMatch(/1500 · .*2/);
 });

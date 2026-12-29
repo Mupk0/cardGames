@@ -10,7 +10,7 @@ import (
 )
 
 // maxListedGames is how many games are offered to watch at once.
-const maxListedGames = 20
+const maxListedGames = 10
 
 // ListGames sends the games that can be watched. Games with a friend are private and not among them.
 func (s *Service) ListGames(ctx context.Context, playerID string) {

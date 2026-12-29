@@ -32,10 +32,10 @@ import { renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
 import { initInstall, install, registerServiceWorker } from "./js/install";
-import { closeHistory, loadMoreHistory, renderHistory, toggleHistory } from "./js/history";
+import { closeHistory, loadMoreHistory, openHistory, renderHistory, showGameList } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
-import { dealAuthFan, renderLobbyCards } from "./js/lobbyView";
+import { dealFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { handleMessage } from "./js/messages";
 import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessibility";
@@ -106,7 +106,7 @@ bindClick("logoutBtn", () => {
 });
 bindClick("historyBtn", () => {
   closeMenu("userInfo");
-  toggleHistory();
+  openHistory();
 });
 bindClick("leaderboardBtn", toggleLeaderboard);
 bindClick("speechBtn", toggleSpeech);
@@ -122,6 +122,7 @@ bindClick("installBtn", () => {
   setDialogOpen("settingsDialog", false);
   install();
 });
+bindClick("historyBackBtn", showGameList);
 bindClick("historyCloseBtn", () => {
   closeHistory();
 });
@@ -224,7 +225,7 @@ window.addEventListener("load", () => {
   initGameInfo();
   initGameChoice();
   renderLobbyCards();
-  dealAuthFan();
+  dealFan("authFan");
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
   bindDialog("watchDialog", closeWatchList);

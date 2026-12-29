@@ -138,6 +138,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "Only games of this kind: durak, twenty_one or uno; all games without it",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Return games that ended before this game: game_id of the last one received",
                         "name": "before",
                         "in": "query"
@@ -185,7 +191,7 @@ const docTemplate = `{
         },
         "/api/leaderboard": {
             "get": {
-                "description": "Returns 20 players with the highest rating in one kind of game who have won or lost it at least once. If the player who asks is ranked lower, their row is added at the end. Requires ` + "`" + `Authorization: Bearer \u003caccess JWT\u003e` + "`" + `. Rate limit: 60 requests/minute per IP.",
+                "description": "Returns 10 players with the highest rating in one kind of game who have won or lost it at least once. If the player who asks is ranked lower, their row is added at the end. Requires ` + "`" + `Authorization: Bearer \u003caccess JWT\u003e` + "`" + `. Rate limit: 60 requests/minute per IP.",
                 "produces": [
                     "application/json"
                 ],
@@ -672,10 +678,6 @@ const docTemplate = `{
             "properties": {
                 "refresh_token": {
                     "type": "string"
-                },
-                "test_environment": {
-                    "description": "Absent in production",
-                    "type": "boolean"
                 },
                 "token": {
                     "type": "string",

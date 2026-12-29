@@ -45,7 +45,7 @@ const DEVICES = {
 const SHOTS = [
   "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
   "auth-new-password", "invite-guest-signin",
-  "lobby", "game-page", "player-menu", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
+  "lobby", "game-page", "player-menu", "my-games", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
   "game-throw-in", "game-table-full", "game-middle", "game-deck-empty", "game-opponent-no-cards",
@@ -161,7 +161,7 @@ async function capture(browser, base, device) {
     await page.goto(url);
     return page;
   }
-  const connected = (page) => page.waitForSelector("#connectionStatus.ready", { state: "attached" });
+  const connected = (page) => page.waitForSelector(".app-header:not(.app-header--offline) #userInfo:not(.hidden)");
   async function register(page, name) {
     await page.click("#openRegisterBtn");
     await page.fill("#regUsername", name);
@@ -174,6 +174,10 @@ async function capture(browser, base, device) {
   async function choose(page, item) {
     await openMenu(page);
     await page.click(`#${item}Btn`);
+  }
+  async function openHistory(page, kind) {
+    await choose(page, "history");
+    await page.click(`#userStatsRows [data-kind="${kind}"]`);
   }
   const openGamePage = (page) => page.click('#gameChoiceButtons [data-kind="durak"]');
   async function setLanguage(page, locale) {
@@ -228,7 +232,7 @@ async function capture(browser, base, device) {
     await shot(winner, "twenty-one-result-won", { delay: 3000 });
     await shot(loser, "twenty-one-result-lost");
     await winner.click("#closeResultBtn");
-    await choose(winner, "history");
+    await openHistory(winner, "twenty_one");
     await shot(winner, "twenty-one-history");
     for (const page of pages) await page.context().close();
   }
@@ -300,11 +304,14 @@ async function capture(browser, base, device) {
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");
-  for (const [item, name] of [["settings", "settings"], ["history", "history-empty"], ["watch", "watch-list-empty"]]) {
+  for (const [item, name] of [["settings", "settings"], ["history", "my-games"], ["watch", "watch-list-empty"]]) {
     await choose(first, item);
     await shot(first, name);
     await first.keyboard.press("Escape");
   }
+  await openHistory(first, "durak");
+  await shot(first, "history-empty");
+  await first.keyboard.press("Escape");
   await openGamePage(second);
   await first.click("#inviteBtn");
   await first.waitForFunction(() => document.querySelector("#inviteLink").value);
@@ -391,7 +398,7 @@ async function capture(browser, base, device) {
 
   // ---- After the games
   await defender.click("#closeResultBtn");
-  await choose(defender, "history");
+  await openHistory(defender, "durak");
   await shot(defender, "history");
   await defender.keyboard.press("Escape");
   if (await defender.isVisible("#gameChoice")) await openGamePage(defender);

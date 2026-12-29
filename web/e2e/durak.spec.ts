@@ -1,5 +1,6 @@
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { askToGiveUp, byRole, choose, closeClients, giveUp, HAND_SIZE, openClient, register, setLanguage, startGame, stats } from "./players";
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
+import { askToGiveUp, byRole, choose, closeClients, giveUp, HAND_SIZE, openClient, openHistory, register, setLanguage, startGame, stats } from "./players";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 
@@ -59,7 +60,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
 
   // Both see the game in the history
   for (const [page, row] of [[loser, /Lost.*vs \S+ · gave up.*1476 \(−24\)/], [winner, /Won.*vs \S+ · gave up.*1524 \(\+24\)/]] as const) {
-    await choose(page, "history");
+    await openHistory(page);
     await expect(page.locator("#historyList li")).toHaveText([row]);
     await expect(page.locator("#historyMoreBtn")).toBeHidden();
     await page.keyboard.press("Escape");
@@ -88,7 +89,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   }
 
   // An open history is updated after the next game
-  await choose(loser, "history");
+  await openHistory(loser);
   await giveUp(winner);
   await expect(loser.locator("#historyList li")).toHaveText([/Won/, /Lost/]);
 
@@ -103,7 +104,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await expect(page.locator("#leaderboardSection")).toBeHidden();
   }
   await setLanguage(loser, "ru");
-  await choose(loser, "history");
+  await openHistory(loser);
   await expect(loser.locator("#historyList li").first()).toContainText("Победа");
   await loser.keyboard.press("Escape");
   await choose(loser, "logout");

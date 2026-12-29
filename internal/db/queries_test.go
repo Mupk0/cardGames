@@ -335,7 +335,7 @@ func TestGameLookupErrors(t *testing.T) {
 	mock.ExpectQuery(`FROM game_players gp`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f", "g", "h"}).
 		AddRow("g1", "durak", time.Now(), "", "", "", nil, nil).AddRow("g2", "durak", time.Now(), "", "", "", nil, nil).RowError(1, errDB))
 	for range 2 {
-		if entries, err := d.GameHistory(ctx, uidA, "", 10); !errors.Is(err, errDB) || entries != nil {
+		if entries, err := d.GameHistory(ctx, uidA, "", "", 10); !errors.Is(err, errDB) || entries != nil {
 			t.Errorf("history = %v, %v", entries, err)
 		}
 	}

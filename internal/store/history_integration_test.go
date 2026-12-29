@@ -66,7 +66,7 @@ func TestGameHistory(t *testing.T) {
 	}
 	history := func(player, before string, limit int) []db.HistoryEntry {
 		t.Helper()
-		entries, err := database.GameHistory(ctx, player, before, limit)
+		entries, err := database.GameHistory(ctx, player, "", before, limit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -205,6 +205,11 @@ func TestGameHistory(t *testing.T) {
 	}
 	if got := user.StatsIn("durak"); got.Wins != 3 || got.Losses != 1 {
 		t.Errorf("in Durak: %+v", got)
+	}
+	for kind, id := range map[string]string{"durak": draw, "twenty_one": other.ID} {
+		if entries, err := database.GameHistory(ctx, me, kind, "", 10); err != nil || len(entries) != 1 || entries[0].GameID != id {
+			t.Errorf("only %s: %+v, %v", kind, entries, err)
+		}
 	}
 	exec(`DELETE FROM games WHERE id = $1`, other.ID)
 

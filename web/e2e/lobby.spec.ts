@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { choose, closeClients, giveUp, HAND_SIZE, inviteLink, openClient, openGame, register, startGame, stats } from "./players";
+import { expect } from "@playwright/test";
+import { choose, closeClients, expectConnected, giveUp, HAND_SIZE, inviteLink, openClient, openGame, openHistory, register, startGame, stats } from "./players";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 
@@ -49,7 +50,7 @@ test("the bot is offered to a player who finds nobody, and the search goes on af
   await expect(page.locator("#playAgainBtn")).toBeVisible();
   await expect(stats(page)).toContainText("Losses: 0");
   await page.locator("#closeResultBtn").click();
-  await choose(page, "history");
+  await openHistory(page);
   await expect(page.locator("#historyStatus")).not.toBeEmpty();
   await expect(page.locator("#historyList li")).toHaveCount(0);
 });
@@ -70,7 +71,7 @@ test("a game with the bot begins at once, and nothing but a loader is seen befor
     server.onMessage((raw) => void setTimeout(() => ws.send(raw), delay));
   });
   await page.reload();
-  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(page);
   await page.evaluate(() => {
     const seen: string[] = [];
     Object.assign(window, { seen });
@@ -229,6 +230,9 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   await expect(winner.locator("#inviteBtn")).toBeInViewport({ ratio: 1 });
   // The rest is in the menu
   await expect(stats(winner)).toBeHidden();
-  await winner.locator("#userInfo summary").click();
+  await choose(winner, "history");
+  await expect(stats(winner)).toBeVisible();
   await expect(stats(winner)).toContainText("1524");
+  await winner.locator("#historyCloseBtn").click();
+  await expect(stats(winner)).toBeHidden();
 });

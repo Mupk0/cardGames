@@ -1,14 +1,15 @@
-// The list of finished games: loaded from the server when the player opens it.
+// The games of the player: the list with their ratings, see ./playerStats, and the finished games of the chosen one,
+// which are loaded from the server when the player opens it.
 
 import { getLocale, hasMessage, t } from "../i18n/i18n";
 import { getWithToken } from "./api";
 import { gameNameKey } from "./games";
-import { setDialogOpen, setText } from "./dom";
+import { setDialogOpen, setText, setVisible } from "./dom";
 import { ratingText } from "./gameUi/gameResult";
+import { statsIn } from "./state";
 
 export interface HistoryGame {
   game_id: string;
-  kind?: string;
   finished_at: string;
   outcome: "won" | "lost" | "draw";
   finish_reason?: string;
@@ -28,14 +29,15 @@ let games: HistoryGame[] = [];
 let hasMore = false;
 let status: Status = "ready";
 let isOpen = false;
+/** The chosen game, or "" for the list of games */
+let kind = "";
 /** Changes with every request and on closing, so that a late response is ignored. */
 let request = 0;
 
 /** Texts of one row, in the current language. */
 export function describeGame(game: HistoryGame): { outcome: string; details: string; rating: string; date: string } {
   const reasonKey = `history.reason.${game.finish_reason}`;
-  const name = gameNameKey(game.kind);
-  const details = [...(name ? [t(name)] : []), t("history.opponent", { name: game.opponent || t("unknownPlayer") })];
+  const details = [t("history.opponent", { name: game.opponent || t("unknownPlayer") })];
   if (hasMessage(reasonKey)) details.push(t(reasonKey));
   return {
     outcome: t(`history.outcome.${game.outcome}`),
@@ -46,7 +48,8 @@ export function describeGame(game: HistoryGame): { outcome: string; details: str
 }
 
 function fetchPage(before: string): Promise<HistoryPage> {
-  return getWithToken(`/api/games${before ? `?before=${encodeURIComponent(before)}` : ""}`);
+  const query = `kind=${encodeURIComponent(kind)}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+  return getWithToken(`/api/games?${query}`);
 }
 
 async function load(more: boolean): Promise<void> {
@@ -67,19 +70,36 @@ async function load(more: boolean): Promise<void> {
   renderHistory();
 }
 
-export function toggleHistory(): void {
-  if (isOpen) {
-    closeHistory();
-    return;
-  }
+/** Opens the list of games. */
+export function openHistory(): void {
   isOpen = true;
+  forgetGame();
+}
+
+/** Opens the rating and the finished games of one kind of game. */
+export function openGameHistory(chosen: string): void {
+  forgetGame();
+  kind = chosen;
   void load(false);
+  document.getElementById("historyBackBtn")?.focus(); // the pressed button has disappeared
+}
+
+/** Back from a game to the list. */
+export function showGameList(): void {
+  const left = kind;
+  forgetGame();
+  document.querySelector<HTMLElement>(`#userStatsRows [data-kind="${left}"]`)?.focus();
 }
 
 /** Also forgets the loaded games: another player may sign in. */
 export function closeHistory(): void {
-  request++;
   isOpen = false;
+  forgetGame();
+}
+
+function forgetGame(): void {
+  request++;
+  kind = "";
   games = [];
   hasMore = false;
   status = "ready";
@@ -90,9 +110,9 @@ export function loadMoreHistory(): void {
   if (status !== "loading") void load(games.length > 0);
 }
 
-/** Adds a game that has just finished, if the list is open. */
+/** Adds a game that has just finished, if the finished games are open. */
 export function refreshHistory(): void {
-  if (isOpen) void load(false);
+  if (isOpen && kind) void load(false);
 }
 
 function gameRow(game: HistoryGame): HTMLLIElement {
@@ -108,10 +128,18 @@ function gameRow(game: HistoryGame): HTMLLIElement {
   return row;
 }
 
-/** Also called when the language changes. */
+/** Also called when the language or the ratings change. */
 export function renderHistory(): void {
   setDialogOpen("historySection", isOpen);
   document.getElementById("historyBtn")?.setAttribute("aria-expanded", String(isOpen));
+  const name = gameNameKey(kind);
+  setText("history-heading", t(name ?? "history.toggle"));
+  setVisible("historyBackBtn", !!kind);
+  setVisible("userStatsRows", !kind);
+  setVisible("historyGame", !!kind);
+  const { rating, wins, losses } = statsIn(kind);
+  setText("historyRating", kind ? t("game.result.rating", { rating }) : "");
+  setText("historyRecord", kind ? t("auth.statRecord", { wins, losses }) : "");
   document.getElementById("historyList")?.replaceChildren(...games.map(gameRow));
 
   const messages: Record<Status, string> = {
@@ -119,7 +147,7 @@ export function renderHistory(): void {
     failed: t("history.failed"),
     ready: games.length === 0 ? t("history.empty") : "",
   };
-  setText("historyStatus", isOpen ? messages[status] : "");
+  setText("historyStatus", isOpen && kind ? messages[status] : "");
   const more = document.getElementById("historyMoreBtn");
   if (more) {
     more.classList.toggle("hidden", status !== "failed" && !hasMore);

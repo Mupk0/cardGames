@@ -1,9 +1,8 @@
 import { createServer, type Server } from "node:net";
+import { test } from "@playwright/test";
+import { mailPort } from "./environment";
 
-/** The server of the tests sends its letters here, see playwright.config.ts. */
-export const MAIL_PORT = 18025;
-
-/** A mail server that only remembers the letters. */
+/** A mail server that only remembers the letters. The server of this worker sends them here, see test.ts. */
 export class Mailbox {
   private readonly letters: { to: string; text: string }[] = [];
 
@@ -41,7 +40,7 @@ export class Mailbox {
     });
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(MAIL_PORT, "127.0.0.1", resolve);
+      server.listen(mailPort(test.info().parallelIndex), "127.0.0.1", resolve);
     });
     return box;
   }

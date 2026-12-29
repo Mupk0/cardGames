@@ -22,6 +22,7 @@ export function formatWait(ms: number): string {
 export function renderLobbyCards(): void {
   const fan = document.getElementById("authFan");
   fan?.classList.remove("lobby-fan--deal");
+  document.getElementById("lobbyFan")?.classList.remove("lobby-fan--deal");
   fan?.replaceChildren(...FAN.map((card) => createCardElement(card)));
   fanKind = "";
   renderLobbyFan();
@@ -36,9 +37,9 @@ export function renderLobbyFan(): void {
   document.getElementById("lobbyFan")?.replaceChildren(...fan.map(createCard));
 }
 
-/** Once, when the page opens: not again when the language changes. */
-export function dealAuthFan(): void {
-  document.getElementById("authFan")?.classList.add("lobby-fan--deal");
+/** Lays out the cards one by one. Call it when they appear, and not when the language changes. */
+export function dealFan(id: "authFan" | "lobbyFan"): void {
+  document.getElementById(id)?.classList.add("lobby-fan--deal");
 }
 
 /** What the host or the guest sees while they wait for each other. */

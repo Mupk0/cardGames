@@ -154,7 +154,6 @@
   "card.rank.K": "king",
   "card.rank.A": "ace",
 
-  "lobby.online": "Online:",
   "lobby.searching": "{{n}} searching for game",
   "lobby.allGames": "All games",
   "lobby.searchTitle": "Looking for an opponent",
@@ -344,7 +343,7 @@
   "journal.turnEnded": "✅ Attack made, {{cards}}",
   "journal.defenceEnded": "✅ Attack beaten, {{cards}}",
   "journal.pickedUp": "📥 Picking up the cards from the table",
-  "history.toggle": "Game history",
+  "history.toggle": "My games",
   "history.heading": "Finished games",
   "history.loading": "Loading...",
   "history.empty": "You have no finished games yet.",

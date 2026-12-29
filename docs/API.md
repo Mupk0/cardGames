@@ -69,8 +69,6 @@ Answer `201`:
 }
 ```
 
-Outside production `data` also has `"test_environment": true`, and the web client shows the connection status in the player menu.
-
 Errors: `400` with a code such as `username_taken`, `email_invalid`, `email_taken` or `password_too_short`.
 
 ### `POST /api/login`
@@ -134,9 +132,9 @@ If the client and the API are on **different sites**, set `COOKIE_SAMESITE=none`
 
 ## Games and players
 
-### `GET /api/games`
+### `GET /api/games?kind=&before=`
 
-The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. For the next page pass the last `game_id` as `?before=`.
+The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. `kind` leaves only one game: `durak`, `twenty_one` or `uno`; without it the games of all kinds are returned. For the next page pass the last `game_id` as `?before=`.
 
 ```json
 {
@@ -164,11 +162,11 @@ The finished games of the player, the latest first, 20 at a time. Games with the
 - `finish_reason`: as in [`game_state`](websocket_messages.md#game_state).
 - `opponent` is absent if that account no longer exists.
 
-An invalid `before` gets `400`.
+An invalid `before` or an unknown `kind` gets `400`.
 
 ### `GET /api/leaderboard?kind=`
 
-The 20 players with the highest rating in one kind of game among those who have won or lost it at least once. `kind` is `durak`, also when it is absent, `twenty_one` or `uno`; another one gets `400`.
+The 10 players with the highest rating in one kind of game among those who have won or lost it at least once. `kind` is `durak`, also when it is absent, `twenty_one` or `uno`; another one gets `400`.
 
 ```json
 {
@@ -183,7 +181,7 @@ The 20 players with the highest rating in one kind of game among those who have 
 ```
 
 - Players with the same rating share a place; the one with more wins is listed first.
-- `me: true` marks the player who asks. If they are not among the first 20, their row is added at the end.
+- `me: true` marks the player who asks. If they are not among the first 10, their row is added at the end.
 
 ## Service endpoints
 

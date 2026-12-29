@@ -1,6 +1,7 @@
-import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { choose, closeClients, HAND_SIZE, inviteLink, openClient, openGame, PASSWORD, register, startGame } from "./players";
+import { expect, type WebSocketRoute } from "@playwright/test";
+import { choose, closeClients, expectConnected, HAND_SIZE, inviteLink, openClient, openGame, PASSWORD, register, startGame } from "./players";
 import { openSite } from "./site";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 
@@ -49,7 +50,7 @@ test("the game works under a path of another site", async ({ browser, baseURL })
     const username = await register(host);
     await host.reload(); // the session is in a cookie with a path
     await expect(host.locator("#currentUsername")).toHaveText(username);
-    await expect(host.locator("#connectionStatus")).toHaveClass(/ready/);
+    await expectConnected(host);
     expect(await host.evaluate(async () => (await navigator.serviceWorker.ready).scope)).toBe(site.url);
 
     const manifestURL = await host.locator('link[rel="manifest"]').evaluate((link) => (link as HTMLLinkElement).href);
@@ -97,7 +98,6 @@ test("the header fits on a phone, also without a connection", async ({ browser }
 
   online = false;
   await current?.close({ code: 4500, reason: "connection lost" });
-  await expect(page.locator("#connectionStatus")).toHaveText("Не подключено");
   await expect(page.locator("#reconnectBtn")).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#userInfo summary")).toBeInViewport({ ratio: 1 });
   expect(await fits()).toBe(true);
@@ -137,6 +137,33 @@ test("the title is in the middle, and only the keyboard outlines the menu after 
   await page.keyboard.press("Escape");
   await expect(button).toBeFocused();
   expect(await outline()).toBe("solid");
+});
+
+test("the lobby has equal spaces around it, and the cards are dealt on the page of a game", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  /** From the header to the block, and inside of it from the edges to the content */
+  const spaces = (first: string, last: string) =>
+    page.evaluate(([from, to]) => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const lobby = box("#lobbySection");
+      const border = parseFloat(getComputedStyle(document.querySelector("#lobbySection")!).borderTopWidth);
+      return {
+        header: Math.round(lobby.top - box(".app-header").bottom),
+        top: Math.round(box(from).top - lobby.top - border),
+        bottom: Math.round(lobby.bottom - border - box(to).bottom),
+      };
+    }, [first, last]);
+  for (const [width, height, inside] of [[1280, 720, 24], [390, 844, 16]]) {
+    await page.setViewportSize({ width, height });
+    const equal = { header: 12, top: inside, bottom: inside };
+    expect(await spaces("#gameChoice", "#gameChoice")).toEqual(equal);
+    await openGame(page);
+    expect(await spaces("#gameHead", ".lobby__links")).toEqual(equal);
+    await expect(page.locator("#lobbyFan .card").first()).toHaveCSS("animation-name", "deal-fan");
+    await page.locator("#closeGamePageBtn").click();
+    await expect(page.locator("#gameChoice")).toBeVisible();
+  }
 });
 
 test("sign-in, lobby and search fit on a phone on its side", async ({ browser }) => {

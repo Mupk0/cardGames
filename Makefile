@@ -99,7 +99,7 @@ test-integration: ## Integration tests with -tags integration and the race detec
 
 E2E_ARGS ?=
 
-test-e2e: web-build ## Browser tests (needs DATABASE_URL with migrations; once: cd web && npx playwright install chromium webkit)
+test-e2e: web-build ## Browser tests (needs PostgreSQL in DATABASE_URL and psql; once: cd web && npx playwright install chromium webkit)
 	@cd web && DATABASE_URL="$(DATABASE_URL)" npm run test:e2e -- $(E2E_ARGS)
 
 DEVICES ?=

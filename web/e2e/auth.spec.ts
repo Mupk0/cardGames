@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { Mailbox } from "./mailbox";
-import { choose, closeClients, openClient, PASSWORD, register } from "./players";
+import { choose, closeClients, expectConnected, openClient, PASSWORD, register } from "./players";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 
@@ -23,11 +24,11 @@ test("register, log out and log in", async ({ browser }) => {
     await page.waitForTimeout(delay);
   }
   await expect(page.locator("#currentUsername")).toHaveText(username);
-  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(page);
 
   await choose(page, "logout");
   await expect(page.locator("#loginForm")).toBeVisible();
-  for (const id of ["connectionStatus", "userInfo", "lobbySection"]) {
+  for (const id of ["userInfo", "lobbySection"]) {
     await expect(page.locator(`#${id}`)).toBeHidden(); // they are for players only
   }
   await expectEmptyForms(page); // the next person at this computer must not find the password
@@ -40,7 +41,7 @@ test("register, log out and log in", async ({ browser }) => {
   await page.locator("#loginPassword").fill(PASSWORD);
   await page.locator("#loginBtn").click();
   await expect(page.locator("#currentUsername")).toHaveText(username);
-  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(page);
   await expectEmptyForms(page);
   await choose(page, "logout");
   await expect(page.locator("#loginForm")).toBeVisible();

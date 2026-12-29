@@ -3,7 +3,7 @@
 import { t } from "../i18n/i18n";
 import { setText, setVisible } from "./dom";
 import { chosenModule, type GameModule, modules } from "./games";
-import { renderLobbyFan } from "./lobbyView";
+import { dealFan, renderLobbyFan } from "./lobbyView";
 import { setState, state, statsIn } from "./state";
 
 const STORAGE_KEY = "cardsgo_game";
@@ -75,13 +75,19 @@ export function initGameChoice(): void {
   if (saved && modules.some((m) => m.kind === saved)) setState({ chosenKind: saved });
 }
 
+/** Whether the page of the game is on the screen */
+let pageShown = false;
+
 /** `visible`: the player can choose now, and is not searching or waiting for a friend. */
 export function renderGameChoice(visible: boolean): void {
   const { name } = chosenModule();
   setVisible("gameChoice", visible && !state.gamePage);
   setText("searchGame", t(name));
   setText("gameTitle", t(name));
-  setVisible("gameHead", visible && state.gamePage);
+  const page = visible && state.gamePage;
+  setVisible("gameHead", page);
+  if (page && !pageShown) dealFan("lobbyFan");
+  pageShown = page;
   const lobby = document.getElementById("lobbySection");
   lobby?.classList.toggle("lobby--choosing", visible && !state.gamePage);
   document.querySelectorAll<HTMLElement>("#gameChoiceButtons .game-card").forEach((card) => {

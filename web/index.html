@@ -43,17 +43,10 @@
                     </summary>
                     <div class="menu__items">
                         <div class="player-menu__title">
-                            <!-- Only in a test environment -->
-                            <span id="connectionStatus" class="status-dot waiting hidden" data-i18n="connection.statusDisconnected">Disconnected</span>
                             <strong id="menuUsername"></strong>
                         </div>
-                        <div id="userStats" class="user-stats">
-                            <!-- A row for every game, see js/playerStats.ts -->
-                            <div id="userStatsRows" class="user-stats__rows"></div>
-                            <span id="onlineStat" class="hidden"><span data-i18n="lobby.online"></span> <strong id="onlineCount"></strong></span>
-                        </div>
                         <button type="button" id="watchBtn" class="btn" data-i18n="watch.open">Watch games</button>
-                        <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">Game history</button>
+                        <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">My games</button>
                         <button type="button" id="settingsBtn" class="btn" data-i18n="settings.open">Settings</button>
                         <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">Logout</button>
                     </div>
@@ -253,7 +246,7 @@
             <!-- The page of the chosen game, see gamePage in js/state.ts. The notices are also shown above the list -->
             <div class="lobby__main">
                 <div id="gameHead" class="lobby__head hidden">
-                    <button type="button" id="closeGamePageBtn" class="btn btn--icon" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
+                    <button type="button" id="closeGamePageBtn" class="btn btn--back" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
                         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
                     </button>
                     <h3 id="gameTitle" class="lobby__title" tabindex="-1"></h3>
@@ -392,16 +385,30 @@
             </div>
         </dialog>
 
-        <!-- History Section -->
+        <!-- The games of the player: the list with the ratings, then the finished games of the chosen one -->
         <dialog class="dialog dialog--list" id="historySection" aria-labelledby="history-heading">
             <div class="dialog__body">
                 <div class="section-head">
-                    <h3 id="history-heading" data-i18n="history.heading">Finished games</h3>
+                    <div class="history-head">
+                        <button type="button" id="historyBackBtn" class="btn history-back hidden" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                        </button>
+                        <h3 id="history-heading">My games</h3>
+                    </div>
                     <button type="button" id="historyCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
                 </div>
-                <ul id="historyList" class="history-list"></ul>
-                <p id="historyStatus" class="history-status" role="status"></p>
-                <button type="button" id="historyMoreBtn" class="btn btn--history hidden"></button>
+                <!-- A button for every game, see js/playerStats.ts -->
+                <ul id="userStatsRows" class="user-stats"></ul>
+                <div id="historyGame" class="hidden">
+                    <p class="history-stats">
+                        <strong id="historyRating"></strong>
+                        <span id="historyRecord"></span>
+                    </p>
+                    <h4 class="history-title" data-i18n="history.heading">Finished games</h4>
+                    <ul id="historyList" class="history-list"></ul>
+                    <p id="historyStatus" class="history-status" role="status"></p>
+                    <button type="button" id="historyMoreBtn" class="btn btn--history hidden"></button>
+                </div>
             </div>
         </dialog>
 
