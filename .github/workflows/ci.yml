@@ -88,7 +88,6 @@ jobs:
     # Playwright 1.58 does not support Ubuntu 26.04, which is ubuntu-latest now
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # Players of parallel tests would be matched with each other, so every part has its own server and database
     strategy:
       fail-fast: false
       matrix:
@@ -126,9 +125,15 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
         working-directory: web
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # Ubuntu's mirror can be so slow that the packages take 20 minutes. The second attempt opens a new
+      # connection and keeps the packages that are already there.
+      - name: Install the browser
+        timeout-minutes: 12
         working-directory: web
-      - run: make migrate
+        run: |
+          packages() { sudo env "PATH=$PATH" timeout -k 10 300 node_modules/.bin/playwright install-deps ${{ matrix.browser }}; }
+          packages || { sudo dpkg --configure -a; packages; }
+          npx playwright install ${{ matrix.browser }}
       # During the tests, because Playwright deletes its temporary files at the end
       - name: Watch the disk
         run: |
@@ -136,8 +141,7 @@ jobs:
             echo "$(date +%T) free: $(df -h --output=avail / | tail -1), test-results: $(du -sh web/test-results 2>/dev/null | cut -f1), /tmp: $(du -sh /tmp 2>/dev/null | cut -f1)"
             sleep 20
           done > "$RUNNER_TEMP/disk.log" 2>&1 &
-      # Without --fully-parallel a file is never divided between the parts
-      - run: make test-e2e E2E_ARGS="--project=${{ matrix.browser }} --fully-parallel --shard=${{ matrix.shard }}"
+      - run: make test-e2e E2E_ARGS="--project=${{ matrix.browser }} --shard=${{ matrix.shard }}"
       - name: Space on the disk during the tests
         if: always()
         run: cat "$RUNNER_TEMP/disk.log"
