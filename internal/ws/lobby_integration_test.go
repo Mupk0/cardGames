@@ -300,9 +300,11 @@ func TestSignInElsewhereEndsConnection(t *testing.T) {
 	refreshed, _, _ := signIn(t, testAuth.Refresh, map[string]string{"refresh_token": refreshToken})
 	send(t, conn, `{"type":"set_ready","ready":true}`)
 	waitLobby(t, conn, 1, 1)
-	if _, code := dialToken(t, url, refreshed); code != http.StatusSwitchingProtocols {
-		t.Errorf("connecting with the refreshed token: %d", code)
+	conn, code := dialToken(t, url, refreshed)
+	if code != http.StatusSwitchingProtocols {
+		t.Fatalf("connecting with the refreshed token: %d", code)
 	}
+	waitLobby(t, conn, 1, 0) // the server adds a connection after the client has it, and the next one must be newer
 
 	// Connecting from the new session closes the previous connection at once.
 	conn, _ = dialToken(t, url, refreshed)
