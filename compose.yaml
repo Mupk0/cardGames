@@ -17,7 +17,7 @@ services:
       retries: 12
 
   migrate:
-    image: migrate/migrate:v4.18.3
+    image: migrate/migrate:v4.20.1
     command: ["-path", "/migrations", "-database", "postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/cardgame?sslmode=disable", "up"]
     volumes:
       - ./migrations:/migrations:ro
