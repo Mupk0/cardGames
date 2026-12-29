@@ -182,7 +182,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | Field | Type | Description |
 |-------|------|-------------|
 | `game_id` | string | |
-| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others; `offline` is `true` for a player without a connection for more than 3 seconds, and is not sent for others. The state is sent again when it changes |
+| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others; `rating` is the one in this kind of game, after the end already the new one, and is not sent for the bot; `offline` is `true` for a player without a connection for more than 3 seconds, and is not sent for others. The state is sent again when it changes |
 | `hand` | string[] | The cards of the receiver |
 | `round` | number | |
 | `current_player`, `attacker_id`, `defender_id` | string | Ids of players |

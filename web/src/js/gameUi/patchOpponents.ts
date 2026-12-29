@@ -3,6 +3,7 @@ import { cardCount, t } from "../../i18n/i18n";
 import { createFaceDownCardElement } from "../cards";
 import { setAvatarPlayer, updateTurnTimeDisplay } from "../timers";
 import { withOpponentMotion } from "./cardMotion";
+import { fillRating } from "./playerRating";
 import { shouldApplySlice } from "./sliceCache";
 
 export interface OpponentsPatchSlice {
@@ -53,6 +54,12 @@ function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
     const opponentName = document.createElement("div");
     opponentName.className = "player-name";
     opponentName.textContent = name;
+    const rating = document.createElement("div");
+    rating.className = "player-rating";
+    fillRating(rating, opponent.rating);
+    const title = document.createElement("div");
+    title.className = "player-title";
+    title.append(opponentName, rating);
 
     const count = document.createElement("div");
     count.className = "player-note";
@@ -62,7 +69,7 @@ function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
     count.textContent = opponent.offline ? t("game.offline") : cardCount(handSize);
     count.classList.toggle("player-note--warning", !!opponent.offline);
 
-    text.append(opponentName, count);
+    text.append(title, count);
 
     const cards = document.createElement("div");
     cards.className = "opponent-hand";

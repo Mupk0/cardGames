@@ -127,6 +127,7 @@ test("the opponent sees that the connection is lost and is back", async ({ brows
   const [first, second] = await startGame(browser);
   const note = second.locator("#opponentsContainer .player-note");
   await expect(note).toHaveText("6 cards");
+  await expect(second.locator("#opponentsContainer .player-rating")).toHaveText("Rating: 1500");
   const url = first.url();
   await first.goto("about:blank");
   await expect(note).toHaveText("No connection");

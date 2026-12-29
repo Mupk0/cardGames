@@ -222,7 +222,9 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await expect(page.locator("#logoutBtn")).toBeInViewport({ ratio: 1 });
   await page.locator("#userInfo summary").click();
   await choose(page, "settings");
-  await expect(page.locator("#fourColorsBtn")).toBeInViewport({ ratio: 1 });
+  // With the settings that only some devices have
+  await page.evaluate(() => document.querySelectorAll(".settings .hidden").forEach((el) => el.classList.remove("hidden")));
+  await expect(page.locator("#installBtn")).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(page.locator("#settingsDialog")).toBeHidden();
   const search = page.locator("#searchBtn");
@@ -271,8 +273,11 @@ test("players do not see the journal, and the choice of sound is remembered", as
   await choose(page, "settings");
   await expect(sound).toHaveAttribute("aria-pressed", "false");
   await sound.click();
+  await page.locator("#cardSoundsBtn").click();
+  await expect(page.locator("#vibrationBtn")).toBeHidden(); // a computer has nothing to vibrate with
   await page.reload();
   await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#cardSoundsBtn")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("moves are read aloud and the suits get their own colours if the player wants it", async ({ browser }) => {

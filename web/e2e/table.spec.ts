@@ -1,4 +1,4 @@
-import { expect, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { byRole, choose, closeClients, expectConnected, giveUp, HAND_SIZE, openClient, register, setLanguage, startGame } from "./players";
 import { test } from "./test";
 
@@ -393,4 +393,30 @@ test("a game can be watched without seeing the cards in the hands", async ({ bro
   await expect(watcher.locator("#rematchBtn")).toBeHidden();
   await watcher.locator("#closeResultBtn").click();
   await expect(watcher.locator("#gameChoice")).toBeVisible();
+});
+
+test("cards make sounds if the player wants it, also without motion", async ({ browser }) => {
+  const [attacker, defender] = await byRole(await startGame(browser));
+  await attacker.emulateMedia({ reducedMotion: "reduce" });
+  for (const page of [attacker, defender]) {
+    await page.evaluate(() => {
+      const start = AudioBufferSourceNode.prototype.start;
+      Object.assign(window, { sounds: 0 });
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        (window as unknown as { sounds: number }).sounds++;
+        start.apply(this, args);
+      };
+    });
+  }
+  const sounds = (page: Page) => page.evaluate(() => (window as unknown as { sounds: number }).sounds);
+  await attacker.evaluate(() => localStorage.setItem("cardsgo_card_sounds", "on"));
+  await attacker.locator("#gameMenu summary").click(); // sound is allowed only after a touch
+  await attacker.locator("#gameMenu summary").click();
+  await attacker.locator("#hand .draggable-card").first().click();
+  await expect.poll(() => sounds(attacker)).toBe(1);
+  await attacker.locator("#endTurnBtn").click();
+  await expect(defender.locator("#tableCards .table-card-pair")).toHaveCount(1);
+  await defender.locator("#pickUpBtn").click();
+  await expect.poll(() => sounds(attacker)).toBeGreaterThan(1);
+  expect(await sounds(defender)).toBe(0);
 });

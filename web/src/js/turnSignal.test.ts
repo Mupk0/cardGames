@@ -8,6 +8,7 @@ describe("turn signal", () => {
   let notes: number;
   let saved: Record<string, string>;
   let signal: typeof import("./turnSignal");
+  let sound: typeof import("./sound");
 
   beforeEach(async () => {
     listeners = {};
@@ -41,6 +42,7 @@ describe("turn signal", () => {
       }
     );
     signal = await import("./turnSignal");
+    sound = await import("./sound");
     const { setGame, setState } = await import("./state");
     setState({ playerId: "me" });
     setGame({ gameId: "g1", finished: false });
@@ -48,6 +50,7 @@ describe("turn signal", () => {
       setGame({ currentPlayer: id });
       signal.updateTurnSignal();
     };
+    sound.initSound();
     signal.initTurnSignal();
   });
   let turn: (id: string | null) => void;
@@ -103,10 +106,10 @@ describe("turn signal", () => {
     listeners.pointerdown();
     turn("me");
     expect(notes).toBe(0);
-    signal.toggleTurnSound();
+    sound.toggleTurnSound();
     expect(notes).toBe(2); // a sample
     expect(saved).toEqual({ cardsgo_turn_sound: "on" });
-    signal.toggleTurnSound();
+    sound.toggleTurnSound();
     turn("other");
     turn("me");
     expect(notes).toBe(2);

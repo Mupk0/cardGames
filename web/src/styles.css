@@ -2001,6 +2001,7 @@ button:disabled {
     /* All the settings without scrolling */
     #settingsDialog {
         width: 560px;
+        max-height: calc(100dvh - 8px);
     }
     #settingsDialog .dialog__body {
         padding: var(--spacing-md);
@@ -2009,9 +2010,10 @@ button:disabled {
         margin-bottom: var(--spacing-sm);
     }
     .settings .btn {
-        padding-block: 7px;
+        padding-block: 5px;
     }
     .settings {
+        gap: 6px var(--spacing-sm);
         grid-template-columns: 1fr 1fr;
     }
     .settings__choice {

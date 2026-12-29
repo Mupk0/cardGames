@@ -17,6 +17,8 @@ make readme-images
 
 Both need a running PostgreSQL where `DATABASE_URL` may create databases, `psql` and Chromium (once: `cd web && npx playwright install chromium`).
 
+The picture that messengers show next to a link to the game, `web/public/share.jpg`, is drawn by `make share-image`. It is in git too.
+
 ## How it works
 
 - `web/scripts/screenshots.mjs` builds the client and the server, starts them with temporary databases and plays real games. The databases are deleted at the end, also after an error or Ctrl+C. The database in `DATABASE_URL` is not changed.

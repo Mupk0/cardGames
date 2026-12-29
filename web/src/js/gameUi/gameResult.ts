@@ -17,6 +17,8 @@ interface GameResult {
   reason: string;
   loserName: string;
   opponentName: string;
+  /** After the game; null for the bot */
+  opponentRating: number | null;
   ratingBefore: number | null;
   ratingAfter: number | null;
   /** For a game of others: the name of the winner, and nothing about the rating */
@@ -47,14 +49,16 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 export function describeResult(
   data: Pick<ServerTableState, "winner" | "players" | "finish_reason">,
   playerId: string
-): Pick<GameResult, "outcome" | "reason" | "loserName" | "opponentName"> {
+): Pick<GameResult, "outcome" | "reason" | "loserName" | "opponentName" | "opponentRating"> {
   const loserId = data.winner || null;
   const players = data.players ?? [];
+  const opponent = players.find((p) => p.id !== playerId);
   return {
     outcome: gameResult(loserId, playerId),
     reason: data.finish_reason ?? "",
     loserName: players.find((p) => p.id === loserId)?.username || t("unknownPlayer"),
-    opponentName: players.find((p) => p.id !== playerId)?.username || t("unknownPlayer"),
+    opponentName: opponent?.username || t("unknownPlayer"),
+    opponentRating: opponent?.rating ?? null,
   };
 }
 
@@ -138,6 +142,8 @@ export function renderGameResult(): void {
   const { ratingBefore: before, ratingAfter: after } = shown;
   setText("resultRating", after === null ? "" : String(after));
   setText("resultChange", before === null || after === null ? "" : ratingChange(before, after));
+  const { opponentRating, watchedWinner } = shown;
+  setText("resultOpponentRating", opponentRating === null || watchedWinner !== undefined ? "" : t("game.result.opponentRating", { rating: opponentRating }));
   const panel = document.getElementById("gameResult");
   if (panel) panel.dataset.outcome = shown.outcome;
 }

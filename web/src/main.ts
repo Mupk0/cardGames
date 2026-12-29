@@ -44,7 +44,8 @@ import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
 import { initTheme } from "./js/theme";
 import { initGameNotice, toggleGameNotice } from "./js/gameNotice";
-import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
+import { initSound, toggleCardSounds, toggleTurnSound, toggleVibration } from "./js/sound";
+import { initTurnSignal } from "./js/turnSignal";
 import { initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
 import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
 import { renderView } from "./js/view";
@@ -183,6 +184,8 @@ bindClick("reconnectBtn", () => {
 });
 bindClick("playHereBtn", playInThisTab);
 bindClick("turnSoundBtn", toggleTurnSound);
+bindClick("cardSoundsBtn", toggleCardSounds);
+bindClick("vibrationBtn", toggleVibration);
 bindClick("gameNoticeBtn", () => {
   void toggleGameNotice();
 });
@@ -224,6 +227,7 @@ document.querySelectorAll<HTMLElement>("[data-reveals]").forEach((button) => {
 window.addEventListener("load", () => {
   if (import.meta.env.PROD) registerServiceWorker();
   setupGlobalErrorHandlers();
+  initSound();
   initTurnSignal();
   initGameNotice();
   initWakeLock();

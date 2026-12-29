@@ -36,6 +36,8 @@ type GameRepository interface {
 // Players provides information about players.
 type Players interface {
 	Username(ctx context.Context, playerID string) string
+	// Rating is the one in a kind of game, or 0 if the player is not found.
+	Rating(ctx context.Context, playerID, kind string) int
 }
 
 // Connections delivers messages to players. Messages to players who are not connected are dropped.

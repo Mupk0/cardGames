@@ -24,6 +24,12 @@ describe("game result", () => {
     expect(resultReason(result)).toBe(text);
   });
 
+  it("knows the new rating of the opponent, if it is not the bot", () => {
+    const rated = [{ id: "me", rating: 1524 }, { id: "bob", rating: 1476 }];
+    expect(describeResult({ winner: "bob", players: rated }, "me").opponentRating).toBe(1476);
+    expect(describeResult({ winner: "bob", players }, "me").opponentRating).toBeNull();
+  });
+
   it("shows the change of the rating", () => {
     expect(ratingText(1500, null)).toBe("");
     expect(ratingText(null, 1500)).toBe("Rating: 1500");

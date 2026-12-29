@@ -163,6 +163,8 @@ test("a rematch starts when both want it, and the second win brings less", async
   const [loser, winner] = await startGame(browser);
   await giveUp(loser);
   await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 +24");
+  await expect(winner.locator("#resultOpponentRating")).toHaveText("Your opponent's rating: 1476");
+  await expect(loser.locator("#resultOpponentRating")).toHaveText("Your opponent's rating: 1524");
   await loser.locator("#rematchBtn").click();
   await expect(loser.locator("#rematchStatus")).toHaveText("Waiting for your opponent…");
   await expect(loser.locator("#rematchBtn")).toBeDisabled();

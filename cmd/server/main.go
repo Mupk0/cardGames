@@ -19,8 +19,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -204,7 +206,7 @@ func main() {
 	// WebSocket (will check auth in handler)
 	mux.Handle("/ws", wsServer)
 
-	mux.Handle("/", staticHandler("./web/dist"))
+	mux.Handle("/", staticHandler("./web/dist", cfg.PublicURL))
 
 	// Apply middleware chain: SecurityHeaders -> RequestID -> MaxBodySize -> CORS
 	handler := util.SecurityHeadersMiddleware(cfg.HTTPSOnly)(
@@ -323,8 +325,9 @@ func startMetricsServer(addr string) *http.Server {
 
 // staticHandler serves the built web client. Without a build it explains what to do: the sources in web/
 // do not work in a browser and must not be published together with node_modules.
-func staticHandler(dir string) http.Handler {
-	if st, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !st.IsDir() {
+func staticHandler(dir, publicURL string) http.Handler {
+	page := filepath.Join(dir, "index.html")
+	if st, err := os.Stat(page); err == nil && !st.IsDir() {
 		files := http.FileServer(http.Dir(dir))
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// FileServer would list the files of a directory
@@ -339,6 +342,10 @@ func staticHandler(dir string) http.Handler {
 			} else {
 				w.Header().Set("Cache-Control", "no-store")
 			}
+			if r.URL.Path == "/" {
+				servePage(w, r, page, publicURL)
+				return
+			}
 			files.ServeHTTP(w, r)
 		})
 	}
@@ -346,4 +353,16 @@ func staticHandler(dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "The web client is not built. Run `make web-build` and restart the server.", http.StatusServiceUnavailable)
 	})
+}
+
+// servePage sends the page of the client. Messengers do not understand a relative address of the picture for links,
+// and only the server knows the public one. The file is read every time: it may have been built again.
+func servePage(w http.ResponseWriter, r *http.Request, page, publicURL string) {
+	content, err := os.ReadFile(page) //nolint:gosec // the path does not depend on the request
+	if err != nil {
+		http.Error(w, "The web client is not available", http.StatusServiceUnavailable)
+		return
+	}
+	content = bytes.Replace(content, []byte(`content="./share.jpg"`), []byte(`content="`+html.EscapeString(publicURL)+`/share.jpg"`), 1)
+	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(content))
 }

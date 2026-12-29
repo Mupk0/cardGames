@@ -53,6 +53,7 @@
         { "name": "username", "type": "string" },
         { "name": "hand_size", "type": "int", "doc": "the number of cards; the cards themselves are never sent to others" },
         { "name": "bot", "type": "bool", "optional": true, "doc": "the server plays for them; only then the field is sent" },
+        { "name": "rating", "type": "int", "optional": true, "doc": "in this kind of game; not sent for the bot" },
         { "name": "offline", "type": "bool", "optional": true, "doc": "the connection has been lost for some seconds; only then the field is sent" }
       ]
     },

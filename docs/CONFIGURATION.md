@@ -37,7 +37,7 @@ The server sends letters with links for a new password. Without `SMTP_ADDR` it d
 | `SMTP_ADDR` | off | The mail server, `host:port`. On port 465 the connection is encrypted from the start, on others with STARTTLS. Without encryption only a server on `localhost` is accepted |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | — | If the mail server needs them |
 | `MAIL_FROM` | — | The sender, for example `Cards for Two <game@example.com>`. Required with `SMTP_ADDR` |
-| `PUBLIC_URL` | the first of `ALLOWED_ORIGINS` | The address of the web client for the links, with its path if it has one: `https://example.com/games`. The server also introduces itself to the mail server by this domain |
+| `PUBLIC_URL` | the first of `ALLOWED_ORIGINS` | The address of the web client for the links in letters and for the picture next to a link in messengers, with its path if it has one: `https://example.com/games`. The server also introduces itself to the mail server by this domain |
 
 ## Database
 
