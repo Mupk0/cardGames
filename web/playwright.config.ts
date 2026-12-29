@@ -12,9 +12,16 @@ export default defineConfig({
   workers: 1, // players of parallel tests would be matched with each other
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  // "github" shows failed tests in the pull request, also those that passed at the second attempt
+  reporter: process.env.CI ? [["list"], ["github"], ["html", { open: "never" }]] : "list",
   // Requests of a page with a service worker cannot always be replaced by a test
-  use: { baseURL, locale: "en-US", trace: "retain-on-failure", serviceWorkers: "block" },
+  use: {
+    baseURL,
+    locale: "en-US",
+    // The records of passed tests stay on the disk until the worker ends, and a runner of CI has little space
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
+    serviceWorkers: "block",
+  },
   // WebKit is the engine of Safari, and of every browser on an iPhone
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },

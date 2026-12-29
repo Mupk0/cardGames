@@ -4,6 +4,7 @@ import type { CardCode, GamePlayer } from "../gameTypes";
 import type { KindRating, RematchStatus } from "../wsproto/messages.gen";
 import { type DurakState, emptyDurakState } from "./games/durak/state";
 import { emptyTwentyOneState, type TwentyOneState } from "./games/twentyone/state";
+import { emptyUnoState, type UnoState } from "./games/uno/state";
 
 /** What all games have, and the part of each kind of game. */
 export interface GameStateShape {
@@ -31,6 +32,7 @@ export interface GameStateShape {
   lastTurnElapsedTimeUpdate: number | null;
   durak: DurakState;
   twentyOne: TwentyOneState;
+  uno: UnoState;
 }
 
 export interface AppStateShape {
@@ -88,6 +90,7 @@ export function emptyGameState(): GameStateShape {
     lastTurnElapsedTimeUpdate: null,
     durak: emptyDurakState(),
     twentyOne: emptyTwentyOneState(),
+    uno: emptyUnoState(),
   };
 }
 

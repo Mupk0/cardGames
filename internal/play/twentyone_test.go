@@ -15,10 +15,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// createTwentyOne saves a new game as the lobby does.
-func createTwentyOne(t *testing.T, players ...string) (gameID string) {
+// createKind saves a new game of this kind as the lobby does.
+func createKind(t *testing.T, kind string, players ...string) (gameID string) {
 	t.Helper()
-	position, err := games.All().New(games.TwentyOne, players)
+	position, err := games.All().New(kind, players)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func createTwentyOne(t *testing.T, players ...string) (gameID string) {
 	gameID = "it-" + uuid.NewString()
 	now := time.Now().UTC()
 	g := &db.GameModel{
-		ID: gameID, Kind: games.TwentyOne, PlayerIDs: players, CurrentPlayerID: position.CurrentPlayer(), Position: data,
+		ID: gameID, Kind: kind, PlayerIDs: players, CurrentPlayerID: position.CurrentPlayer(), Position: data,
 		StartTime: now, TurnStartTime: now, Unrated: slices.Contains(players, db.BotID),
 	}
 	if err := repo.CreateGame(context.Background(), g); err != nil {
@@ -40,6 +40,11 @@ func createTwentyOne(t *testing.T, players ...string) (gameID string) {
 		deleteGame(gameID)
 	})
 	return gameID
+}
+
+func createTwentyOne(t *testing.T, players ...string) (gameID string) {
+	t.Helper()
+	return createKind(t, games.TwentyOne, players...)
 }
 
 func readTwentyOne(t *testing.T, in *inbox) message.TwentyOneState {

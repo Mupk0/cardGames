@@ -1,7 +1,7 @@
 {
   "name": "Карты на двоих · Cards for Two",
   "short_name": "На двоих",
-  "description": "Карты на двоих: дурак и 21 онлайн, один на один с живым соперником. Cards for Two: durak and twenty-one online, one-on-one against a live opponent.",
+  "description": "Карты на двоих: дурак, 21 и уно онлайн, один на один с живым соперником. Cards for Two: durak, twenty-one and Uno online, one-on-one against a live opponent.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

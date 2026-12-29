@@ -29,6 +29,8 @@ export interface GameModule {
   shareText: string;
   /** The cards on its page in the lobby; the last one is its picture in the list of games. */
   fan: readonly CardCode[];
+  /** Draws a card of this game, face up. */
+  createCard(card: CardCode): HTMLElement;
   /** The key of the note about a game in the list of games to watch, with `time` and the size of the deck, `n`. */
   watchNote: string;
   /** The types of the messages with its state. */

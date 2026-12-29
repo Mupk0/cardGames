@@ -1,5 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { choose, giveUp, openClient, openGame, register, stats } from "./players";
+import { choose, closeClients, giveUp, openClient, openGame, register, stats } from "./players";
+
+test.afterEach(closeClients);
 
 const game = (page: Page, name: string) => page.locator("#gameChoiceButtons").getByRole("button", { name });
 
@@ -216,7 +218,7 @@ test("the lobby is a list of games, each with a page, and Back returns to the li
   for (const size of [{ width: 1280, height: 720 }, { width: 667, height: 331 }, { width: 360, height: 640 }]) {
     await page.setViewportSize(size);
     await expect(page.locator("#gameChoiceTitle")).toHaveText("Choose your game");
-    await expect(list.locator("button")).toHaveCount(2);
+    await expect(list.locator("button")).toHaveCount(3);
     await expect(list.locator("button").last()).toBeInViewport({ ratio: 1 });
     for (const id of ["searchBtn", "playBotBtn", "inviteBtn", "rulesBtn"]) await expect(page.locator(`#${id}`)).toBeHidden();
 

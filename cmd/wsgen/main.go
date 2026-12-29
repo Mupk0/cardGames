@@ -339,7 +339,7 @@ func tsType(f field) string {
 func (s *schema) tsCode() []byte {
 	var b bytes.Buffer
 	p := func(format string, args ...any) { fmt.Fprintf(&b, format, args...) }
-	p("%s/** A rank and a suit: \"AS\", \"10H\". */\nexport type CardCode = string;\n\n", header)
+	p("%s/** A rank and a suit: \"AS\", \"10H\". Uno has its own cards: \"R7a\", \"Wb\". */\nexport type CardCode = string;\n\n", header)
 
 	constants := func(name string, objects []object) {
 		p("export const %s = {\n", name)

@@ -16,12 +16,20 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: false # it is shared with jobs that do not build the linter and the tests of this one
+      - uses: actions/cache@v6
+        with: # the same as in go-cache.yml
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+          key: go-checks-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile') }}
       - run: go mod verify
       - run: make fmt-check
       - run: make vet
@@ -32,6 +40,7 @@ jobs:
 
   go-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -59,6 +68,7 @@ jobs:
 
   vulnerabilities:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       # The latest Go: a vulnerability fixed there means that go.mod needs a new minimum version
@@ -77,6 +87,16 @@ jobs:
   e2e:
     # Playwright 1.58 does not support Ubuntu 26.04, which is ubuntu-latest now
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Players of parallel tests would be matched with each other, so every part has its own server and database
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: chromium, browser: chromium, shard: 1/1 }
+          - { name: webkit-1, browser: webkit, shard: 1/2 }
+          - { name: webkit-2, browser: webkit, shard: 2/2 }
+    name: e2e (${{ matrix.name }})
     services:
       postgres:
         image: postgres:17
@@ -106,20 +126,32 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
         working-directory: web
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
         working-directory: web
       - run: make migrate
-      - run: make test-e2e
+      # During the tests, because Playwright deletes its temporary files at the end
+      - name: Watch the disk
+        run: |
+          while true; do
+            echo "$(date +%T) free: $(df -h --output=avail / | tail -1), test-results: $(du -sh web/test-results 2>/dev/null | cut -f1), /tmp: $(du -sh /tmp 2>/dev/null | cut -f1)"
+            sleep 20
+          done > "$RUNNER_TEMP/disk.log" 2>&1 &
+      # Without --fully-parallel a file is never divided between the parts
+      - run: make test-e2e E2E_ARGS="--project=${{ matrix.browser }} --fully-parallel --shard=${{ matrix.shard }}"
+      - name: Space on the disk during the tests
+        if: always()
+        run: cat "$RUNNER_TEMP/disk.log"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.name }}
           path: |
             web/playwright-report
             web/test-results
 
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       POSTGRES_PASSWORD: ci-password
       JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
@@ -175,6 +207,7 @@ jobs:
   # Everything that happens on a server without Docker, on the same Ubuntu
   vps:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     env:
       SITE: https://localhost:8444/games
     steps:
@@ -313,6 +346,7 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

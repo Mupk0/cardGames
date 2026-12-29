@@ -73,8 +73,8 @@ groups:
 
       - alert: SlowMoves
         expr: |
-          histogram_quantile(0.95, sum by (le) (rate(cardsgo_action_duration_seconds_bucket{action=~"play_card|end_turn|pickup|take_card|stand"}[10m]))) > 0.5
-          and sum(increase(cardsgo_action_duration_seconds_count{action=~"play_card|end_turn|pickup|take_card|stand"}[10m])) > 20
+          histogram_quantile(0.95, sum by (le) (rate(cardsgo_action_duration_seconds_bucket{action=~"play_card|end_turn|pickup|take_card|stand|uno_play|uno_draw|uno_pass"}[10m]))) > 0.5
+          and sum(increase(cardsgo_action_duration_seconds_count{action=~"play_card|end_turn|pickup|take_card|stand|uno_play|uno_draw|uno_pass"}[10m])) > 20
         for: 10m
         labels: {severity: warning}
         annotations:

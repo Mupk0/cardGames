@@ -63,7 +63,7 @@ Only players who look for the same game are paired: by their rating in it, every
 
 ### Kinds of games
 
-`kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the other one is `twenty_one`. Every game has its own rating, wins and losses. An unknown one gets `error` with the code `invalid_request`.
+`kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the others are `twenty_one` and `uno`. Every game has its own rating, wins and losses. An unknown one gets `error` with the code `invalid_request`.
 
 ### Game with a friend
 
@@ -123,9 +123,19 @@ These are the moves of Durak; `give_up` works in every game. Twenty-one has its 
 | `take_card` | — | Take one more card. More than 21 points lose the deal at once. With 21 or two aces the error is `hand_complete` |
 | `stand` | — | Take no more cards. Then the dealer moves, and after the dealer the hands are compared |
 
+And these are the moves of Uno:
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `uno_play` | `card`; `color` is required for a black card | Play a card that has the color or the value of the last one, or a black one. Errors: `card_not_playable`, `color_required`, `wild_four_not_allowed` with a card of the color in play, and `only_drawn_card` for another card than the one just drawn |
+| `uno_draw` | — | Draw a card. If it can be played, the player may play it or pass; otherwise the turn is over. The second time in a turn the error is `already_drawn` |
+| `uno_pass` | — | Keep the card just drawn. Without one the error is `draw_first` |
+
+**A card of Uno** is a color (`R`, `Y`, `G`, `B`), a value (`0`–`9`, `S` for skip, `R` for reverse, `D` for draw two) and the letter `a` or `b`, which tells apart two equal cards: `R7a`, `BDb`. The black cards are `Wa`–`Wd`, a wild card, and `Fa`–`Fd`, a wild draw four.
+
 Out of turn the error is `not_your_turn`. A move that the game of the player does not have gets `wrong_game`.
 
-A successful move sends `game_state` to both players; choosing cards for the defence, only to the defender. Otherwise the player gets an error:
+A successful move sends the state of the game to both players; choosing cards for the defence, only to the defender. Otherwise the player gets an error:
 
 ```json
 { "type": "error", "code": "card_cannot_beat", "message": "Card 7S cannot beat 8S", "params": { "card": "7S", "attack_card": "8S" } }
@@ -138,7 +148,7 @@ A successful move sends `game_state` to both players; choosing cards for the def
 | `get_active_game` | — | Ask for `active_game` |
 | `get_game_state` | `game_id` | Ask for `game_state` of one's own unfinished game. **Without a `game_id` nothing is sent** |
 | `list_games` | — | Ask for `games`, which can be watched |
-| `watch_game` | `game_id` | Get `watch_state` or `twenty_one_watch_state` now and after every move |
+| `watch_game` | `game_id` | Get `watch_state`, `twenty_one_watch_state` or `uno_watch_state` now and after every move |
 | `stop_watching` | — | Stop it |
 
 Only rated games can be watched, and only by those who do not play. Watching ends with the connection and when the watcher's own game starts. Errors: `game_not_found`, `game_finished`, `already_in_game`.
@@ -151,7 +161,8 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `new_game` | `game_id` | A game has started; its state follows |
 | `game_state` | [see below](#game_state) | The game of Durak as this player may see it |
 | `twenty_one_state` | [see below](#twenty_one_state) | The same for Twenty-one |
-| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards, `stand` — took no more cards in Twenty-one. Follows the state with the result; not sent if the game has ended |
+| `uno_state` | [see below](#uno_state) | The same for Uno |
+| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards, `stand` — took no more cards in Twenty-one, `draw` — drew `cards` in Uno, `pass` — did not play the card drawn in Uno, or there was none to draw. Follows the state with the result; not sent if the game has ended |
 | `invite` | `code`, `host`, `kind` | The player waits for a friend to play the game `kind`. `host` is `true` for the creator of the link |
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
 | `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
@@ -159,6 +170,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `games` | `games`: `game_id`, `kind`, `players` (`username`, `rating` in this game), `deck_size`, `elapsed_time` | Up to 20 games to watch, the strongest players first |
 | `watch_state` | as in `game_state` | Somebody else's game. `hand`, `pending_attacks` and `pending_defence` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
 | `twenty_one_watch_state` | as in `twenty_one_state` | The same for Twenty-one. `hand` is empty and `points` is 0; `last_deal` has the open cards, as for the players |
+| `uno_watch_state` | as in `uno_state` | The same for Uno. `hand` is empty, and `drawn_card` is not sent |
 | `active_game` | `data.game_id` | The unfinished game of the player, or an empty string |
 | `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating`, `ratings` | The profile. `ratings` is a list of `kind`, `rating`, `wins` and `losses` for the games that the player has finished; in the others the rating is 1500. The fields next to it are those of Durak, for old clients |
 | `error` | `code`, `message`, `params` | As in [HTTP answers](API.md#response-format) |
@@ -216,6 +228,20 @@ It has the fields of `TableState`, as `game_state` does, and these:
 
 The next deal begins in the same message that tells the end of the last one: `deal` grows, and `last_deal` has the open cards. The last deal of a game leaves `deal` as it is.
 
+### `uno_state`
+
+It has the fields of `TableState`, as `game_state` does, and these:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `hand` | string[] | The cards of the receiver. Of the opponent's cards only `hand_size` in `players` is sent |
+| `top_card` | string | The last played card |
+| `color` | string | The color in play: of the top card, or the one chosen for a black card |
+| `drawn_card` | string? | The card just drawn, which may be played now. Only for the player who has drawn it |
+| `deck_size` | number | When the deck is over, the played cards become a new one |
+
+After a skip, a reverse, a draw two and a wild draw four `current_player` stays the same. If nobody can draw or play, the game is a draw with the `finish_reason` `cards`.
+
 ## In the code
 
 | What | Where |
@@ -224,7 +250,7 @@ The next deal begins in the same message that tells the end of the last one: `de
 | Types made from it by `make messages` | `internal/message/messages.gen.go`, `web/src/wsproto/messages.gen.ts` |
 | Connections, close codes, tickets | `internal/ws` |
 | Checks of client messages | `internal/message/message.go` |
-| `game_state`, `twenty_one_state` | `internal/games/durak.go`, `internal/games/twentyone.go` |
+| `game_state`, `twenty_one_state`, `uno_state` | `internal/games/durak.go`, `twentyone.go`, `uno.go` |
 | Codec of the web client | `web/src/wsproto/index.ts` |
 
 To change the messages, edit the schema, run `make messages` and update this file. `make test` fails if the generated files are out of date, or if a message or a field is missing here.

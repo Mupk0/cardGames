@@ -97,8 +97,10 @@ test: ## Run Go tests with the race detector, which needs a C compiler (cmd + in
 test-integration: ## Integration tests with -tags integration and the race detector (needs DATABASE_URL; run migrate first)
 	@go test -race -tags integration -count=1 ./internal/integration/... ./internal/db/... ./internal/auth/... ./internal/play/... ./internal/store/... ./internal/ws/...
 
+E2E_ARGS ?=
+
 test-e2e: web-build ## Browser tests (needs DATABASE_URL with migrations; once: cd web && npx playwright install chromium webkit)
-	@cd web && DATABASE_URL="$(DATABASE_URL)" npm run test:e2e
+	@cd web && DATABASE_URL="$(DATABASE_URL)" npm run test:e2e -- $(E2E_ARGS)
 
 DEVICES ?=
 

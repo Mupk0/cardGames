@@ -1,4 +1,5 @@
 import { t } from "../../../i18n/i18n";
+import { createCardElement, sortCards } from "../../cards";
 import { type MotionGame, withCardMotion } from "../../gameUi/cardMotion";
 import { patchHand } from "../../gameUi/patchHand";
 import { renderOpponents } from "../../gameUi/patchOpponents";
@@ -119,9 +120,9 @@ export function renderTwentyOne(): void {
       if (!handChanged) return;
       patchHand({
         watched,
-        hand: gs.hand,
+        hand: sortCards(gs.hand, null),
         away: [],
-        trumpSuit: null,
+        createCard: (card) => createCardElement(card),
         useOf: () => ({ playable: false, dimmed: false, problem: null }),
         onPlay: () => {},
       });

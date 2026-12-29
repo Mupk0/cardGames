@@ -17,6 +17,11 @@ export async function openClient(browser: Browser, options: BrowserContextOption
   return page;
 }
 
+/** For afterEach: otherwise the games of all the tests stay open until the end and slow the browser down. */
+export async function closeClients({ browser }: { browser: Browser }): Promise<void> {
+  await Promise.all(browser.contexts().map((context) => context.close()));
+}
+
 export async function register(page: Page, prefix = "e2e_"): Promise<string> {
   const username = prefix + randomUUID().replaceAll("-", "").slice(0, 12);
   await page.locator("#openRegisterBtn").click();
@@ -30,7 +35,7 @@ export async function register(page: Page, prefix = "e2e_"): Promise<string> {
 }
 
 /** Opens the page of a game from the list in the lobby. */
-export async function openGame(page: Page, kind: "durak" | "twenty_one" = "durak"): Promise<void> {
+export async function openGame(page: Page, kind: "durak" | "twenty_one" | "uno" = "durak"): Promise<void> {
   await page.locator(`#gameChoiceButtons [data-kind="${kind}"]`).click();
   await expect(page.locator("#gameTitle")).toBeVisible();
 }
@@ -87,4 +92,10 @@ export async function askToGiveUp(page: Page): Promise<void> {
 export async function giveUp(page: Page): Promise<void> {
   await askToGiveUp(page);
   await page.locator("#giveUpConfirmBtn").click();
+}
+
+export async function inviteLink(host: Page): Promise<string> {
+  const field = host.locator("#inviteLink");
+  await expect(field).toHaveValue(/\/\?invite=[A-Z2-7]{12}$/);
+  return field.inputValue();
 }
