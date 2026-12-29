@@ -89,7 +89,9 @@ func (s *Service) table(ctx context.Context, g *game) games.Table {
 		table.TurnElapsedTime = secondsSince(g.TurnStartTime)
 	}
 	for _, id := range g.PlayerIDs {
-		table.Players = append(table.Players, s.player(ctx, id))
+		player := s.player(ctx, id)
+		player.Offline = !g.Finished && s.inMemory(g.ID).isAway(id)
+		table.Players = append(table.Players, player)
 	}
 	return table
 }

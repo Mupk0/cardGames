@@ -109,6 +109,8 @@ export interface Player {
   hand_size: number;
   /** the server plays for them; only then the field is sent */
   bot?: boolean;
+  /** the connection has been lost for some seconds; only then the field is sent */
+  offline?: boolean;
 }
 
 /** What the state of a game of any kind has. */

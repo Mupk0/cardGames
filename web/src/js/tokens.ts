@@ -1,6 +1,6 @@
 // The access token: exchanging the refresh token for a new one, in time or when it is asked for.
 
-import { apiUrl } from "../env";
+import { request } from "./request";
 import { session, setState, state } from "./state";
 
 /** Refresh access JWT this many ms before `exp` so the server never sees an expired token on the socket. */
@@ -107,7 +107,7 @@ async function requestRefresh(): Promise<RefreshResult> {
 async function exchangeRefreshToken(): Promise<RefreshResult> {
     const playerId = state.playerId;
     try {
-        const response = await fetch(apiUrl("/api/refresh"), {
+        const response = await request("/api/refresh", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "include",

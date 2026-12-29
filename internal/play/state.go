@@ -24,6 +24,8 @@ type GameState struct {
 	missedTurns map[string]int
 	// botThinks is true while a move of the bot is scheduled
 	botThinks bool
+	// away has the players whose lost connection the others have been told about
+	away map[string]bool
 }
 
 func (gs *GameState) missedTurnCount(playerID string) int {

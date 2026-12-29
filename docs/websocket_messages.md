@@ -97,7 +97,7 @@ Only players who look for the same game are paired: by their rating in it, every
 | `decline_rematch` | — | Refuse the offer or take one's own back |
 
 - An offer can be made within 10 minutes after the game, while the opponent is in the lobby and neither has played with somebody else. Otherwise the error is `rematch_unavailable`.
-- The opponent has 5 seconds to answer.
+- The opponent has 15 seconds to answer.
 - Starting a search, an invite, leaving the lobby and a lost connection also end the offer.
 - The game is rated if the previous one was.
 
@@ -182,7 +182,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | Field | Type | Description |
 |-------|------|-------------|
 | `game_id` | string | |
-| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others |
+| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others; `offline` is `true` for a player without a connection for more than 3 seconds, and is not sent for others. The state is sent again when it changes |
 | `hand` | string[] | The cards of the receiver |
 | `round` | number | |
 | `current_player`, `attacker_id`, `defender_id` | string | Ids of players |

@@ -43,10 +43,12 @@ import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
 import { initTheme } from "./js/theme";
+import { initGameNotice, toggleGameNotice } from "./js/gameNotice";
 import { initTurnSignal, toggleTurnSound } from "./js/turnSignal";
 import { initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
 import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
 import { renderView } from "./js/view";
+import { initWakeLock } from "./js/wakeLock";
 import { playInThisTab, reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
 
 // The journal is for debugging: players see notifications instead. Without the panel log() does nothing.
@@ -181,6 +183,9 @@ bindClick("reconnectBtn", () => {
 });
 bindClick("playHereBtn", playInThisTab);
 bindClick("turnSoundBtn", toggleTurnSound);
+bindClick("gameNoticeBtn", () => {
+  void toggleGameNotice();
+});
 bindClick("giveUpBtn", () => {
   closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
   setDialogOpen("giveUpDialog", true);
@@ -220,6 +225,8 @@ window.addEventListener("load", () => {
   if (import.meta.env.PROD) registerServiceWorker();
   setupGlobalErrorHandlers();
   initTurnSignal();
+  initGameNotice();
+  initWakeLock();
   initAccessibility();
   initMenus();
   initGameInfo();

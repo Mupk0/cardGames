@@ -111,6 +111,7 @@ function logError(errorObj: ErrorRecord) {
 const NETWORK_FAILURE = /Failed to fetch|NetworkError|Load failed/;
 
 function isNetworkFailure(error: unknown): boolean {
+    if (error instanceof DOMException && error.name === "TimeoutError") return true; // see ./request
     return error instanceof TypeError && NETWORK_FAILURE.test(error.message);
 }
 
@@ -127,7 +128,7 @@ function getUserFriendlyMessage(errorObj: ErrorRecord) {
         if (NETWORK_FAILURE.test(message)) {
             return t("error.networkFailed");
         }
-        if (message.includes('timeout')) {
+        if (/timeout|timed out/i.test(message)) {
             return t("error.requestTimeout");
         }
         if (message.includes('WebSocket')) {

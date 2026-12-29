@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyGameState, type GameStateShape } from "../state";
-import { turnNews } from "./moveNews";
+import { connectionNews, turnNews } from "./moveNews";
 
 vi.mock("../accessibility", () => ({ announce: vi.fn(), speak: vi.fn() }));
 
@@ -21,5 +21,16 @@ describe("turnNews", () => {
   it("names the winner to those who watch", () => {
     const watched = { watching: true, players: [{ id: "a", username: "Ann" }, { id: "b", username: "Bob" }] };
     expect(turnNews(game(watched), game({ ...watched, finished: true, winner: "a" }), "me")).toEqual(["Bob wins!"]);
+  });
+});
+
+describe("connectionNews", () => {
+  it("tells once that the opponent has lost the connection or is back", () => {
+    const table = (offline?: boolean) => game({ players: [{ id: "me" }, { id: "other", username: "Ann", offline }] });
+    expect(connectionNews(table(), table(true), "me")).toEqual(["Ann has lost the connection"]);
+    expect(connectionNews(table(true), table(true), "me")).toEqual([]);
+    expect(connectionNews(table(true), table(), "me")).toEqual(["Ann is back"]);
+    expect(connectionNews(table(true), { ...table(), finished: true }, "me")).toEqual([]);
+    expect(connectionNews(game({}), table(true), "me")).toEqual([]);
   });
 });

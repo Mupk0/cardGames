@@ -123,6 +123,19 @@ test("the game goes on after a reload and a lost connection", async ({ browser }
   await expect(defender.locator("#tableCards .table-card-pair")).toHaveCount(1);
 });
 
+test("the opponent sees that the connection is lost and is back", async ({ browser }) => {
+  const [first, second] = await startGame(browser);
+  const note = second.locator("#opponentsContainer .player-note");
+  await expect(note).toHaveText("6 cards");
+  const url = first.url();
+  await first.goto("about:blank");
+  await expect(note).toHaveText("No connection");
+  await expect(second.locator("#gameResult")).toBeHidden();
+  await first.goto(url);
+  await expect(first.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  await expect(note).toHaveText("6 cards");
+});
+
 /** Counts the connections of a page. */
 function countConnections(page: Page): () => number {
   let n = 0;

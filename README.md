@@ -18,6 +18,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 - Leaderboard, game history, and watching rated games without seeing the hands
 - Resetting a forgotten password by email
 - Reconnection to an unfinished game, even after a restart of the server
+- Sound and system notifications about a new game, and a sign that the opponent has lost the connection
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
 - Light and dark themes with the contrast of WCAG AA
 - English and Russian, desktop and phone in both orientations

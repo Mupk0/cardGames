@@ -335,7 +335,7 @@ async function capture(browser, base, device) {
   const [loser, winner] = firstLost ? players : [second, first];
   await shot(winner, "result-won", { delay: 3000 });
   await shot(loser, "result-lost");
-  await loser.click("#rematchBtn"); // there are 5 seconds to accept it
+  await loser.click("#rematchBtn"); // there are 15 seconds to accept it
   await shot(loser, "rematch-waiting", { delay: 400 });
   await shot(winner, "rematch-offered", { delay: 200 });
   await winner.click("#closeResultBtn");

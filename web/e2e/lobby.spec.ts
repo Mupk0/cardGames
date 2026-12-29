@@ -208,7 +208,7 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   const accept = winner.locator("#rematchBtn");
   await expect(accept).toHaveText("Accept the rematch");
   const colour = () => accept.evaluate((e) => parseFloat(getComputedStyle(e).backgroundSize));
-  await expect.poll(colour).toBeLessThan(70); // it runs out
+  await expect.poll(colour, { timeout: 10_000 }).toBeLessThan(70); // it runs out
   // The time goes on in the lobby
   await winner.locator("#closeResultBtn").click();
   const inLobby = winner.locator("#acceptRematchBtn");
@@ -219,7 +219,7 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   const top = (selector: string) => winner.locator(selector).evaluate((e) => e.getBoundingClientRect().top);
   const below = async () => (await top("#acceptRematchBtn")) - (await top("#rematchNotice strong"));
   await expect.poll(below).toBeGreaterThan(10);
-  await expect(winner.locator("#rematchNotice")).toBeHidden({ timeout: 6000 });
+  await expect(winner.locator("#rematchNotice")).toBeHidden({ timeout: 16_000 });
   // There the result takes the whole height
   await loser.setViewportSize({ width: 568, height: 270 });
   const height = () => loser.locator("#gameResult").evaluate((e) => e.getBoundingClientRect().height);

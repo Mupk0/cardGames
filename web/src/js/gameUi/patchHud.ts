@@ -44,7 +44,10 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
     }
   }
   const missedEl = document.getElementById("missedTurns");
-  if (missedEl) missedEl.textContent = slice.finished ? "" : slice.watching ? t("watch.badge") : missedTurnsText(slice.missedTurns, slice.maxMissedTurns);
+  if (missedEl) {
+    const watched = slice.players[0]?.offline ? "game.offline" : "watch.badge";
+    missedEl.textContent = slice.finished ? "" : slice.watching ? t(watched) : missedTurnsText(slice.missedTurns, slice.maxMissedTurns);
+  }
   const myAvatar = document.getElementById("myAvatar");
   if (myAvatar) {
     setAvatarPlayer(myAvatar, bottomId, nameOf(bottomId));

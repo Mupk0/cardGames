@@ -1,7 +1,7 @@
 // Authentication module
 // Handles user registration, login, logout, and session management
 
-import { apiUrl } from "../env";
+import { request } from "./request";
 import { getLocale, t } from "../i18n/i18n";
 import { inputValue, setVisible } from "./dom";
 import { preventDoubleSubmission, withLoading } from "./loading";
@@ -54,7 +54,7 @@ export async function register() {
         // Use loading utility to manage button state
         return withLoading('registerBtn', async () => {
             await pendingSignOut;
-            const response = await fetch(apiUrl("/api/register"), {
+            const response = await request("/api/register", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword, use_cookie: true }),
@@ -86,7 +86,7 @@ export async function login() {
         // Use loading utility to manage button state
         return withLoading('loginBtn', async () => {
             await pendingSignOut;
-            const response = await fetch(apiUrl("/api/login"), {
+            const response = await request("/api/login", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ username: loginUsername, password: loginPassword, use_cookie: true }),
@@ -110,7 +110,7 @@ function reportSignOutFailure(): void {
 
 /** Logout requested by the user: also ends the session on the server. */
 export function signOut(): void {
-    pendingSignOut = fetch(apiUrl("/api/logout"), {
+    pendingSignOut = request("/api/logout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -137,7 +137,7 @@ export function chooseAuthForm(form: AuthForm): void {
 /** The answer of the server, or null if the recovery does not work now: no connection, or an error of the server. */
 async function askForResetLink(email: string) {
     try {
-        const response = await fetch(apiUrl("/api/forgot-password"), {
+        const response = await request("/api/forgot-password", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, locale: getLocale() })
@@ -192,7 +192,7 @@ export async function resetPassword() {
         if (!validateNewPassword("newPassword").isValid) return;
 
         return withLoading('resetBtn', async () => {
-            const response = await fetch(apiUrl("/api/reset-password"), {
+            const response = await request("/api/reset-password", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ token: resetSecret, password: inputValue("newPassword") })

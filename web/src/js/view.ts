@@ -16,6 +16,7 @@ import { currentScreen, state } from "./state";
 import { closeWatchList } from "./watch";
 import { updateTurnSignal } from "./turnSignal";
 import { showPlayer, syncConnection } from "./ui";
+import { keepScreenOn } from "./wakeLock";
 
 let shownPlayerId: string | null = null;
 let shownGameId: string | null = null;
@@ -30,6 +31,7 @@ export function renderView(): void {
   closeOutdatedDialogs();
   if (state.gameState.open) renderGame(); // after the table has become visible, or its cards could not move
   updateTurnSignal();
+  keepScreenOn(currentScreen(state) === "game");
 }
 
 function showScreen(): void {

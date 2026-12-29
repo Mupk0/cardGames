@@ -1,5 +1,5 @@
 import type { GamePlayer } from "../../gameTypes";
-import { cardCount } from "../../i18n/i18n";
+import { cardCount, t } from "../../i18n/i18n";
 import { createFaceDownCardElement } from "../cards";
 import { setAvatarPlayer, updateTurnTimeDisplay } from "../timers";
 import { withOpponentMotion } from "./cardMotion";
@@ -58,7 +58,9 @@ function patchOpponentsHandsFromSlice(slice: OpponentsPatchSlice): void {
     count.className = "player-note";
     const handSize = opponent.hand_size ?? 0;
 
-    count.textContent = cardCount(handSize);
+    // Instead of the number and not next to it: there is no room on a phone, and the cards are in sight
+    count.textContent = opponent.offline ? t("game.offline") : cardCount(handSize);
+    count.classList.toggle("player-note--warning", !!opponent.offline);
 
     text.append(opponentName, count);
 

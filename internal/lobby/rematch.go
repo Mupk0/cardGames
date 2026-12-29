@@ -15,7 +15,7 @@ import (
 const rematchTime = 10 * time.Minute
 
 // rematchAnswerTime is how long the opponent can accept an offer. Then it is refused for them.
-const rematchAnswerTime = 5 * time.Second
+const rematchAnswerTime = 15 * time.Second
 
 // rematch is an offer to play once more. Offers are kept in memory only: they end with the connection.
 type rematch struct {
