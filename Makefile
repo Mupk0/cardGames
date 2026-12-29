@@ -7,7 +7,7 @@ DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=dis
 GO_PKGS ?= ./cmd/... ./internal/...
 
 # golang-migrate CLI via go run (no global `migrate` install required; needs network on first run)
-MIGRATE_PKG = github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
+MIGRATE_PKG = github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1
 MIGRATE_CLI ?= go run -tags postgres $(MIGRATE_PKG)
 
 # The only place with the version: CI runs `make lint` too
