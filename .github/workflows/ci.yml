@@ -126,14 +126,19 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
         working-directory: web
-      # Ubuntu's mirror can be so slow that the packages take 20 minutes. The second attempt opens a new
-      # connection and keeps the packages that are already there.
+      # The mirror of Azure can be so slow that the packages take 20 minutes instead of one, and apt leaves a mirror
+      # only after an error. So the second attempt goes to the next one, and keeps the packages that are already there.
       - name: Install the browser
         timeout-minutes: 12
         working-directory: web
         run: |
-          packages() { sudo env "PATH=$PATH" timeout -k 10 300 node_modules/.bin/playwright install-deps ${{ matrix.browser }}; }
-          packages || { sudo dpkg --configure -a; packages; }
+          packages() { sudo env "PATH=$PATH" timeout -k 10 "$1" node_modules/.bin/playwright install-deps ${{ matrix.browser }}; }
+          packages 150 || {
+            sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+            cat /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+            packages 420
+          }
           npx playwright install ${{ matrix.browser }}
       # During the tests, because Playwright deletes its temporary files at the end
       - name: Watch the disk

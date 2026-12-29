@@ -72,6 +72,7 @@ test("a game with the bot begins at once, and nothing but a loader is seen befor
   });
   await page.reload();
   await expectConnected(page);
+  await expect(page.locator("#playBotBtn")).toBeVisible(); // before it there is a loader too, until the server tells about the game
   await page.evaluate(() => {
     const seen: string[] = [];
     Object.assign(window, { seen });

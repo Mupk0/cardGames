@@ -128,13 +128,17 @@ test("after a reload only the loading is seen before the game", async ({ browser
     };
     look();
   });
+  // The connection waits until the test has seen the loading: a slow browser can miss a short one
+  let connect = () => {};
+  const seenLoading = new Promise<void>((done) => (connect = done));
   await page.route("**/api/ws-ticket", async (route) => {
-    await new Promise((done) => setTimeout(done, 700));
+    await seenLoading;
     await route.continue();
   });
   await page.reload();
   await expect(page.locator("#loadingText")).toHaveText("Loading...");
   await expect(page.locator("#loadingText")).toBeVisible();
+  connect();
   await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
   const seen = await page.evaluate(() => [...(window as unknown as { seenSections: Set<string> }).seenSections]);
   expect(seen).toEqual(["loadingSection", "gameSection"]);
