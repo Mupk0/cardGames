@@ -190,6 +190,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | `trump_card` | string | |
 | `deck_size` | number | |
 | `table_cards` | object | Attacking card → the card that has beaten it, or an empty string |
+| `table_order` | string[] | The attacking cards of `table_cards`, or of `last_table` if it is sent, in the order in which they were put on the table. Do not rely on the order of the keys in those objects |
 | `pending_attacks` | string[] | The cards selected by the attacker. Always empty for the defender |
 | `pending_attacks_count` | number | Their number, for both players |
 | `pending_defence` | object | Attacking card → the card chosen to beat it. Always empty for everybody but the defender |

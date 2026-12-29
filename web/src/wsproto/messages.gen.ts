@@ -412,6 +412,8 @@ export interface GameStateMessage extends TableState {
   deck_size: number;
   /** attacking card -> the card that has beaten it, or an empty string */
   table_cards: Record<string, CardCode>;
+  /** the attacking cards of table_cards, or of last_table, in the order in which they were put on the table */
+  table_order: CardCode[];
   /** selected but not yet played cards; sent to the attacker only */
   pending_attacks: CardCode[];
   /** the number of selected cards; sent to both players */

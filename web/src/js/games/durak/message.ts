@@ -1,5 +1,6 @@
+import type { CardCode } from "../../../gameTypes";
 import { parseCard } from "../../cards";
-import type { DurakMessage, DurakState } from "./state";
+import type { DurakMessage, DurakState, TableCards } from "./state";
 
 const ALL_CARDS = 36;
 
@@ -39,6 +40,12 @@ export function applyDurakState(game: DurakState, data: DurakMessage): DurakStat
   return next;
 }
 
+/** The same cards as they were put on the table: an object keeps the order in which its keys were added. */
+function inOrder(cards: TableCards, order: readonly CardCode[] = []): TableCards {
+  const known = order.filter((card) => card in cards);
+  return { ...Object.fromEntries(known.map((card) => [card, cards[card]!])), ...cards };
+}
+
 /** The cards on the table, and the beaten ones that stay in sight after the table has been cleared. */
 function applyTable(game: DurakState, next: DurakState, data: DurakMessage): void {
   if (data.last_defended_pair !== undefined) {
@@ -46,10 +53,10 @@ function applyTable(game: DurakState, next: DurakState, data: DurakMessage): voi
     next.lastDefendedPair = pair && { attackCard: pair.attack_card, defendCard: pair.defend_card };
   }
   if (data.table_cards !== undefined) {
-    next.tableCards = data.table_cards;
+    next.tableCards = inOrder(data.table_cards, data.table_order);
     if (Object.keys(game.tableCards).length > 0 && Object.keys(data.table_cards).length === 0) {
       const pair = next.lastDefendedPair;
-      const beaten = data.last_table ?? (pair ? { ...game.tableCards, [pair.attackCard]: pair.defendCard } : game.tableCards);
+      const beaten = data.last_table ? inOrder(data.last_table, data.table_order) : (pair ? { ...game.tableCards, [pair.attackCard]: pair.defendCard } : game.tableCards);
       next.lastDefendedPair = null;
       // Otherwise the defender has picked the cards up: they disappear at once. So do beaten cards
       // that both players have already seen, while the attacker could throw in more

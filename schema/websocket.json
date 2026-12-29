@@ -276,6 +276,7 @@
         { "name": "trump_card", "type": "card" },
         { "name": "deck_size", "type": "int" },
         { "name": "table_cards", "type": "map<card>", "doc": "attacking card -> the card that has beaten it, or an empty string" },
+        { "name": "table_order", "type": "card[]", "doc": "the attacking cards of table_cards, or of last_table, in the order in which they were put on the table" },
         { "name": "pending_attacks", "type": "card[]", "doc": "selected but not yet played cards; sent to the attacker only" },
         { "name": "pending_attacks_count", "type": "int", "doc": "the number of selected cards; sent to both players" },
         { "name": "pending_defence", "type": "map<card>", "doc": "attacking card -> the card chosen to beat it; sent to the defender only" },

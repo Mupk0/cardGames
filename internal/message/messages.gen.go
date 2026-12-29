@@ -251,6 +251,7 @@ type GameState struct {
 	TrumpCard           string            `json:"trump_card"`
 	DeckSize            int               `json:"deck_size"`
 	TableCards          map[string]string `json:"table_cards"`           // attacking card -> the card that has beaten it, or an empty string
+	TableOrder          []string          `json:"table_order"`           // the attacking cards of table_cards, or of last_table, in the order in which they were put on the table
 	PendingAttacks      []string          `json:"pending_attacks"`       // selected but not yet played cards; sent to the attacker only
 	PendingAttacksCount int               `json:"pending_attacks_count"` // the number of selected cards; sent to both players
 	PendingDefence      map[string]string `json:"pending_defence"`       // attacking card -> the card chosen to beat it; sent to the defender only

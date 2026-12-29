@@ -322,7 +322,10 @@ test("the attacker throws in cards while the opponent is defending", async ({ br
   await expect(page.locator(".touch-drag-image")).toHaveCount(0);
 
   // All are beaten: it is my turn to add cards or to end the round
-  send(["8C", "QH"], { "7H": "8H", "7D": "9D", "8D": "10D" }, { phase: "attack", current_player: me });
+  send(["8C", "QH"], { "7D": "9D", "7H": "8H", "8D": "10D" }, { phase: "attack", current_player: me, table_order: ["7H", "7D", "8D"] });
+  // The cards lie as they were put on the table
+  const attacks = page.locator("#tableCards .table-card-pair > .card:not(.defend-card-overlay)");
+  await expect.poll(() => attacks.evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.card))).toEqual(["7H", "7D", "8D"]);
   await expect(page.locator("#endTurnBtn")).toHaveText("Done");
   await expect.poll(codes).toEqual(["8C"]);
   await playable.click();

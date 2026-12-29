@@ -35,7 +35,10 @@ type State struct {
 	Deck       []string          `json:"deck,omitempty"`            // dealt from the beginning; the trump card is the last one
 	Pending    []string          `json:"pending_attacks,omitempty"` // selected by the attacker; they stay in hand until EndTurn
 	Table      map[string]string `json:"table_cards,omitempty"`     // attack card -> card that beats it, "" if not beaten yet
-	Discarded  []string          `json:"discarded_cards,omitempty"`
+	// Order has the attacking cards of Table, or of LastTable if the table is empty, as they were put there. Use
+	// AttackOrder: games that began before this field do not have all of them.
+	Order     []string `json:"table_order,omitempty"`
+	Discarded []string `json:"discarded_cards,omitempty"`
 	// Defence is what the defender is going to beat with: attack card -> their card. The cards stay in hand until
 	// EndTurn, and nobody else may know about them.
 	Defence map[string]string `json:"pending_defence,omitempty"`
@@ -124,9 +127,35 @@ func (s *State) throwIn(card string) error {
 	hand := s.hand(s.AttackerID)
 	*hand = removeCard(*hand, card)
 	s.Table = maps.Clone(s.Table)
-	s.Table[card] = ""
+	s.putAttack(card)
 	s.startDefence()
 	return nil
+}
+
+func (s *State) putAttack(card string) {
+	s.Table[card] = ""
+	s.Order = append(slices.Clone(s.Order), card)
+}
+
+// AttackOrder returns the attacking cards of Table, or of LastTable if the table is empty, in the order in which they
+// were put there.
+func (s *State) AttackOrder() []string {
+	table := s.Table
+	if len(table) == 0 {
+		table = s.LastTable
+	}
+	order := make([]string, 0, len(table))
+	for _, card := range slices.Sorted(maps.Keys(table)) {
+		if !slices.Contains(s.Order, card) { // it was there before the server began to remember the order
+			order = append(order, card)
+		}
+	}
+	for _, card := range s.Order {
+		if _, onTable := table[card]; onTable {
+			order = append(order, card)
+		}
+	}
+	return order
 }
 
 // checkAttackCard reports why the card cannot join the attack. Its rank must be among the cards of the
@@ -223,7 +252,7 @@ func (s *State) endDefence() error {
 		// The attacker may have thrown a card in at the last moment
 		return apperr.New(apperr.NotAllBeaten, "Beat all the cards first, or pick them up")
 	}
-	table := maps.Clone(s.Table)
+	table, order := maps.Clone(s.Table), s.AttackOrder()
 	chosen := s.Defence
 	for _, attackCard := range slices.Sorted(maps.Keys(chosen)) {
 		table[attackCard] = chosen[attackCard]
@@ -232,7 +261,7 @@ func (s *State) endDefence() error {
 			return err
 		}
 		if turnOver {
-			s.LastTable = table
+			s.LastTable, s.Order = table, order
 		}
 	}
 	return nil
@@ -323,13 +352,13 @@ func (s *State) EndTurn(playerID string) error {
 		return apperr.New(apperr.NoActiveGame, "Player not found in game")
 	}
 
-	if s.Table == nil {
-		s.Table = make(map[string]string, len(s.Pending))
+	if len(s.Table) == 0 {
+		s.Table, s.Order = make(map[string]string, len(s.Pending)), nil
 	}
 	for _, card := range s.Pending {
 		if slices.Contains(*hand, card) {
 			*hand = removeCard(*hand, card)
-			s.Table[card] = ""
+			s.putAttack(card)
 		}
 	}
 	s.Pending = nil
@@ -452,7 +481,7 @@ func (s *State) takeTable() []string {
 func (s *State) startRound(lastAttacker string) {
 	s.Phase = PhaseAttack
 	s.Round++
-	s.Pending, s.Defence, s.LastTable = nil, nil, nil
+	s.Pending, s.Defence, s.LastTable, s.Order = nil, nil, nil, nil
 	s.deal(lastAttacker)
 }
 

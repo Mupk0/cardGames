@@ -71,7 +71,7 @@ func TestEveryEngine(t *testing.T) {
 
 // savedDurak is the stored form of a game: databases contain it, so it must stay readable.
 const savedDurak = `{"players":[{"id":"ann","hand":["6S","9D"]},{"id":"bob","hand":["7S","KC"]}],"attacker_id":"ann","defender_id":"bob",` +
-	`"phase":"attack","round":3,"trump_card":"2H","deck":["AS","2H"],"pending_attacks":["6S"],"table_cards":{"6C":"8C"},` +
+	`"phase":"attack","round":3,"trump_card":"2H","deck":["AS","2H"],"pending_attacks":["6S"],"table_cards":{"6C":"8C"},"table_order":["6C"],` +
 	`"discarded_cards":["JC"],"last_attack":"6C","last_defence":"8C"}`
 
 // The same with cards chosen for the defence and the table of a round that ended at once.
@@ -102,7 +102,7 @@ func TestWrongDurakPositions(t *testing.T) {
 		"attacker": {`"attacker_id":"ann"`, `"attacker_id":"eve"`}, "defender": {`"defender_id":"bob"`, `"defender_id":""`},
 		"phase": {`"attack","round"`, `"rest","round"`}, "trump": {`"2H","deck"`, `"","deck"`},
 		"hand": {`"KC"`, `"99X"`}, "deck": {`"AS"`, `"XS"`}, "selected": {`["6S"]`, `["6"]`},
-		"attack card": {`{"6C":"8C"}`, `{"C":""}`}, "defence": {`{"6C":"8C"}`, `{"6C":"C"}`}, "discarded": {`"JC"`, `"1C"`},
+		"attack card": {`{"6C":"8C"}`, `{"C":""}`}, "defence": {`{"6C":"8C"}`, `{"6C":"C"}`}, "order": {`["6C"]`, `["C"]`}, "discarded": {`"JC"`, `"1C"`},
 		"last pair": {`"last_defence":"8C"`, `"last_defence":"8"`},
 	} {
 		data := strings.Replace(savedDurak, change[0], change[1], 1)
