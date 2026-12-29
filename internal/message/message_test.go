@@ -2,6 +2,7 @@ package message
 
 import (
 	"maps"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -25,8 +26,10 @@ func TestValidateSetReadyMessage(t *testing.T) {
 	if err := validateSetReady(Message{"ready": "true"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateSetReady(Message{"ready": "maybe"}); err == nil {
-		t.Fatal("want error")
+	for _, m := range []Message{{}, {"ready": "maybe"}, {"ready": 1.0}} {
+		if err := validateSetReady(m); err == nil {
+			t.Errorf("%v is accepted", m)
+		}
 	}
 }
 
@@ -70,6 +73,21 @@ func TestValidatePlayCardMessage(t *testing.T) {
 		"card": "XX",
 	}); err == nil {
 		t.Fatal("want error")
+	}
+	for field, values := range map[string]map[any]bool{
+		"card_index": {
+			0.0: true, float64(MaxCardIndex): true, "3": true,
+			-1.0: false, float64(MaxCardIndex + 1): false, 1.5: false, "-1": false, strconv.Itoa(MaxCardIndex + 1): false, "x": false, true: false,
+		},
+		"defending_card": {"KD": true, "": false, "XX": false, 5.0: false},
+		"attack_card":    {"KD": true, "": false, "XX": false, 5.0: false},
+	} {
+		for value, ok := range values {
+			m := Message{"type": "play_card", "card": "AS", field: value}
+			if err := Validate(m); (err == nil) != ok {
+				t.Errorf("%v: %v", m, err)
+			}
+		}
 	}
 }
 
@@ -160,10 +178,11 @@ func TestValidate_extraKey(t *testing.T) {
 	}
 }
 
-func TestRejectInvalidJSONValueKinds_null(t *testing.T) {
-	err := rejectInvalidJSONValueKinds(Message{"type": nil})
-	if err == nil {
-		t.Fatal("want error")
+func TestRejectInvalidJSONValueKinds(t *testing.T) {
+	for _, value := range []any{nil, map[string]any{"a": 1.0}, []any{"AS"}} {
+		if err := rejectInvalidJSONValueKinds(Message{"card": value}); err == nil {
+			t.Errorf("%v is accepted", value)
+		}
 	}
 }
 

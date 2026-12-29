@@ -95,6 +95,7 @@ type lobbyMessage struct {
 	Message   string
 	GameID    string `json:"game_id"`
 	Code      string
+	Status    string
 	Phase     string
 	Online    int
 	Searching int
@@ -360,7 +361,7 @@ func TestReplacedConnectionIsNotServed(t *testing.T) {
 func TestExpiredTokenClosesConnection(t *testing.T) {
 	repo := storetest.NewMemory()
 	_, url := startServer(t, testConfig, repo)
-	token, err := newTestJWT(time.Second).GenerateToken(repo.AddUser(1500), "test", 1)
+	token, err := newTestJWT(2*time.Second).GenerateToken(repo.AddUser(1500), "test", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +369,7 @@ func TestExpiredTokenClosesConnection(t *testing.T) {
 	if code != http.StatusSwitchingProtocols {
 		t.Fatalf("status %d", code)
 	}
-	time.Sleep(2 * time.Second) // the lifetime is counted in whole seconds
+	time.Sleep(2 * time.Second) // the lifetime is counted in whole seconds, so with one it could end before the sign-in
 	send(t, c, `{"type":"get_user_info"}`)
 	wantClosed(t, c, CloseCodeTokenExpired)
 }
@@ -457,16 +458,7 @@ func TestCompression(t *testing.T) {
 func TestWatchAGame(t *testing.T) {
 	repo := storetest.NewMemory()
 	_, url := startServer(t, testConfig, repo)
-	players := map[string]*websocket.Conn{}
-	for range 2 {
-		id := repo.AddUser(1500)
-		players[id] = dial(t, url, id)
-		send(t, players[id], `{"type":"set_ready","ready":true}`)
-	}
-	var state message.GameState
-	for _, c := range players {
-		state = nextGame(t, c)
-	}
+	players, state := startGame(t, url, repo)
 
 	id := repo.AddUser(1500)
 	watcher := dial(t, url, id)
