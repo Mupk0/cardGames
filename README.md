@@ -17,7 +17,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 - Matchmaking by Elo rating, separate for each game, rematches, private games with a friend by a link, and a bot, at once or when nobody is found
 - Leaderboard, game history, and watching rated games without seeing the hands
 - Resetting a forgotten password by email
-- Reconnection to an unfinished game, even after a restart of the server
+- Reconnection to an unfinished game, even after a restart of the server, and the result of a game that ended without the player
 - Sound and system notifications about a new game, and a sign that the opponent has lost the connection
 - Sounds of the cards and vibration, off until the player turns them on
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits

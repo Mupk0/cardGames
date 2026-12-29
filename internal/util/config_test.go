@@ -228,3 +228,42 @@ func TestLoadConfigFromEnv_mail(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigFromEnv_numbers(t *testing.T) {
+	const s = time.Second
+	for _, tt := range []struct {
+		key, value string
+		get        func(*Config) any
+		want, def  any
+	}{
+		{"DB_QUERY_TIMEOUT", "3", func(c *Config) any { return c.QueryTimeout }, 3 * s, 10 * s},
+		{"MAX_REQUEST_BODY_SIZE", "2048", func(c *Config) any { return c.MaxRequestBodySize }, int64(2048), int64(1 << 20)},
+		{"WS_WRITE_WAIT", "3", func(c *Config) any { return c.WebSocketWriteWait }, 3 * s, 10 * s},
+		{"WS_PONG_WAIT", "3", func(c *Config) any { return c.WebSocketPongWait }, 3 * s, 60 * s},
+		{"WS_MAX_MESSAGE_SIZE", "2048", func(c *Config) any { return c.WebSocketMaxMessageSize }, int64(2048), int64(512)},
+		{"WS_MESSAGE_BURST", "3", func(c *Config) any { return c.WSMessageBurst }, 3, 40},
+		{"WS_MAX_CONN_PER_IP", "3", func(c *Config) any { return c.WSMaxConnPerIP }, 3, 50},
+		{"TURN_TIMEOUT_DURATION", "3", func(c *Config) any { return c.TurnTimeoutDuration }, 3 * s, 30 * s},
+		{"ACCESS_TOKEN_TTL", "3", func(c *Config) any { return c.AccessTokenTTL }, 3 * s, 15 * time.Minute},
+		{"REFRESH_TOKEN_TTL", "3", func(c *Config) any { return c.RefreshTokenTTL }, 3 * s, 7 * 24 * time.Hour},
+	} {
+		for value, want := range map[string]any{tt.value: tt.want, "": tt.def, "-1": tt.def, "abc": tt.def} {
+			cfg, err := loadConfigFromEnv(func(k string) string { return map[string]string{tt.key: value}[k] })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := tt.get(cfg); got != want {
+				t.Errorf("%s=%q: got %v, want %v", tt.key, value, got, want)
+			}
+		}
+	}
+}
+
+func TestLoadConfigFromEnv_wrongValuesAreRefused(t *testing.T) {
+	for key, value := range map[string]string{"METRICS_ADDR": "noport", "BOT_OFFER_DELAY": "-1"} {
+		_, err := loadConfigFromEnv(func(k string) string { return map[string]string{key: value}[k] })
+		if err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s=%q: %v", key, value, err)
+		}
+	}
+}

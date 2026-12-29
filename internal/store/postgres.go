@@ -38,13 +38,13 @@ func (p *Postgres) SaveGame(ctx context.Context, game *db.GameModel, event db.Ga
 
 // FinishGame implements play.GameRepository: the game and the statistics are written in one transaction.
 // An unrated game has no effect on the statistics.
-func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string) error {
-	if game.Unrated {
-		return p.db.SaveGame(ctx, game, event)
-	}
+func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string, absent []string) error {
 	var userIDs []string
 	err := p.db.SaveGameWith(ctx, game, event, func(tx *sql.Tx) error {
-		var err error
+		err := db.NoteUnseenResultTx(ctx, tx, game.ID, game.PlayerIDs, absent)
+		if err != nil || game.Unrated {
+			return err
+		}
 		userIDs, err = auth.ApplyMatchResultTx(ctx, tx, game.ID, game.Kind, game.PlayerIDs, loserID)
 		return err
 	})
@@ -60,6 +60,11 @@ func (p *Postgres) FinishGame(ctx context.Context, game *db.GameModel, event db.
 // GetActiveGameForPlayer implements play.GameRepository and lobby.LobbyRepository.
 func (p *Postgres) GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error) {
 	return p.db.GetActiveGameForPlayer(ctx, playerID)
+}
+
+// TakeUnseenResult implements play.GameRepository.
+func (p *Postgres) TakeUnseenResult(ctx context.Context, playerID string) (string, error) {
+	return p.db.TakeUnseenResult(ctx, playerID)
 }
 
 // GetExpiredGames implements play.GameRepository.

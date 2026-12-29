@@ -28,6 +28,7 @@ type Memory struct {
 	lobby    map[string]db.LobbyEntry
 	invites  map[string]db.Invite // by host
 	results  []result             // finished games, the latest last
+	unseen   map[string]string    // player -> their last game, if it ended without them
 	blocked  map[string]chan struct{}
 	queries  chan struct{} // not nil while FilterFinishedGames is blocked
 }
@@ -52,6 +53,7 @@ func NewMemory() *Memory {
 		events:   make(map[string][]Event),
 		lobby:    make(map[string]db.LobbyEntry),
 		invites:  make(map[string]db.Invite),
+		unseen:   make(map[string]string),
 		blocked:  make(map[string]chan struct{}),
 	}
 }
@@ -186,8 +188,14 @@ func (m *Memory) SaveGame(ctx context.Context, game *db.GameModel, event db.Game
 }
 
 // FinishGame implements play.GameRepository.
-func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string) error {
+func (m *Memory) FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string, absent []string) error {
 	return m.save(ctx, game, event, func() {
+		for _, id := range game.PlayerIDs {
+			delete(m.unseen, id)
+			if slices.Contains(absent, id) {
+				m.unseen[id] = game.ID
+			}
+		}
 		defer func() { m.results = append(m.results, result{clone(game), time.Now()}) }()
 		if game.Unrated || loserID == "" || len(game.PlayerIDs) != 2 {
 			return
@@ -257,6 +265,15 @@ func (m *Memory) GetActiveGameForPlayer(ctx context.Context, playerID string) (s
 		}
 	}
 	return "", nil
+}
+
+// TakeUnseenResult implements play.GameRepository.
+func (m *Memory) TakeUnseenResult(_ context.Context, playerID string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := m.unseen[playerID]
+	delete(m.unseen, playerID)
+	return id, nil
 }
 
 // GetExpiredGames implements play.GameRepository.

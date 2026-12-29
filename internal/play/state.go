@@ -172,7 +172,13 @@ func (s *Service) finishGame(ctx context.Context, g *game, loserID, reason strin
 	g.WinnerID = loserID // the column is called so, but holds the loser
 	g.CurrentPlayerID = ""
 
-	err := s.repo.FinishGame(ctx, g.GameModel, event, loserID)
+	var absent []string
+	for _, id := range g.PlayerIDs {
+		if id != db.BotID && !s.conns.IsConnected(id) { // whoever connects now waits for the lock in Resume
+			absent = append(absent, id)
+		}
+	}
+	err := s.repo.FinishGame(ctx, g.GameModel, event, loserID, absent)
 	countSaveError(telemetry.SaveFinish, err)
 	if err == nil {
 		telemetry.GamesFinished.WithLabelValues(g.Kind).Inc()

@@ -2,6 +2,8 @@ package games
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"slices"
@@ -61,7 +63,7 @@ func playRandomGame(t *testing.T, kind string) {
 		if problem := checkCards(p, over); problem != "" {
 			t.Fatalf("%s after %s: %s\nbefore: %s\nafter:  %s", kind, what, problem, saved, next)
 		}
-		if problem := checkSecrets(t, p, seen); problem != "" {
+		if problem := checkViews(t, p, seen); problem != "" {
 			t.Fatalf("%s after %s: %s\nbefore: %s\nafter:  %s", kind, what, problem, saved, next)
 		}
 		if over {
@@ -214,9 +216,9 @@ func handOf(p Position, playerID string) []string {
 	return nil
 }
 
-// checkSecrets returns what is wrong if the opponent or a watcher is sent a card from a hand that has never been on
+// checkViews returns what is wrong if the order of the table does not have its cards, or if the opponent or a watcher is sent a card from a hand that has never been on
 // the table. It adds the open cards of this position to seen.
-func checkSecrets(t *testing.T, p Position, seen map[string]bool) string {
+func checkViews(t *testing.T, p Position, seen map[string]bool) string {
 	t.Helper()
 	for _, owner := range []string{ann, bob} {
 		for _, viewer := range []string{other(owner), ""} {
@@ -240,6 +242,11 @@ func checkSecrets(t *testing.T, p Position, seen map[string]bool) string {
 					return "viewer \"" + viewer + "\" sees " + card + " of " + owner + ": " + string(data)
 				}
 			}
+		}
+	}
+	if view, ok := p.View("", Table{}).(*message.GameState); ok {
+		if inOrder := slices.Sorted(slices.Values(view.TableOrder)); len(view.TableCards) > 0 && !slices.Equal(inOrder, slices.Sorted(maps.Keys(view.TableCards))) {
+			return fmt.Sprintf("the order %v does not have the cards of the table %v", view.TableOrder, view.TableCards)
 		}
 	}
 	if durak, ok := p.(durakPosition); ok { // elsewhere cards do not come back from the table to a hand as they are

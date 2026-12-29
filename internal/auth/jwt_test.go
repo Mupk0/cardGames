@@ -44,29 +44,43 @@ func TestGenerateTokenValidateToken(t *testing.T) {
 	}
 }
 
-func TestValidateToken_signedWithPreviousSecret(t *testing.T) {
-	claims := &Claims{
-		UserID:        "u",
-		Username:      "n",
-		AuthSessionID: 1,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			NotBefore: jwt.NewNumericDate(time.Now()),
-		},
+// The server signs every token with the key ID "current", so after a change of the key the old tokens have it too.
+func TestTokensOutliveChangeOfKey(t *testing.T) {
+	oldSecret, newSecret := strings.Repeat("o", 32), strings.Repeat("n", 32)
+	service := func(current, previous string, ttl time.Duration) *JWTService {
+		t.Helper()
+		s, err := NewJWTService(JWTOptions{CurrentSecret: current, PreviousSecret: previous, AccessTokenTTL: ttl})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	token.Header["kid"] = "previous"
-	signed, err := token.SignedString(testJWT.previousSecret)
-	if err != nil {
-		t.Fatal(err)
+	issue := func(s *JWTService) string {
+		t.Helper()
+		token, err := s.GenerateToken("user-1", "alice", 42)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
 	}
-	out, err := testJWT.ValidateToken(signed)
-	if err != nil {
-		t.Fatal(err)
+	old, changed := issue(service(oldSecret, "", time.Hour)), service(newSecret, oldSecret, time.Hour)
+	for name, token := range map[string]string{"old": old, "new": issue(changed)} {
+		claims, err := changed.ValidateToken(token)
+		if err != nil {
+			t.Errorf("%s token: %v", name, err)
+		} else if claims.UserID != "user-1" || claims.Username != "alice" || claims.AuthSessionID != 42 {
+			t.Errorf("%s token: claims = %+v", name, claims)
+		}
 	}
-	if out.UserID != "u" {
-		t.Fatal(out.UserID)
+
+	if _, err := service(newSecret, "", time.Hour).ValidateToken(old); err == nil {
+		t.Error("the old token is accepted without the previous key")
+	}
+	if _, err := service(newSecret, strings.Repeat("x", 32), time.Hour).ValidateToken(old); err == nil {
+		t.Error("the old token is accepted with another previous key")
+	}
+	if _, err := changed.ValidateToken(issue(service(oldSecret, "", time.Nanosecond))); err == nil {
+		t.Error("an expired token is accepted because it has the previous key")
 	}
 }
 

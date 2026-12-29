@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
+
 	"github.com/google/uuid"
 )
 
@@ -69,7 +71,7 @@ func TestValidateGameID(t *testing.T) {
 }
 
 func TestValidateUsername(t *testing.T) {
-	for _, name := range []string{"user_123", "mary-ann"} { // the client allows the same characters
+	for _, name := range []string{"user_123", "mary-ann", strings.Repeat("a", MinUsernameLength), strings.Repeat("a", 20)} { // the client allows the same characters
 		if err := ValidateUsername(name); err != nil {
 			t.Fatal(err)
 		}
@@ -79,11 +81,12 @@ func TestValidateUsername(t *testing.T) {
 			t.Fatalf("%q was accepted", name)
 		}
 	}
-	if err := ValidateUsername("ab"); err == nil {
-		t.Fatal("want error")
-	}
-	if err := ValidateUsername(""); err == nil {
-		t.Fatal("want error")
+	for name, code := range map[string]string{
+		"": apperr.UsernameRequired, "ab": apperr.UsernameTooShort, strings.Repeat("a", 21): apperr.UsernameTooLong,
+	} {
+		if err := ValidateUsername(name); apperr.From(err).Code != code {
+			t.Errorf("%q: %v, want %s", name, err, code)
+		}
 	}
 }
 

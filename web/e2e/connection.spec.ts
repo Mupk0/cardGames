@@ -67,7 +67,7 @@ test("the search goes on after a lost connection", async ({ browser }) => {
   }
 });
 
-test("a game that ended without a connection does not stay on the screen", async ({ browser }) => {
+test("a player learns that the game has ended without a connection", async ({ browser }) => {
   const [first, second] = [await openClient(browser), await openClient(browser)];
   let online = true;
   let current: WebSocketRoute | undefined;
@@ -93,8 +93,51 @@ test("a game that ended without a connection does not stay on the screen", async
   await giveUp(second);
   await expect(second.locator("#gameResult")).toBeVisible();
   online = true;
-  await expect(first.locator("#gameSection")).toBeHidden({ timeout: 20_000 });
+  await expect(first.locator("#gameResultTitle")).toHaveText("You Won!", { timeout: 20_000 });
+  await expect(first.locator("#gameResultReason")).toContainText("Your last game ended while you were away.");
+  await expect(first.locator("#resultChange")).toHaveText("+24");
+  await first.locator("#closeResultBtn").click();
   await expect(first.locator("#searchBtn")).toBeVisible();
+});
+
+test("a player who opens the page again learns the result once", async ({ browser }) => {
+  const [first, second] = await startGame(browser);
+  const url = first.url();
+  await first.goto("about:blank");
+  await expect(second.locator("#opponentsContainer .player-note")).toHaveText("No connection");
+  await giveUp(second);
+  await expect(second.locator("#gameResult")).toBeVisible();
+  await first.goto(url);
+  await expect(first.locator("#gameResultReason")).toContainText("Your last game ended while you were away.");
+  await expect(first.locator("#resultRating")).toHaveText("1524");
+  await first.reload();
+  await expect(first.locator("#gameChoice")).toBeVisible();
+  await expect(first.locator("#gameResult")).toBeHidden();
+});
+
+test("after a reload only the loading is seen before the game", async ({ browser }) => {
+  const [page] = await startGame(browser);
+  await page.addInitScript(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seenSections: seen });
+    const look = () => {
+      for (const id of ["authSection", "lobbySection", "loadingSection", "gameSection"]) {
+        if (document.getElementById(id)?.checkVisibility()) seen.add(id);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.route("**/api/ws-ticket", async (route) => {
+    await new Promise((done) => setTimeout(done, 700));
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.locator("#loadingText")).toHaveText("Loading...");
+  await expect(page.locator("#loadingText")).toBeVisible();
+  await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  const seen = await page.evaluate(() => [...(window as unknown as { seenSections: Set<string> }).seenSections]);
+  expect(seen).toEqual(["loadingSection", "gameSection"]);
 });
 
 test("the game goes on after a reload and a lost connection", async ({ browser }) => {

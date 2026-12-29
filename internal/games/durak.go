@@ -52,7 +52,7 @@ func checkDurak(st *durak.State) error {
 	if !st.Phase.IsValid() {
 		return fmt.Errorf("phase %q", st.Phase)
 	}
-	cards := slices.Concat([]string{st.TrumpCard}, st.Deck, st.Pending, st.Discarded)
+	cards := slices.Concat([]string{st.TrumpCard}, st.Deck, st.Pending, st.Order, st.Discarded)
 	for _, p := range st.Players {
 		cards = append(cards, p.Hand...)
 	}
@@ -167,6 +167,7 @@ func (p durakPosition) View(viewerID string, table Table) any {
 		TrumpCard:      p.st.TrumpCard,
 		DeckSize:       len(p.st.Deck),
 		TableCards:     map[string]string{},
+		TableOrder:     []string{},
 		PendingAttacks: []string{},
 		PendingDefence: map[string]string{},
 	}
@@ -188,7 +189,7 @@ func (p durakPosition) View(viewerID string, table Table) any {
 		msg.LastDefendedPair = &message.DefendedPair{AttackCard: p.st.LastAttack, DefendCard: p.st.LastDefence}
 	}
 	if len(p.st.Table) == 0 {
-		msg.LastTable = p.st.LastTable
+		msg.LastTable, msg.TableOrder = p.st.LastTable, p.st.AttackOrder()
 	}
 	if table.Finished {
 		return msg
@@ -201,6 +202,7 @@ func (p durakPosition) View(viewerID string, table Table) any {
 		msg.Phase = durak.PhaseDefend.String()
 	}
 	maps.Copy(msg.TableCards, p.st.Table)
+	msg.TableOrder = p.st.AttackOrder()
 	// The others see only the number of the selected cards until the attacker ends the turn
 	msg.PendingAttacksCount = len(p.st.Pending)
 	if viewerID == p.st.AttackerID {

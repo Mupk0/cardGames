@@ -125,6 +125,8 @@ export interface TableState {
   winner: string;
   /** only in the last message of a game */
   finish_reason?: FinishReason;
+  /** the game ended while the receiver had no connection, and the message was sent when they returned; only then the field is sent */
+  ended_while_away?: boolean;
   /** seconds since the start of the game */
   elapsed_time: number;
   /** seconds since the start of the turn */
@@ -410,6 +412,8 @@ export interface GameStateMessage extends TableState {
   deck_size: number;
   /** attacking card -> the card that has beaten it, or an empty string */
   table_cards: Record<string, CardCode>;
+  /** the attacking cards of table_cards, or of last_table, in the order in which they were put on the table */
+  table_order: CardCode[];
   /** selected but not yet played cards; sent to the attacker only */
   pending_attacks: CardCode[];
   /** the number of selected cards; sent to both players */

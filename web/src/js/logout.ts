@@ -24,6 +24,7 @@ function leaveServer(change: Partial<AppStateShape>): void {
             authToken: "",
             gameState: emptyGameState(),
             isSearchingForGame: false,
+            entering: false,
             invite: null,
             rematch: null,
             botOffer: null,

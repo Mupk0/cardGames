@@ -142,6 +142,7 @@
   "game.result.lostMissedTurns": "Вы пропустили 3 хода подряд.",
   "game.result.drawCards": "Карт нет у обоих.",
   "game.result.drawMissedTurns": "Оба пропустили 3 хода подряд.",
+  "game.result.whileAway": "Ваша последняя партия закончилась, пока вас не было.",
   "game.result.rating": "Рейтинг: {{rating}}",
   "game.result.ratingChange": "Рейтинг: {{rating}} ({{change}})",
   "game.result.ratingSame": "без изменений",

@@ -430,3 +430,16 @@ func TestCookieForAnotherSite(t *testing.T) {
 		}
 	}
 }
+
+// Another site can send such a request without CORS permission, and the player would be signed in to a wrong account.
+func TestRegisterWithCookieNeedsJSON(t *testing.T) {
+	a, _ := mockAccounts(t) // no queries are expected
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(
+		`{"username":"alice","email":"alice@example.com","password":"password-1","use_cookie":true}`))
+	req.Header.Set("Content-Type", "text/plain")
+	rec := httptest.NewRecorder()
+	NewHandlers(a, testJWT, CookieOptions{}).Register(rec, req)
+	if rec.Code != http.StatusUnsupportedMediaType || rec.Header().Get("Set-Cookie") != "" {
+		t.Errorf("%d %s, cookie %q", rec.Code, rec.Body, rec.Header().Get("Set-Cookie"))
+	}
+}

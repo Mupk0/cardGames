@@ -106,6 +106,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.games.Resume(ctx, playerID) {
 		s.lobby.PlayerOnline()
 	} else {
+		s.games.SendMissedResult(ctx, playerID) // first: in the lobby a game with a friend may begin at once
 		s.lobby.Join(ctx, playerID)
 	}
 	s.serve(ctx, socket, playerID, conn.ID)

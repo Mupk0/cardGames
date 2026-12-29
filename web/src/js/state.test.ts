@@ -49,7 +49,9 @@ describe("currentScreen", () => {
     expect(currentScreen(state)).toBe("auth");
     setState({ playerId: "me" });
     expect(currentScreen(state)).toBe("lobby");
-    setState({ isSearchingForGame: true });
+    setState({ entering: true });
+    expect(currentScreen(state)).toBe("loading");
+    setState({ entering: false, isSearchingForGame: true });
     expect(currentScreen(state)).toBe("searching");
     setState({ startingGame: true });
     expect(currentScreen(state)).toBe("loading");
@@ -60,6 +62,8 @@ describe("currentScreen", () => {
     setGame({ open: true });
     expect(currentScreen(state)).toBe("loading");
     setGame({ players: [{ id: "me", username: "me" }] });
+    expect(currentScreen(state)).toBe("game");
+    setState({ entering: true }); // the state of the game comes before the answer that ends the loading
     expect(currentScreen(state)).toBe("game");
     setGame({ finished: true, gameId: null });
     expect(currentScreen(state)).toBe("result");

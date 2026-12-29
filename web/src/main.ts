@@ -250,6 +250,7 @@ window.addEventListener("load", () => {
   });
   subscribe(renderView);
   renderView();
+  delete document.documentElement.dataset.entering; // see public/theme.js
   initFormValidation();
   initDragAndDrop(() => currentModule().dropRules);
   readInviteLink();

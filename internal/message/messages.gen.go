@@ -132,13 +132,14 @@ type TableState struct {
 	Players         []Player `json:"players"`
 	CurrentPlayer   string   `json:"current_player"`
 	Finished        bool     `json:"finished"`
-	Winner          string   `json:"winner"`                  // the id of the LOSER; empty during the game and for a draw
-	FinishReason    string   `json:"finish_reason,omitempty"` // only in the last message of a game
-	ElapsedTime     int      `json:"elapsed_time"`            // seconds since the start of the game
-	TurnElapsedTime int      `json:"turn_elapsed_time"`       // seconds since the start of the turn
-	TurnTimeout     int      `json:"turn_timeout"`            // seconds a player has for a turn
-	MissedTurns     int      `json:"missed_turns"`            // how many turns in a row the receiver has missed
-	MaxMissedTurns  int      `json:"max_missed_turns"`        // after so many the game is lost
+	Winner          string   `json:"winner"`                     // the id of the LOSER; empty during the game and for a draw
+	FinishReason    string   `json:"finish_reason,omitempty"`    // only in the last message of a game
+	EndedWhileAway  bool     `json:"ended_while_away,omitempty"` // the game ended while the receiver had no connection, and the message was sent when they returned; only then the field is sent
+	ElapsedTime     int      `json:"elapsed_time"`               // seconds since the start of the game
+	TurnElapsedTime int      `json:"turn_elapsed_time"`          // seconds since the start of the turn
+	TurnTimeout     int      `json:"turn_timeout"`               // seconds a player has for a turn
+	MissedTurns     int      `json:"missed_turns"`               // how many turns in a row the receiver has missed
+	MaxMissedTurns  int      `json:"max_missed_turns"`           // after so many the game is lost
 }
 
 // DealHand: The cards of a player in a finished deal of Twenty-one.
@@ -250,6 +251,7 @@ type GameState struct {
 	TrumpCard           string            `json:"trump_card"`
 	DeckSize            int               `json:"deck_size"`
 	TableCards          map[string]string `json:"table_cards"`           // attacking card -> the card that has beaten it, or an empty string
+	TableOrder          []string          `json:"table_order"`           // the attacking cards of table_cards, or of last_table, in the order in which they were put on the table
 	PendingAttacks      []string          `json:"pending_attacks"`       // selected but not yet played cards; sent to the attacker only
 	PendingAttacksCount int               `json:"pending_attacks_count"` // the number of selected cards; sent to both players
 	PendingDefence      map[string]string `json:"pending_defence"`       // attacking card -> the card chosen to beat it; sent to the defender only

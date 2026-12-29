@@ -3,19 +3,32 @@ package mail
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"io"
 	"mime"
 	"net"
+	"net/http/httptest"
 	"net/mail"
 	"strings"
 	"testing"
 	"time"
 )
 
-// mailServer accepts one letter without encryption and returns its address and what it has received.
-func mailServer(t *testing.T) (addr string, received <-chan string) {
+// encrypted stands in what the server has received at the place where encryption has begun.
+const encrypted = "(encrypted)\r\n"
+
+type serverOptions struct {
+	// cert is for encryption: from the start if implicitTLS is set, otherwise with STARTTLS. nil means none
+	cert         *tls.Certificate
+	implicitTLS  bool
+	refusesLogin bool
+}
+
+// mailServer accepts one letter and returns its address and what it has received.
+func mailServer(t *testing.T, opts serverOptions) (addr string, received <-chan string) {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -30,10 +43,19 @@ func mailServer(t *testing.T) (addr string, received <-chan string) {
 		}
 		defer func() { _ = conn.Close() }()
 		reply := func(s string) { _, _ = io.WriteString(conn, s+"\r\n") }
-		reply("220 test")
 		var all strings.Builder
+		lines := bufio.NewScanner(conn)
+		encrypt := func() {
+			conn = tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{*opts.cert}})
+			lines = bufio.NewScanner(conn)
+			all.WriteString(encrypted)
+		}
+		if opts.implicitTLS {
+			encrypt()
+		}
+		reply("220 test")
 		inData := false
-		for lines := bufio.NewScanner(conn); lines.Scan(); {
+		for lines.Scan() {
 			line := lines.Text()
 			all.WriteString(line + "\r\n")
 			switch {
@@ -43,6 +65,15 @@ func mailServer(t *testing.T) (addr string, received <-chan string) {
 					out <- all.String()
 					reply("250 accepted")
 				}
+			case strings.HasPrefix(line, "EHLO") && opts.cert != nil && !opts.implicitTLS:
+				reply("250-test\r\n250 STARTTLS")
+			case line == "STARTTLS":
+				reply("220 go on")
+				encrypt()
+			case strings.HasPrefix(line, "AUTH") && opts.refusesLogin:
+				reply("535 wrong password")
+			case strings.HasPrefix(line, "AUTH"):
+				reply("235 welcome")
 			case line == "DATA":
 				inData = true
 				reply("354 go on")
@@ -57,8 +88,92 @@ func mailServer(t *testing.T) (addr string, received <-chan string) {
 	return l.Addr().String(), out
 }
 
+// testCertificate returns a certificate for 127.0.0.1 and those who trust it.
+func testCertificate(t *testing.T) (*tls.Certificate, *x509.CertPool) {
+	t.Helper()
+	s := httptest.NewTLSServer(nil)
+	defer s.Close()
+	trusted := x509.NewCertPool()
+	trusted.AddCert(s.Certificate())
+	return &s.TLS.Certificates[0], trusted
+}
+
+func wantNoLetter(t *testing.T, received <-chan string) {
+	t.Helper()
+	select {
+	case got := <-received:
+		t.Errorf("sent %q", got)
+	default:
+	}
+}
+
+// shortly returns a context that ends a test in which the client and the server wait for each other.
+func shortly(t *testing.T) context.Context {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func TestPasswordAndLetterAreEncrypted(t *testing.T) {
+	cert, trusted := testCertificate(t)
+	for name, implicit := range map[string]bool{"STARTTLS": false, "port 465": true} {
+		t.Run(name, func(t *testing.T) {
+			addr, received := mailServer(t, serverOptions{cert: cert, implicitTLS: implicit})
+			s, err := NewSMTP(addr, "player", "secret", "game@example.com", "play.example.com")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.tls.RootCAs = trusted
+			if implicit {
+				s.port = implicitTLSPort // the test cannot listen on it
+			}
+			if err := s.Send(shortly(t), Message{To: "bob@example.com", Body: "text"}); err != nil {
+				t.Fatal(err)
+			}
+			open, secret, found := strings.Cut(<-received, encrypted)
+			if !found {
+				t.Fatalf("not encrypted: %q", open)
+			}
+			login := "AUTH PLAIN " + base64.StdEncoding.EncodeToString([]byte("\x00player\x00secret")) + "\r\n"
+			for _, want := range []string{login, "MAIL FROM:<game@example.com>", "RCPT TO:<bob@example.com>", "DATA\r\n"} {
+				if !strings.Contains(secret, want) || strings.Contains(open, want) {
+					t.Errorf("%q must be sent, and only encrypted: open %q, encrypted %q", want, open, secret)
+				}
+			}
+		})
+	}
+}
+
+func TestLetterIsNotSentToWrongServer(t *testing.T) {
+	cert, trusted := testCertificate(t)
+	t.Run("unknown certificate", func(t *testing.T) {
+		addr, received := mailServer(t, serverOptions{cert: cert})
+		s, err := NewSMTP(addr, "player", "secret", "game@example.com", "play.example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var unknown *tls.CertificateVerificationError
+		if err := s.Send(shortly(t), Message{To: "bob@example.com"}); !errors.As(err, &unknown) {
+			t.Errorf("error = %v", err)
+		}
+		wantNoLetter(t, received)
+	})
+	t.Run("refused password", func(t *testing.T) {
+		addr, received := mailServer(t, serverOptions{cert: cert, refusesLogin: true})
+		s, err := NewSMTP(addr, "player", "secret", "game@example.com", "play.example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.tls.RootCAs = trusted
+		if err := s.Send(shortly(t), Message{To: "bob@example.com"}); err == nil || !strings.Contains(err.Error(), "535") {
+			t.Errorf("error = %v", err)
+		}
+		wantNoLetter(t, received)
+	})
+}
+
 func TestSend(t *testing.T) {
-	addr, received := mailServer(t)
+	addr, received := mailServer(t, serverOptions{})
 	s, err := NewSMTP(addr, "", "", "Карты на двоих <game@example.com>", "play.example.com")
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +210,7 @@ func TestSend(t *testing.T) {
 }
 
 func TestSecretsAreNotSentWithoutEncryption(t *testing.T) {
-	addr, received := mailServer(t)
+	addr, received := mailServer(t, serverOptions{})
 	s, err := NewSMTP(addr, "", "", "game@example.com", "play.example.com")
 	if err != nil {
 		t.Fatal(err)
@@ -104,11 +219,7 @@ func TestSecretsAreNotSentWithoutEncryption(t *testing.T) {
 	if err := s.Send(t.Context(), Message{To: "bob@example.com"}); err == nil || !strings.Contains(err.Error(), "encryption") {
 		t.Errorf("error = %v", err)
 	}
-	select {
-	case got := <-received:
-		t.Errorf("sent %q", got)
-	default:
-	}
+	wantNoLetter(t, received)
 }
 
 func TestSilentServerDoesNotHoldSender(t *testing.T) {

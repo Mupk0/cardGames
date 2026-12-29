@@ -539,3 +539,67 @@ func randomMove(t *testing.T, rnd *rand.Rand, s *State) {
 		t.Fatalf("no legal move: %v in %+v", err, s)
 	}
 }
+
+func TestAttackOrder(t *testing.T) {
+	s := &State{
+		Players: []Player{
+			{ID: "ann", Hand: []string{"9S", "10H", "9C", "JD", "AD"}},
+			{ID: "bob", Hand: []string{"10S", "JH", "10C", "QD", "KD"}},
+		},
+		AttackerID: "ann", DefenderID: "bob", Phase: PhaseAttack, TrumpCard: "6H", Deck: []string{"6H"},
+	}
+	do := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	play := func(player, card, attackCard string) {
+		t.Helper()
+		_, err := s.PlayCard(player, card, attackCard)
+		do(err)
+	}
+	want := func(cards ...string) {
+		t.Helper()
+		if got := s.AttackOrder(); !slices.Equal(got, cards) {
+			t.Fatalf("order = %v, want %v", got, cards)
+		}
+	}
+	want()
+	play("ann", "9S", "")
+	play("ann", "9C", "")
+	do(s.EndTurn("ann"))
+	want("9S", "9C")
+	play("bob", "10S", "9S")
+	play("ann", "10H", "") // thrown in; it would be the first by the alphabet
+	want("9S", "9C", "10H")
+
+	// A game from before the order was stored
+	old := *s
+	old.Order = []string{"10H"}
+	if got := old.AttackOrder(); !slices.Equal(got, []string{"9C", "9S", "10H"}) {
+		t.Errorf("order of an old game = %v", got)
+	}
+
+	play("bob", "10C", "9C")
+	play("bob", "JH", "10H")
+	play("ann", "JD", "") // after a defence
+	do(s.EndTurn("ann"))
+	want("9S", "9C", "10H", "JD")
+	do(s.Pickup("bob"))
+	want()
+
+	// The round ends at once, because the attacker has no cards: the players are shown the last table
+	s.Players[0].Hand, s.Players[1].Hand, s.Deck = nil, []string{"10S", "JD", "9D"}, []string{"AS", "KS", "QS"}
+	s.Phase, s.Table = PhaseDefend, map[string]string{"9H": "10H", "9S": ""}
+	s.Order = []string{"9S", "9H"}
+	do(s.SelectDefence("bob", "10S", "9S"))
+	do(s.EndTurn("bob"))
+	if len(s.Table) != 0 || len(s.LastTable) != 2 {
+		t.Fatalf("table = %v, last table = %v", s.Table, s.LastTable)
+	}
+	want("9S", "9H")
+	play("bob", "JD", "")
+	do(s.EndTurn("bob"))
+	want("JD")
+}

@@ -46,10 +46,10 @@ export function handleNewGame(gameId: string) {
 /** The answer to get_active_game. The server also sends the game itself, so it may already be on the screen. */
 export function handleActiveGame(data: Incoming<ActiveGameMessage>) {
     const gameId = data.data?.game_id;
-    setState({ startingGame: false });
     if (gameId) {
         console.debug("🎮 Found active game: " + gameId);
         batch(() => {
+            setState({ startingGame: false, entering: false });
             if (state.openedInvite) showWarning(t("serverError.already_in_game"));
             endInvite();
             setState({ isSearchingForGame: false });
@@ -60,6 +60,7 @@ export function handleActiveGame(data: Incoming<ActiveGameMessage>) {
         return;
     }
 
+    setState({ startingGame: false, entering: false });
     const { open, finished } = state.gameState;
     if (!finished && !resumeWatching()) {
         // If a game is still on the screen, it ended while there was no connection
@@ -100,7 +101,7 @@ export function handleError(data: ServerError) {
         // The server is not looking for an opponent, so the player must not go on waiting
         resetSearch();
     }
-    setState({ startingGame: false });
+    setState({ startingGame: false, entering: false });
     currentModule().moveRefused();
     showError(text);
 }

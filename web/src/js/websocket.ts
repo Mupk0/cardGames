@@ -35,7 +35,7 @@ function requestPlayerData(): void {
 /** The socket does not tell about it, see AppStateShape. */
 function noteConnection(): void {
   const connected = isConnected();
-  setState({ connected, ...(!connected && { startingGame: false }) }); // the next connection tells about the game
+  setState({ connected, ...(!connected && { startingGame: false, entering: false }) }); // the next connection tells about the game
 }
 
 /** Intentional WS close after proactive access-token refresh; onclose reconnects without backoff. */
@@ -87,7 +87,7 @@ export function reconnectAfterOffline(): void {
 /** Connects because the player has opened the page, signed in or asked to play here. Other tabs give way. */
 export function playInThisTab(): void {
   session.claimTab();
-  setState({ otherTab: false });
+  setState({ otherTab: false, entering: true });
   resetRetryState();
   void connectWebSocket();
 }
@@ -221,6 +221,7 @@ export async function connectWebSocket(): Promise<void> {
   }
   if (result === "unavailable") {
     log(t("journal.serverUnavailable"));
+    setState({ entering: false });
     scheduleReconnect();
     return;
   }

@@ -142,7 +142,7 @@ func TestNoRematchWithTheBot(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.Finished, g.WinnerID = true, id
-	if err := repo.FinishGame(ctx, g, db.GameEvent{Action: "end_turn"}, id); err != nil {
+	if err := repo.FinishGame(ctx, g, db.GameEvent{Action: "end_turn"}, id, nil); err != nil {
 		t.Fatal(err)
 	}
 	s.OfferRematch(ctx, id)

@@ -20,7 +20,7 @@ What comes first:
 - **An unfinished game exists**: `game_state`. There is no `new_game`, because the game is not new.
 - **Otherwise** the player enters the lobby, not searching, and gets `lobby_update`. If they wait for a friend, `invite` comes too.
 
-A player has one connection; a newer one replaces it, and the old one is closed with the code 4004 or 4003. A game in progress goes on in the new connection. After a game both players are in the lobby again. A lost connection stops the search: send `set_ready` again after reconnecting.
+A player has one connection; a newer one replaces it, and the old one is closed with the code 4004 or 4003. A game in progress goes on in the new connection. After a game both players are in the lobby again. If a game ended while the player had no connection, the next one begins with the final state of their last game, with `ended_while_away`; it is sent only once. A lost connection stops the search: send `set_ready` again after reconnecting.
 
 ### Limits
 
@@ -190,6 +190,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | `trump_card` | string | |
 | `deck_size` | number | |
 | `table_cards` | object | Attacking card → the card that has beaten it, or an empty string |
+| `table_order` | string[] | The attacking cards of `table_cards`, or of `last_table` if it is sent, in the order in which they were put on the table. Do not rely on the order of the keys in those objects |
 | `pending_attacks` | string[] | The cards selected by the attacker. Always empty for the defender |
 | `pending_attacks_count` | number | Their number, for both players |
 | `pending_defence` | object | Attacking card → the card chosen to beat it. Always empty for everybody but the defender |
@@ -202,6 +203,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | `finished` | boolean | |
 | `winner` | string | **The id of the loser**; the name is historical. Empty during the game and for a draw |
 | `finish_reason` | string? | `cards` — somebody has run out of cards, `deals` — somebody has won enough deals of Twenty-one, `give_up`, or `missed_turns`. Only in the last message of the game |
+| `ended_while_away` | boolean? | `true` if the game ended while the receiver had no connection, and they learn about it only now; otherwise not sent |
 
 ### Phases
 

@@ -142,6 +142,7 @@
   "game.result.lostMissedTurns": "You missed 3 turns in a row.",
   "game.result.drawCards": "Nobody has cards left.",
   "game.result.drawMissedTurns": "Both missed 3 turns in a row.",
+  "game.result.whileAway": "Your last game ended while you were away.",
   "game.result.rating": "Rating: {{rating}}",
   "game.result.ratingChange": "Rating: {{rating}} ({{change}})",
   "game.result.ratingSame": "no change",

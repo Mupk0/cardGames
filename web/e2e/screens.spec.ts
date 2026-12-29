@@ -364,7 +364,9 @@ test("a new player can read the rules and is warned about missed turns", async (
     );
   await page.routeWebSocket(/\/ws/, (ws) => {
     socket = ws;
-    ws.onMessage(() => {});
+    ws.onMessage((message) => {
+      if (String(message).includes("get_active_game")) ws.send(JSON.stringify({ type: "active_game", data: { game_id: "" } }));
+    });
   });
   await page.reload();
 

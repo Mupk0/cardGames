@@ -56,7 +56,7 @@ func TestGameHistory(t *testing.T) {
 	finish := func(loser, reason string) string {
 		g := newGame()
 		g.Finished, g.WinnerID, g.FinishReason = true, loser, reason
-		if err := repo.FinishGame(ctx, g, db.GameEvent{Action: "test"}, loser); err != nil {
+		if err := repo.FinishGame(ctx, g, db.GameEvent{Action: "test"}, loser, nil); err != nil {
 			t.Fatal(err)
 		}
 		if loaded, err := repo.LoadGame(ctx, g.ID); err != nil || loaded.FinishReason != reason {
@@ -91,7 +91,7 @@ func TestGameHistory(t *testing.T) {
 		t.Fatalf("game = %+v, %v", friendly, err)
 	}
 	friendly.Finished, friendly.WinnerID = true, bob
-	if err := repo.FinishGame(ctx, friendly, db.GameEvent{Action: "test"}, bob); err != nil {
+	if err := repo.FinishGame(ctx, friendly, db.GameEvent{Action: "test"}, bob, nil); err != nil {
 		t.Fatal(err)
 	}
 	if user, err := repo.User(ctx, me); err != nil || len(user.Ratings) != 0 {
@@ -106,7 +106,7 @@ func TestGameHistory(t *testing.T) {
 	}
 	t.Cleanup(func() { exec(`DELETE FROM games WHERE id = $1`, withBot.ID) })
 	withBot.Finished, withBot.WinnerID = true, db.BotID
-	if err := repo.FinishGame(ctx, withBot, db.GameEvent{Action: "test"}, db.BotID); err != nil {
+	if err := repo.FinishGame(ctx, withBot, db.GameEvent{Action: "test"}, db.BotID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if user, err := repo.User(ctx, me); err != nil || len(user.Ratings) != 0 {
@@ -180,7 +180,7 @@ func TestGameHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- repo.FinishGame(ctx, other, db.GameEvent{Action: "test"}, bob) }()
+	go func() { done <- repo.FinishGame(ctx, other, db.GameEvent{Action: "test"}, bob, nil) }()
 	select {
 	case err := <-done:
 		t.Fatalf("the result did not wait: %v", err)

@@ -42,11 +42,11 @@ func (r *failingRepo) SaveGame(ctx context.Context, g *db.GameModel, event db.Ga
 	return r.GameRepository.SaveGame(ctx, g, event)
 }
 
-func (r *failingRepo) FinishGame(ctx context.Context, g *db.GameModel, event db.GameEvent, loserID string) error {
+func (r *failingRepo) FinishGame(ctx context.Context, g *db.GameModel, event db.GameEvent, loserID string, absent []string) error {
 	if r.finish {
 		return errDatabase
 	}
-	return r.GameRepository.FinishGame(ctx, g, event, loserID)
+	return r.GameRepository.FinishGame(ctx, g, event, loserID, absent)
 }
 
 func (r *failingRepo) GetActiveGameForPlayer(ctx context.Context, id string) (string, error) {

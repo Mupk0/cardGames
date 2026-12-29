@@ -3,7 +3,7 @@
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
 
-# Go packages for test/vet (excludes tagged-only packages under internal/integration)
+# Go packages for test/vet
 GO_PKGS ?= ./cmd/... ./internal/...
 
 # golang-migrate CLI via go run (no global `migrate` install required; needs network on first run)
@@ -99,7 +99,7 @@ test-random: ## Thousands of random games of every kind (RANDOM_GAMES=10000 for 
 	@RANDOM_GAMES=$(RANDOM_GAMES) go test -count=1 -run TestRandomGames ./internal/games
 
 test-integration: ## Integration tests with -tags integration and the race detector (needs DATABASE_URL; run migrate first)
-	@go test -race -tags integration -count=1 ./internal/integration/... ./internal/db/... ./internal/auth/... ./internal/play/... ./internal/store/... ./internal/ws/...
+	@go test -race -tags integration -count=1 ./internal/db/... ./internal/auth/... ./internal/play/... ./internal/store/... ./internal/ws/...
 
 E2E_ARGS ?=
 
@@ -193,8 +193,8 @@ fmt: ## Format Go code
 	@gofmt -s -w .
 	@echo "✅ Formatting complete"
 
-fmt-check: ## Fail if gofmt would change Go sources under cmd, internal, swagger, integration
-	@files=$$(gofmt -l cmd internal swagger internal/integration 2>/dev/null); \
+fmt-check: ## Fail if gofmt would change Go sources under cmd, internal, swagger
+	@files=$$(gofmt -l cmd internal swagger 2>/dev/null); \
 	if [ -n "$$files" ]; then echo "gofmt needed on:"; echo "$$files"; exit 1; fi
 	@echo "✅ gofmt check passed"
 

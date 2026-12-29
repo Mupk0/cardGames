@@ -55,6 +55,8 @@ export interface AppStateShape {
   isSearchingForGame: boolean;
   /** The server has been asked for a game that begins at once */
   startingGame: boolean;
+  /** The player has opened the page or signed in, and the server has not told yet whether they have a game */
+  entering: boolean;
   /** The player waits for a friend: as the host, who sends the link, or as the one who has opened it */
   invite: { code: string; host: boolean; kind: string } | null;
   /** The code of a link that the server has not been asked about or has not answered yet */
@@ -107,6 +109,7 @@ function emptyState(): AppStateShape {
     gamePage: false,
     isSearchingForGame: false,
     startingGame: false,
+    entering: false,
     invite: null,
     openedInvite: "",
     rematch: null,
@@ -174,12 +177,13 @@ export function bottomPlayerId({ playerId, gameState }: ReadonlyState): string {
 export type Screen = "auth" | "otherTab" | "lobby" | "searching" | "inviting" | "rejoin" | "loading" | "game" | "result";
 
 /** What the player sees. Nothing else decides it. */
-export function currentScreen({ playerId, otherTab, gameState, isSearchingForGame, startingGame, invite }: ReadonlyState): Screen {
+export function currentScreen({ playerId, otherTab, gameState, isSearchingForGame, startingGame, entering, invite }: ReadonlyState): Screen {
   if (!playerId) return "auth";
   if (otherTab) return "otherTab";
   // A game without players has been announced, but its cards are on the way
   if (startingGame || (gameState.open && !gameState.finished && gameState.players.length === 0)) return "loading";
   if (gameState.open) return gameState.finished ? "result" : "game";
+  if (entering) return "loading";
   if (gameState.gameId) return "rejoin";
   if (invite) return "inviting";
   return isSearchingForGame ? "searching" : "lobby";

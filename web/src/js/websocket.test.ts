@@ -111,6 +111,23 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     await vi.waitFor(() => expect(MockWebSocket.last?.send).toHaveBeenCalledWith('{"type":"get_active_game"}'));
   });
 
+  it("does not wait for the game when there is no connection", async () => {
+    MockWebSocket.last!.readyState = MockWebSocket.CLOSED;
+    setState({ connected: false });
+    playInThisTab();
+    expect(state.entering).toBe(true);
+    await vi.waitFor(() => expect(state.connected).toBe(true));
+    expect(state.entering).toBe(true); // until the server answers
+    MockWebSocket.last!.readyState = MockWebSocket.CLOSED;
+    MockWebSocket.last!.onclose?.({ code: 1006, type: "close", reason: "" } as CloseEvent);
+    expect(state.entering).toBe(false);
+
+    mocks.fetch.mockRejectedValue(new TypeError("Failed to fetch"));
+    playInThisTab();
+    expect(state.entering).toBe(true);
+    await vi.waitFor(() => expect(state.entering).toBe(false));
+  });
+
   it("knows whether it is connected", () => {
     expect(state.connected).toBe(true);
     MockWebSocket.last!.readyState = MockWebSocket.CLOSED;
