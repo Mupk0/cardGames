@@ -225,6 +225,15 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   // With the settings that only some devices have
   await page.evaluate(() => document.querySelectorAll(".settings .hidden").forEach((el) => el.classList.remove("hidden")));
   await expect(page.locator("#installBtn")).toBeInViewport({ ratio: 1 });
+  // Phones have different fonts: this one is among the widest and highest
+  const setFont = (family: string, lineHeight: string) =>
+    page.evaluate(
+      (font) => document.querySelectorAll<HTMLElement>("#settingsDialog *").forEach((el) => Object.assign(el.style, font)),
+      { fontFamily: family, lineHeight },
+    );
+  await setFont("Verdana, 'DejaVu Sans', sans-serif", "1.5");
+  await expect(page.locator("#installBtn")).toBeInViewport({ ratio: 1 });
+  await setFont("", "");
   await page.keyboard.press("Escape");
   await expect(page.locator("#settingsDialog")).toBeHidden();
   const search = page.locator("#searchBtn");

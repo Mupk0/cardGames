@@ -21,7 +21,7 @@ import (
 // The decks are random, so a failure prints the position before the move: with it the move can be repeated.
 // "make test-random" plays thousands of them.
 func TestRandomGames(t *testing.T) {
-	games := 50
+	games := 10 // the race detector is slow, and other packages are tested at the same time
 	if n, err := strconv.Atoi(os.Getenv("RANDOM_GAMES")); err == nil {
 		games = n
 	}

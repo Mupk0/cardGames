@@ -61,7 +61,7 @@ cd web && npm install && npm run dev
 |---------|--------------|
 | `make test` | Go tests with the race detector, no database needed |
 | `make test-integration` | Go tests on a real database; stop the server that uses it |
-| `make test-random` | 2000 random games of every kind: no card is lost or shown to the wrong player, and every game ends. `make test` plays 50 |
+| `make test-random` | 2000 random games of every kind: no card is lost or shown to the wrong player, and every game ends. `make test` plays 10 |
 | `make test-e2e` | Browser tests, on databases of their own that are made next to the one of `DATABASE_URL` and need `psql`; `E2E_ARGS="--project=webkit --workers=2"` passes options to Playwright. Once before: `cd web && npx playwright install chromium webkit` |
 | `make go-verify`, `make web-verify` | The Go and client checks of CI: formatting, linters, types, tests, build |
 | `make messages` | Updates the types of the WebSocket messages, for Go and TypeScript, from `schema/websocket.json` |

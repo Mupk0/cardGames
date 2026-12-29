@@ -149,6 +149,8 @@ func TestSlowClientDoesNotDelayOthers(t *testing.T) {
 	slow, _ := add(t, h, "slow", "ip") // never reads
 	_, client := add(t, h, "fast", "ip")
 	big := strings.Repeat("x", 256<<10)
+	// Many megabytes with the race detector: on a busy machine they take longer than the few messages of other tests
+	_ = client.SetReadDeadline(time.Now().Add(30 * time.Second))
 
 	start := time.Now()
 	for i := 0; ; i++ {
