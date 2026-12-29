@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 )
 
 type fakeRepo struct {
@@ -21,8 +22,8 @@ type fakeRepo struct {
 	asked   string
 }
 
-func (f *fakeRepo) GameHistory(_ context.Context, playerID, before string, limit int) ([]db.HistoryEntry, error) {
-	f.asked = playerID + "/" + before
+func (f *fakeRepo) GameHistory(_ context.Context, playerID, kind, before string, limit int) ([]db.HistoryEntry, error) {
+	f.asked = playerID + "/" + kind + "/" + before
 	return f.entries[:min(limit, len(f.entries))], f.err
 }
 
@@ -31,7 +32,7 @@ func signedIn(*http.Request) (string, error) { return "me", nil }
 func request(t *testing.T, repo *fakeRepo, method, query string, auth func(*http.Request) (string, error)) (int, string) {
 	t.Helper()
 	w := httptest.NewRecorder()
-	Handler(repo, auth)(w, httptest.NewRequest(method, "/api/games"+query, nil))
+	Handler(repo, games.All(), auth)(w, httptest.NewRequest(method, "/api/games"+query, nil))
 	return w.Code, w.Body.String()
 }
 
@@ -51,8 +52,11 @@ func TestGamesAreDescribedForThePlayer(t *testing.T) {
 	if code != http.StatusOK || strings.TrimSpace(body) != want {
 		t.Errorf("%d %s\nwant %s", code, body, want)
 	}
-	if repo.asked != "me/g5" {
+	if repo.asked != "me//g5" {
 		t.Errorf("asked for %s", repo.asked)
+	}
+	if code, _ := request(t, repo, http.MethodGet, "?kind=twenty_one&before=g5", signedIn); code != http.StatusOK || repo.asked != "me/twenty_one/g5" {
+		t.Errorf("one kind: %d, asked for %s", code, repo.asked)
 	}
 }
 
@@ -88,6 +92,7 @@ func TestErrors(t *testing.T) {
 		"method":  {fakeRepo{}, http.MethodPost, "", signedIn, http.StatusMethodNotAllowed, "method_not_allowed"},
 		"session": {fakeRepo{}, http.MethodGet, "", func(*http.Request) (string, error) { return "", failure }, http.StatusUnauthorized, "session_expired"},
 		"before":  {fakeRepo{}, http.MethodGet, "?before=a%20b", signedIn, http.StatusBadRequest, "invalid_request"},
+		"kind":    {fakeRepo{}, http.MethodGet, "?kind=chess", signedIn, http.StatusBadRequest, "invalid_request"},
 		"storage": {fakeRepo{err: failure}, http.MethodGet, "", signedIn, http.StatusInternalServerError, "server_error"},
 	} {
 		status, body := request(t, &c.repo, c.method, c.query, c.auth)

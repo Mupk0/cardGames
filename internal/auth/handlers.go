@@ -27,8 +27,6 @@ type Handlers struct {
 	cookies  CookieOptions
 	logins   *loginLimiter
 	resets   *passwordResets // nil if the server cannot send letters
-	// TestEnvironment tells the web client to show what players do not need. Set it before serving.
-	TestEnvironment bool
 }
 
 // NewHandlers returns handlers that issue access tokens with jwt.

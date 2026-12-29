@@ -22,6 +22,12 @@ export async function closeClients({ browser }: { browser: Browser }): Promise<v
   await Promise.all(browser.contexts().map((context) => context.close()));
 }
 
+/** The header of a signed-in player offers to reconnect until there is a connection. */
+export async function expectConnected(page: Page, timeout?: number): Promise<void> {
+  const connected = page.locator(".app-header:not(.app-header--offline) #userInfo:not(.hidden)");
+  await expect(connected).toHaveCount(1, { timeout });
+}
+
 export async function register(page: Page, prefix = "e2e_"): Promise<string> {
   const username = prefix + randomUUID().replaceAll("-", "").slice(0, 12);
   await page.locator("#openRegisterBtn").click();
@@ -30,7 +36,7 @@ export async function register(page: Page, prefix = "e2e_"): Promise<string> {
   await page.locator("#regPassword").fill(PASSWORD);
   await page.locator("#registerBtn").click();
   await expect(page.locator("#currentUsername")).toHaveText(username);
-  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(page);
   return username;
 }
 
@@ -72,8 +78,14 @@ export async function choose(page: Page, item: "history" | "logout" | "settings"
   await page.locator(`#${item}Btn`).click();
 }
 
-/** The results of the player in a game, in the menu. */
+/** The results of the player in a game, in the dialog "My games". */
 export const stats = (page: Page, kind = "durak") => page.locator(`#userStatsRows [data-kind="${kind}"]`);
+
+/** Opens the rating and the finished games of the player in one kind of game. */
+export async function openHistory(page: Page, kind = "durak"): Promise<void> {
+  await choose(page, "history");
+  await stats(page, kind).click();
+}
 
 /** Chooses the language of a signed-in player. */
 export async function setLanguage(page: Page, locale: "ru" | "en"): Promise<void> {

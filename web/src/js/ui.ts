@@ -53,23 +53,15 @@ export function clearAuthForms(): void {
 
 let wasConnected = false;
 
-/** The dot in the player's menu. The header offers to reconnect when the connection is lost. */
-export function syncConnectionBadge(): void {
-    const statusEl = document.getElementById("connectionStatus");
-    if (!statusEl) return;
-    const { connected, isSearchingForGame, otherTab } = state;
-    const text = !connected
-        ? t("connection.statusDisconnected")
-        : t(isSearchingForGame ? "connection.statusSearching" : "connection.statusConnected");
-    setText("connectionStatus", text);
-    statusEl.title = text;
-    statusEl.classList.toggle("hidden", !state.testEnvironment);
-    statusEl.classList.toggle("ready", connected);
-    statusEl.classList.toggle("searching", connected && isSearchingForGame);
-    document.querySelector(".app-header")?.classList.toggle("app-header--offline", !connected && !otherTab && !!state.playerId);
-    if (wasConnected !== connected && state.playerId) announce(otherTab ? t("otherTab.title") : text); // the menu is usually closed
+/** The header offers to reconnect when the connection is lost, and screen readers hear about every change. */
+export function syncConnection(): void {
+    const { connected, isSearchingForGame, otherTab, playerId } = state;
+    document.querySelector(".app-header")?.classList.toggle("app-header--offline", !connected && !otherTab && !!playerId);
+    if (wasConnected !== connected && playerId) {
+        const status = !connected ? "statusDisconnected" : isSearchingForGame ? "statusSearching" : "statusConnected";
+        announce(t(otherTab ? "otherTab.title" : `connection.${status}`));
+    }
     wasConnected = connected;
-    statusEl.classList.toggle("waiting", !connected);
 }
 
 export function toggleGameInfo(): void {

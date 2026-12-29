@@ -45,8 +45,6 @@ export interface AppStateShape {
   gameState: GameStateShape;
   playerId: string;
   username: string;
-  /** The server is not in production */
-  testEnvironment: boolean;
   authToken: string;
   /** The player's results in the games that they have finished; null until the server has told them */
   ratings: KindRating[] | null;
@@ -65,8 +63,8 @@ export interface AppStateShape {
   rematch: RematchStatus | null;
   /** A game with the bot: offered in this search, or refused until the next one */
   botOffer: "offered" | "declined" | null;
-  /** Players in the lobby, and how many of them look for each kind of game, as the server last reported; null if it has not yet */
-  lobby: { online: number; searching: Record<string, number> } | null;
+  /** How many players look for each kind of game, as the server last reported; null if it has not yet */
+  lobby: { searching: Record<string, number> } | null;
 }
 
 export function emptyGameState(): GameStateShape {
@@ -103,7 +101,6 @@ function emptyState(): AppStateShape {
     gameState: emptyGameState(),
     playerId: "",
     username: "",
-    testEnvironment: false,
     authToken: "",
     ratings: null,
     chosenKind: "durak",

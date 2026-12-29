@@ -15,7 +15,7 @@ import { renderGame } from "./render";
 import { currentScreen, state } from "./state";
 import { closeWatchList } from "./watch";
 import { updateTurnSignal } from "./turnSignal";
-import { showPlayer, syncConnectionBadge } from "./ui";
+import { showPlayer, syncConnection } from "./ui";
 
 let shownPlayerId: string | null = null;
 let shownGameId: string | null = null;
@@ -26,7 +26,7 @@ export function renderView(): void {
     shownPlayerId = state.playerId;
   }
   showScreen();
-  syncConnectionBadge();
+  syncConnection();
   closeOutdatedDialogs();
   if (state.gameState.open) renderGame(); // after the table has become visible, or its cards could not move
   updateTurnSignal();
@@ -61,9 +61,6 @@ function showScreen(): void {
   renderGameChoice(screen === "lobby");
   renderPlayerStats();
   setText("searchStatus", lobbyText(state.lobby, chosenModule().kind));
-  const online = state.lobby?.online ?? 0; // not known during a game
-  setVisible("onlineStat", online > 0);
-  setText("onlineCount", String(online));
 }
 
 /** How many players look for an opponent in this kind of game. */

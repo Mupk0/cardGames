@@ -167,7 +167,6 @@ func main() {
 
 	// Public auth endpoints with rate limiting
 	authHandlers := auth.NewHandlers(accounts, jwt, auth.CookieOptions{Secure: cfg.HTTPSOnly, SameSite: cfg.CookieSameSite})
-	authHandlers.TestEnvironment = cfg.TestEnvironment
 	authHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(authHandlers.Register))
 	mux.Handle("/api/register", authHandler)
 
@@ -192,7 +191,7 @@ func main() {
 
 	// Finished games of the player
 	historyRateLimiter := util.NewRateLimiter(60, time.Minute)
-	mux.Handle("/api/games", util.RateLimitMiddleware(historyRateLimiter)(history.Handler(database, wsServer.Authenticate)))
+	mux.Handle("/api/games", util.RateLimitMiddleware(historyRateLimiter)(history.Handler(database, games.All(), wsServer.Authenticate)))
 
 	leaderboardRateLimiter := util.NewRateLimiter(60, time.Minute)
 	mux.Handle("/api/leaderboard", util.RateLimitMiddleware(leaderboardRateLimiter)(leaderboard.Handler(database, games.All(), wsServer.Authenticate)))

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { choose, closeClients, giveUp, openClient, openGame, register, stats } from "./players";
+import { choose, closeClients, giveUp, openClient, openGame, openHistory, register, stats } from "./players";
 
 test.afterEach(closeClients);
 
@@ -136,9 +136,16 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   await winner.keyboard.press("Escape");
   await loser.locator("#closeResultBtn").click();
   await expect(loser.locator("#gameTitle")).toHaveText("Twenty-one");
-  await choose(loser, "history");
-  await expect(loser.locator("#historyList li")).toContainText("Twenty-one");
+  await openHistory(loser, "twenty_one");
+  await expect(loser.locator("#history-heading")).toHaveText("Twenty-one");
+  await expect(loser.locator("#historyRating")).toHaveText("Rating: 1488");
   await expect(loser.locator("#historyList li")).toContainText("1488 (−12)");
+  // The other games have their own
+  await loser.locator("#historyBackBtn").click();
+  await expect(stats(loser, "twenty_one")).toBeFocused();
+  await stats(loser).click();
+  await expect(loser.locator("#historyRating")).toHaveText("Rating: 1500");
+  await expect(loser.locator("#historyStatus")).toContainText("no finished games");
 });
 
 test("players of different games do not meet, and the bot plays the chosen one", async ({ browser }) => {

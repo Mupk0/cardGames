@@ -45,7 +45,7 @@ type Config struct {
 	ClientErrorReports bool
 	// Serve Swagger UI. Never in production: players do not need the description of the API
 	SwaggerUI bool
-	// Not production: the web client shows the state of its connection
+	// Not production: without SMTP letters are written to the log
 	TestEnvironment bool
 	// Access and refresh token lifetimes
 	AccessTokenTTL  time.Duration

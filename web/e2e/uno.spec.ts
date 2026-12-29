@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
-import { choose, closeClients, giveUp, openClient, openGame, register, stats } from "./players";
+import { choose, closeClients, giveUp, openClient, openGame, openHistory, register, stats } from "./players";
 
 const HAND = "#hand .card[data-card]";
 
@@ -75,8 +75,9 @@ test("a whole game of Uno", async ({ browser }) => {
   await expect(winner.locator("#resultChange")).toHaveText("+12");
   await winner.locator("#closeResultBtn").click();
   await expect(stats(winner, "uno")).toHaveText("Uno1512Wins: 1 · Losses: 0");
-  await choose(winner, "history");
-  await expect(winner.locator("#historyList li")).toContainText("Uno");
+  await openHistory(winner, "uno");
+  await expect(winner.locator("#history-heading")).toHaveText("Uno");
+  await expect(winner.locator("#historyList li")).toContainText("1512 (+12)");
 });
 
 test("a game of Uno with the bot goes on after a reload", async ({ browser }) => {

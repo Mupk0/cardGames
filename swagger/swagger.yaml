@@ -18,9 +18,6 @@ definitions:
     properties:
       refresh_token:
         type: string
-      test_environment:
-        description: Absent in production
-        type: boolean
       token:
         example: eyJhbGciOiJIUzI1NiIs...
         type: string
@@ -297,6 +294,11 @@ paths:
         name: Authorization
         required: true
         type: string
+      - description: 'Only games of this kind: durak, twenty_one or uno; all games
+          without it'
+        in: query
+        name: kind
+        type: string
       - description: 'Return games that ended before this game: game_id of the last
           one received'
         in: query
@@ -334,7 +336,7 @@ paths:
       - games
   /api/leaderboard:
     get:
-      description: 'Returns 20 players with the highest rating in one kind of game
+      description: 'Returns 10 players with the highest rating in one kind of game
         who have won or lost it at least once. If the player who asks is ranked lower,
         their row is added at the end. Requires `Authorization: Bearer <access JWT>`.
         Rate limit: 60 requests/minute per IP.'

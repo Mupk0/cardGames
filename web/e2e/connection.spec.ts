@@ -1,5 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { byRole, choose, closeClients, giveUp, HAND_SIZE, openClient, openGame, PASSWORD, register, startGame } from "./players";
+import { byRole, choose, closeClients, expectConnected, giveUp, HAND_SIZE, openClient, openGame, PASSWORD, register, startGame } from "./players";
 
 test.afterEach(closeClients);
 
@@ -16,7 +16,6 @@ test("the player can reconnect without waiting for the next attempt", async ({ b
   });
   await page.reload(); // the route works only for a page loaded after it
   await register(page);
-  const badge = page.locator("#connectionStatus");
   const button = page.locator("#reconnectBtn");
   await expect(button).toBeHidden();
 
@@ -27,14 +26,14 @@ test("the player can reconnect without waiting for the next attempt", async ({ b
   await expect.poll(() => connections, { timeout: 20_000 }).toBe(before + 4);
   online = true;
   await button.click();
-  await expect(badge).toHaveClass(/ready/, { timeout: 3_000 });
+  await expectConnected(page, 3_000);
   await expect(button).toBeHidden();
 
   // The connection of a lost network looks open, but is not used any more
   const used = connections;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect.poll(() => connections).toBe(used + 1);
-  await expect(badge).toHaveClass(/ready/);
+  await expectConnected(page);
 });
 
 test("the search goes on after a lost connection", async ({ browser }) => {
@@ -117,7 +116,7 @@ test("the game goes on after a reload and a lost connection", async ({ browser }
 
   await current?.close({ code: 4500, reason: "connection lost" });
   await expect.poll(() => connections, { timeout: 15_000 }).toBe(2);
-  await expect(attacker.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(attacker);
 
   await attacker.locator("#endTurnBtn").click();
   await expect(defender.locator("#tableCards .table-card-pair")).toHaveCount(1);
@@ -193,11 +192,11 @@ test("a tab without a connection does not take the game from a newer one", async
   const second = await first.context().newPage();
   const connections = countConnections(second);
   await second.goto("/");
-  await expect(second.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(second);
   online = true;
   await expect(first.locator("#otherTabSection")).toBeVisible({ timeout: 15_000 });
   await second.waitForTimeout(4_000);
-  await expect(second.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(second);
   expect(connections()).toBe(1);
 });
 
@@ -209,11 +208,11 @@ test("a login in one tab does not sign it out when the other one is disconnected
   await second.locator("#loginUsername").fill(username);
   await second.locator("#loginPassword").fill(PASSWORD);
   await second.locator("#loginBtn").click();
-  await expect(second.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(second);
   await expect(first.locator("#loginForm")).toBeVisible(); // its session has ended
   await second.reload();
   await expect(second.locator("#currentUsername")).toHaveText(username);
-  await expect(second.locator("#connectionStatus")).toHaveClass(/ready/);
+  await expectConnected(second);
 
   // A logout in a tab that has given way ends the session as well
   await first.reload();
@@ -221,24 +220,4 @@ test("a login in one tab does not sign it out when the other one is disconnected
   await choose(second, "logout");
   await second.reload();
   await expect(second.locator("#loginForm")).toBeVisible();
-});
-
-test("the state of the connection is only shown in a test environment", async ({ browser }) => {
-  const page = await openClient(browser);
-  await register(page);
-  await page.locator("#userInfo summary").click();
-  await expect(page.locator("#connectionStatus")).toBeVisible();
-  // As in production: the server does not say that it is a test
-  await page.route("**/api/refresh", async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    expect(body.data.test_environment).toBe(true);
-    delete body.data.test_environment;
-    await route.fulfill({ response, json: body });
-  });
-  await page.reload();
-  await expect(page.locator("#connectionStatus")).toHaveClass(/ready/);
-  await page.locator("#userInfo summary").click();
-  await expect(page.locator("#logoutBtn")).toBeVisible();
-  await expect(page.locator("#connectionStatus")).toBeHidden();
 });

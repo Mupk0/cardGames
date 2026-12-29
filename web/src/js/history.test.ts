@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeHistory, describeGame, type HistoryGame, loadMoreHistory, refreshHistory, toggleHistory } from "./history";
+import { closeHistory, describeGame, type HistoryGame, loadMoreHistory, openGameHistory, openHistory, refreshHistory, showGameList } from "./history";
 import { setState } from "./state";
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -18,8 +18,7 @@ describe("a row of the history", () => {
     [{ outcome: "lost", finish_reason: "cards", rating_after: 1476 }, "Lost", "vs Bob · out of cards", "Rating: 1476 (−24)"],
     [{ outcome: "draw", finish_reason: "missed_turns", rating_after: 1500 }, "Draw", "vs Bob · missed turns", "Rating: 1500 (no change)"],
     [{ finish_reason: undefined, opponent: undefined, rating_before: undefined, rating_after: undefined }, "Won", "vs Unknown", ""],
-    [{ kind: "twenty_one", finish_reason: "deals" }, "Won", "Twenty-one · vs Bob · by deals", "Rating: 1524 (+24)"],
-    [{ kind: "chess" }, "Won", "vs Bob · gave up", "Rating: 1524 (+24)"],
+    [{ finish_reason: "deals" }, "Won", "vs Bob · by deals", "Rating: 1524 (+24)"],
     [{ finish_reason: "something_new" }, "Won", "vs Bob", "Rating: 1524 (+24)"],
   ] as [Partial<HistoryGame>, string, string, string][])("%j", (change, outcome, details, rating) => {
     expect(describeGame(game(change))).toMatchObject({ outcome, details, rating });
@@ -41,12 +40,12 @@ describe("loading the history", () => {
       const el = {
         classes, textContent: "", children: [] as unknown[],
         classList: { toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)) },
-        setAttribute: () => {}, toggleAttribute: () => {}, showModal: () => {}, close: () => {}, dataset: {}, append: () => {},
+        setAttribute: () => {}, toggleAttribute: () => {}, showModal: () => {}, close: () => {}, focus: () => {}, dataset: {}, append: () => {},
         replaceChildren: (...c: unknown[]) => { el.children = c; },
       };
       return el;
     };
-    vi.stubGlobal("document", { getElementById: (id: string) => (elements[id] ??= create()), createElement: create });
+    vi.stubGlobal("document", { getElementById: (id: string) => (elements[id] ??= create()), querySelector: () => null, createElement: create });
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
     refresh.mockReset();
@@ -59,7 +58,8 @@ describe("loading the history", () => {
 
   it("adds the next page after the last game", async () => {
     fetchMock.mockResolvedValueOnce(page([game(), game({ game_id: "g 2" })], true));
-    toggleHistory();
+    openHistory();
+    openGameHistory("uno");
     await settled();
     expect(rows()).toBe(2);
     expect(elements.historyMoreBtn.classes.has("hidden")).toBe(false);
@@ -69,16 +69,40 @@ describe("loading the history", () => {
     loadMoreHistory(); // a double click
     await settled();
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
-      expect.stringMatching(/\/api\/games$/),
-      expect.stringMatching(/\/api\/games\?before=g%202$/),
+      expect.stringMatching(/\/api\/games\?kind=uno$/),
+      expect.stringMatching(/\/api\/games\?kind=uno&before=g%202$/),
     ]);
     expect(rows()).toBe(3);
     expect(elements.historyMoreBtn.classes.has("hidden")).toBe(true);
   });
 
+  it("begins with the list of games and leads back to it", async () => {
+    setState({ ratings: [{ kind: "uno", rating: 1512, wins: 1, losses: 0 }] });
+    const hidden = (id: string) => elements[id].classes.has("hidden");
+    openHistory();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect([hidden("userStatsRows"), hidden("historyGame"), hidden("historyBackBtn")]).toEqual([false, true, true]);
+    expect(elements["history-heading"].textContent).toBe("My games");
+
+    fetchMock.mockResolvedValueOnce(page([game()]));
+    openGameHistory("uno");
+    await settled();
+    expect([hidden("userStatsRows"), hidden("historyGame"), hidden("historyBackBtn")]).toEqual([true, false, false]);
+    expect(elements["history-heading"].textContent).toBe("Uno");
+    expect(elements.historyRating.textContent).toContain("1512");
+    expect(elements.historyRecord.textContent).toBe("Wins: 1 · Losses: 0");
+
+    showGameList();
+    expect(rows()).toBe(0);
+    expect([hidden("userStatsRows"), hidden("historyGame")]).toEqual([false, true]);
+    refreshHistory(); // no game is open: nothing to refresh
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("says that there are no games", async () => {
     fetchMock.mockResolvedValueOnce(page([]));
-    toggleHistory();
+    openHistory();
+    openGameHistory("uno");
     await settled();
     expect(elements.historyStatus.textContent).toContain("no finished games");
   });
@@ -86,7 +110,8 @@ describe("loading the history", () => {
   it("renews an expired session once", async () => {
     refresh.mockImplementation(async () => { setState({ authToken: "new" }); return true; });
     fetchMock.mockResolvedValueOnce({ ok: false, status: 401 }).mockResolvedValueOnce(page([game()]));
-    toggleHistory();
+    openHistory();
+    openGameHistory("uno");
     await settled();
     expect(rows()).toBe(1);
     expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe("Bearer new");
@@ -94,7 +119,8 @@ describe("loading the history", () => {
 
   it("can be loaded again after an error", async () => {
     fetchMock.mockRejectedValueOnce(new Error("offline"));
-    toggleHistory();
+    openHistory();
+    openGameHistory("uno");
     await settled();
     expect(elements.historyStatus.textContent).toContain("Could not load");
     expect(elements.historyMoreBtn.classes.has("hidden")).toBe(false);
@@ -107,7 +133,8 @@ describe("loading the history", () => {
 
   it("ignores a response that arrives after closing", async () => {
     fetchMock.mockResolvedValueOnce(page([game()]));
-    toggleHistory();
+    openHistory();
+    openGameHistory("uno");
     closeHistory();
     await settled();
     expect(rows()).toBe(0);

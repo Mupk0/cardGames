@@ -9,6 +9,7 @@ import (
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardsGo/internal/games"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
@@ -16,7 +17,7 @@ const pageSize = 20
 
 // Repository is implemented by db.DB.
 type Repository interface {
-	GameHistory(ctx context.Context, playerID, before string, limit int) ([]db.HistoryEntry, error)
+	GameHistory(ctx context.Context, playerID, kind, before string, limit int) ([]db.HistoryEntry, error)
 }
 
 // Game is a finished game from the point of view of the player who asks.
@@ -50,6 +51,7 @@ type Response struct {
 //	@Tags			games
 //	@Produce		json
 //	@Param			Authorization	header		string	true	"Bearer <access JWT>"
+//	@Param			kind			query		string	false	"Only games of this kind: durak, twenty_one or uno; all games without it"
 //	@Param			before			query		string	false	"Return games that ended before this game: game_id of the last one received"
 //	@Success		200				{object}	Response
 //	@Failure		400				{object}	apperr.Response
@@ -58,7 +60,7 @@ type Response struct {
 //	@Failure		429				{object}	apperr.Response
 //	@Failure		500				{object}	apperr.Response
 //	@Router			/api/games [get]
-func Handler(repo Repository, authenticate func(*http.Request) (playerID string, err error)) http.HandlerFunc {
+func Handler(repo Repository, engines games.Engines, authenticate func(*http.Request) (playerID string, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -71,13 +73,20 @@ func Handler(repo Repository, authenticate func(*http.Request) (playerID string,
 			apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.SessionExpired, "Invalid or expired access token"))
 			return
 		}
+		kind := r.URL.Query().Get("kind")
+		if kind != "" {
+			if _, err := engines.Known(kind); err != nil {
+				apperr.Write(w, http.StatusBadRequest, err)
+				return
+			}
+		}
 		before := r.URL.Query().Get("before")
 		if before != "" && util.ValidateGameID(before) != nil {
 			apperr.Write(w, http.StatusBadRequest, apperr.New(apperr.InvalidRequest, "before must be a game id"))
 			return
 		}
 
-		entries, err := repo.GameHistory(r.Context(), playerID, before, pageSize+1)
+		entries, err := repo.GameHistory(r.Context(), playerID, kind, before, pageSize+1)
 		if err != nil {
 			util.LogErrorContext(r.Context(), "Error loading game history", err, "player_id", playerID)
 			apperr.Write(w, http.StatusInternalServerError, apperr.New(apperr.ServerError, "Error loading game history"))

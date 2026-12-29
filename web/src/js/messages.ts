@@ -13,7 +13,7 @@ import { handleGames, handleWatchState } from "./watch";
 export function handleMessage(data: ServerMessage): void {
   switch (data.type) {
     case SERVER_MESSAGE_TYPES.LOBBY_UPDATE:
-      setState({ lobby: { online: data.online, searching: data.searching_by_kind } });
+      setState({ lobby: { searching: data.searching_by_kind } });
       break;
     case SERVER_MESSAGE_TYPES.INVITE:
       handleInvite(data);

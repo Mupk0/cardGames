@@ -32,19 +32,20 @@ const sqlGameHistory = `
 	WHERE gp.player_id = $1
 		AND NOT EXISTS (SELECT 1 FROM game_players bot WHERE bot.game_id = g.id AND bot.player_id = '` + BotID + `')
 		AND ($2 = '' OR (g.finished_at, g.id) < (SELECT last.finished_at, last.id FROM games last WHERE last.id = $2))
+		AND ($4 = '' OR g.kind = $4)
 	ORDER BY g.finished_at DESC, g.id DESC
 	LIMIT $3`
 
 // GameHistory returns up to limit finished games of the player, the latest first. If before is not empty,
-// only games that ended earlier than that game are returned. Games with the bot are left out.
-func (d *DB) GameHistory(ctx context.Context, playerID, before string, limit int) ([]HistoryEntry, error) {
+// only games that ended earlier than that game are returned; if kind is not empty, only games of that kind. Games with the bot are left out.
+func (d *DB) GameHistory(ctx context.Context, playerID, kind, before string, limit int) ([]HistoryEntry, error) {
 	if err := util.ValidatePlayerID(playerID); err != nil {
 		return nil, fmt.Errorf("game history: %w", err)
 	}
 	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
 
-	rows, err := d.query(ctx, sqlGameHistory, playerID, before, limit)
+	rows, err := d.query(ctx, sqlGameHistory, playerID, before, limit, kind)
 	if err != nil {
 		return nil, fmt.Errorf("game history (playerID=%s): %w", playerID, err)
 	}

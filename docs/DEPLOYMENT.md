@@ -277,6 +277,22 @@ sum(rate(http_server_request_duration_seconds_count{http_route="/api/login",http
 sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
 ```
 
+### How many players are online
+
+Players do not see this number in the interface; it is in the metric `cardsgo_websocket_connections`. An account has one connection, so these are the signed-in players with the game open, also those who play or watch. On a server without Docker, where `install.sh` sets `METRICS_ADDR`:
+
+```bash
+curl -s http://127.0.0.1:9090/metrics | grep '^cardsgo_websocket_connections '
+```
+
+With Docker, where `compose.yaml` sets it:
+
+```bash
+docker compose exec server wget -qO- http://127.0.0.1:9090/metrics | grep '^cardsgo_websocket_connections '
+```
+
+With [Prometheus](MONITORING.md) there is also the history: open its page and draw a graph of `cardsgo_websocket_connections`, or ask for the peak of a day with `max_over_time(cardsgo_websocket_connections[1d])`.
+
 ## Tracing
 
 Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the address of an OpenTelemetry collector (OTLP over HTTP), for example `http://localhost:4318`. The other standard variables work too: `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_HEADERS` and so on.

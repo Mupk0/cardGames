@@ -12,7 +12,7 @@ import (
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
-const size = 20
+const size = 10
 
 // Repository is implemented by db.DB.
 type Repository interface {
@@ -43,7 +43,7 @@ type Response struct {
 // Handler returns the leaderboard for the player that authenticate finds in the request.
 //
 //	@Summary		Leaderboard
-//	@Description	Returns 20 players with the highest rating in one kind of game who have won or lost it at least once. If the player who asks is ranked lower, their row is added at the end. Requires `Authorization: Bearer <access JWT>`. Rate limit: 60 requests/minute per IP.
+//	@Description	Returns 10 players with the highest rating in one kind of game who have won or lost it at least once. If the player who asks is ranked lower, their row is added at the end. Requires `Authorization: Bearer <access JWT>`. Rate limit: 60 requests/minute per IP.
 //	@Tags			games
 //	@Produce		json
 //	@Param			Authorization	header		string	true	"Bearer <access JWT>"
