@@ -125,6 +125,8 @@ export interface TableState {
   winner: string;
   /** only in the last message of a game */
   finish_reason?: FinishReason;
+  /** the game ended while the receiver had no connection, and the message was sent when they returned; only then the field is sent */
+  ended_while_away?: boolean;
   /** seconds since the start of the game */
   elapsed_time: number;
   /** seconds since the start of the turn */

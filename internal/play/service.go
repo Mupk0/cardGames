@@ -21,8 +21,11 @@ type GameRepository interface {
 	// SaveGame updates a game and adds the event that has changed it to its log. Saving over a finished game returns db.ErrGameFinished.
 	SaveGame(ctx context.Context, game *db.GameModel, event db.GameEvent) error
 	// FinishGame is SaveGame for a finished game. Player statistics are updated together with it or not
-	// at all; an empty loserID means a draw, which does not change them.
-	FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string) error
+	// at all; an empty loserID means a draw, which does not change them. The result waits for the absent
+	// players, see TakeUnseenResult.
+	FinishGame(ctx context.Context, game *db.GameModel, event db.GameEvent, loserID string, absent []string) error
+	// TakeUnseenResult returns, only once, the last game of the player if it ended without them, or "".
+	TakeUnseenResult(ctx context.Context, playerID string) (string, error)
 	// GetActiveGameForPlayer returns "" if the player has no unfinished game.
 	GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error)
 	// GetExpiredGames returns unfinished games whose turn started at or before startedBefore.
@@ -144,6 +147,28 @@ func (s *Service) Resume(ctx context.Context, playerID string) bool {
 	s.sendState(ctx, playerID, gameState)
 	s.scheduleBot(gameState) // it may have been its turn when the server stopped
 	return true
+}
+
+// SendMissedResult tells a player who has just connected how their last game ended, if that happened without them.
+func (s *Service) SendMissedResult(ctx context.Context, playerID string) {
+	gameID, err := s.repo.TakeUnseenResult(ctx, playerID)
+	if err != nil {
+		util.LogErrorContext(ctx, "Error finding a missed result", err, "player_id", playerID)
+		return
+	}
+	if gameID == "" {
+		return
+	}
+	unlock := s.lockGame(gameID)
+	defer unlock()
+	gameState, err := s.loadGame(ctx, gameID)
+	if err != nil {
+		util.LogErrorContext(ctx, "Error loading a missed result", err, "player_id", playerID, "game_id", gameID)
+		return
+	}
+	table := s.table(ctx, gameState)
+	table.EndedWhileAway = true
+	s.conns.Send(ctx, playerID, gameState.position.View(playerID, table))
 }
 
 // AnnounceNewGame tells the players that their game has started and sends them its state.

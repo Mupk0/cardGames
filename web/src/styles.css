@@ -304,6 +304,13 @@ button:disabled {
 .hidden {
     display: none !important;
 }
+/* Until the script runs, the page of a signed-in player is loading: see public/theme.js */
+[data-entering] :is(#authSection, #localeSwitcher) {
+    display: none;
+}
+[data-entering] #loadingSection {
+    display: grid !important;
+}
 
 .visible {
     display: block !important;
@@ -1627,6 +1634,13 @@ button:disabled {
     background: var(--felt);
     border: 8px solid var(--felt-dark);
     border-radius: 28px;
+}
+/* The server usually answers sooner, and then nothing blinks */
+.loading-section > * {
+    animation: reveal 0s 0.3s backwards;
+}
+.loading-section > .loading-spinner {
+    animation: spin 1s linear infinite, reveal 0s 0.3s backwards;
 }
 .lobby__main {
     display: grid;

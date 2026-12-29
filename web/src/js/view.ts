@@ -40,6 +40,7 @@ function showScreen(): void {
   setVisible("authSection", screen === "auth");
   setVisible("otherTabSection", screen === "otherTab");
   setVisible("loadingSection", screen === "loading");
+  setText("loadingText", t(state.entering ? "game.loadingDefault" : "lobby.gameStarts"));
   setVisible("lobbySection", screen !== "auth" && screen !== "otherTab" && screen !== "loading"); // during a game CSS hides it: it has nothing to offer
   setVisible("gameSection", playing);
   setVisible("activeGameNotice", screen === "rejoin");

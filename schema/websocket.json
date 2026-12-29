@@ -67,6 +67,7 @@
         { "name": "finished", "type": "bool" },
         { "name": "winner", "type": "string", "doc": "the id of the LOSER; empty during the game and for a draw" },
         { "name": "finish_reason", "type": "FinishReason", "optional": true, "doc": "only in the last message of a game" },
+        { "name": "ended_while_away", "type": "bool", "optional": true, "doc": "the game ended while the receiver had no connection, and the message was sent when they returned; only then the field is sent" },
         { "name": "elapsed_time", "type": "int", "doc": "seconds since the start of the game" },
         { "name": "turn_elapsed_time", "type": "int", "doc": "seconds since the start of the turn" },
         { "name": "turn_timeout", "type": "int", "doc": "seconds a player has for a turn" },

@@ -73,7 +73,7 @@ func (d *DB) prepareStatements(ctx context.Context) error {
 	d.stmts = make(map[string]*sql.Stmt)
 	for _, query := range []string{
 		sqlLoadGame, sqlGetActiveGameForPlayer, sqlGetExpiredGames, sqlLobbyList, sqlUserExists,
-		sqlLobbyRemove, sqlLobbyEnsurePlayer, sqlLobbyUpsertRow,
+		sqlLobbyRemove, sqlLobbyEnsurePlayer, sqlLobbyUpsertRow, sqlTakeUnseenResult,
 	} {
 		st, err := d.conn.PrepareContext(ctx, query)
 		if err != nil {

@@ -23,6 +23,8 @@ interface GameResult {
   ratingAfter: number | null;
   /** For a game of others: the name of the winner, and nothing about the rating */
   watchedWinner?: string;
+  /** The game ended while the player had no connection */
+  whileAway?: boolean;
 }
 
 const TITLES = { draw: "game.statusDraw", lost: "game.statusYouLost", won: "game.statusYouWon" } as const;
@@ -73,14 +75,15 @@ function title({ outcome, watchedWinner }: GameResult): string {
   return watchedWinner !== undefined && outcome !== "draw" ? t("watch.won", { name: watchedWinner }) : t(TITLES[outcome]);
 }
 
-export function resultReason({ outcome, reason, loserName, watchedWinner }: Pick<GameResult, "outcome" | "reason" | "loserName" | "watchedWinner">): string {
+export function resultReason({ outcome, reason, loserName, watchedWinner, whileAway }: Pick<GameResult, "outcome" | "reason" | "loserName" | "watchedWinner" | "whileAway">): string {
   const byRules = currentModule().finishReasons[reason];
   const key =
     (watchedWinner !== undefined ? byRules?.watched : undefined) ??
     byRules?.[outcome] ??
     (watchedWinner !== undefined ? WATCHED_REASONS[`${outcome}.${reason}`] : undefined) ??
     REASONS[`${outcome}.${reason}`];
-  return key ? t(key, { name: loserName, winner: watchedWinner ?? "" }) : "";
+  const text = key ? t(key, { name: loserName, winner: watchedWinner ?? "" }) : "";
+  return whileAway ? `${t("game.result.whileAway")} ${text}`.trim() : text;
 }
 
 /** E.g. "Rating: 1524 (+24)"; empty until the new rating is known. */
@@ -99,13 +102,13 @@ function ratingChange(before: number, after: number): string {
 export function showGameResult(data: ServerTableState): void {
   shown = state.gameState.watching
     ? describeWatched(data)
-    : { ...describeResult(data, state.playerId), ratingBefore: state.ratings && statsIn(currentModule().kind).rating, ratingAfter: null };
+    : { ...describeResult(data, state.playerId), ratingBefore: state.ratings && statsIn(currentModule().kind).rating, ratingAfter: null, whileAway: data.ended_while_away };
   log(t("journal.gameFinished", { result: title(shown), reason: resultReason(shown) }));
   renderGameResult();
   clearTimeout(timer);
   const { finishReasons, lastLookMs = 0 } = currentModule();
   const byRules = Object.hasOwn(finishReasons, shown.reason);
-  const delay = Math.max(lastMoveMs(byRules), byRules ? lastLookMs : 0);
+  const delay = shown.whileAway ? 0 : Math.max(lastMoveMs(byRules), byRules ? lastLookMs : 0);
   if (delay === 0) return openResult();
   document.getElementById("gameSection")?.classList.add("game-ending");
   timer = setTimeout(openResult, delay);

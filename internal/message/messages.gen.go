@@ -132,13 +132,14 @@ type TableState struct {
 	Players         []Player `json:"players"`
 	CurrentPlayer   string   `json:"current_player"`
 	Finished        bool     `json:"finished"`
-	Winner          string   `json:"winner"`                  // the id of the LOSER; empty during the game and for a draw
-	FinishReason    string   `json:"finish_reason,omitempty"` // only in the last message of a game
-	ElapsedTime     int      `json:"elapsed_time"`            // seconds since the start of the game
-	TurnElapsedTime int      `json:"turn_elapsed_time"`       // seconds since the start of the turn
-	TurnTimeout     int      `json:"turn_timeout"`            // seconds a player has for a turn
-	MissedTurns     int      `json:"missed_turns"`            // how many turns in a row the receiver has missed
-	MaxMissedTurns  int      `json:"max_missed_turns"`        // after so many the game is lost
+	Winner          string   `json:"winner"`                     // the id of the LOSER; empty during the game and for a draw
+	FinishReason    string   `json:"finish_reason,omitempty"`    // only in the last message of a game
+	EndedWhileAway  bool     `json:"ended_while_away,omitempty"` // the game ended while the receiver had no connection, and the message was sent when they returned; only then the field is sent
+	ElapsedTime     int      `json:"elapsed_time"`               // seconds since the start of the game
+	TurnElapsedTime int      `json:"turn_elapsed_time"`          // seconds since the start of the turn
+	TurnTimeout     int      `json:"turn_timeout"`               // seconds a player has for a turn
+	MissedTurns     int      `json:"missed_turns"`               // how many turns in a row the receiver has missed
+	MaxMissedTurns  int      `json:"max_missed_turns"`           // after so many the game is lost
 }
 
 // DealHand: The cards of a player in a finished deal of Twenty-one.

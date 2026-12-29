@@ -24,6 +24,12 @@ describe("game result", () => {
     expect(resultReason(result)).toBe(text);
   });
 
+  it("says that the game ended without the player", () => {
+    const result = { ...describeResult({ winner: "me", finish_reason: "missed_turns", players }, "me"), whileAway: true };
+    expect(resultReason(result)).toBe("Your last game ended while you were away. You missed 3 turns in a row.");
+    expect(resultReason({ ...result, reason: "" })).toBe("Your last game ended while you were away.");
+  });
+
   it("knows the new rating of the opponent, if it is not the bot", () => {
     const rated = [{ id: "me", rating: 1524 }, { id: "bob", rating: 1476 }];
     expect(describeResult({ winner: "bob", players: rated }, "me").opponentRating).toBe(1476);

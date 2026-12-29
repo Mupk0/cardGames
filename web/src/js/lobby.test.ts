@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleActiveGame, handleError, handleNewGame, rejoinGame, stopSearch, toggleSearch } from "./lobby";
-import { currentScreen, resetState, setGame, setState, state } from "./state";
+import { currentScreen, emptyGameState, resetState, setGame, setState, state } from "./state";
 
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
 vi.mock("./websocket", () => ({ connectWebSocket: vi.fn() }));
@@ -117,6 +117,20 @@ describe("search for an opponent", () => {
     expect(socket.send.mock.calls).toEqual([['{"type":"get_game_state","game_id":"g1"}']]);
     handleActiveGame({ data: { game_id: "g1" } }); // a repeated answer does not close the table
     expect(currentScreen(state)).toBe("loading"); // until its cards come
+  });
+
+  it("shows the lobby or the game only after the server has told about it", () => {
+    connect();
+    setState({ entering: true });
+    expect(currentScreen(state)).toBe("loading");
+    handleActiveGame({});
+    expect(currentScreen(state)).toBe("lobby");
+    setState({ entering: true });
+    handleActiveGame({ data: { game_id: "g1" } });
+    expect(currentScreen(state)).toBe("rejoin");
+    setState({ entering: true, gameState: emptyGameState() });
+    handleError({ code: "server_error", message: "" });
+    expect(currentScreen(state)).toBe("lobby");
   });
 
   it("needs a signed-in player", () => {

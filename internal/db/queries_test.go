@@ -381,7 +381,7 @@ func TestPreparedStatements(t *testing.T) {
 		d, mock := mockDB(t)
 		mock.MatchExpectationsInOrder(false)
 		load := mock.ExpectPrepare(reLoadGame).WillBeClosed()
-		for _, query := range []string{`SELECT gp.game_id`, `turn_start_time <=`, reLobby, reUserExists, reDelLobby, reInsPlayers, reInsLobby} {
+		for _, query := range []string{`SELECT gp.game_id`, `turn_start_time <=`, reLobby, reUserExists, reDelLobby, reInsPlayers, reInsLobby, `UPDATE game_players SET result_unseen`} {
 			mock.ExpectPrepare(query).WillBeClosed()
 		}
 		if err := d.prepareStatements(t.Context()); err != nil {

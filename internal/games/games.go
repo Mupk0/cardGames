@@ -59,6 +59,8 @@ type Table struct {
 	Finished      bool
 	LoserID       string // empty for a draw and in an unfinished game
 	FinishReason  string
+	// EndedWhileAway means that the viewer had no connection at the end
+	EndedWhileAway bool
 
 	// In seconds
 	ElapsedTime, TurnElapsedTime, TurnTimeout int
@@ -75,6 +77,7 @@ func (t Table) State() message.TableState {
 		Finished:        t.Finished,
 		Winner:          t.LoserID, // the field is called so, but holds the loser
 		FinishReason:    t.FinishReason,
+		EndedWhileAway:  t.EndedWhileAway,
 		ElapsedTime:     t.ElapsedTime,
 		TurnElapsedTime: t.TurnElapsedTime,
 		TurnTimeout:     t.TurnTimeout,
