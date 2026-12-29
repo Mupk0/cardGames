@@ -129,6 +129,15 @@ func (p *Postgres) Username(ctx context.Context, playerID string) string {
 	return user.Username
 }
 
+// Rating implements play.Players. If the user is not found, it returns 0.
+func (p *Postgres) Rating(ctx context.Context, playerID, kind string) int {
+	user, err := p.userOfPlayer(ctx, playerID)
+	if err != nil {
+		return 0
+	}
+	return user.StatsIn(kind).Rating
+}
+
 // User implements ws.Accounts.
 func (p *Postgres) User(ctx context.Context, userID string) (*auth.User, error) {
 	return p.accounts.GetUserByIDCached(ctx, userID)

@@ -1,10 +1,10 @@
 name: CI
 
-# Only for pull requests to master: when one is opened and on every push to it.
+# Only for pull requests, when one is opened and on every push to it: to master, and those of Dependabot to dev.
 # deploy.yml checks that the last commit of the pull request has passed.
 on:
   pull_request:
-    branches: [master]
+    branches: [master, dev]
 
 permissions:
   contents: read
@@ -35,6 +35,7 @@ jobs:
       - run: make vet
       - run: make lint
       - run: make test
+      - run: make test-random
       - run: make go-build-check
       - run: make swagger-check
 

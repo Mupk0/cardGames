@@ -17,6 +17,7 @@ import { serverErrorText, type ServerError } from "./serverError";
 import { isConnected, sendMessage } from "./socket";
 import { batch, emptyGameState, setGame, setState, state } from "./state";
 import { startGameTimer, stopGameTimer } from "./timers";
+import { signalNewGame } from "./turnSignal";
 import { log } from "./utils";
 import { resumeWatching, watchFailed } from "./watch";
 import { connectWebSocket } from "./websocket";
@@ -24,6 +25,7 @@ import { connectWebSocket } from "./websocket";
 export function handleNewGame(gameId: string) {
     log(t("journal.gameFound"));
     expectDeal();
+    signalNewGame(state.isSearchingForGame || !!state.invite);
     batch(() => {
         endInvite();
         dismissGameResult();

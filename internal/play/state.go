@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/games"
@@ -24,6 +25,8 @@ type GameState struct {
 	missedTurns map[string]int
 	// botThinks is true while a move of the bot is scheduled
 	botThinks bool
+	// away has the players whose lost connection the others have been told about, and since when
+	away map[string]time.Time
 }
 
 func (gs *GameState) missedTurnCount(playerID string) int {

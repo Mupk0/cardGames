@@ -120,8 +120,10 @@ var clientMessages = []clientMessage{
 type Player struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
-	HandSize int    `json:"hand_size"`     // the number of cards; the cards themselves are never sent to others
-	Bot      bool   `json:"bot,omitempty"` // the server plays for them; only then the field is sent
+	HandSize int    `json:"hand_size"`         // the number of cards; the cards themselves are never sent to others
+	Bot      bool   `json:"bot,omitempty"`     // the server plays for them; only then the field is sent
+	Rating   int    `json:"rating,omitempty"`  // in this kind of game; not sent for the bot
+	Offline  bool   `json:"offline,omitempty"` // the connection has been lost for some seconds; only then the field is sent
 }
 
 // TableState: What the state of a game of any kind has.

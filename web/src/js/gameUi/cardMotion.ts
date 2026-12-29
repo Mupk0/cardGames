@@ -4,6 +4,7 @@
 
 import { createFaceDownCardElement } from "../cards";
 import { motionAllowed } from "../dom";
+import { playCard, playMove } from "../sound";
 import { announceTrump, hideTrumpCall } from "./effects";
 
 const FLIGHT_MS = 450;
@@ -122,10 +123,15 @@ export function expectDeal(): void {
 }
 
 function canMove(): boolean {
+  return inSight() && motionAllowed();
+}
+
+/** The sounds of the cards do not need motion. */
+function inSight(): boolean {
   return (
+    !document.hidden &&
     !!document.getElementById("tableCards")?.offsetParent && // the table is in sight
-    !document.querySelector(".game-over") && // nor covered by the result
-    motionAllowed()
+    !document.querySelector(".game-over") // nor covered by the result
   );
 }
 
@@ -293,7 +299,7 @@ function bottomPlace(): Place | null {
 /** Call around the rebuilding of the table and the hand. */
 export function withCardMotion(game: MotionGame, rebuild: () => void): void {
   const sameGame = game.gameId !== null && game.gameId === shownGameId;
-  const before = canMove() && sameGame ? captureCards(game.findCards()) : null;
+  const before = inSight() && sameGame ? captureCards(game.findCards()) : null;
   // The style is gone together with the element
   const tilts = new Map<string, string>();
   before?.table.forEach((card) => tilts.set(card, getComputedStyle(before.elements.get(card)!).transform));
@@ -306,10 +312,12 @@ export function withCardMotion(game: MotionGame, rebuild: () => void): void {
   const after = captureCards(game.findCards());
   if (after.hand.length > 0 || game.watching) shownGameId = game.gameId;
   if (after.table.length + after.selected.length + after.hidden.length > 0) hideTrumpCall();
-  if (!canMove() || (after.hand.length === 0 && !before)) return;
+  if (!inSight() || (after.hand.length === 0 && !before)) return;
+  const moving = canMove();
 
   if (!before) {
-    if (dealExpected) {
+    if (dealExpected) after.hand.forEach((_, i) => playCard("slide", i * STEP_MS));
+    if (dealExpected && moving) {
       draw(after, after.hand);
       const dealMs = (after.hand.length - 1) * STEP_MS + FLIGHT_MS;
       trumpTurnsAt = performance.now() + dealMs;
@@ -320,8 +328,10 @@ export function withCardMotion(game: MotionGame, rebuild: () => void): void {
     return;
   }
 
-  coverTrump();
   const plan = planMotion(before, after);
+  playMove(plan, before.selected, STEP_MS, moving ? FLIGHT_MS : 0);
+  if (!moving) return;
+  coverTrump();
   const stayed = [
     ...after.hand.filter((card) => before.hand.includes(card)),
     ...after.table.filter((card) => before.table.includes(card)),
@@ -437,6 +447,8 @@ export function withOpponentMotion(game: { gameId: string | null; deckSize: numb
     opponentDealExpected = false;
   }
   shownDeckSize = game.deckSize;
+  if (!inSight()) return;
+  if (drew && !isDeal && takenArriveAt === null) arrived.forEach((_, i) => playCard("slide", i * STEP_MS));
   if (!canMove()) return;
   const deck = deckPlace();
   const key = (i: number) => `opponent-${i}`;

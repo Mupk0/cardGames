@@ -2,6 +2,7 @@ import type { GamePlayer } from "../../gameTypes";
 import { t } from "../../i18n/i18n";
 import { setAvatarPlayer } from "../timers";
 import { missedTurnsText } from "./missedTurns";
+import { fillRating } from "./playerRating";
 
 export interface GameHudPatchSlice {
   currentPlayer: string | null;
@@ -43,8 +44,13 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
         : t("game.waiting");
     }
   }
+  const ratingEl = document.getElementById("watchedRating");
+  if (ratingEl) fillRating(ratingEl, slice.watching ? slice.players[0]?.rating : undefined);
   const missedEl = document.getElementById("missedTurns");
-  if (missedEl) missedEl.textContent = slice.finished ? "" : slice.watching ? t("watch.badge") : missedTurnsText(slice.missedTurns, slice.maxMissedTurns);
+  if (missedEl) {
+    const watched = slice.players[0]?.offline ? "game.offline" : "watch.badge";
+    missedEl.textContent = slice.finished ? "" : slice.watching ? t(watched) : missedTurnsText(slice.missedTurns, slice.maxMissedTurns);
+  }
   const myAvatar = document.getElementById("myAvatar");
   if (myAvatar) {
     setAvatarPlayer(myAvatar, bottomId, nameOf(bottomId));

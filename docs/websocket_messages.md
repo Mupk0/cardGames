@@ -97,7 +97,7 @@ Only players who look for the same game are paired: by their rating in it, every
 | `decline_rematch` | — | Refuse the offer or take one's own back |
 
 - An offer can be made within 10 minutes after the game, while the opponent is in the lobby and neither has played with somebody else. Otherwise the error is `rematch_unavailable`.
-- The opponent has 5 seconds to answer.
+- The opponent has 15 seconds to answer.
 - Starting a search, an invite, leaving the lobby and a lost connection also end the offer.
 - The game is rated if the previous one was.
 
@@ -182,7 +182,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | Field | Type | Description |
 |-------|------|-------------|
 | `game_id` | string | |
-| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others |
+| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others; `rating` is the one in this kind of game, after the end already the new one, and is not sent for the bot; `offline` is `true` for a player without a connection for more than 3 seconds, and is not sent for others. The state is sent again when it changes |
 | `hand` | string[] | The cards of the receiver |
 | `round` | number | |
 | `current_player`, `attacker_id`, `defender_id` | string | Ids of players |
@@ -196,7 +196,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | `last_defended_pair` | object? | `attack_card` and `defend_card` of the last successful defence |
 | `last_table` | object? | All the pairs, if `end_turn` of the defender has ended the round at once and nobody has seen them in `table_cards` |
 | `elapsed_time`, `turn_elapsed_time` | number | Seconds since the start of the game and of the turn |
-| `turn_timeout` | number | Seconds for a turn |
+| `turn_timeout` | number | Seconds for this turn. Fewer if the player has been `offline` for long when it begins; a player who comes back gets the usual time |
 | `missed_turns` | number | How many turns in a row the receiver has missed. The opponent's number is not sent |
 | `max_missed_turns` | number | After so many the game is lost |
 | `finished` | boolean | |

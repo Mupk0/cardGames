@@ -413,6 +413,15 @@ func (m *Memory) Username(ctx context.Context, playerID string) string {
 	return user.Username
 }
 
+// Rating implements play.Players. If the user is not found, it returns 0.
+func (m *Memory) Rating(ctx context.Context, playerID, kind string) int {
+	user, err := m.User(ctx, playerID)
+	if err != nil {
+		return 0
+	}
+	return user.StatsIn(kind).Rating
+}
+
 // ValidateAccessSession implements ws.Accounts.
 func (m *Memory) ValidateAccessSession(_ context.Context, userID string, sessionID int64) error {
 	m.mu.Lock()

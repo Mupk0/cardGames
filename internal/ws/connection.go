@@ -282,6 +282,7 @@ func (s *Server) cleanupConnection(playerID string, connID int64) {
 		return
 	}
 	s.games.StopWatching(playerID)
+	s.games.ConnectionLost(playerID)
 	s.lobby.Drop(context.Background(), playerID)
 }
 

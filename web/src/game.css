@@ -318,6 +318,23 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+.player-title {
+    display: flex;
+    align-items: baseline;
+    gap: var(--spacing-xs);
+}
+.player-title .player-name {
+    min-width: 0;
+}
+.player-rating {
+    flex: none;
+    color: var(--on-room-muted);
+    font-size: var(--font-sm);
+    font-variant-numeric: tabular-nums;
+}
+.player-rating:empty {
+    display: none;
+}
 .player-note {
     color: var(--on-room-muted);
     font-size: var(--font-sm);
@@ -1034,6 +1051,14 @@
     color: var(--on-room-muted);
     overflow-wrap: anywhere;
 }
+.game-result__opponent {
+    margin: 0 0 var(--spacing-sm);
+    color: var(--on-room-muted);
+    font-size: var(--font-sm);
+}
+.game-result__opponent:empty {
+    display: none;
+}
 .game-result__rating {
     display: flex;
     align-items: center;
@@ -1265,9 +1290,14 @@
         display: flow-root; /* beside the avatar */
         overflow-wrap: anywhere;
     }
-    .player-note {
+    .player-note,
+    .player-rating {
         font-size: var(--font-xs);
         line-height: 1.2;
+    }
+    /* No room next to the name */
+    .player-title {
+        display: block;
     }
     .game-actions {
         position: absolute;

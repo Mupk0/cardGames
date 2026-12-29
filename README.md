@@ -18,6 +18,8 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 - Leaderboard, game history, and watching rated games without seeing the hands
 - Resetting a forgotten password by email
 - Reconnection to an unfinished game, even after a restart of the server
+- Sound and system notifications about a new game, and a sign that the opponent has lost the connection
+- Sounds of the cards and vibration, off until the player turns them on
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
 - Light and dark themes with the contrast of WCAG AA
 - English and Russian, desktop and phone in both orientations
@@ -59,6 +61,7 @@ cd web && npm install && npm run dev
 |---------|--------------|
 | `make test` | Go tests with the race detector, no database needed |
 | `make test-integration` | Go tests on a real database; stop the server that uses it |
+| `make test-random` | 2000 random games of every kind: no card is lost or shown to the wrong player, and every game ends. `make test` plays 10 |
 | `make test-e2e` | Browser tests, on databases of their own that are made next to the one of `DATABASE_URL` and need `psql`; `E2E_ARGS="--project=webkit --workers=2"` passes options to Playwright. Once before: `cd web && npx playwright install chromium webkit` |
 | `make go-verify`, `make web-verify` | The Go and client checks of CI: formatting, linters, types, tests, build |
 | `make messages` | Updates the types of the WebSocket messages, for Go and TypeScript, from `schema/websocket.json` |
@@ -72,6 +75,8 @@ cd web && npm install && npm run dev
 The integration tests need `DATABASE_URL` with the migrations applied; for the browser tests its user must be allowed to create databases. `make help` lists all the commands.
 
 ### Branches
+
+Dependabot (`.github/dependabot.yml`) offers new versions of the dependencies every week, in pull requests to `dev`.
 
 Work goes to `dev`, and `master` changes only through a pull request from `dev`. Run `make hooks` once after cloning: then git refuses to push to `master`. GitHub itself does not refuse it, but only a merged pull request from `dev` that has passed CI is [deployed](docs/DEPLOYMENT.md#updates-without-docker).
 
@@ -92,7 +97,7 @@ make clean-db migrate
 - **The database is the source of truth.** Every move saves the whole game in one transaction, and the copy in memory can be restored from it at any time ([docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md)).
 - **The server checks every move.** The client only sends intentions. It never receives the opponent's cards, just their number, and the cards chosen for an attack stay hidden until the turn ends.
 - **The moves of a game go one at a time.** Each game has its own lock, and on shutdown the server waits for the moves in progress.
-- **A turn takes 30 seconds.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done"; in Uno it draws a card. Three missed turns in a row lose the game.
+- **A turn takes 30 seconds.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done"; in Uno it draws a card. Three missed turns in a row lose the game. For a player who has been without a connection for more than 20 seconds a turn takes 10, so that the opponent does not wait long.
 - **Matchmaking widens with time.** The allowed difference in rating starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
 - **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them. In Twenty-one and Uno, where more depends on luck, the changes are half of those in Durak.
 - **One session per account.** A new sign-in ends the previous one. Access tokens live for 15 minutes; refresh tokens change on every use and stay in an `HttpOnly` cookie.

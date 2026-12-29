@@ -1,0 +1,42 @@
+# New versions of the dependencies, once a week. The pull requests go to dev, because master changes only through one
+# from dev, and a merge there deploys the game. Security updates are turned on in the settings of the repository, and
+# GitHub always sends them to master: change the branch to dev before merging.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: dev
+    schedule: { interval: weekly }
+    groups: # small updates come together, a major one alone
+      go: { update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: dev
+    schedule: { interval: weekly }
+    groups:
+      web: { update-types: [minor, patch] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule: { interval: weekly }
+    groups:
+      images: { update-types: [minor, patch] }
+
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: dev
+    schedule: { interval: weekly }
+    groups:
+      services: { update-types: [minor, patch] }
+    ignore: # it cannot read the data of an older major version
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]

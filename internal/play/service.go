@@ -36,6 +36,8 @@ type GameRepository interface {
 // Players provides information about players.
 type Players interface {
 	Username(ctx context.Context, playerID string) string
+	// Rating is the one in a kind of game, or 0 if the player is not found.
+	Rating(ctx context.Context, playerID, kind string) int
 }
 
 // Connections delivers messages to players. Messages to players who are not connected are dropped.
@@ -67,7 +69,11 @@ type Service struct {
 	tasks       *tasks.Group
 	turnTimeout time.Duration
 	botDelay    time.Duration
-	onFinished  func(ctx context.Context, playerID string)
+	awayDelay   time.Duration
+	awayGrace   time.Duration
+	// awayTurnTimeout replaces turnTimeout for a player who has been away for awayGrace
+	awayTurnTimeout time.Duration
+	onFinished      func(ctx context.Context, playerID string)
 
 	// states is the in-memory state of games by game ID
 	states struct {
@@ -97,15 +103,18 @@ type Service struct {
 // New creates a service. Background workers are started separately.
 func New(cfg Config) *Service {
 	s := &Service{
-		repo:         cfg.Repo,
-		engines:      cfg.Engines,
-		players:      cfg.Players,
-		conns:        cfg.Connections,
-		tasks:        cfg.Tasks,
-		turnTimeout:  cfg.TurnTimeout,
-		botDelay:     botDelay,
-		onFinished:   cfg.OnFinished,
-		timeoutSlots: make(chan struct{}, 8),
+		repo:            cfg.Repo,
+		engines:         cfg.Engines,
+		players:         cfg.Players,
+		conns:           cfg.Connections,
+		tasks:           cfg.Tasks,
+		turnTimeout:     cfg.TurnTimeout,
+		botDelay:        botDelay,
+		awayDelay:       awayDelay,
+		awayGrace:       awayGrace,
+		awayTurnTimeout: awayTurnTimeout,
+		onFinished:      cfg.OnFinished,
+		timeoutSlots:    make(chan struct{}, 8),
 	}
 	s.states.byID = make(map[string]*GameState)
 	s.states.gameOf = make(map[string]string)
@@ -131,6 +140,7 @@ func (s *Service) Resume(ctx context.Context, playerID string) bool {
 		return false
 	}
 	util.LogInfoContext(ctx, "Player connected to active game", "player_id", playerID, "game_id", gameID)
+	s.playerBack(ctx, playerID, gameState) // first: it may give the player more time
 	s.sendState(ctx, playerID, gameState)
 	s.scheduleBot(gameState) // it may have been its turn when the server stopped
 	return true
@@ -154,6 +164,7 @@ func (s *Service) AnnounceNewGame(ctx context.Context, gameID string) {
 		s.StopWatching(playerID)
 		if !s.conns.IsConnected(playerID) {
 			util.LogDebugContext(ctx, "Player not connected, skipping notification", "player_id", playerID, "game_id", gameID)
+			s.ConnectionLost(playerID) // before there was a game to tell about
 			continue
 		}
 		util.LogDebugContext(ctx, "Notifying player about new game", "player_id", playerID, "game_id", gameID)

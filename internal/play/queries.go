@@ -86,19 +86,22 @@ func (s *Service) table(ctx context.Context, g *game) games.Table {
 		ElapsedTime: secondsSince(g.StartTime), TurnTimeout: int(s.turnTimeout.Seconds()), MaxMissedTurns: maxMissedTurns,
 	}
 	if g.CurrentPlayerID != "" {
+		table.TurnTimeout = int(s.turnLimit(g).Seconds())
 		table.TurnElapsedTime = secondsSince(g.TurnStartTime)
 	}
 	for _, id := range g.PlayerIDs {
-		table.Players = append(table.Players, s.player(ctx, id))
+		player := s.player(ctx, id, g.Kind)
+		player.Offline = !g.Finished && s.inMemory(g.ID).isAway(id)
+		table.Players = append(table.Players, player)
 	}
 	return table
 }
 
-func (s *Service) player(ctx context.Context, id string) message.Player {
+func (s *Service) player(ctx context.Context, id, kind string) message.Player {
 	if id == db.BotID {
 		return message.Player{ID: id, Username: "Bot", Bot: true}
 	}
-	return message.Player{ID: id, Username: s.players.Username(ctx, id)}
+	return message.Player{ID: id, Username: s.players.Username(ctx, id), Rating: s.players.Rating(ctx, id, kind)}
 }
 
 // secondsSince returns 0 if the time is not set or in the future.

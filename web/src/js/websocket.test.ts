@@ -49,6 +49,7 @@ class MockWebSocket {
   static CONNECTING = CONNECTING;
   static CLOSED = 3;
   static last: MockWebSocket | null = null;
+  static opens = true;
 
   readyState: number;
   url: string;
@@ -62,6 +63,7 @@ class MockWebSocket {
     this.readyState = CONNECTING;
     MockWebSocket.last = this;
     queueMicrotask(() => {
+      if (!MockWebSocket.opens) return;
       this.readyState = OPEN;
       this.onopen?.(new Event("open"));
     });
@@ -114,6 +116,21 @@ describe("connectWebSocket (mocked WebSocket)", () => {
     MockWebSocket.last!.readyState = MockWebSocket.CLOSED;
     MockWebSocket.last!.onclose?.({ code: 1006, type: "close", reason: "" } as CloseEvent);
     expect(state.connected).toBe(false);
+  });
+
+  it("gives up a connection that does not open", async () => {
+    vi.useFakeTimers();
+    try {
+      MockWebSocket.opens = false;
+      setState({ socket: null });
+      await connectWebSocket();
+      const close = vi.spyOn(MockWebSocket.last!, "close");
+      vi.advanceTimersByTime(15_000);
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      MockWebSocket.opens = true;
+      vi.useRealTimers();
+    }
   });
 
   it("passes parsed messages on", () => {

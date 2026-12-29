@@ -1,7 +1,8 @@
 // WebSocket module — wire encode/decode live in @wsproto (single place to swap format).
 
 import { decodeServerWebSocketFrame } from "@wsproto";
-import { apiUrl, gameWebSocketUrl } from "../env";
+import { gameWebSocketUrl } from "../env";
+import { REQUEST_TIMEOUT_MS, request } from "./request";
 import { t } from "../i18n/i18n";
 import type { ServerMessage } from "../wsproto/messages.gen";
 import { handleError, ErrorCategory, ErrorSeverity } from "./errorHandler";
@@ -108,7 +109,7 @@ type TicketResult = { ticket: string } | "unauthorized" | "unavailable";
 /** Browsers cannot send the access token in a WebSocket header, so it is exchanged for a one-time ticket. */
 async function requestTicket(): Promise<TicketResult> {
   try {
-    const response = await fetch(apiUrl("/api/ws-ticket"), {
+    const response = await request("/api/ws-ticket", {
       method: "POST",
       headers: { Authorization: `Bearer ${state.authToken}` },
     });
@@ -226,8 +227,13 @@ export async function connectWebSocket(): Promise<void> {
 
   const socket = new WebSocket(gameWebSocketUrl(result.ticket));
   setState({ socket });
+  // A network that swallows everything would keep it connecting for minutes
+  const giveUp = setTimeout(() => {
+    if (socket.readyState === WebSocket.CONNECTING) socket.close();
+  }, REQUEST_TIMEOUT_MS);
 
   socket.onopen = () => {
+    clearTimeout(giveUp);
     log(t("journal.connected"));
     resetRetryState();
     noteConnection();
@@ -261,6 +267,7 @@ export async function connectWebSocket(): Promise<void> {
   };
 
   socket.onclose = (event: CloseEvent) => {
+    clearTimeout(giveUp);
     console.debug(`code: ${event.code} type: ${event.type} reason: ${event.reason}`);
     log(t("journal.disconnected"));
     noteConnection(); // a search goes on after reconnecting, see handleActiveGame

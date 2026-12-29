@@ -21,6 +21,7 @@ What protects accounts, games and the server, and where it is in the code. The s
 
 - **CORS** allows only the origins from `ALLOWED_ORIGINS`.
 - **Content Security Policy** allows scripts and connections only of the server itself. `X-Frame-Options`, `nosniff` and, with `HTTPS_ONLY`, HSTS for a year are set too (`internal/util/middleware.go`).
+- **Permissions Policy** turns off the camera, the microphone, the location, payments and USB, which the game does not use.
 - **Rate limits** are counted per IP address; the values are in [API.md](API.md#common-rules). An IPv6 `/64` subnet counts as one client. The limiter remembers up to 10,000 clients and then forgets the longest silent one instead of refusing new ones (`internal/util/ratelimit.go`).
 - **The IP address** comes from `X-Forwarded-For` only with `TRUST_PROXY`, and only from the part added by trusted proxies (`internal/util/clientip.go`).
 - **Request bodies** are limited in size and **connections** in time: 10 seconds for headers, 30 for a request, 60 for a response, 2 minutes idle.

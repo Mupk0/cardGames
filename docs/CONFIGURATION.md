@@ -37,7 +37,7 @@ The server sends letters with links for a new password. Without `SMTP_ADDR` it d
 | `SMTP_ADDR` | off | The mail server, `host:port`. On port 465 the connection is encrypted from the start, on others with STARTTLS. Without encryption only a server on `localhost` is accepted |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | — | If the mail server needs them |
 | `MAIL_FROM` | — | The sender, for example `Cards for Two <game@example.com>`. Required with `SMTP_ADDR` |
-| `PUBLIC_URL` | the first of `ALLOWED_ORIGINS` | The address of the web client for the links, with its path if it has one: `https://example.com/games`. The server also introduces itself to the mail server by this domain |
+| `PUBLIC_URL` | the first of `ALLOWED_ORIGINS` | The address of the web client for the links in letters and for the picture next to a link in messengers, with its path if it has one: `https://example.com/games`. The server also introduces itself to the mail server by this domain |
 
 ## Database
 
@@ -52,7 +52,7 @@ The server sends letters with links for a new password. Without `SMTP_ADDR` it d
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `TURN_TIMEOUT_DURATION` | 30 | Time for a turn |
+| `TURN_TIMEOUT_DURATION` | 30 | Time for a turn. It is at most 10 seconds for a player who has been without a connection for more than 20 |
 | `BOT_OFFER_DELAY` | 60 | How long a player looks for an opponent before a game with the bot is offered; `0` is never. The button on the page of a game starts one at any time |
 | `WS_MAX_MESSAGE_SIZE` | 512 | Bytes in a client message |
 | `WS_MAX_MESSAGES_PER_SEC` | 20 | Messages per second from one connection; `0` is no limit |

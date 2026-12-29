@@ -1,7 +1,7 @@
 // Sends unexpected client errors to our own server, which writes them to its log.
 // Privacy: no account, page address or full User-Agent, and personal data is removed from the texts.
 
-import { apiUrl } from "../env";
+import { request } from "./request";
 
 const MAX_REPORTS_PER_PAGE = 5;
 const MAX_MESSAGE = 300;
@@ -47,7 +47,7 @@ export function reportClientError(category: string, error: { message: string; st
         return;
     }
     sent.add(key);
-    fetch(apiUrl("/api/client-errors"), {
+    request("/api/client-errors", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "omit", // the report must not be linked to the account

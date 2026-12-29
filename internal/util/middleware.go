@@ -92,6 +92,9 @@ const (
 	// contentSecurityPolicy lets pages run only scripts and connections of this server, so an injected
 	// script cannot be loaded and cannot send data elsewhere. 'self' includes ws(s) of the same host.
 	contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	// permissionsPolicy turns off what the game does not use, also for an injected script. The game does use
+	// the wake lock of the screen, sound and notifications.
+	permissionsPolicy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 	// Swagger UI is a third-party page with inline scripts and styles.
 	swaggerSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 )
@@ -105,6 +108,7 @@ func SecurityHeadersMiddleware(https bool) func(http.Handler) http.Handler {
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("X-Frame-Options", "DENY")
 			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			h.Set("Permissions-Policy", permissionsPolicy)
 			if strings.HasPrefix(r.URL.Path, "/swagger/") {
 				h.Set("Content-Security-Policy", swaggerSecurityPolicy)
 			} else {
