@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import { choose, closeClients, giveUp, openClient, openGame, openHistory, register, stats } from "./players";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 

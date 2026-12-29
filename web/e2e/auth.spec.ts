@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { Mailbox } from "./mailbox";
 import { choose, closeClients, expectConnected, openClient, PASSWORD, register } from "./players";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 

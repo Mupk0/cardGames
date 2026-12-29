@@ -1,5 +1,6 @@
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { askToGiveUp, byRole, choose, closeClients, giveUp, HAND_SIZE, openClient, openHistory, register, setLanguage, startGame, stats } from "./players";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 

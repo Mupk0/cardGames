@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
+import { expect, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
 import { choose, closeClients, giveUp, openClient, openGame, openHistory, register, stats } from "./players";
+import { test } from "./test";
 
 const HAND = "#hand .card[data-card]";
 

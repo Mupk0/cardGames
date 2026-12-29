@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { choose, closeClients, expectConnected, giveUp, HAND_SIZE, inviteLink, openClient, openGame, openHistory, register, startGame, stats } from "./players";
+import { test } from "./test";
 
 test.afterEach(closeClients);
 
