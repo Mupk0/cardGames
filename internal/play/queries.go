@@ -86,6 +86,7 @@ func (s *Service) table(ctx context.Context, g *game) games.Table {
 		ElapsedTime: secondsSince(g.StartTime), TurnTimeout: int(s.turnTimeout.Seconds()), MaxMissedTurns: maxMissedTurns,
 	}
 	if g.CurrentPlayerID != "" {
+		table.TurnTimeout = int(s.turnLimit(g).Seconds())
 		table.TurnElapsedTime = secondsSince(g.TurnStartTime)
 	}
 	for _, id := range g.PlayerIDs {

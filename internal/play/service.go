@@ -70,7 +70,10 @@ type Service struct {
 	turnTimeout time.Duration
 	botDelay    time.Duration
 	awayDelay   time.Duration
-	onFinished  func(ctx context.Context, playerID string)
+	awayGrace   time.Duration
+	// awayTurnTimeout replaces turnTimeout for a player who has been away for awayGrace
+	awayTurnTimeout time.Duration
+	onFinished      func(ctx context.Context, playerID string)
 
 	// states is the in-memory state of games by game ID
 	states struct {
@@ -100,16 +103,18 @@ type Service struct {
 // New creates a service. Background workers are started separately.
 func New(cfg Config) *Service {
 	s := &Service{
-		repo:         cfg.Repo,
-		engines:      cfg.Engines,
-		players:      cfg.Players,
-		conns:        cfg.Connections,
-		tasks:        cfg.Tasks,
-		turnTimeout:  cfg.TurnTimeout,
-		botDelay:     botDelay,
-		awayDelay:    awayDelay,
-		onFinished:   cfg.OnFinished,
-		timeoutSlots: make(chan struct{}, 8),
+		repo:            cfg.Repo,
+		engines:         cfg.Engines,
+		players:         cfg.Players,
+		conns:           cfg.Connections,
+		tasks:           cfg.Tasks,
+		turnTimeout:     cfg.TurnTimeout,
+		botDelay:        botDelay,
+		awayDelay:       awayDelay,
+		awayGrace:       awayGrace,
+		awayTurnTimeout: awayTurnTimeout,
+		onFinished:      cfg.OnFinished,
+		timeoutSlots:    make(chan struct{}, 8),
 	}
 	s.states.byID = make(map[string]*GameState)
 	s.states.gameOf = make(map[string]string)
@@ -135,8 +140,8 @@ func (s *Service) Resume(ctx context.Context, playerID string) bool {
 		return false
 	}
 	util.LogInfoContext(ctx, "Player connected to active game", "player_id", playerID, "game_id", gameID)
+	s.playerBack(ctx, playerID, gameState) // first: it may give the player more time
 	s.sendState(ctx, playerID, gameState)
-	s.playerBack(ctx, playerID, gameState)
 	s.scheduleBot(gameState) // it may have been its turn when the server stopped
 	return true
 }

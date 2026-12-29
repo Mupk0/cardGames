@@ -74,6 +74,9 @@ func TestSecurityHeaders(t *testing.T) {
 	if !strings.Contains(page, "default-src 'self'") || strings.Contains(page, "unsafe-inline") {
 		t.Errorf("page policy: %q", page)
 	}
+	if got := headers(false, "/").Get("Permissions-Policy"); !strings.Contains(got, "camera=()") || strings.Contains(got, "wake-lock") {
+		t.Errorf("permissions: %q", got)
+	}
 	if got := headers(false, "/swagger/index.html").Get("Content-Security-Policy"); !strings.Contains(got, "script-src 'self' 'unsafe-inline'") {
 		t.Errorf("Swagger policy: %q", got)
 	}

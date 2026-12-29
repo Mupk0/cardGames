@@ -44,7 +44,7 @@ Losing this in a restart does not harm a game:
 - Caches of users and sessions, which fill up again.
 - Which game a player is in (`states.gameOf`): a hint that saves a query; the loaded game is checked anyway.
 - The next move of the bot. After a restart it is scheduled again when the player connects, or when the time of the turn is up. Which searching players have been offered the bot is forgotten too: they have to search again anyway.
-- Which players have lost their connection (`GameState.away`). After a restart it is found out again when the opponent connects.
+- Which players have lost their connection (`GameState.away`), and since when: their turns are shorter after a while. After a restart it is found out again when the opponent connects.
 - The number of turns missed in a row (`GameState.missedTurns`). After a restart it is zero, and current turns start again (`db.RestartTurns`), so that players have time to come back.
 
 ## Rules for the code

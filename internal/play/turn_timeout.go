@@ -3,6 +3,7 @@ package play
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
@@ -42,7 +43,7 @@ func (s *Service) runTurnTimeoutChecker() {
 // slow game delays neither the others nor the next check.
 func (s *Service) checkAllGamesForTimeout() {
 	ctx := context.Background() // each query has its own time limit
-	gameIDs, err := s.repo.GetExpiredGames(ctx, time.Now().Add(-s.turnTimeout))
+	gameIDs, err := s.expiredGames(ctx)
 	if err != nil {
 		util.LogWarnContext(ctx, "Error getting expired games for timeout check", "error", err)
 		return
@@ -61,6 +62,28 @@ func (s *Service) checkAllGamesForTimeout() {
 			s.checkGameTimeout(ctx, gameID)
 		})
 	}
+}
+
+// expiredGames returns the games whose turn may have expired: turnExpired decides after the game is loaded.
+func (s *Service) expiredGames(ctx context.Context) ([]string, error) {
+	gameIDs, err := s.repo.GetExpiredGames(ctx, time.Now().Add(-s.turnTimeout))
+	if err != nil {
+		return nil, err
+	}
+	away := s.gamesWithAway()
+	if len(away) == 0 || s.awayTurnTimeout >= s.turnTimeout {
+		return gameIDs, nil
+	}
+	short, err := s.repo.GetExpiredGames(ctx, time.Now().Add(-s.awayTurnTimeout))
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range short {
+		if away[id] && !slices.Contains(gameIDs, id) {
+			gameIDs = append(gameIDs, id)
+		}
+	}
+	return gameIDs, nil
 }
 
 // checkGameTimeout ends the current turn if its time is up.
@@ -90,7 +113,7 @@ func (s *Service) turnExpired(gameState *game) bool {
 	if gameState.Finished || gameState.CurrentPlayerID == "" || gameState.TurnStartTime.IsZero() {
 		return false
 	}
-	return time.Since(gameState.TurnStartTime) >= s.turnTimeout
+	return time.Since(gameState.TurnStartTime) >= s.turnLimit(gameState)
 }
 
 // handleTurnTimeout ends the turn of an absent player, for whom the engine of the game moves. The caller must

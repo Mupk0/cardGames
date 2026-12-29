@@ -2,6 +2,7 @@ package play
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -91,5 +92,56 @@ func TestLostConnectionWithoutGame(t *testing.T) {
 	<-s.tasks.Close()
 	if n := len(s.snapshotGameStates()); n != 0 {
 		t.Errorf("%d games in memory", n)
+	}
+}
+
+// Only turns that begin after a while are short: a lost network has time to come back.
+func TestAwayPlayerHasLessTime(t *testing.T) {
+	ctx := context.Background()
+	s := newTestService()
+	tb := newTable(t, setup{attacker: []string{"6S", "9D"}, defender: []string{"7S", "8D"}})
+	limit := func() int { return s.table(ctx, loadForPlay(t, tb.id)).TurnTimeout }
+	expired := func() bool {
+		ids, err := s.expiredGames(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(ids, tb.id) && s.turnExpired(loadForPlay(t, tb.id))
+	}
+	startTurn := func(ago time.Duration) {
+		g := tb.load()
+		g.TurnStartTime = time.Now().UTC().Add(-ago)
+		saveGame(t, g)
+	}
+	gs := s.inMemory(tb.id)
+	awayFor := func(playerID string, d time.Duration) {
+		gs.away = map[string]time.Time{playerID: time.Now().Add(-d)}
+	}
+
+	startTurn(11 * time.Second)
+	if limit() != 30 || expired() {
+		t.Error("a connected player has less time")
+	}
+	awayFor(tb.attacker, 25*time.Second)
+	if limit() != 30 || expired() {
+		t.Error("the turn began before the player had been away for long")
+	}
+	awayFor(tb.defender, time.Hour)
+	if limit() != 30 || expired() {
+		t.Error("the turn is not the one of the player who is away")
+	}
+	awayFor(tb.attacker, 40*time.Second)
+	if limit() != 10 || !expired() {
+		t.Error("the turn of an absent player is not short")
+	}
+
+	// They come back in time and get the usual turn
+	in := attachConn(t, tb.attacker)
+	s.Resume(ctx, tb.attacker)
+	if msg := readState(t, in); msg.TurnTimeout != 30 {
+		t.Errorf("turn timeout after the return = %d", msg.TurnTimeout)
+	}
+	if expired() {
+		t.Error("the turn has expired after the return")
 	}
 }

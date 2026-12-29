@@ -12,7 +12,21 @@ import (
 // renewing the access token take less.
 const awayDelay = 3 * time.Second
 
+// A turn that begins when its player has been away for awayGrace lasts only awayTurnTimeout: the opponent should not
+// wait long for somebody who has left, but a lost network has time to come back.
+const (
+	awayGrace       = 20 * time.Second
+	awayTurnTimeout = 10 * time.Second
+)
+
 func (gs *GameState) isAway(playerID string) bool {
+	gs.Lock()
+	defer gs.Unlock()
+	return !gs.away[playerID].IsZero()
+}
+
+// awaySince returns the zero time if the player is not away.
+func (gs *GameState) awaySince(playerID string) time.Time {
 	gs.Lock()
 	defer gs.Unlock()
 	return gs.away[playerID]
@@ -22,13 +36,17 @@ func (gs *GameState) isAway(playerID string) bool {
 func (gs *GameState) setAway(playerID string, away bool) bool {
 	gs.Lock()
 	defer gs.Unlock()
-	if gs.away[playerID] == away {
+	if _, was := gs.away[playerID]; was == away {
 		return false
 	}
-	if gs.away == nil {
-		gs.away = make(map[string]bool)
+	if !away {
+		delete(gs.away, playerID)
+		return true
 	}
-	gs.away[playerID] = away
+	if gs.away == nil {
+		gs.away = make(map[string]time.Time)
+	}
+	gs.away[playerID] = time.Now()
 	return true
 }
 
@@ -72,6 +90,28 @@ func (s *Service) playerBack(ctx context.Context, playerID string, g *game) {
 			s.ConnectionLost(id)
 		}
 	}
+}
+
+// turnLimit is how long the current turn may take. It does not change during the turn, unless the player comes back.
+func (s *Service) turnLimit(g *game) time.Duration {
+	since := s.inMemory(g.ID).awaySince(g.CurrentPlayerID)
+	if since.IsZero() || g.TurnStartTime.Before(since.Add(s.awayGrace)) {
+		return s.turnTimeout
+	}
+	return min(s.turnTimeout, s.awayTurnTimeout)
+}
+
+// gamesWithAway returns the games in which somebody is away.
+func (s *Service) gamesWithAway() map[string]bool {
+	found := make(map[string]bool)
+	for id, gs := range s.snapshotGameStates() {
+		gs.Lock()
+		if len(gs.away) > 0 {
+			found[id] = true
+		}
+		gs.Unlock()
+	}
+	return found
 }
 
 // sendToOthers sends the state to everybody but one player. The caller must hold the game lock.

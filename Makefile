@@ -1,4 +1,4 @@
-.PHONY: hooks release alerts-check game-log messages screenshots readme-images share-image test-e2e load-test vuln swagger-check help setup build run test test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: hooks release alerts-check game-log messages screenshots readme-images share-image test-e2e load-test vuln swagger-check help setup build run test test-random test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -93,6 +93,10 @@ run: ## Run the server
 
 test: ## Run Go tests with the race detector, which needs a C compiler (cmd + internal; skips integration tag by default)
 	@go test -race $(GO_PKGS) -count=1
+
+RANDOM_GAMES ?= 2000
+test-random: ## Thousands of random games of every kind (RANDOM_GAMES=10000 for more)
+	@RANDOM_GAMES=$(RANDOM_GAMES) go test -count=1 -run TestRandomGames ./internal/games
 
 test-integration: ## Integration tests with -tags integration and the race detector (needs DATABASE_URL; run migrate first)
 	@go test -race -tags integration -count=1 ./internal/integration/... ./internal/db/... ./internal/auth/... ./internal/play/... ./internal/store/... ./internal/ws/...
