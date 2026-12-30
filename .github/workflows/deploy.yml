@@ -17,15 +17,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     # Skipped until the server is set up
-    if: vars.DEPLOY_HOST != '' && github.ref == 'refs/heads/master'
+    if: vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      # GitHub does not protect branches of a private repository without a paid plan
+      # The rules of the branch require a pull request with a successful CI, but not that it comes from dev
       - name: Only a merged pull request from dev that has passed CI
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,12 +74,31 @@ jobs:
       - run: make release
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
-      # No command: the server runs cardsgo-update for this key whatever is asked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release
+          path: release.tar.gz
+          retention-days: 7
+          overwrite: true # when the job is run again
+
+  # Separate, so that the build and the packages it installs cannot read the key. Only master can use the environment.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+      # No command: the server runs cardsgo-update for this key whatever is asked. The address is a secret only to
+      # keep it out of the log, which everybody can read.
       - name: Send the release to the server
         env:
-          HOST: ${{ vars.DEPLOY_HOST }}
-          PORT: ${{ vars.DEPLOY_PORT || '22' }}
-          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
           umask 077
@@ -91,7 +110,7 @@ jobs:
 
   # Separate, so that the job that runs the build cannot write to the repository
   tag:
-    needs: deploy
+    needs: [build, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -101,7 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.deploy.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
           SHA: ${{ github.sha }}
         run: |
           # It is already there when the same commit is deployed again

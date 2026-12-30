@@ -74,7 +74,8 @@ for file in server migrate web/dist/index.html migrations/000001_initial_schema.
 		exit 1
 	fi
 done
-version=$(head -1 "$release/VERSION" | head -c 100)
+# Not as root: VERSION may be a link to a file that only root can read, and its first line is shown
+version=$(runuser -u cardsgo-deploy -- head -1 "$release/VERSION" | head -c 100)
 say "Installing $version"
 
 # Stopped before the backup and the migrations: a move saved by the old version in between could be lost

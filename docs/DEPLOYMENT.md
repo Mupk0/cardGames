@@ -111,14 +111,16 @@ For a small server: Ubuntu 24.04 on amd64 with nginx, a certificate and about 1.
 
 3. Add `include snippets/cardsgo-path.conf;` to nginx, as in step 3 of [Under a path of a site](#under-a-path-of-a-site). If the game has the whole domain, give `install.sh` the address without a path and use `deploy/nginx/cardsgo.conf` instead, as in [step 4](#first-start) for Docker.
 4. To let players reset a forgotten password, fill in the mail server in `/etc/cardsgo/env`.
-5. In the settings of the repository on GitHub, **Secrets and variables → Actions**, add:
+5. In the settings of the repository on GitHub, **Environments**, create `production` and allow it only for the branch `master`: then a workflow of another branch cannot read the key. Add to it:
 
    | Kind | Name | Value |
    |------|------|-------|
    | Secret | `DEPLOY_SSH_KEY` | The private key, `~/.ssh/cardsgo-deploy` |
-   | Variable | `DEPLOY_HOST` | The address of the server |
-   | Variable | `DEPLOY_KNOWN_HOSTS` | The output of `ssh-keyscan -t ed25519 <server>`. Compare it with `/etc/ssh/ssh_host_ed25519_key.pub` on the server |
-   | Variable | `DEPLOY_PORT` | The port of SSH if it is not 22 |
+   | Secret | `DEPLOY_HOST` | The address of the server |
+   | Secret | `DEPLOY_KNOWN_HOSTS` | The output of `ssh-keyscan -t ed25519 <server>`. Compare it with `/etc/ssh/ssh_host_ed25519_key.pub` on the server |
+   | Secret | `DEPLOY_PORT` | The port of SSH if it is not 22 |
+
+   The address is a secret only to keep it out of the logs of Actions, which are public. Then in **Secrets and variables → Actions → Variables** add `DEPLOY_ENABLED` with the value `true`: without it nothing is deployed.
 
 6. Run **Actions → Deploy → Run workflow** on `master`, then open `https://<domain>/games/`.
 7. Turn on the alerts: [MONITORING.md](MONITORING.md#without-docker).
