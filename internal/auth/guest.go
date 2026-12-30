@@ -10,9 +10,9 @@ import (
 	"math/big"
 	"net/http"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/telemetry"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/telemetry"
+	"github.com/Mupk0/cardGames/internal/util"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 )

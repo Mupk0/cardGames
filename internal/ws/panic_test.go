@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/auth"
-	"github.com/Mupk0/cardsGo/internal/store/storetest"
+	"github.com/Mupk0/cardGames/internal/auth"
+	"github.com/Mupk0/cardGames/internal/store/storetest"
 	"github.com/gorilla/websocket"
 )
 

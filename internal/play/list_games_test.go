@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardGames/internal/db"
 )
 
 type countingRepo struct {

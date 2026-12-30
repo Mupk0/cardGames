@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/games"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/games"
 )
 
 // play lets two players finish a game and return to the lobby.

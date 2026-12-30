@@ -8,12 +8,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/games"
-	"github.com/Mupk0/cardsGo/internal/message"
-	"github.com/Mupk0/cardsGo/internal/tasks"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/games"
+	"github.com/Mupk0/cardGames/internal/message"
+	"github.com/Mupk0/cardGames/internal/tasks"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // LobbyRepository stores the players who wait for a game, and creates games for them.

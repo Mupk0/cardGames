@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Mupk0/cardsGo/internal/game/cards"
-	"github.com/Mupk0/cardsGo/internal/game/uno"
-	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardGames/internal/game/cards"
+	"github.com/Mupk0/cardGames/internal/game/uno"
+	"github.com/Mupk0/cardGames/internal/message"
 )
 
 // TestRandomGames plays games of every kind through the same interface as the server: random commands of

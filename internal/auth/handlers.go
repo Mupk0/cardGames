@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // JSONResponse is a standard JSON response structure for API endpoints.

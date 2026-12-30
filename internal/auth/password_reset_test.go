@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/mail"
-	"github.com/Mupk0/cardsGo/internal/tasks"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/mail"
+	"github.com/Mupk0/cardGames/internal/tasks"
 	"github.com/google/uuid"
 )
 

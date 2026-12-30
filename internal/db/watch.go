@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/rating"
+	"github.com/Mupk0/cardGames/internal/rating"
 )
 
 // ActiveGame is a short description of an unfinished game.

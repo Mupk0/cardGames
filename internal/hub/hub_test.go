@@ -12,7 +12,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/apperr"
 )
 
 // open returns both ends of a WebSocket.

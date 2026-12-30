@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Mupk0/cardsGo/internal/game/uno"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/game/uno"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // Message is a decoded client message. Call Validate before using its fields.

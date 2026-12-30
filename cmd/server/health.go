@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // liveHandler answers while the process is able to serve requests. It does not check the database:

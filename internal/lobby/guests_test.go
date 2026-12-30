@@ -6,8 +6,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/games"
-	"github.com/Mupk0/cardsGo/internal/store/storetest"
+	"github.com/Mupk0/cardGames/internal/games"
+	"github.com/Mupk0/cardGames/internal/store/storetest"
 )
 
 func TestGuestsPlayOnlyWithGuests(t *testing.T) {

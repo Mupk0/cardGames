@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/message"
 )
 
 // Engine is one kind of game.

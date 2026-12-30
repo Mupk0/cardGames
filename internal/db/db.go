@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/rating"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/rating"
+	"github.com/Mupk0/cardGames/internal/util"
 	"github.com/XSAM/otelsql"
 	"github.com/lib/pq"
 	"go.opentelemetry.io/otel/trace"

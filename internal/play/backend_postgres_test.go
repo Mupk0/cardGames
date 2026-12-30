@@ -9,10 +9,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Mupk0/cardsGo/internal/auth"
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/store"
-	"github.com/Mupk0/cardsGo/internal/store/storetest"
+	"github.com/Mupk0/cardGames/internal/auth"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/store"
+	"github.com/Mupk0/cardGames/internal/store/storetest"
 	"github.com/google/uuid"
 )
 

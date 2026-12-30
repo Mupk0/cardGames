@@ -48,19 +48,19 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -100,19 +100,19 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -159,43 +159,43 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "403": {
                         "description": "The player is a guest",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "503": {
                         "description": "The session could not be checked",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -235,31 +235,31 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "415": {
                         "description": "Unsupported Media Type",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -306,37 +306,37 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "503": {
                         "description": "The session could not be checked",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -377,37 +377,37 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "503": {
                         "description": "The session could not be checked",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -447,31 +447,31 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -510,25 +510,25 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "415": {
                         "description": "Unsupported Media Type",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -568,25 +568,25 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -626,19 +626,19 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -678,19 +678,19 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -726,19 +726,19 @@ const docTemplate = `{
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     },
                     "503": {
                         "description": "The session could not be checked",
                         "schema": {
-                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                            "$ref": "#/definitions/github_com_Mupk0_cardGames_internal_apperr.Response"
                         }
                     }
                 }
@@ -818,7 +818,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "github_com_Mupk0_cardsGo_internal_apperr.Response": {
+        "github_com_Mupk0_cardGames_internal_apperr.Response": {
             "type": "object",
             "properties": {
                 "code": {

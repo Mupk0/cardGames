@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/game/durak"
+	"github.com/Mupk0/cardGames/internal/game/durak"
 )
 
 func waitDone(t *testing.T, done <-chan struct{}, what string) {

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/game/uno"
-	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardGames/internal/game/uno"
+	"github.com/Mupk0/cardGames/internal/message"
 )
 
 // Uno is the kind of Uno for two players.

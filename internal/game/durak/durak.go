@@ -4,7 +4,7 @@ package durak
 import (
 	"fmt"
 
-	"github.com/Mupk0/cardsGo/internal/game/cards"
+	"github.com/Mupk0/cardGames/internal/game/cards"
 )
 
 // RankOrder maps card values to their numeric order for comparison

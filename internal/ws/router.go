@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/games"
-	"github.com/Mupk0/cardsGo/internal/message"
-	"github.com/Mupk0/cardsGo/internal/telemetry"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/games"
+	"github.com/Mupk0/cardGames/internal/message"
+	"github.com/Mupk0/cardGames/internal/telemetry"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // handleMessage executes a validated client message.

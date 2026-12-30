@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardGames/internal/message"
 )
 
 func TestAbsentPlayerLearnsTheResultOnce(t *testing.T) {

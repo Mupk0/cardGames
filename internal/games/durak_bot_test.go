@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Mupk0/cardsGo/internal/game/durak"
-	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardGames/internal/game/durak"
+	"github.com/Mupk0/cardGames/internal/message"
 )
 
 func botMove(t *testing.T, p Position, playerID string) message.Message {

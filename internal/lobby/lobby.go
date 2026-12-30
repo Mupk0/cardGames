@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/telemetry"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/telemetry"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // MinPlayersToStart is the minimum number of ready players required to start a game

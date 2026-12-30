@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Mupk0/cardsGo/internal/game/cards"
+	"github.com/Mupk0/cardGames/internal/game/cards"
 )
 
 func TestCanBeat(t *testing.T) {
