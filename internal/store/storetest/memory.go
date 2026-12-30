@@ -396,7 +396,7 @@ func (m *Memory) LastGame(_ context.Context, playerID string, since time.Time) (
 		}
 		for _, id := range r.game.PlayerIDs {
 			if id != playerID {
-				return db.LastGame{OpponentID: id, Kind: r.game.Kind, Rated: !r.game.Unrated}, nil
+				return db.LastGame{GameID: r.game.ID, OpponentID: id, Kind: r.game.Kind, Rated: !r.game.Unrated}, nil
 			}
 		}
 	}
@@ -454,7 +454,7 @@ func (m *Memory) ValidateAccessSession(_ context.Context, userID string, session
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if current, ok := m.sessions[userID]; !ok || current != sessionID {
-		return errors.New("access token session mismatch")
+		return auth.ErrSessionEnded
 	}
 	return nil
 }

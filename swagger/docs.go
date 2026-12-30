@@ -191,6 +191,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
+                    },
+                    "503": {
+                        "description": "The session could not be checked",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
                     }
                 }
             }
@@ -326,6 +332,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
+                    },
+                    "503": {
+                        "description": "The session could not be checked",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
                     }
                 }
             }
@@ -388,6 +400,12 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "503": {
+                        "description": "The session could not be checked",
                         "schema": {
                             "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
@@ -713,6 +731,12 @@ const docTemplate = `{
                     },
                     "405": {
                         "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "503": {
+                        "description": "The session could not be checked",
                         "schema": {
                             "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }

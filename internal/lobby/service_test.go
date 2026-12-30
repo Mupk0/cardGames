@@ -32,12 +32,32 @@ type recorder struct {
 	searching map[string]int // in the last update
 	delay     time.Duration  // of an announcement
 	online    int
+	gone      string // the player without a connection
 }
 
 func (r *recorder) Count() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.online
+}
+
+func (r *recorder) IsConnected(playerID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.gone != playerID
+}
+
+// drop does what happens when the connection of a player is lost. They may return right after it.
+func (r *recorder) drop(s *Service, playerID string) {
+	r.setGone(playerID)
+	s.Drop(context.Background(), playerID)
+	r.setGone("")
+}
+
+func (r *recorder) setGone(playerID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.gone = playerID
 }
 
 func (r *recorder) setOnline(n int) {
@@ -274,10 +294,10 @@ func TestDatabaseErrors(t *testing.T) {
 
 		repo.remove = true
 		s.Leave(ctx, a)
-		s.Drop(ctx, a)
+		r.drop(s, a)
 		repo.remove = false
 		s.Leave(ctx, a)
-		s.Drop(ctx, b)
+		r.drop(s, b)
 		if inLobby() != 0 {
 			t.Errorf("in lobby: %d, want nobody", inLobby())
 		}
@@ -376,7 +396,7 @@ func TestLobbyUpdates(t *testing.T) {
 		s.PlayerOnline()
 		want("c has returned to a game", a+" 3/1", b+" 3/1")
 		r.setOnline(2)
-		s.Drop(ctx, c)
+		r.drop(s, c)
 		want("c loses the connection", a+" 2/1", b+" 2/1")
 		s.SetReady(ctx, a, false, "")
 		s.SetReady(ctx, b, true, "")
@@ -384,7 +404,7 @@ func TestLobbyUpdates(t *testing.T) {
 		s.Leave(ctx, b)
 		want("b leaves the lobby, but stays connected", a+" 2/0")
 		r.setOnline(1)
-		s.Drop(ctx, b)
+		r.drop(s, b)
 		want("b disconnects", a+" 1/0")
 
 		r.setOnline(3)
@@ -397,5 +417,37 @@ func TestLobbyUpdates(t *testing.T) {
 		synctest.Wait()
 		r.newUpdates()
 		want("a and c play and need no updates", b+" 3/0")
+	})
+}
+
+// The last message of a player may be executed after the connection is lost.
+func TestDisconnectedPlayerDoesNotEnterLobby(t *testing.T) {
+	testInvites(t, func(t *inviteTest) {
+		ctx := t.Context()
+		waiting := func() bool {
+			in, err := t.s.inLobby(ctx, t.host)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return in
+		}
+		t.r.setGone(t.host)
+		t.s.Drop(ctx, t.host)
+		for name, late := range map[string]func(){
+			"search": func() { t.s.SetReady(ctx, t.host, true, "") },
+			"invite": func() { t.s.CreateInvite(ctx, t.host, "") },
+			"join":   func() { t.s.Join(ctx, t.host) },
+		} {
+			if late(); waiting() {
+				t.Errorf("%s: a disconnected player is in the lobby", name)
+			}
+		}
+		// The old connection is cleaned up after the player has returned
+		t.r.setGone("")
+		t.s.Join(ctx, t.host)
+		t.s.Drop(ctx, t.host)
+		if !waiting() {
+			t.Error("the player who has returned is not in the lobby")
+		}
 	})
 }

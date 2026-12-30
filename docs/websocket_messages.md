@@ -13,7 +13,7 @@ Authenticate in one of two ways:
 
 An access token in the URL is not accepted, because URLs end up in logs. If the request has an `Origin`, it must be the server's own host or one from `ALLOWED_ORIGINS`.
 
-Refusals before the connection is open: `401` — the ticket or the token is not valid, `429` — too many connections from one IP address, `503` — the server is stopping.
+Refusals before the connection is open: `401` — the ticket or the token is not valid, `429` — too many open connections from one IP address, or more than 60 attempts in a minute, `503` — the server is stopping or could not check the session: try again.
 
 What comes first:
 
@@ -102,7 +102,7 @@ A player without an account, see [`POST /api/guest`](API.md#post-apiguest), is p
 | `offer_rematch` | — | Offer the last opponent another game, or accept their offer. The game starts when both have asked |
 | `decline_rematch` | — | Refuse the offer or take one's own back |
 
-- An offer can be made within 10 minutes after the game, while the opponent is in the lobby and neither has played with somebody else. Otherwise the error is `rematch_unavailable`.
+- An offer can be made within 10 minutes after the game, while the opponent is in the lobby and neither has played with somebody else. A player can offer it 3 times after the same game. Otherwise the error is `rematch_unavailable`.
 - The opponent has 15 seconds to answer.
 - Starting a search, an invite, leaving the lobby and a lost connection also end the offer.
 - The game is rated if the previous one was.

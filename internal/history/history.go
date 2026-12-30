@@ -61,6 +61,7 @@ type Response struct {
 //	@Failure		405				{object}	apperr.Response
 //	@Failure		429				{object}	apperr.Response
 //	@Failure		500				{object}	apperr.Response
+//	@Failure		503				{object}	apperr.Response	"The session could not be checked"
 //	@Router			/api/games [get]
 func Handler(repo Repository, engines games.Engines, authenticate func(*http.Request) (playerID string, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -72,11 +73,7 @@ func Handler(repo Repository, engines games.Engines, authenticate func(*http.Req
 		}
 		playerID, err := authenticate(r)
 		if err != nil {
-			if apperr.From(err).Code == apperr.AccountRequired {
-				apperr.Write(w, http.StatusForbidden, err)
-				return
-			}
-			apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.SessionExpired, "Invalid or expired access token"))
+			apperr.WriteAuth(w, err)
 			return
 		}
 		kind := r.URL.Query().Get("kind")

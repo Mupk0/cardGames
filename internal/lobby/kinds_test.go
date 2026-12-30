@@ -123,7 +123,7 @@ func TestInviteToAnotherGame(t *testing.T) {
 		}
 		t.s.AcceptInvite(ctx, t.guest, durak)
 		t.wantCodes(apperr.InviteNotFound)
-		t.s.Drop(ctx, t.host)
+		t.r.drop(t.s, t.host)
 		t.s.AcceptInvite(ctx, t.guest, code)
 		if want := []string{games.Durak, otherKind, otherKind, otherKind}; !slices.Equal(t.r.kinds, want) {
 			t.Errorf("kinds = %q, want %q", t.r.kinds, want)

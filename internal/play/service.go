@@ -79,6 +79,8 @@ type Service struct {
 	awayTurnTimeout time.Duration
 	onFinished      func(ctx context.Context, playerID string)
 
+	listed listedGames
+
 	// states is the in-memory state of games by game ID
 	states struct {
 		sync.Mutex

@@ -214,7 +214,7 @@ func (s *Service) stopSearch(ctx context.Context, playerID string) error {
 	if err := s.checkNoActiveGame(ctx, playerID); err != nil {
 		return err
 	}
-	if err := s.repo.LobbyUpsert(ctx, playerID, false, ""); err != nil {
+	if err := s.setWaiting(ctx, playerID, false, ""); err != nil {
 		util.LogErrorContext(ctx, "Error stopping the search", err, "player_id", playerID)
 		return apperr.New(apperr.ServerError, "Could not stop the search; try again")
 	}

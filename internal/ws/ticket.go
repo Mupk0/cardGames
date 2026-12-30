@@ -73,6 +73,7 @@ func bearerToken(r *http.Request) string {
 //	@Success		200				{object}	map[string]interface{}
 //	@Failure		401				{object}	apperr.Response
 //	@Failure		405				{object}	apperr.Response
+//	@Failure		503				{object}	apperr.Response	"The session could not be checked"
 //	@Router			/api/ws-ticket [post]
 func (s *Server) IssueTicket(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
@@ -84,7 +85,7 @@ func (s *Server) IssueTicket(w http.ResponseWriter, r *http.Request) {
 	token := bearerToken(r)
 	if _, err := s.authenticateToken(r.Context(), token); err != nil {
 		util.LogWarnContext(r.Context(), "WebSocket ticket refused", "error", err)
-		apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.SessionExpired, "Invalid or expired access token"))
+		apperr.WriteAuth(w, err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{

@@ -105,15 +105,19 @@ if [ -n "$key" ]; then
 	echo "restrict,command=\"sudo -n /usr/local/sbin/cardsgo-update\" $(head -1 "$key")" > /var/lib/cardsgo-deploy/.ssh/authorized_keys
 fi
 
-if [ -n "$path" ] && [ -d /etc/nginx/snippets ]; then
-	sed "s#/games#$path#g" ../nginx/cardsgo-path.conf > /etc/nginx/snippets/cardsgo-path.conf
+if [ -d /etc/nginx/snippets ]; then
 	# Without the key nginx does not show the state of the server; alerts.gs has the same one
 	key_file=/etc/nginx/snippets/cardsgo-status-key.conf
 	if [ ! -f "$key_file" ]; then
 		(umask 077 && echo "set \$cardsgo_status_key $(openssl rand -hex 32);" > "$key_file")
 	fi
 	echo "STATUS_KEY for the alerts (docs/MONITORING.md) is in $key_file"
-	echo "Now add to the server block of $origin in nginx, if it is not there yet: include snippets/cardsgo-path.conf;"
+	if [ -n "$path" ]; then
+		sed "s#/games#$path#g" ../nginx/cardsgo-path.conf > /etc/nginx/snippets/cardsgo-path.conf
+		echo "Now add to the server block of $origin in nginx, if it is not there yet: include snippets/cardsgo-path.conf;"
+	else
+		echo "Now set up nginx for the whole domain with deploy/nginx/cardsgo.conf, if you have not yet: see docs/DEPLOYMENT.md"
+	fi
 	echo "Then: nginx -t && systemctl reload nginx"
 fi
 echo "Ready for the first release"

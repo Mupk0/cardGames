@@ -2,9 +2,11 @@ package play
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
+	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/message"
 	"github.com/Mupk0/cardsGo/internal/util"
 )
@@ -12,9 +14,32 @@ import (
 // maxListedGames is how many games are offered to watch at once.
 const maxListedGames = 10
 
+// listedGamesAge is how old the list of games to watch may be. It is the same for everybody, so however often players
+// ask for it, the database is asked once in this time.
+const listedGamesAge = time.Second
+
+// listedGames is the last answer of the database, also if it was an error.
+type listedGames struct {
+	sync.Mutex
+	at    time.Time
+	games []db.ActiveGame // not to be changed
+	err   error
+}
+
+func (s *Service) ratedGames(ctx context.Context) ([]db.ActiveGame, error) {
+	s.listed.Lock()
+	defer s.listed.Unlock()
+	if time.Since(s.listed.at) >= listedGamesAge {
+		// The answer is for others too, so it must not depend on the connection of this player
+		s.listed.games, s.listed.err = s.repo.ListRatedGames(context.WithoutCancel(ctx), maxListedGames)
+		s.listed.at = time.Now()
+	}
+	return s.listed.games, s.listed.err
+}
+
 // ListGames sends the games that can be watched. Games with a friend are private and not among them.
 func (s *Service) ListGames(ctx context.Context, playerID string) {
-	active, err := s.repo.ListRatedGames(ctx, maxListedGames)
+	active, err := s.ratedGames(ctx)
 	if err != nil {
 		util.LogErrorContext(ctx, "Error listing games to watch", err, "player_id", playerID)
 		s.conns.SendError(ctx, playerID, err)

@@ -44,6 +44,9 @@ var (
 	sessionReplaced = &closeReason{CloseCodeSessionReplaced, "Session replaced", apperr.New(apperr.SessionReplaced, "This session has ended: you logged out or signed in elsewhere.")}
 )
 
+// errSessionUnknown means that the database did not answer, so the session may well go on.
+var errSessionUnknown = apperr.New(apperr.ServerError, "Could not check your session; please try again")
+
 // maxRateStrikes is how many messages in a row may exceed the rate limit before the connection is closed.
 const maxRateStrikes = 5
 
@@ -62,9 +65,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	claims, token, err := s.authenticate(r)
 	if err != nil {
-		telemetry.WebSocketRefused.WithLabelValues(telemetry.RefusedAuth).Inc()
+		status := apperr.AuthStatus(err)
+		if status == http.StatusUnauthorized {
+			telemetry.WebSocketRefused.WithLabelValues(telemetry.RefusedAuth).Inc()
+		}
 		util.LogWarnContext(ctx, "WebSocket sign-in refused", "ip", clientIP, "error", err)
-		http.Error(w, err.Error(), http.StatusUnauthorized)
+		http.Error(w, err.Error(), status)
 		return
 	}
 	playerID := claims.UserID
@@ -124,24 +130,30 @@ func (s *Server) closeReplaced(ctx context.Context, old *hub.Conn, olderLogin bo
 }
 
 // checkAccess returns why the player's connection must be closed, or nil if the access token and the
-// session are still valid.
-func (s *Server) checkAccess(ctx context.Context, playerID string) *closeReason {
+// session are still valid. An error means that this is not known now: the connection stays, but nothing may be done
+// for the player.
+func (s *Server) checkAccess(ctx context.Context, playerID string) (*closeReason, error) {
 	conn := s.hub.Get(playerID)
 	if conn == nil {
 		util.LogWarnContext(ctx, "Connection not found for access token check", "player_id", playerID)
-		return nil
+		return nil, nil
 	}
 
 	claims, err := s.jwt.ValidateToken(conn.Token)
 	if err != nil {
 		util.LogWarnContext(ctx, "JWT token expired or invalid", "player_id", playerID, "error", err)
-		return tokenExpired
+		return tokenExpired, nil
 	}
-	if err := s.accounts.ValidateAccessSession(ctx, claims.UserID, claims.AuthSessionID); err != nil {
-		util.LogWarnContext(ctx, "JWT session invalidated", "player_id", playerID, "error", err)
-		return sessionReplaced
+	err = s.accounts.ValidateAccessSession(ctx, claims.UserID, claims.AuthSessionID)
+	if errors.Is(err, auth.ErrSessionEnded) {
+		util.LogWarnContext(ctx, "JWT session invalidated", "player_id", playerID)
+		return sessionReplaced, nil
 	}
-	return nil
+	if err != nil {
+		util.LogErrorContext(ctx, "Could not check the session", err, "player_id", playerID)
+		return nil, errSessionUnknown
+	}
+	return nil, nil
 }
 
 // disconnect tells the client the reason and closes the connection.
@@ -183,7 +195,8 @@ func (s *Server) serve(ctx context.Context, socket *websocket.Conn, playerID str
 		case <-done:
 			return
 		case <-ticker.C:
-			if reason := s.checkAccess(ctx, playerID); reason != nil {
+			// After an error the next ping or message checks again
+			if reason, _ := s.checkAccess(ctx, playerID); reason != nil {
 				s.disconnect(ctx, playerID, reason)
 				return
 			}
@@ -263,7 +276,12 @@ func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playe
 		}
 		util.LogDebugContext(ctx, "Received message", "player_id", playerID, "message_type", m.Type())
 
-		if reason := s.checkAccess(ctx, playerID); reason != nil {
+		reason, err := s.checkAccess(ctx, playerID)
+		if err != nil {
+			s.hub.SendError(ctx, playerID, err)
+			continue
+		}
+		if reason != nil {
 			s.disconnect(ctx, playerID, reason)
 			return
 		}
@@ -301,7 +319,8 @@ func (s *Server) authenticate(r *http.Request) (claims *auth.Claims, token strin
 	return claims, token, err
 }
 
-// Authenticate returns the user whose access token is in the Authorization header of an HTTP request.
+// Authenticate returns the user whose access token is in the Authorization header of an HTTP request. Answer an
+// error with apperr.WriteAuth.
 func (s *Server) Authenticate(r *http.Request) (userID string, err error) {
 	claims, err := s.authenticateToken(r.Context(), bearerToken(r))
 	if err != nil {
@@ -321,7 +340,8 @@ func (s *Server) AuthenticateRegistered(r *http.Request) (userID string, err err
 func (s *Server) checkRegistered(ctx context.Context, userID string) error {
 	user, err := s.accounts.User(ctx, userID)
 	if err != nil {
-		return fmt.Errorf("check for a guest: %w", err)
+		util.LogErrorContext(ctx, "Could not check for a guest", err, "player_id", userID)
+		return errSessionUnknown
 	}
 	if user.Guest {
 		return apperr.New(apperr.AccountRequired, "Create an account to do this")
@@ -341,8 +361,13 @@ func (s *Server) authenticateToken(ctx context.Context, token string) (*auth.Cla
 	if err := util.ValidatePlayerID(claims.UserID); err != nil {
 		return nil, errors.New("your session has an invalid account id; please sign in again")
 	}
-	if err := s.accounts.ValidateAccessSession(ctx, claims.UserID, claims.AuthSessionID); err != nil {
+	err = s.accounts.ValidateAccessSession(ctx, claims.UserID, claims.AuthSessionID)
+	if errors.Is(err, auth.ErrSessionEnded) {
 		return nil, errors.New("invalid JWT token: session has ended; please sign in again")
+	}
+	if err != nil {
+		util.LogErrorContext(ctx, "Could not check the session", err, "player_id", claims.UserID)
+		return nil, errSessionUnknown
 	}
 	return claims, nil
 }

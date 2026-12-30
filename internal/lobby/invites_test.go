@@ -105,14 +105,14 @@ func TestInviteWaitsForPlayersWhoAreAway(t *testing.T) {
 		ctx := t.Context()
 		t.s.CreateInvite(ctx, t.host, "")
 		code := t.r.code
-		t.s.Drop(ctx, t.host)
+		t.r.drop(t.s, t.host)
 		t.s.AcceptInvite(ctx, t.guest, code)
 		t.wantGames("the host is away", 0)
 		t.wantInvites("both wait", t.host+" host=true", t.guest+" host=false")
 		t.s.AcceptInvite(ctx, t.other, code)
 		t.wantCodes(apperr.InviteTaken)
 
-		t.s.Drop(ctx, t.guest)
+		t.r.drop(t.s, t.guest)
 		t.s.Join(ctx, t.host)
 		t.wantInvites("the host is back, the guest is not", t.host+" host=true")
 		t.s.Join(ctx, t.guest)
@@ -125,9 +125,9 @@ func TestInviteOfGuestWhoLeftIsFree(t *testing.T) {
 		ctx := t.Context()
 		t.s.CreateInvite(ctx, t.host, "")
 		code := t.r.code
-		t.s.Drop(ctx, t.host)
+		t.r.drop(t.s, t.host)
 		t.s.AcceptInvite(ctx, t.guest, code)
-		t.s.Drop(ctx, t.guest)
+		t.r.drop(t.s, t.guest)
 		t.s.AcceptInvite(ctx, t.other, code)
 		t.s.Join(ctx, t.guest)
 		t.s.Join(ctx, t.host)
@@ -151,7 +151,7 @@ func TestInviteCanBeClosed(t *testing.T) {
 				ctx := t.Context()
 				t.s.CreateInvite(ctx, t.host, "")
 				code := t.r.code
-				t.s.Drop(ctx, t.host)
+				t.r.drop(t.s, t.host)
 				t.s.AcceptInvite(ctx, t.guest, code)
 				t.r.newInvites()
 				closeInvite(t)
@@ -174,7 +174,7 @@ func TestClosedInviteKeepsItsLink(t *testing.T) {
 			return t.r.code
 		}
 		code := create("")
-		t.s.Drop(ctx, t.host)
+		t.r.drop(t.s, t.host)
 		t.s.AcceptInvite(ctx, t.guest, code)
 		t.s.CancelInvite(ctx, t.host)
 		t.s.Join(ctx, t.host)
@@ -256,9 +256,9 @@ func TestInviteSurvivesRestart(t *testing.T) {
 	testInvites(t, func(t *inviteTest) {
 		ctx := t.Context()
 		t.s.CreateInvite(ctx, t.host, "")
-		t.s.Drop(ctx, t.host)
+		t.r.drop(t.s, t.host)
 		t.s.AcceptInvite(ctx, t.guest, t.r.code)
-		t.s.Drop(ctx, t.guest)
+		t.r.drop(t.s, t.guest)
 
 		s, r := newService(t.T, t.repo)
 		s.StartMatchmaker()

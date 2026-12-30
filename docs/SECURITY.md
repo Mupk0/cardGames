@@ -14,6 +14,7 @@ What protects accounts, games and the server, and where it is in the code. The s
 - **Letters** go only over an encrypted connection, up to 3 in 15 minutes to one address (`internal/mail`).
 - **The refresh cookie** is `HttpOnly` and `SameSite=Strict`. Requests with it must be `application/json`, which another site cannot send without CORS permission (`session_response.go`).
 - **Secrets.** In production the server does not start without a `JWT_SECRET` or with the example value from old versions of the code.
+- **Settings** with a wrong value stop the server instead of being replaced by the default. `HTTPS_ONLY` works only with `ENV=production`, so a public server cannot show Swagger UI or write letters to the log by mistake (`internal/util/config.go`).
 - **The sign-in forms** are cleared after a login and a logout, so the next person at the computer does not get the password.
 - **The log** has failed logins with the IP address but without the username, where people sometimes type the password, every issued refresh token, and password resets without the email. Outside production, without a mail server, it also has the letters with their links.
 
@@ -32,8 +33,8 @@ What protects accounts, games and the server, and where it is in the code. The s
 
 - Browsers connect with a ticket that works once and for 30 seconds. An access token in the URL is not accepted, because URLs end up in logs (`internal/ws/ticket.go`).
 - `Origin` is checked: other sites cannot connect.
-- The size of messages (also after unpacking), their rate and the number of connections per IP address are limited.
-- The token and the session are checked at every message and ping.
+- The size of messages (also after unpacking), their rate, the number of connections per IP address and how often they are opened are limited.
+- The token and the session are checked at every message and ping. If the database does not answer, the message is refused, but the connection stays: the session may still be valid.
 - Every field of a message is checked, and unknown ones are refused (`internal/message`).
 
 ## The game

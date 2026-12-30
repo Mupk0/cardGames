@@ -139,7 +139,7 @@ func TestGameHistory(t *testing.T) {
 
 	// The opponent of a rematch, and what repeated wins bring
 	since := time.Now().Add(-time.Minute)
-	if last, err := repo.LastGame(ctx, me, since); last != (db.LastGame{OpponentID: bob, Kind: "durak", Rated: true}) || err != nil {
+	if last, err := repo.LastGame(ctx, me, since); last != (db.LastGame{GameID: draw, OpponentID: bob, Kind: "durak", Rated: true}) || err != nil {
 		t.Errorf("last game = %+v, %v", last, err)
 	}
 	if last, err := repo.LastGame(ctx, me, time.Now().Add(time.Minute)); last != (db.LastGame{}) || err != nil {

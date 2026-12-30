@@ -2,6 +2,7 @@ package lobby
 
 import (
 	"context"
+	"hash/fnv"
 	"maps"
 	"sync"
 	"sync/atomic"
@@ -39,6 +40,7 @@ type LobbyRepository interface {
 type Connections interface {
 	SendError(ctx context.Context, playerID string, err error)
 	Send(ctx context.Context, playerID string, msg any)
+	IsConnected(playerID string) bool
 	// Count returns how many players are connected, whether in the lobby or in a game.
 	Count() int
 }
@@ -67,6 +69,10 @@ type Service struct {
 	games   Games
 	tasks   *tasks.Group
 
+	// presence keeps the lobby in step with the connections, see setWaiting. A player has one of the locks, by the id.
+	// Nothing else is locked under it.
+	presence [64]sync.Mutex
+
 	startGameMutex sync.Mutex // prevents concurrent game starts
 	matchmakerOnce sync.Once
 
@@ -80,6 +86,7 @@ type Service struct {
 	// link until it expires. They are not stored: after a restart the link is a new one.
 	closedInvites []*db.Invite
 	rematches     []*rematch
+	rematchOffers *util.RateLimiter // how many each player has made after each game
 
 	updateScheduled atomic.Bool // a lobby_update is going to be sent
 	updateMutex     sync.Mutex  // keeps the updates in order: older numbers must not arrive last
@@ -92,12 +99,32 @@ func New(cfg Config) *Service {
 	return &Service{
 		repo: cfg.Repo, engines: cfg.Engines, conns: cfg.Connections, games: cfg.Games, tasks: cfg.Tasks,
 		botOfferDelay: cfg.BotOfferDelay, botOffers: make(map[string]time.Time),
+		rematchOffers: util.NewRateLimiter(maxRematchOffers, rematchTime),
 	}
+}
+
+// lockPresence returns the function that unlocks it.
+func (s *Service) lockPresence(playerID string) func() {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(playerID))
+	mu := &s.presence[h.Sum32()%uint32(len(s.presence))]
+	mu.Lock()
+	return mu.Unlock
+}
+
+// setWaiting puts a player into the lobby or changes their status there, unless they have disconnected meanwhile:
+// nobody would remove them again, and others would be matched with a player who is not there.
+func (s *Service) setWaiting(ctx context.Context, playerID string, ready bool, kind string) error {
+	defer s.lockPresence(playerID)()
+	if !s.conns.IsConnected(playerID) {
+		return nil
+	}
+	return s.repo.LobbyUpsert(ctx, playerID, ready, kind)
 }
 
 // Join adds a connected player to the lobby. Players join not ready.
 func (s *Service) Join(ctx context.Context, playerID string) {
-	if err := s.repo.LobbyUpsert(ctx, playerID, false, ""); err != nil {
+	if err := s.setWaiting(ctx, playerID, false, ""); err != nil {
 		util.LogErrorContext(ctx, "Error upserting player to lobby", err, "player_id", playerID)
 	} else {
 		util.LogInfoContext(ctx, "Player joined lobby", "player_id", playerID)
@@ -131,7 +158,7 @@ func (s *Service) SetReady(ctx context.Context, playerID string, ready bool, kin
 			return
 		}
 	}
-	if err := s.repo.LobbyUpsert(ctx, playerID, ready, kind); err != nil {
+	if err := s.setWaiting(ctx, playerID, ready, kind); err != nil {
 		util.LogErrorContext(ctx, "Error updating lobby status", err, "player_id", playerID, "ready", ready)
 		if ready {
 			s.conns.SendError(ctx, playerID, apperr.New(apperr.SearchFailed, "Could not start the search; try again"))
@@ -171,9 +198,13 @@ func (s *Service) Leave(ctx context.Context, playerID string) {
 }
 
 // Drop removes a player whose connection is lost, so that they are not matched while disconnected.
-// Their invite stays: they may come back.
+// Their invite stays: they may come back. If they already have, nothing changes.
 func (s *Service) Drop(ctx context.Context, playerID string) {
 	s.DeclineRematch(ctx, playerID)
+	defer s.lockPresence(playerID)()
+	if s.conns.IsConnected(playerID) {
+		return
+	}
 	if err := s.repo.LobbyRemove(ctx, playerID); err != nil {
 		util.LogErrorContext(ctx, "Error removing player from lobby on disconnect", err, "player_id", playerID)
 		return

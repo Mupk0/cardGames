@@ -90,6 +90,10 @@ func nextSession(ctx context.Context, tx *sql.Tx, update, userID string, args ..
 	return sid, nil
 }
 
+// ErrSessionEnded means that the user has logged out or signed in elsewhere, or does not exist any more. Other errors of
+// ValidateAccessSession say nothing about the session: the database did not answer.
+var ErrSessionEnded = errors.New("the session has ended")
+
 // GetAuthSessionID returns the current auth_session_id for the user from the database.
 func (a *Accounts) GetAuthSessionID(ctx context.Context, userID string) (int64, error) {
 	ctx, cancel := a.db.WithTimeout(ctx)
@@ -97,28 +101,30 @@ func (a *Accounts) GetAuthSessionID(ctx context.Context, userID string) (int64, 
 	var sid int64
 	err := a.conn.QueryRowContext(ctx, `SELECT auth_session_id FROM users WHERE id = $1`, userID).Scan(&sid)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return 0, fmt.Errorf("user not found")
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, fmt.Errorf("get auth session id: %w", errUserNotFound)
 		}
 		return 0, fmt.Errorf("get auth session id: %w", err)
 	}
 	return sid, nil
 }
 
-// ValidateAccessSession returns an error if claimSessionID does not match the current session id of the user.
+// ValidateAccessSession returns ErrSessionEnded if claimSessionID does not match the current session id of the user.
 // It is called for every WebSocket message, so the id is cached.
 func (a *Accounts) ValidateAccessSession(ctx context.Context, userID string, claimSessionID int64) error {
 	current, found := a.cache.getSession(userID)
 	// Ids only grow: a newer one in the token means a login in another process, not yet known here
 	if !found || current < claimSessionID {
 		var err error
-		if current, err = a.GetAuthSessionID(ctx, userID); err != nil {
+		if current, err = a.GetAuthSessionID(ctx, userID); errors.Is(err, errUserNotFound) {
+			return ErrSessionEnded
+		} else if err != nil {
 			return err
 		}
 		a.cache.setSession(userID, current)
 	}
 	if current != claimSessionID {
-		return fmt.Errorf("access token session mismatch")
+		return ErrSessionEnded
 	}
 	return nil
 }

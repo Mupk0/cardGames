@@ -91,7 +91,7 @@ A rule about a metric that does not exist never fires and gives no error, so add
 
 `cardsgo-monitor` looks at the game every minute and writes its state to a file, which nginx shows at `https://<domain>/games/status` only to requests with the right key; all others get 404. It has no data of single players, only their number. The script [alerts.gs](../deploy/vps/alerts.gs) works at Google Apps Script, reads the page every 5 minutes and sends messages to Telegram, so the server needs no access to Telegram. The messages are in Russian. It also notices what the server cannot tell about itself: the machine, nginx, DNS or the certificate does not work.
 
-The page exists only when the game is under a path: `cardsgo.conf`, for a whole domain, does not have it, and `install.sh` makes no key for it then.
+If the game has the whole domain, the page is `https://<domain>/status`: leave out `/games` in the addresses below.
 
 1. `install.sh` has created the key of the page in `/etc/nginx/snippets/cardsgo-status-key.conf` and does not change it later. If the file is not there, run `install.sh` again from a fresh copy of `deploy`, then `systemctl restart cardsgo` and `nginx -t && systemctl reload nginx`. Print the key, and check that the page shows `"problems":[]`, or the problems that there are:
 

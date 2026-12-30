@@ -354,6 +354,10 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "503":
+          description: The session could not be checked
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: Finished games
       tags:
       - games
@@ -449,6 +453,10 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "503":
+          description: The session could not be checked
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: Register a guest
       tags:
       - auth
@@ -493,6 +501,10 @@ paths:
             $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "500":
           description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "503":
+          description: The session could not be checked
           schema:
             $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: Leaderboard
@@ -716,6 +728,10 @@ paths:
             $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "405":
           description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "503":
+          description: The session could not be checked
           schema:
             $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
       summary: WebSocket ticket

@@ -109,7 +109,7 @@ For a small server: Ubuntu 24.04 on amd64 with nginx, a certificate and about 1.
    sudo ./deploy/vps/install.sh https://<domain>/games cardsgo-deploy.pub
    ```
 
-3. Add `include snippets/cardsgo-path.conf;` to nginx, as in step 3 of [Under a path of a site](#under-a-path-of-a-site). If the game has the whole domain, use `deploy/nginx/cardsgo.conf` instead.
+3. Add `include snippets/cardsgo-path.conf;` to nginx, as in step 3 of [Under a path of a site](#under-a-path-of-a-site). If the game has the whole domain, give `install.sh` the address without a path and use `deploy/nginx/cardsgo.conf` instead, as in [step 4](#first-start) for Docker.
 4. To let players reset a forgotten password, fill in the mail server in `/etc/cardsgo/env`.
 5. In the settings of the repository on GitHub, **Secrets and variables → Actions**, add:
 

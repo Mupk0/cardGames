@@ -44,6 +44,7 @@ Invites are stored too and survive a restart. The lobby is stored, but cleared a
 Losing this in a restart does not harm a game:
 
 - WebSocket connections (`internal/hub`), limits per IP address and rematch offers.
+- The list of games to watch, which is a second old at most.
 - Caches of users and sessions, which fill up again.
 - Which game a player is in (`states.gameOf`): a hint that saves a query; the loaded game is checked anyway.
 - The next move of the bot. After a restart it is scheduled again when the player connects, or when the time of the turn is up. Which searching players have been offered the bot is forgotten too: they have to search again anyway.
