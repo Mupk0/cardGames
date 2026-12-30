@@ -1,5 +1,5 @@
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
-import { askToGiveUp, byRole, choose, closeClients, giveUp, HAND_SIZE, openClient, openHistory, register, setLanguage, startGame, stats } from "./players";
+import { askToGiveUp, byRole, choose, closeClients, gameId, giveUp, HAND_SIZE, openClient, openHistory, register, setLanguage, startGame, stats } from "./players";
 import { test } from "./test";
 
 test.afterEach(closeClients);
@@ -68,7 +68,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   }
 
   // The result stays until it is closed, and the next game starts from it
-  const firstGame = await winner.locator("#gameId").textContent();
+  const firstGame = await gameId(winner);
   await winner.waitForTimeout(3500);
   await expect(winner.locator("#gameResult")).toBeVisible();
   for (const page of pages) {
@@ -85,7 +85,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE, { timeout: 20_000 });
     await expect(page.locator("#gameResult")).toBeHidden();
     await expect(page.locator("#giveUpBtn")).toBeEnabled();
-    await expect(page.locator("#gameId")).not.toHaveText(firstGame ?? "");
+    await expect(page.locator("#gameSection")).not.toHaveAttribute("data-game-id", firstGame);
   }
 
   // An open history is updated after the next game

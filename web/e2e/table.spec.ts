@@ -335,6 +335,55 @@ test("nothing moves or covers the table during a game", async ({ browser }) => {
   }
 });
 
+test("the cards on the table keep their size during a round, and all of them can be read", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+    ws.onMessage(() => {});
+  });
+  await page.reload();
+  await expect.poll(() => !!socket).toBe(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const attack = ["7D", "7S", "8D", "8S", "9D", "9S"];
+  for (const [width, height] of [[1280, 720], [768, 1024], [390, 844], [320, 568], [844, 390], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    const sizes = new Set<number>();
+    for (let n = 1; n <= attack.length; n++) {
+      const order = attack.slice(0, n);
+      socket?.send(
+        JSON.stringify({
+          type: "game_state", game_id: "g1", finished: false, hand: ["9C", "QH"], round: 0, deck_size: 12, current_player: me,
+          attacker_id: "other", defender_id: me, phase: "defend", trump_card: "6S", table_order: order, pending_attacks: [],
+          table_cards: Object.fromEntries(order.map((card, i) => [card, i % 2 ? "" : `K${card[1]}`])), pending_attacks_count: 0,
+          winner: "", elapsed_time: 1, turn_elapsed_time: 0, missed_turns: 0, max_missed_turns: 3,
+          players: [{ id: me, username: "me", hand_size: 2 }, { id: "other", username: "other", hand_size: 6 }],
+        })
+      );
+      await expect(page.locator(".table-card-pair")).toHaveCount(n);
+      const seen = await page.evaluate(() => {
+        const board = document.querySelector(".board")!.getBoundingClientRect();
+        const pairs = [...document.querySelectorAll(".table-card-pair")].map((el) => el.getBoundingClientRect());
+        const cards = [...document.querySelectorAll<HTMLElement>(".table-card-pair .card")];
+        return {
+          size: cards[0].offsetHeight,
+          inside: pairs.every((r) => r.left > board.left - 1 && r.right < board.right + 1 && r.top > board.top - 1 && r.bottom < board.bottom + 1),
+          // The corner with the index is not under another card
+          covered: cards.filter((card) => {
+            const { left, top } = card.getBoundingClientRect();
+            return document.elementFromPoint(left + card.offsetWidth * 0.22, top + card.offsetHeight * 0.2)?.closest(".card") !== card;
+          }).length,
+        };
+      });
+      sizes.add(seen.size);
+      expect(seen, `${width}x${height}, ${n} pairs`).toMatchObject({ inside: true, covered: 0 });
+    }
+    expect(sizes.size, `${width}x${height}: ${[...sizes]}`).toBe(1);
+  }
+});
+
 test("a game can be watched without seeing the cards in the hands", async ({ browser }) => {
   const [attacker, defender] = await byRole(await startGame(browser));
   const names = [await attacker.locator("#currentUsername").textContent(), await defender.locator("#currentUsername").textContent()];

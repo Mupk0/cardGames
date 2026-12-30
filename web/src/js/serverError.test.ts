@@ -57,5 +57,6 @@ describe("handleError", () => {
   it("logs out if the account does not exist", () => {
     handleError({ code: "account_not_found", message: "user not found" });
     expect(mocks.logout).toHaveBeenCalledWith(true);
+    expect(mocks.showError).not.toHaveBeenCalled(); // the logout has its own message
   });
 });

@@ -1,5 +1,5 @@
 import type { GamePlayer } from "../../../gameTypes";
-import { cardCount, t, tPhase } from "../../../i18n/i18n";
+import { cardCount, t } from "../../../i18n/i18n";
 import { getSuitColor, getSuitSymbol, TEXT_STYLE } from "../../cards";
 import { buttonStateManager } from "../../loading";
 
@@ -86,23 +86,6 @@ export function patchDurakHud(slice: DurakHudSlice): void {
       trumpSuitEl.setAttribute("aria-label", t(`card.suit.${slice.trumpSuit}`));
     } else {
       trumpSuitEl.textContent = "-";
-    }
-  }
-
-  const phaseEl = document.getElementById("gamePhase");
-  if (phaseEl) {
-    phaseEl.className = "info-value phase-capitalize";
-    if (slice.phase) {
-      phaseEl.textContent = tPhase(slice.phase);
-      if (slice.phase === "attack") {
-        phaseEl.classList.add("phase-attack");
-      } else if (slice.phase === "defend") {
-        phaseEl.classList.add("phase-defend");
-      } else if (slice.phase === "pickup") {
-        phaseEl.classList.add("phase-pickup");
-      }
-    } else {
-      phaseEl.textContent = "-";
     }
   }
 

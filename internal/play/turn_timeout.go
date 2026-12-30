@@ -3,7 +3,6 @@ package play
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"time"
 
 	"github.com/Mupk0/cardsGo/internal/db"
@@ -14,6 +13,10 @@ import (
 
 // maxMissedTurns is how many turns in a row a player may miss before the game is considered abandoned.
 const maxMissedTurns = 3
+
+// missedTurnShare is how many times shorter a turn is for a player who has missed the last one: they have probably
+// left, and the opponent should not wait as long again.
+const missedTurnShare = 2
 
 // StartTurnTimeoutChecker starts a background goroutine that periodically checks for turn timeouts
 func (s *Service) StartTurnTimeoutChecker() {
@@ -66,24 +69,42 @@ func (s *Service) checkAllGamesForTimeout() {
 
 // expiredGames returns the games whose turn may have expired: turnExpired decides after the game is loaded.
 func (s *Service) expiredGames(ctx context.Context) ([]string, error) {
-	gameIDs, err := s.repo.GetExpiredGames(ctx, time.Now().Add(-s.turnTimeout))
+	shortest := s.awayTurnTimeout
+	for kind := range s.engines {
+		shortest = min(shortest, s.engines.TurnTime(kind, s.turnTimeout)/missedTurnShare)
+	}
+	turns, err := s.repo.ListTurns(ctx, time.Now().Add(-shortest))
 	if err != nil {
 		return nil, err
 	}
-	away := s.gamesWithAway()
-	if len(away) == 0 || s.awayTurnTimeout >= s.turnTimeout {
-		return gameIDs, nil
-	}
-	short, err := s.repo.GetExpiredGames(ctx, time.Now().Add(-s.awayTurnTimeout))
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range short {
-		if away[id] && !slices.Contains(gameIDs, id) {
-			gameIDs = append(gameIDs, id)
+	var gameIDs []string
+	for _, turn := range turns {
+		if time.Since(turn.Start) >= s.turnTime(turn, false) {
+			gameIDs = append(gameIDs, turn.GameID)
 		}
 	}
 	return gameIDs, nil
+}
+
+// turnLimit is how long the current turn may take. It does not change during the turn, unless the player comes back
+// or moves.
+func (s *Service) turnLimit(g *game) time.Duration {
+	turn := db.Turn{GameID: g.ID, Kind: g.Kind, PlayerID: g.CurrentPlayerID, Start: g.TurnStartTime}
+	return s.turnTime(turn, g.position.HasNews())
+}
+
+// turnTime is turnLimit without the position. With news a player who has missed a turn gets the whole time: the client
+// shows the news first, and what is left of a short turn would be too little.
+func (s *Service) turnTime(turn db.Turn, news bool) time.Duration {
+	limit := s.engines.TurnTime(turn.Kind, s.turnTimeout)
+	gs := s.inMemory(turn.GameID)
+	if !news && gs.missedTurnCount(turn.PlayerID) > 0 {
+		limit /= missedTurnShare
+	}
+	if since := gs.awaySince(turn.PlayerID); !since.IsZero() && !turn.Start.Before(since.Add(s.awayGrace)) {
+		limit = min(limit, s.awayTurnTimeout)
+	}
+	return limit
 }
 
 // checkGameTimeout ends the current turn if its time is up.

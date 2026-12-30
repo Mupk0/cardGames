@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { choose, closeClients, expectConnected, giveUp, HAND_SIZE, inviteLink, openClient, openGame, openHistory, register, startGame, stats } from "./players";
+import { choose, closeClients, expectConnected, gameId, giveUp, HAND_SIZE, inviteLink, openClient, openGame, openHistory, register, startGame, stats } from "./players";
 import { test } from "./test";
 
 test.afterEach(closeClients);
@@ -49,6 +49,14 @@ test("the bot is offered to a player who finds nobody, and the search goes on af
   await expect(page.locator("#rematchBtn")).toBeHidden();
   await expect(page.locator("#playAgainBtn")).toBeVisible();
   await expect(stats(page)).toContainText("Losses: 0");
+
+  // The next game is with the bot too, without a search
+  const first = await gameId(page);
+  await page.locator("#playAgainBtn").click();
+  await expect(page.locator("#gameSection")).not.toHaveAttribute("data-game-id", first);
+  await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  await expect(page.locator("#gameSection")).toContainText("Bot");
+  await giveUp(page);
   await page.locator("#closeResultBtn").click();
   await openHistory(page);
   await expect(page.locator("#historyStatus")).not.toBeEmpty();
@@ -111,7 +119,7 @@ test("a friend opens a link, registers and gets into the game", async ({ browser
     await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
     await expect(page.locator("#invitePanel")).toBeHidden();
   }
-  expect(await guest.locator("#gameId").textContent()).toBe(await host.locator("#gameId").textContent());
+  expect(await gameId(guest)).toBe(await gameId(host));
   expect(new URL(guest.url()).search).toBe("");
 
   // The link is good for one game

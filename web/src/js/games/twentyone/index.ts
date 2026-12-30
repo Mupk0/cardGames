@@ -1,6 +1,6 @@
 import { t } from "../../../i18n/i18n";
 import { createCardElement } from "../../cards";
-import { GAME_ID, GAME_TIME, type GameModule, STATUS } from "../module";
+import { GAME_TIME, type GameModule } from "../module";
 import { hideFinishedDeal, timeFinishedDeal } from "./finishedDeal";
 import { applyTwentyOneState } from "./message";
 import { moveRefused, stand, takeCard } from "./moves";
@@ -31,11 +31,9 @@ export const twentyOne: GameModule = {
     { id: "nextDealBtn", label: "twentyOne.nextBtn", move: hideFinishedDeal },
   ],
   info: [
-    STATUS,
     { id: "dealNumber", label: "twentyOne.labelDeal" },
     { id: "dealerName", label: "twentyOne.labelDealer" },
     GAME_TIME,
-    GAME_ID,
   ],
   rules: ["goal", "cards", "course", "end", "game", "time", "rating"].map((name) => `twentyOne.rules.${name}`),
   finishReasons: {

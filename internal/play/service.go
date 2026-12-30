@@ -28,8 +28,8 @@ type GameRepository interface {
 	TakeUnseenResult(ctx context.Context, playerID string) (string, error)
 	// GetActiveGameForPlayer returns "" if the player has no unfinished game.
 	GetActiveGameForPlayer(ctx context.Context, playerID string) (string, error)
-	// GetExpiredGames returns unfinished games whose turn started at or before startedBefore.
-	GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error)
+	// ListTurns returns the current turns of unfinished games that started at or before startedBefore.
+	ListTurns(ctx context.Context, startedBefore time.Time) ([]db.Turn, error)
 	// FilterFinishedGames returns those of the given games that are finished.
 	FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error)
 	// ListRatedGames returns unfinished rated games, those of the strongest players first.
@@ -57,6 +57,7 @@ type Config struct {
 	Players     Players
 	Connections Connections
 	Tasks       *tasks.Group
+	// TurnTimeout is the time for a turn. Some games have less, see games.Engine
 	TurnTimeout time.Duration
 	// OnFinished is called for every connected player of a finished game before they learn about its end, so
 	// that it cannot undo what they do next. Optional.
@@ -74,7 +75,7 @@ type Service struct {
 	botDelay    time.Duration
 	awayDelay   time.Duration
 	awayGrace   time.Duration
-	// awayTurnTimeout replaces turnTimeout for a player who has been away for awayGrace
+	// awayTurnTimeout is the most that a turn takes for a player who has been away for awayGrace
 	awayTurnTimeout time.Duration
 	onFinished      func(ctx context.Context, playerID string)
 

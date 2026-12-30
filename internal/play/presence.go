@@ -92,28 +92,6 @@ func (s *Service) playerBack(ctx context.Context, playerID string, g *game) {
 	}
 }
 
-// turnLimit is how long the current turn may take. It does not change during the turn, unless the player comes back.
-func (s *Service) turnLimit(g *game) time.Duration {
-	since := s.inMemory(g.ID).awaySince(g.CurrentPlayerID)
-	if since.IsZero() || g.TurnStartTime.Before(since.Add(s.awayGrace)) {
-		return s.turnTimeout
-	}
-	return min(s.turnTimeout, s.awayTurnTimeout)
-}
-
-// gamesWithAway returns the games in which somebody is away.
-func (s *Service) gamesWithAway() map[string]bool {
-	found := make(map[string]bool)
-	for id, gs := range s.snapshotGameStates() {
-		gs.Lock()
-		if len(gs.away) > 0 {
-			found[id] = true
-		}
-		gs.Unlock()
-	}
-	return found
-}
-
 // sendToOthers sends the state to everybody but one player. The caller must hold the game lock.
 func (s *Service) sendToOthers(ctx context.Context, playerID string, g *game) {
 	for _, id := range g.PlayerIDs {

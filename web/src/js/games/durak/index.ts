@@ -1,7 +1,7 @@
 import { createCardElement } from "../../cards";
 import { cardLabel } from "../../gameUi/cardKeyboard";
 import { state } from "../../state";
-import { GAME_ID, GAME_TIME, type GameModule, STATUS } from "../module";
+import { GAME_TIME, type GameModule } from "../module";
 import { timeBeatenCards } from "./beatenCards";
 import { drop, dropProblem, staysOnTable, takeBack } from "./drop";
 import { applyDurakState } from "./message";
@@ -43,15 +43,12 @@ export const durak: GameModule = {
     { id: "pickUpBtn", label: "game.pickUpBtn", move: () => void pickUp() },
   ],
   info: [
-    STATUS,
-    { id: "gamePhase", label: "game.labelPhase" },
     { id: "trumpSuit", label: "game.labelTrumpSuit" },
     { id: "round", label: "game.labelRound" },
     GAME_TIME,
     { id: "deckSize", label: "game.labelDeck" },
     { id: "attacker", label: "game.labelAttacker" },
     { id: "defender", label: "game.labelDefender" },
-    GAME_ID,
   ],
   rules: ["goal", "cards", "attack", "defend", "throwIn", "beaten", "draw", "time", "rating", "controls"].map((name) => `rules.${name}`),
   finishReasons: {

@@ -18,11 +18,11 @@ function translated(tag: string, key: string, className = ""): HTMLElement {
   return el;
 }
 
-function infoItem({ id, label, mono }: GameModule["info"][number]): HTMLElement {
+function infoItem({ id, label }: GameModule["info"][number]): HTMLElement {
   const item = document.createElement("div");
   item.className = "info-item";
   const value = document.createElement("div");
-  value.className = mono ? "info-value info-value--mono" : "info-value";
+  value.className = "info-value";
   value.id = id;
   value.textContent = "-";
   item.append(translated("div", label, "info-label"), value);

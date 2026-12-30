@@ -96,11 +96,10 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
     cards.appendChild(row);
   }
 
-  // The cards become smaller if there are too many of them for the place, see game.css
+  // How the cards are laid out. Their size does not depend on how many there are, see game.css
   const count = cards.querySelectorAll(".table-card-pair, .board-card-area--pending > .card").length || 1;
-  for (const [name, columns] of [["--n", 1], ["--half", 2], ["--third", 3]] as const) {
-    cards.style.setProperty(name, String(Math.ceil(count / columns)));
-  }
+  cards.style.setProperty("--n", String(count));
+  cards.style.setProperty("--half", String(Math.max(2, Math.ceil(count / 2))));
   tableCardsEl.appendChild(board);
 
   tableCardsEl.appendChild(createDiscard(slice.discardSize));

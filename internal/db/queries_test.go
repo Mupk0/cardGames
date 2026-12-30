@@ -317,7 +317,7 @@ func TestGameLookupErrors(t *testing.T) {
 	ctx := t.Context()
 	lookups := map[string]func(*DB) error{
 		`SELECT gp.game_id`:      func(d *DB) error { _, err := d.GetActiveGameForPlayer(ctx, uidA); return err },
-		`turn_start_time <=`:     func(d *DB) error { _, err := d.GetExpiredGames(ctx, time.Now()); return err },
+		`turn_start_time <=`:     func(d *DB) error { _, err := d.ListTurns(ctx, time.Now()); return err },
 		`WHERE finished AND id`:  func(d *DB) error { _, err := d.FilterFinishedGames(ctx, []string{"g"}); return err },
 		`AND g.rated`:            func(d *DB) error { _, err := d.ListRatedGames(ctx, 5); return err },
 		`turn_start_time <= \$1`: func(d *DB) error { _, err := d.CountOverdueGames(ctx, time.Now()); return err },
@@ -348,9 +348,13 @@ func TestGameLookupErrors(t *testing.T) {
 			t.Errorf("leaderboard = %v, %v", leaders, err)
 		}
 	}
-	for _, query := range []string{`turn_start_time <=`, `WHERE finished AND id`} {
+	for query, rows := range map[string]*sqlmock.Rows{
+		`turn_start_time <=`: sqlmock.NewRows([]string{"id", "kind", "current_player", "turn_start_time"}).
+			AddRow("a", "durak", uidA, time.Now()).AddRow("b", "durak", uidA, time.Now()),
+		`WHERE finished AND id`: sqlmock.NewRows([]string{"id"}).AddRow("a").AddRow("b"),
+	} {
 		d, mock := mockDB(t)
-		mock.ExpectQuery(query).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("a").AddRow("b").RowError(1, errDB))
+		mock.ExpectQuery(query).WillReturnRows(rows.RowError(1, errDB))
 		if err := lookups[query](d); !errors.Is(err, errDB) { // an incomplete list must not be used
 			t.Errorf("%s: error = %v", query, err)
 		}

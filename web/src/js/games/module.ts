@@ -9,13 +9,10 @@ export interface InfoRow {
   id: string;
   /** The key of the text */
   label: string;
-  mono?: boolean;
 }
 
-// The rows that every game has. Their values are shown by the common code.
-export const STATUS: InfoRow = { id: "gameStatus", label: "game.labelStatus" };
+/** The row that every game has. Its value is shown by the common code. */
 export const GAME_TIME: InfoRow = { id: "gameTime", label: "game.labelGameTime" };
-export const GAME_ID: InfoRow = { id: "gameId", label: "game.labelGameId", mono: true };
 
 /**
  * What the rest of the client needs from one kind of game. Everything else about its rules and its table stays

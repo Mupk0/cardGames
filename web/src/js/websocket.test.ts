@@ -296,7 +296,8 @@ describe("connectWebSocket (mocked WebSocket)", () => {
       mocks.refreshSession.mockResolvedValue("rejected");
       await connectWebSocket();
       expect(MockWebSocket.last).toBeNull();
-      expect(mocks.logout).toHaveBeenCalledWith(true);
+      expect(mocks.logout).toHaveBeenCalledExactlyOnceWith(true); // which shows the only message about it
+      expect(mocks.handleError).not.toHaveBeenCalled();
     });
 
     it("keeps the session and retries if the server is down", async () => {
