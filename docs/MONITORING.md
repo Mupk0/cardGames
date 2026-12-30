@@ -91,7 +91,9 @@ A rule about a metric that does not exist never fires and gives no error, so add
 
 `cardsgo-monitor` looks at the game every minute and writes its state to a file, which nginx shows at `https://<domain>/games/status` only to requests with the right key; all others get 404. It has no data of single players, only their number. The script [alerts.gs](../deploy/vps/alerts.gs) works at Google Apps Script, reads the page every 5 minutes and sends messages to Telegram, so the server needs no access to Telegram. The messages are in Russian. It also notices what the server cannot tell about itself: the machine, nginx, DNS or the certificate does not work.
 
-1. On the server, run `install.sh` again from a fresh copy of `deploy`, then `systemctl restart cardsgo` and `nginx -t && systemctl reload nginx`. `install.sh` creates the key of the page in `/etc/nginx/snippets/cardsgo-status-key.conf` and does not change it later. Print it, and check that the page shows `"problems":[]`, or the problems that there are:
+The page exists only when the game is under a path: `cardsgo.conf`, for a whole domain, does not have it, and `install.sh` makes no key for it then.
+
+1. `install.sh` has created the key of the page in `/etc/nginx/snippets/cardsgo-status-key.conf` and does not change it later. If the file is not there, run `install.sh` again from a fresh copy of `deploy`, then `systemctl restart cardsgo` and `nginx -t && systemctl reload nginx`. Print the key, and check that the page shows `"problems":[]`, or the problems that there are:
 
    ```bash
    key=$(sudo sed -n 's/^set .* \([0-9a-f]*\);$/\1/p' /etc/nginx/snippets/cardsgo-status-key.conf); echo "$key"
@@ -104,7 +106,7 @@ A rule about a metric that does not exist never fires and gives no error, so add
 5. In the editor choose the function `setup` and press **Run**. Google asks for access to other sites and to the schedule of the script. The bot must write that the alerts are on and send the summary.
 6. Try it: `systemctl stop cardsgo`, wait for the message for up to 10 minutes, then `systemctl start cardsgo`.
 
-**To update a script that already works:** run `install.sh` as in step 1, but do not reload nginx yet. Add `STATUS_KEY`, replace the code and save it; the schedule stays. Then reload nginx: from that moment the page needs the key. To change the key, delete its file and do the same.
+**To update the script**, replace its code and save it: the schedule and the properties stay. **To change the key**, delete its file, run `install.sh`, put the new key in `STATUS_KEY` and reload nginx.
 
 A critical problem is repeated every hour, a warning every 12 hours, and there is a message when it is over. A message says since when the problem lasts and what to check. Only critical problems and failed updates come with a sound. There is also a message after every update of the game.
 

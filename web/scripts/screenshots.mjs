@@ -1,4 +1,4 @@
-// Takes pictures of all the screens and states of the game: `make screenshots`, see docs/SCREENSHOTS.md.
+// Takes pictures of all the screens and states of the game: `make screenshots`, see "Screenshots" in README.md.
 //
 // Two browsers play real games on temporary servers with temporary databases, which are deleted at the end.
 // DATABASE_URL only says where PostgreSQL is: the database in it is not changed.

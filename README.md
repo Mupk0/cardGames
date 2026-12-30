@@ -28,7 +28,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 
 ## Quick start
 
-You need Go 1.27.5+, Node.js with npm (CI uses 24) and a running PostgreSQL 12+ with the role `postgres` and the password `postgres`.
+You need Go 1.27.5+, Node.js with npm (CI uses 26) and a running PostgreSQL 12+ with the role `postgres` and the password `postgres`.
 
 ```bash
 ./setup.sh       # creates the database "cardgame" and applies the migrations
@@ -69,7 +69,7 @@ cd web && npm install && npm run dev
 | `make swagger` | Updates the OpenAPI description, served at `/swagger/` outside production |
 | `make alerts-check` | The settings of the monitoring and the tests of the alert rules; needs Docker |
 | `make game-log GAME=<id>` | Everything that happened in a game, move by move |
-| `make screenshots` | Pictures of every screen ([docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)) |
+| `make screenshots` | Pictures of every screen ([Screenshots](#screenshots)) |
 | `make release` | `release.tar.gz` for a server without Docker |
 | `make load-test` | Simulated players; only for a disposable database |
 
@@ -92,6 +92,18 @@ To start again with an empty local database, recreate the tables. This **deletes
 ```bash
 make clean-db migrate
 ```
+
+### Screenshots
+
+Two browsers play real games on temporary servers and databases, which are deleted at the end; the database in `DATABASE_URL` is not changed. Its user must be allowed to create databases, and `psql` and Chromium are needed (once: `cd web && npx playwright install chromium`).
+
+| Command | What it makes |
+|---------|---------------|
+| `make screenshots` | All the screens on a desktop and a phone, in `screenshots/`, about 5 minutes; `DEVICES=mobile` for the phone only. Not kept in git: the cards are random, and the pictures become outdated with every change of the interface |
+| `make readme-images` | The same in English, in `screenshots/en/`, with smaller copies of six pictures in `docs/images/` for this page |
+| `make share-image` | `web/public/share.jpg`, which messengers show next to a link to the game |
+
+To add a screen, put its name in the list `SHOTS` of `web/scripts/screenshots.mjs` and take it with `shot`. The script names the pictures of states that did not occur in the games: run it again.
 
 ## How it works
 
@@ -167,10 +179,8 @@ The goal is to be the first to play all the cards. A game is one deal, without p
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production, backups, logs, metrics, tracing |
 | [MONITORING.md](docs/MONITORING.md) | Alerts: how to turn them on and what to do about them |
 | [STATE_CONTRACT.md](docs/STATE_CONTRACT.md) | What is in the database and what is in memory |
-| [SECURITY_FIXES.md](docs/SECURITY_FIXES.md) | Security measures |
-| [SCREENSHOTS.md](docs/SCREENSHOTS.md) | How the pictures are taken |
-| [IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | Known limits and plans |
-| [TELEGRAM_MINI_APP.md](docs/TELEGRAM_MINI_APP.md) | Plan of a Telegram Mini App |
+| [SECURITY.md](docs/SECURITY.md) | Security measures |
+| [IMPROVEMENTS.md](docs/IMPROVEMENTS.md) | Known limits and plans, including a Telegram Mini App |
 
 ## License
 

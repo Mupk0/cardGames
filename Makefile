@@ -172,11 +172,11 @@ game-log: ## Everything that happened in a game, with the hands: make game-log G
 	@test -n "$(GAME)" || { echo "Usage: make game-log GAME=<id>"; exit 1; }
 	@psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1 -v game="$(GAME)" -f deploy/game-log.sql
 
-dev: ## Run in development mode with auto-reload (requires air: go install github.com/cosmtrek/air@latest)
+dev: ## Run in development mode with auto-reload (requires air: go install github.com/air-verse/air@latest)
 	@if command -v air > /dev/null; then \
 		air; \
 	else \
-		echo "Air not installed. Install with: go install github.com/cosmtrek/air@latest"; \
+		echo "Air not installed. Install with: go install github.com/air-verse/air@latest"; \
 		echo "Running without auto-reload..."; \
 		go run ./cmd/server; \
 	fi

@@ -209,4 +209,4 @@ The 10 players with the highest rating in one kind of game among those who have 
 
 The web client reports its unexpected errors here, without signing in. They go to the server log and the metric `cardsgo_client_errors_total`.
 
-The body is up to 16 KB: `message` (required), `category` (`game_logic`, `rendering` or `unknown`), `stack`, `browser`. The answer is `204`. With `CLIENT_ERROR_REPORTS=false` it is `404`, and the client stops sending reports. What the reports contain: [SECURITY_FIXES.md](SECURITY_FIXES.md#client-error-reports).
+The body is up to 16 KB: `message` (required), `category` (`game_logic`, `rendering` or `unknown`), `stack`, `browser`. The answer is `204`. With `CLIENT_ERROR_REPORTS=false` it is `404`, and the client stops sending reports. What the reports contain: [SECURITY.md](SECURITY.md#client-error-reports).
