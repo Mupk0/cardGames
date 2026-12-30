@@ -23,9 +23,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/game/cards"
-	"github.com/Mupk0/cardsGo/internal/game/durak"
-	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardGames/internal/game/cards"
+	"github.com/Mupk0/cardGames/internal/game/durak"
+	"github.com/Mupk0/cardGames/internal/message"
 	"github.com/gorilla/websocket"
 )
 

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/game/cards"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/game/cards"
 )
 
 // position returns a game of a (attacker) and b (defender); hearts are trumps.

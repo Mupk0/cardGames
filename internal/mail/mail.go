@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // Message is a letter in plain text.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // awayDelay is how long a player may be without a connection before the others are told. Reloading the page and

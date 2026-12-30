@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // ticketTTL only has to cover the time between requesting a ticket and opening the socket.

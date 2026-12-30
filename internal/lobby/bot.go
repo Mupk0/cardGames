@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/message"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/message"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // guestBotOfferDelay is instead of the usual delay if that is longer: there are fewer guests, and nothing keeps a new

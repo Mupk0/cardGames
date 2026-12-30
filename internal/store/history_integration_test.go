@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/auth"
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/rating"
+	"github.com/Mupk0/cardGames/internal/auth"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/rating"
 	"github.com/google/uuid"
 )
 

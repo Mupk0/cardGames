@@ -5,8 +5,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/game/cards"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/game/cards"
 )
 
 // MinHandSize is the number of cards dealt at the start, and up to which hands are refilled after a turn.

@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/util"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -86,5 +86,5 @@ func Middleware(mux *http.ServeMux) http.Handler {
 
 // StartSpan starts a span of the game server, such as one message or one expired turn.
 func StartSpan(ctx context.Context, name string) (context.Context, trace.Span) {
-	return otel.Tracer("github.com/Mupk0/cardsGo").Start(ctx, name)
+	return otel.Tracer("github.com/Mupk0/cardGames").Start(ctx, name)
 }

@@ -10,8 +10,8 @@ import (
 	"math/rand/v2"
 	"slices"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/game/cards"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/game/cards"
 )
 
 const (

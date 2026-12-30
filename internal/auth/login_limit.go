@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 const (

@@ -1,4 +1,4 @@
-module github.com/Mupk0/cardsGo
+module github.com/Mupk0/cardGames
 
 go 1.27.5
 

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Mupk0/cardsGo/internal/game/twentyone"
-	"github.com/Mupk0/cardsGo/internal/message"
+	"github.com/Mupk0/cardGames/internal/game/twentyone"
+	"github.com/Mupk0/cardGames/internal/message"
 )
 
 // savedTwentyOne is the second deal; bob deals and ann moves.

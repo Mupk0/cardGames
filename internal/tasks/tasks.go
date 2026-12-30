@@ -5,7 +5,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/Mupk0/cardsGo/internal/telemetry"
+	"github.com/Mupk0/cardGames/internal/telemetry"
 )
 
 // Group counts running tasks.

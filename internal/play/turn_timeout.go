@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/message"
-	"github.com/Mupk0/cardsGo/internal/telemetry"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/message"
+	"github.com/Mupk0/cardGames/internal/telemetry"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // maxMissedTurns is how many turns in a row a player may miss before the game is considered abandoned.

@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/games"
-	"github.com/Mupk0/cardsGo/internal/message"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/games"
+	"github.com/Mupk0/cardGames/internal/message"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // RequestState processes a request to get the current game state.

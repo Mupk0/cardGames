@@ -5,7 +5,7 @@ package play
 import (
 	"testing"
 
-	"github.com/Mupk0/cardsGo/internal/store/storetest"
+	"github.com/Mupk0/cardGames/internal/store/storetest"
 )
 
 // The tests of this package run without a database by default and against PostgreSQL with -tags integration.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/telemetry"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/telemetry"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // matchmakerInterval is how often waiting players are matched again. The allowed rating difference

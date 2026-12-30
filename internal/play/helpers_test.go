@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/game/durak"
-	"github.com/Mupk0/cardsGo/internal/games"
-	"github.com/Mupk0/cardsGo/internal/message"
-	"github.com/Mupk0/cardsGo/internal/tasks"
-	"github.com/Mupk0/cardsGo/internal/telemetry"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/game/durak"
+	"github.com/Mupk0/cardGames/internal/games"
+	"github.com/Mupk0/cardGames/internal/message"
+	"github.com/Mupk0/cardGames/internal/tasks"
+	"github.com/Mupk0/cardGames/internal/telemetry"
 	"github.com/google/uuid"
 )
 

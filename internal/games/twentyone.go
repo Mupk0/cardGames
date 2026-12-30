@@ -7,9 +7,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/game/twentyone"
-	"github.com/Mupk0/cardsGo/internal/message"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/game/twentyone"
+	"github.com/Mupk0/cardGames/internal/message"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // TwentyOne is the kind of Twenty-one ("Ochko") for two players.

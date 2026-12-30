@@ -6,8 +6,8 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/auth"
-	"github.com/Mupk0/cardsGo/internal/db"
+	"github.com/Mupk0/cardGames/internal/auth"
+	"github.com/Mupk0/cardGames/internal/db"
 )
 
 // Postgres stores games, the lobby and accounts in one database.

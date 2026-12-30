@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/db"
-	"github.com/Mupk0/cardsGo/internal/games"
+	"github.com/Mupk0/cardGames/internal/db"
+	"github.com/Mupk0/cardGames/internal/games"
 	"github.com/google/uuid"
 )
 

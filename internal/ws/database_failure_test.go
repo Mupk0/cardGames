@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/store/storetest"
+	"github.com/Mupk0/cardGames/internal/store/storetest"
 )
 
 // brokenSessions cannot check sessions while the database does not answer.

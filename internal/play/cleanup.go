@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/telemetry"
-	"github.com/Mupk0/cardsGo/internal/util"
+	"github.com/Mupk0/cardGames/internal/telemetry"
+	"github.com/Mupk0/cardGames/internal/util"
 )
 
 // GameStateMetrics holds metrics about game state memory usage

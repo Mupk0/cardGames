@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mupk0/cardsGo/internal/apperr"
-	"github.com/Mupk0/cardsGo/internal/games"
+	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/games"
 )
 
 // otherKind is a second game for the tests. Its rules do not matter here.
