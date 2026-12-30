@@ -1,5 +1,7 @@
-# New versions of the dependencies, once a week. The pull requests go to dev, because master changes only through one
-# from dev, and a merge there deploys the game. Security updates are turned on in the settings of the repository, and
+# New versions of the dependencies: once a month for npm, whose packages only build and test the client, once a week for
+# the rest. A version waits for its cooldown first: bad releases are usually found in the first days. The pull requests
+# go to dev, because master changes only through one from dev, and a merge there deploys the game. Security updates do
+# not wait for the schedule or the cooldown. They are turned on in the settings of the repository, and
 # GitHub always sends them to master: change the branch to dev before merging.
 version: 2
 updates:
@@ -7,20 +9,26 @@ updates:
     directory: /
     target-branch: dev
     schedule: { interval: weekly }
+    cooldown: { default-days: 7, semver-major-days: 30 }
     groups: # small updates come together, a major one alone
       go: { update-types: [minor, patch] }
 
   - package-ecosystem: npm
     directory: /web
     target-branch: dev
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7, semver-major-days: 30 }
     groups:
       web: { update-types: [minor, patch] }
+    ignore: # typescript-eslint does not support TypeScript 7 yet: remove this when it does
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       actions: { patterns: ["*"] }
 
@@ -28,6 +36,7 @@ updates:
     directory: /
     target-branch: dev
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       images: { update-types: [minor, patch] }
 
@@ -35,6 +44,7 @@ updates:
     directory: /
     target-branch: dev
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       services: { update-types: [minor, patch] }
     ignore: # it cannot read the data of an older major version
