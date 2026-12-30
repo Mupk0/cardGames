@@ -45,9 +45,13 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 	case message.TypeGetGameState:
 		s.games.RequestState(ctx, playerID, m.String("game_id"))
 	case message.TypeListGames:
-		s.games.ListGames(ctx, playerID)
+		if s.registered(ctx, playerID) {
+			s.games.ListGames(ctx, playerID)
+		}
 	case message.TypeWatchGame:
-		s.games.Watch(ctx, playerID, m.String("game_id"))
+		if s.registered(ctx, playerID) {
+			s.games.Watch(ctx, playerID, m.String("game_id"))
+		}
 	case message.TypeStopWatching:
 		s.games.StopWatching(playerID)
 	case message.TypeGetActiveGame:
@@ -57,6 +61,15 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 	default:
 		util.LogWarnContext(ctx, "Unknown message type", "player_id", playerID, "message_type", m.Type(), "message", m)
 	}
+}
+
+// registered tells a guest that this needs an account.
+func (s *Server) registered(ctx context.Context, playerID string) bool {
+	if err := s.checkRegistered(ctx, playerID); err != nil {
+		s.hub.SendError(ctx, playerID, err)
+		return false
+	}
+	return true
 }
 
 // sendUserInfo sends the current user's profile.
@@ -71,7 +84,7 @@ func (s *Server) sendUserInfo(ctx context.Context, playerID string) {
 	durak := user.StatsIn(games.Durak)
 	info := message.UserInfoData{
 		UserID: user.ID, Username: user.Username, Wins: durak.Wins, Losses: durak.Losses, Rating: durak.Rating,
-		Ratings: []message.KindRating{},
+		Ratings: []message.KindRating{}, Guest: user.Guest,
 	}
 	for _, kind := range slices.Sorted(maps.Keys(user.Ratings)) {
 		stats := user.Ratings[kind]

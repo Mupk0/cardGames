@@ -122,7 +122,7 @@ type Player struct {
 	Username string `json:"username"`
 	HandSize int    `json:"hand_size"`         // the number of cards; the cards themselves are never sent to others
 	Bot      bool   `json:"bot,omitempty"`     // the server plays for them; only then the field is sent
-	Rating   int    `json:"rating,omitempty"`  // in this kind of game; not sent for the bot
+	Rating   int    `json:"rating,omitempty"`  // in this kind of game; not sent for the bot and guests
 	Offline  bool   `json:"offline,omitempty"` // the connection has been lost for some seconds; only then the field is sent
 }
 
@@ -198,6 +198,7 @@ type UserInfoData struct {
 	Losses   int          `json:"losses"`
 	Rating   int          `json:"rating"`
 	Ratings  []KindRating `json:"ratings"` // only the games that the player has finished; in the others the rating is 1500
+	Guest    bool         `json:"guest"`   // plays without an account
 }
 
 // LobbyUpdate: How many players are connected, and how many look for an opponent.

@@ -214,21 +214,32 @@ func (s *Service) sendUpdate(ctx context.Context) {
 		util.LogWarnContext(ctx, "Error loading the lobby for lobby_update", "error", err)
 		return
 	}
-	current := message.LobbyUpdate{Type: message.TypeLobbyUpdate, Online: s.conns.Count(), SearchingByKind: make(map[string]int)}
-	for _, e := range entries {
-		if e.Ready {
-			current.SearchingByKind[e.Kind]++
-		}
-	}
-	current.Searching = current.SearchingByKind[games.Durak]
+	// Guests and registered players cannot meet, so each see only the searches that matter to them
+	online := s.conns.Count()
+	forGuests, forPlayers := newLobbyUpdate(entries, online, true), newLobbyUpdate(entries, online, false)
 	shown := make(map[string]message.LobbyUpdate, len(entries)) // without those who have left
 	for _, e := range entries {
+		current := forPlayers
+		if e.Guest {
+			current = forGuests
+		}
 		if last, ok := s.shown[e.PlayerID]; !ok || !sameNumbers(last, current) {
 			s.conns.Send(ctx, e.PlayerID, current)
 		}
 		shown[e.PlayerID] = current
 	}
 	s.shown = shown
+}
+
+func newLobbyUpdate(entries []db.LobbyEntry, online int, guests bool) message.LobbyUpdate {
+	update := message.LobbyUpdate{Type: message.TypeLobbyUpdate, Online: online, SearchingByKind: make(map[string]int)}
+	for _, e := range entries {
+		if e.Ready && e.Guest == guests {
+			update.SearchingByKind[e.Kind]++
+		}
+	}
+	update.Searching = update.SearchingByKind[games.Durak]
+	return update
 }
 
 func sameNumbers(a, b message.LobbyUpdate) bool {

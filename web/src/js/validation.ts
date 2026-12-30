@@ -262,15 +262,16 @@ export function validateNewPassword(fieldId: string) {
 
 /**
  * Validates register form
+ * @param {string} prefix - Beginning of the ids of its fields
  * @returns {object} Validation result with isValid and errors
  */
-export function validateRegisterForm() {
-    const usernameValidation = validateUsername(inputValue("regUsername"));
-    const emailValidation = validateEmail(inputValue("regEmail"));
-    const passwordValidation = validateNewPassword("regPassword");
+export function validateRegisterForm(prefix: "reg" | "upgrade" = "reg") {
+    const usernameValidation = validateUsername(inputValue(`${prefix}Username`));
+    const emailValidation = validateEmail(inputValue(`${prefix}Email`));
+    const passwordValidation = validateNewPassword(`${prefix}Password`);
     
-    showFieldError('regUsername', usernameValidation.message);
-    showFieldError('regEmail', emailValidation.message);
+    showFieldError(`${prefix}Username`, usernameValidation.message);
+    showFieldError(`${prefix}Email`, emailValidation.message);
     
     return {
         isValid: usernameValidation.isValid && emailValidation.isValid && passwordValidation.isValid,

@@ -4,6 +4,7 @@ import type { ServerTableState } from "../../gameTypes";
 import { t } from "../../i18n/i18n";
 import { setText } from "../dom";
 import { currentModule } from "../games";
+import { shownName } from "../guest";
 import { emptyGameState, setState, state, statsIn } from "../state";
 import { initials } from "../timers";
 import { log } from "../utils";
@@ -140,7 +141,7 @@ export function renderGameResult(): void {
   if (!shown) return;
   setText("gameResultTitle", title(shown));
   setText("gameResultReason", resultReason(shown));
-  setText("resultMe", initials(shown.watchedWinner ?? state.username ?? ""));
+  setText("resultMe", initials(shown.watchedWinner ?? shownName(state.username)));
   setText("resultOpponent", initials(shown.opponentName));
   const { ratingBefore: before, ratingAfter: after } = shown;
   setText("resultRating", after === null ? "" : String(after));

@@ -54,9 +54,10 @@ export function makeGameCards(): void {
   document.getElementById("gameChoiceButtons")?.replaceChildren(...modules.map(gameCard));
 }
 
-/** The rating of the player, and how many others look for an opponent. */
+/** The rating of the player, which guests do not have, and how many others look for an opponent. */
 export function gameNote(kind: string): string {
   const searching = state.lobby?.searching[kind] ?? 0;
+  if (state.guest) return searching > 0 ? t("lobby.searching", { n: searching }) : t("guest.gameNote");
   const rating = t("game.result.rating", { rating: statsIn(kind).rating });
   return searching > 0 ? `${rating} · ${t("lobby.searching", { n: searching })}` : rating;
 }

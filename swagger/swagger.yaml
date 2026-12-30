@@ -16,6 +16,8 @@ definitions:
     type: object
   internal_auth.AuthSuccessData:
     properties:
+      guest:
+        type: boolean
       refresh_token:
         type: string
       token:
@@ -45,6 +47,11 @@ definitions:
         example: en
         type: string
     type: object
+  internal_auth.GuestRequest:
+    properties:
+      use_cookie:
+        type: boolean
+    type: object
   internal_auth.JSONResponse:
     properties:
       data:
@@ -73,6 +80,18 @@ definitions:
         type: string
       use_cookie:
         type: boolean
+    type: object
+  internal_auth.RegisterGuestRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+      password:
+        example: secretpass
+        type: string
+      username:
+        example: player_one
+        type: string
     type: object
   internal_auth.RegisterRequest:
     properties:
@@ -319,6 +338,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "403":
+          description: The player is a guest
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
         "405":
           description: Method Not Allowed
           schema:
@@ -334,6 +357,101 @@ paths:
       summary: Finished games
       tags:
       - games
+  /api/guest:
+    post:
+      consumes:
+      - application/json
+      description: 'Creates a guest and returns a JWT. Guests are matched only with
+        each other, their games are not rated, and they cannot watch games or see
+        the finished ones. A guest whose session has ended is deleted. Rate limit:
+        10 requests/minute per IP.'
+      parameters:
+      - description: Where to put the refresh token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.GuestRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_auth.AuthSuccessResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Play without an account
+      tags:
+      - auth
+  /api/guest/register:
+    post:
+      consumes:
+      - application/json
+      description: 'Gives the guest a name, an email and a password. The id, the session
+        with its refresh token and the games stay; the access token in the answer
+        has the new name. Requires `Authorization: Bearer <access JWT>`. Rate limit:
+        5 requests/minute per IP, shared with /api/register and /api/login.'
+      parameters:
+      - description: Bearer <access JWT>
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      - description: Registration payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_auth.RegisterGuestRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_auth.AuthSuccessResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "405":
+          description: Method Not Allowed
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response'
+      summary: Register a guest
+      tags:
+      - auth
   /api/leaderboard:
     get:
       description: 'Returns 10 players with the highest rating in one kind of game

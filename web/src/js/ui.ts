@@ -4,15 +4,17 @@
 import { t } from "../i18n/i18n";
 import { announce } from "./accessibility";
 import { setText, setVisible } from "./dom";
-import { state } from "./state";
+import { session, state } from "./state";
 import { initials } from "./timers";
 import { clearValidationErrors } from "./validation";
 
-/** "forgot" asks for a letter with a link, "reset" is opened by this link. */
-export type AuthForm = "login" | "register" | "forgot" | "reset";
+/** "start" offers to play at once or to open one of the forms, "forgot" asks for a letter with a link, "reset" is opened by this link. */
+export type AuthForm = "start" | "login" | "register" | "forgot" | "reset";
 
 export function showAuthForm(form: AuthForm): void {
+    setVisible("authNav", form !== "start");
     for (const [name, formId, tabId] of [
+        ["start", "startPanel", ""],
         ["login", "loginForm", "openLoginBtn"],
         ["register", "registerForm", "openRegisterBtn"],
         ["forgot", "forgotForm", ""],
@@ -31,20 +33,26 @@ export function revealPassword(button: HTMLElement, reveal: boolean): void {
     button.setAttribute("aria-pressed", String(reveal));
 }
 
+/** What a visitor sees first. */
+export const firstAuthForm = (): AuthForm => (session.hadAccount() ? "login" : "start");
+
 /** The header for a player or for a visitor. `changed` is false for the first call, when the page opens. */
-export function showPlayer(playerId: string, username: string, changed: boolean): void {
+export function showPlayer(playerId: string, changed: boolean): void {
     for (const id of ["userInfo", "logSection"]) setVisible(id, !!playerId);
     setVisible("localeSwitcher", !playerId);
-    showAuthForm("login"); // also hides a password that was shown
+    showAuthForm(firstAuthForm()); // also hides a password that was shown
     if (changed) clearAuthForms();
-    setText("currentUsername", username);
-    setText("menuUsername", username);
-    setText("userAvatar", initials(username));
+}
+
+export function showPlayerName(name: string): void {
+    setText("currentUsername", name);
+    setText("menuUsername", name);
+    setText("userAvatar", initials(name));
 }
 
 /** Forgets what was typed: the next person at this computer must not find the password. */
 export function clearAuthForms(): void {
-    for (const id of ["loginUsername", "loginPassword", "regUsername", "regEmail", "regPassword", "forgotEmail", "newPassword"]) {
+    for (const id of ["loginUsername", "loginPassword", "regUsername", "regEmail", "regPassword", "forgotEmail", "newPassword", "upgradeUsername", "upgradeEmail", "upgradePassword"]) {
         const field = document.getElementById(id) as HTMLInputElement | null;
         if (field) field.value = "";
     }

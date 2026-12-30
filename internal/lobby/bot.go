@@ -11,6 +11,10 @@ import (
 	"github.com/Mupk0/cardsGo/internal/util"
 )
 
+// guestBotOfferDelay is instead of the usual delay if that is longer: there are fewer guests, and nothing keeps a new
+// player waiting.
+const guestBotOfferDelay = 15 * time.Second
+
 // offerBot offers a game with the bot to the players who have searched for long enough, once in every search.
 // Refusing needs no answer: the search goes on anyway.
 func (s *Service) offerBot(ctx context.Context) {
@@ -26,7 +30,11 @@ func (s *Service) offerBot(ctx context.Context) {
 	}
 	offers := make(map[string]time.Time) // without those who no longer search
 	for _, e := range entries {
-		if !e.Ready || time.Since(e.SearchStartedAt) < s.botOfferDelay {
+		delay := s.botOfferDelay
+		if e.Guest {
+			delay = min(delay, guestBotOfferDelay)
+		}
+		if !e.Ready || time.Since(e.SearchStartedAt) < delay {
 			continue
 		}
 		offers[e.PlayerID] = e.SearchStartedAt

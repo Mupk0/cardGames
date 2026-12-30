@@ -168,6 +168,147 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
                         }
                     },
+                    "403": {
+                        "description": "The player is a guest",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/guest": {
+            "post": {
+                "description": "Creates a guest and returns a JWT. Guests are matched only with each other, their games are not rated, and they cannot watch games or see the finished ones. A guest whose session has ended is deleted. Rate limit: 10 requests/minute per IP.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Play without an account",
+                "parameters": [
+                    {
+                        "description": "Where to put the refresh token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.GuestRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.AuthSuccessResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "405": {
+                        "description": "Method Not Allowed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/guest/register": {
+            "post": {
+                "description": "Gives the guest a name, an email and a password. The id, the session with its refresh token and the games stay; the access token in the answer has the new name. Requires ` + "`" + `Authorization: Bearer \u003caccess JWT\u003e` + "`" + `. Rate limit: 5 requests/minute per IP, shared with /api/register and /api/login.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Register a guest",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer \u003caccess JWT\u003e",
+                        "name": "Authorization",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Registration payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.RegisterGuestRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_auth.AuthSuccessResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Mupk0_cardsGo_internal_apperr.Response"
+                        }
+                    },
                     "405": {
                         "description": "Method Not Allowed",
                         "schema": {
@@ -676,6 +817,9 @@ const docTemplate = `{
         "internal_auth.AuthSuccessData": {
             "type": "object",
             "properties": {
+                "guest": {
+                    "type": "boolean"
+                },
                 "refresh_token": {
                     "type": "string"
                 },
@@ -715,6 +859,14 @@ const docTemplate = `{
                 "locale": {
                     "type": "string",
                     "example": "en"
+                }
+            }
+        },
+        "internal_auth.GuestRequest": {
+            "type": "object",
+            "properties": {
+                "use_cookie": {
+                    "type": "boolean"
                 }
             }
         },
@@ -758,6 +910,23 @@ const docTemplate = `{
                 },
                 "use_cookie": {
                     "type": "boolean"
+                }
+            }
+        },
+        "internal_auth.RegisterGuestRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "secretpass"
+                },
+                "username": {
+                    "type": "string",
+                    "example": "player_one"
                 }
             }
         },

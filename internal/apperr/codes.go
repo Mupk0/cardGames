@@ -11,6 +11,8 @@ const (
 
 	// Accounts and sessions
 	AccountNotFound    = "account_not_found"
+	AccountRequired    = "account_required"
+	AlreadyRegistered  = "already_registered"
 	EmailInvalid       = "email_invalid"
 	EmailRequired      = "email_required"
 	EmailTaken         = "email_taken"

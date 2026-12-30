@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { acceptBot, declineBot, playBot, handleBotOffer, hasBot, withBotName } from "./bot";
+import { acceptBot, declineBot, playBot, handleBotOffer, hasBot, withShownNames } from "./bot";
 import { handleActiveGame, handleError, stopSearch, toggleSearch } from "./lobby";
 import { showError, showWarning } from "./notifications";
 import { currentScreen, resetState, setState, state } from "./state";
@@ -113,7 +113,7 @@ describe("a game with the bot", () => {
 
   it("shows a translated name only for the bot", () => {
     const players = [{ id: "me", username: "Bot" }, { id: "b", username: "Robot", bot: true }];
-    expect(withBotName({ players }).players?.map((p) => p.username)).toEqual(["Bot", "Bot"]);
+    expect(withShownNames({ players }).players?.map((p) => p.username)).toEqual(["Bot", "Bot"]);
     expect(hasBot(players)).toBe(true);
     expect(hasBot(players.slice(0, 1))).toBe(false);
   });

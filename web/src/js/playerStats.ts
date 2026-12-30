@@ -11,7 +11,7 @@ import { log } from "./utils";
 
 export function handleUserInfo({ data }: Incoming<UserInfoMessage>): void {
   if (!data) return;
-  setState({ ratings: data.ratings ?? [] });
+  setState({ ratings: data.ratings ?? [], guest: data.guest === true });
   noteRating();
   const { kind, name } = shownModule();
   const { wins, losses, rating } = statsIn(kind);

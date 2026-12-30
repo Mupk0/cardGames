@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import { choose, closeClients, giveUp, HAND_SIZE, openClient, openGame, openHistory, register, startGame } from "./players";
+import { choose, closeClients, giveUp, HAND_SIZE, openAuthForm, openClient, openGame, openHistory, playAsGuest, register, startGame } from "./players";
 import { test } from "./test";
 
 test.afterEach(closeClients);
@@ -18,6 +18,8 @@ for (const colorScheme of ["dark", "light"] as const) {
     await page.evaluate((theme) => localStorage.setItem("cardsgo_theme", theme), colorScheme);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+    await check(page, "the first screen");
+    await openAuthForm(page, "login");
     await check(page, "sign-in");
     await page.locator("#loginBtn").click();
     await expect(page.locator("#loginPasswordError")).toBeVisible();
@@ -47,6 +49,31 @@ for (const colorScheme of ["dark", "light"] as const) {
   });
 }
 
+for (const colorScheme of ["dark", "light"] as const) {
+  test(`what a guest sees is accessible, ${colorScheme}`, async ({ browser }) => {
+    const page = await openClient(browser, { reducedMotion: "reduce" });
+    await page.evaluate((theme) => localStorage.setItem("cardsgo_theme", theme), colorScheme);
+    await page.reload();
+    await playAsGuest(page);
+    await check(page, "lobby of a guest");
+    await page.locator("#userInfo summary").click();
+    await check(page, "menu of a guest");
+    await page.locator("#menuUpgradeBtn").click();
+    await page.locator("#upgradeBtn").click();
+    await expect(page.locator("#upgradeUsernameError")).toBeVisible();
+    await check(page, "an account for a guest");
+    await page.locator("#upgradeLoginBtn").click();
+    await check(page, "sign-in from a guest");
+    await page.locator("#leaveGuestCancelBtn").click();
+    await openGame(page);
+    await page.locator("#playBotBtn").click();
+    await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+    await giveUp(page);
+    await expect(page.locator("#resultGuestOffer")).toBeVisible();
+    await check(page, "the result of a guest");
+  });
+}
+
 test("the table and the result are accessible", async ({ browser }) => {
   const pages = await startGame(browser);
   for (const page of pages) await page.emulateMedia({ reducedMotion: "reduce" });
@@ -55,7 +82,10 @@ test("the table and the result are accessible", async ({ browser }) => {
   await giveUp(pages[0]);
   for (const page of pages) {
     await expect(page.locator("#gameResult")).toBeVisible();
-    await check(page, "the result");
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((name) => (document.documentElement.dataset.theme = name), theme);
+      await check(page, `the result, ${theme}`);
+    }
   }
 });
 
@@ -67,6 +97,13 @@ for (const kind of ["twenty_one", "uno"] as const) {
     await page.locator("#playBotBtn").click();
     await expect(page.locator("#hand .card")).toHaveCount(kind === "uno" ? HAND_SIZE + 1 : 2);
     // The text on a card of Uno is a part of the drawing, such as "+2" twice, and its name is in words: "blue draw two"
-    await check(page, kind, kind === "uno" ? ["label-content-name-mismatch"] : []);
+    const withoutRules = kind === "uno" ? ["label-content-name-mismatch"] : [];
+    await check(page, kind, withoutRules);
+    await giveUp(page);
+    await expect(page.locator("#gameResult")).toBeVisible();
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((name) => (document.documentElement.dataset.theme = name), theme);
+      await check(page, `the result of ${kind}, ${theme}`, withoutRules);
+    }
   });
 }

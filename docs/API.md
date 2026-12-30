@@ -6,14 +6,14 @@ Outside production the server also shows the OpenAPI description at `/swagger/`.
 
 ## Typical flow
 
-1. `POST /api/register` or `POST /api/login` returns an access token and a refresh token.
+1. `POST /api/register`, `POST /api/login` or, without an account, `POST /api/guest` returns an access token and a refresh token.
 2. Connect to `/ws` with the access token in the `Authorization` header. A browser cannot set it, so it gets a one-time ticket from `POST /api/ws-ticket` and connects to `/ws?ticket=...`.
 3. Before the access token expires (15 minutes), exchange the refresh token for a new pair with `POST /api/refresh`.
 
 ## Common rules
 
 - **Bodies** are JSON of up to 1 MB (`MAX_REQUEST_BODY_SIZE`). A larger one gets `400`.
-- **Authorization.** `/api/ws-ticket`, `/api/games` and `/api/leaderboard` need `Authorization: Bearer <access token>` and answer `401` if it is not valid.
+- **Authorization.** `/api/ws-ticket`, `/api/guest/register`, `/api/games` and `/api/leaderboard` need `Authorization: Bearer <access token>` and answer `401` if it is not valid.
 - **Wrong method**: `405`.
 - **Rate limits** are counted per IP address; for IPv6, per `/64` subnet. Above the limit the answer is `429` with the code `rate_limited`. Behind a proxy set `TRUST_PROXY`, otherwise all players share one address.
 - **CORS** allows the origins from `ALLOWED_ORIGINS`, with credentials.
@@ -21,7 +21,8 @@ Outside production the server also shows the OpenAPI description at `/swagger/`.
 
 | Endpoint | Requests per minute |
 |----------|---------------------|
-| `/api/register` and `/api/login` together | 5 |
+| `/api/register`, `/api/login` and `/api/guest/register` together | 5 |
+| `/api/guest` | 10 |
 | `/api/forgot-password` and `/api/reset-password` together | 5 |
 | `/api/refresh` and `/api/logout` together | 60 |
 | `/api/ws-ticket`, `/api/games`, `/api/leaderboard` | 60 each |
@@ -64,12 +65,27 @@ Answer `201`:
     "token": "<access token>",
     "refresh_token": "<refresh token>",
     "user_id": "<UUID>",
-    "username": "alice"
+    "username": "alice",
+    "guest": false
   }
 }
 ```
 
+`guest` is `true` for a player without an account.
+
 Errors: `400` with a code such as `username_taken`, `email_invalid`, `email_taken` or `password_too_short`.
+
+### `POST /api/guest`
+
+Starts a session without an account. Takes optional `use_cookie`; answers `201` with the same `data`, where `guest` is `true` and `username` is `guest-` with a number, for example `guest-48213`. Nobody else can register such a name. The body must be `application/json`, otherwise the answer is `415`.
+
+A guest cannot sign in again: when the session has ended by a logout or because its refresh token has expired, the guest is deleted, with the games in which nobody with an account has taken part. What guests may play: [websocket_messages.md](websocket_messages.md#guests).
+
+### `POST /api/guest/register`
+
+Makes an account of the guest who asks. Takes `username`, `email` and `password` as [`/api/register`](#post-apiregister) does. The id, the session, its refresh token and an open WebSocket stay, and so do the games with other players. The answer is `200` with `token`, `user_id`, `username` and `guest`.
+
+Errors: `400` — as for `/api/register`, or `already_registered`; `401` — the access token is not valid.
 
 ### `POST /api/login`
 
@@ -134,7 +150,7 @@ If the client and the API are on **different sites**, set `COOKIE_SAMESITE=none`
 
 ### `GET /api/games?kind=&before=`
 
-The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. `kind` leaves only one game: `durak`, `twenty_one` or `uno`; without it the games of all kinds are returned. For the next page pass the last `game_id` as `?before=`.
+The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. A guest gets `403`, `account_required`. `kind` leaves only one game: `durak`, `twenty_one` or `uno`; without it the games of all kinds are returned. For the next page pass the last `game_id` as `?before=`.
 
 ```json
 {

@@ -43,7 +43,7 @@ const (
 	sqlListTurns    = `SELECT id, kind, current_player, turn_start_time FROM games WHERE finished = false AND turn_start_time <= $1`
 	sqlRestartTurns = `UPDATE games SET turn_start_time = $1 WHERE finished = false AND turn_start_time < $1`
 	sqlLobbyList    = `
-		SELECT l.player_id, l.ready, l.kind, l.search_started_at, COALESCE(r.rating, $1)
+		SELECT l.player_id, l.ready, l.kind, l.search_started_at, COALESCE(r.rating, $1), u.is_guest
 		FROM lobby l
 		INNER JOIN users u ON u.id = l.player_id
 		LEFT JOIN ratings r ON r.user_id = u.id AND r.kind = l.kind

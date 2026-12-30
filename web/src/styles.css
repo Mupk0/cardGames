@@ -1267,6 +1267,15 @@ button:disabled {
     padding: var(--spacing-xs) var(--spacing-md) 0;
     overflow-wrap: anywhere;
 }
+.player-menu__avatar--guest {
+    border-style: dashed;
+}
+.player-menu__note {
+    max-width: 230px;
+    color: var(--color-text-secondary);
+    font-size: var(--font-xs);
+    line-height: 1.4;
+}
 .player-menu .menu__items {
     z-index: 40; /* above the menu of the game */
     min-width: 230px;
@@ -1275,6 +1284,52 @@ button:disabled {
     color: inherit;
     text-align: left;
     background: var(--color-bg-tertiary);
+}
+.player-menu .btn--upgrade {
+    color: #3a2a05;
+    background: var(--accent);
+    font-weight: bold;
+}
+/* ---- An account for a guest ---- */
+.guest-banner {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: var(--spacing-md);
+    padding: 10px 14px;
+    font-size: var(--font-sm);
+    text-align: left;
+    border: 1px solid var(--on-felt-muted);
+    border-radius: 12px;
+}
+.guest-banner .link-btn {
+    margin: 0;
+    padding: 4px 0;
+    color: var(--accent);
+}
+#leaveGuestDialog {
+    text-align: center;
+}
+#upgradeDialog :is(input, #upgradeBtn) {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 12px var(--spacing-md);
+    font-size: var(--font-md); /* iPhones zoom in on a smaller input */
+}
+#upgradeDialog .password-field input {
+    padding-right: 48px;
+}
+#upgradeDialog :is(.field-hint, .link-btn, .password-field__eye) {
+    color: var(--color-text-secondary);
+}
+.upgrade__text {
+    margin: 0 0 var(--spacing-md);
+    color: var(--color-text-secondary);
+    font-size: var(--font-sm);
+    line-height: 1.45;
 }
 /* ---- Settings ---- */
 .settings {
@@ -1416,11 +1471,64 @@ button:disabled {
         animation: none;
     }
 }
+/* The first choice of a visitor */
+.auth-start {
+    display: grid;
+    gap: 10px;
+}
+.auth-start .btn {
+    margin: 0;
+}
+.auth-start #guestBtn {
+    padding-block: 17px;
+    font-size: var(--font-lg);
+    font-weight: bold;
+}
+.auth-start__note {
+    margin: 0;
+    color: var(--on-felt-muted);
+    font-size: var(--font-sm);
+    text-align: center;
+}
+.auth-start__or {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-block: 6px;
+    color: var(--on-felt-muted);
+    font-size: var(--font-sm);
+}
+.auth-start__or::before,
+.auth-start__or::after {
+    flex: 1;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.45;
+    content: "";
+}
+.auth-start__pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.auth-start__pair .btn {
+    padding: 12px 6px;
+    font-size: var(--font-md);
+}
+.auth-card:has(#startPanel:not(.hidden)) {
+    align-items: center;
+}
+.auth-nav {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
+    margin-bottom: var(--spacing-lg);
+}
 .auth-tabs {
     display: grid;
+    flex: 1;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    margin-bottom: var(--spacing-lg);
     padding: 4px;
     background: var(--felt-dark);
     border-radius: 10px;
@@ -1646,6 +1754,12 @@ button:disabled {
 .btn--back:hover {
     color: var(--felt-dark);
     background: var(--on-felt);
+}
+.auth-nav .btn--back {
+    position: static;
+    flex: none;
+    width: 40px;
+    height: 40px;
 }
 /* No gap for the last line while it says nothing. It stays on the page for screen readers */
 .lobby__links:has(+ #searchStatus:empty) {
@@ -1936,8 +2050,22 @@ button:disabled {
     .auth-text:has(~ .auth-text--done:not(.hidden)) {
         display: none;
     }
+    .auth-start {
+        gap: 6px;
+    }
+    .auth-start #guestBtn {
+        padding-block: 10px;
+    }
+    .auth-start__or {
+        margin-block: 0;
+    }
+    .auth-start__pair .btn {
+        padding-block: 8px;
+    }
+    .auth-nav {
+        margin-bottom: 4px;
+    }
     .auth-tabs {
-        margin-bottom: 6px;
         padding: 3px;
     }
     .auth-tabs button {
@@ -2024,6 +2152,10 @@ button:disabled {
     .btn--back {
         width: 36px;
         height: 36px;
+    }
+    .auth-nav .btn--back {
+        width: 32px;
+        height: 32px;
     }
     #gameChoice h3 {
         margin-bottom: 6px;

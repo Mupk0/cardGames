@@ -50,6 +50,14 @@ var (
 	SaveErrors = factory.NewCounterVec(prometheus.CounterOpts{
 		Name: "cardsgo_save_errors_total", Help: "Failed attempts to save a game, by operation.",
 	}, []string{"operation"})
+	// GuestsCreated counts players who have started without an account.
+	GuestsCreated = factory.NewCounter(prometheus.CounterOpts{
+		Name: "cardsgo_guests_created_total", Help: "Guests who have started to play without an account.",
+	})
+	// GuestsRegistered counts guests who have made an account.
+	GuestsRegistered = factory.NewCounter(prometheus.CounterOpts{
+		Name: "cardsgo_guests_registered_total", Help: "Guests who have registered later.",
+	})
 	// MailErrors counts letters that could not be sent.
 	MailErrors = factory.NewCounter(prometheus.CounterOpts{
 		Name: "cardsgo_mail_errors_total", Help: "Letters that could not be sent.",

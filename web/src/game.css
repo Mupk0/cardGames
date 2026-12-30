@@ -1001,8 +1001,12 @@
 }
 /* ---- Result: over the table, which stays in sight ---- */
 .game-over > :not(.game-result, .salute) {
-    opacity: 0.35;
     pointer-events: none;
+}
+/* Not the name of the opponent: a pale text cannot be read */
+.game-over > :not(.game-result, .salute, .game-top),
+.game-over .opponent-hand {
+    opacity: 0.35;
 }
 .game-over :is(.game-menu, .player-bar) {
     visibility: hidden;
@@ -1114,6 +1118,20 @@
     margin-top: var(--spacing-sm);
     justify-content: center;
     gap: var(--spacing-sm);
+}
+.game-result__guest {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    align-items: center;
+    justify-content: center;
+    margin-top: var(--spacing-md);
+    padding-top: var(--spacing-md);
+    font-size: var(--font-sm);
+    border-top: 1px solid var(--plate-edge);
+}
+.game-result__guest .btn {
+    margin: 0;
 }
 .game-result__actions .btn:disabled {
     opacity: 0.5;

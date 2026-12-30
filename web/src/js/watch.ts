@@ -140,5 +140,5 @@ export function renderWatchControls(): void {
   const { watching, finished } = state.gameState;
   setVisible("stopWatchBtn", watching && !finished);
   setVisible("giveUpBtn", !watching);
-  setVisible("gameResultRating", !watching);
+  setVisible("gameResultRating", !watching && !state.guest);
 }

@@ -43,14 +43,19 @@ func isJSONRequest(r *http.Request) bool {
 	return err == nil && mediaType == "application/json"
 }
 
-// writeSession sends a new pair of tokens. With useCookie the refresh token goes only to an HttpOnly
-// cookie, so that scripts on the page cannot read it.
-func (h *Handlers) writeSession(w http.ResponseWriter, r *http.Request, code int, event string, user *User, access, refresh string, useCookie bool) {
-	data := map[string]interface{}{
+func sessionData(user *User, access string) map[string]interface{} {
+	return map[string]interface{}{
 		"token":    access,
 		"user_id":  user.ID,
 		"username": user.Username,
+		"guest":    user.Guest,
 	}
+}
+
+// writeSession sends a new pair of tokens. With useCookie the refresh token goes only to an HttpOnly
+// cookie, so that scripts on the page cannot read it.
+func (h *Handlers) writeSession(w http.ResponseWriter, r *http.Request, code int, event string, user *User, access, refresh string, useCookie bool) {
+	data := sessionData(user, access)
 	if useCookie {
 		h.setRefreshCookie(w, refresh, int(h.accounts.refreshTTL/time.Second))
 	} else {

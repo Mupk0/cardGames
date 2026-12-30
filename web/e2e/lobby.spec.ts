@@ -113,7 +113,7 @@ test("a friend opens a link, registers and gets into the game", async ({ browser
 
   const guest = await openClient(browser, {}, link);
   await expect(guest.locator("#inviteNotice")).toBeVisible();
-  await expect(guest.locator("#registerForm")).toBeVisible();
+  await expect(guest.locator("#guestBtn")).toBeVisible();
   await register(guest);
   for (const page of [host, guest]) {
     await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);

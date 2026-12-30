@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/db"
 	"github.com/Mupk0/cardsGo/internal/games"
 )
@@ -91,6 +92,9 @@ func TestErrors(t *testing.T) {
 	}{
 		"method":  {fakeRepo{}, http.MethodPost, "", signedIn, http.StatusMethodNotAllowed, "method_not_allowed"},
 		"session": {fakeRepo{}, http.MethodGet, "", func(*http.Request) (string, error) { return "", failure }, http.StatusUnauthorized, "session_expired"},
+		"guest": {fakeRepo{}, http.MethodGet, "", func(*http.Request) (string, error) {
+			return "", apperr.New(apperr.AccountRequired, "")
+		}, http.StatusForbidden, "account_required"},
 		"before":  {fakeRepo{}, http.MethodGet, "?before=a%20b", signedIn, http.StatusBadRequest, "invalid_request"},
 		"kind":    {fakeRepo{}, http.MethodGet, "?kind=chess", signedIn, http.StatusBadRequest, "invalid_request"},
 		"storage": {fakeRepo{err: failure}, http.MethodGet, "", signedIn, http.StatusInternalServerError, "server_error"},

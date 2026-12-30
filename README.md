@@ -15,6 +15,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 ## Features
 
 - Matchmaking by Elo rating, separate for each game, rematches, private games with a friend by a link, and a bot, at once or when nobody is found
+- Playing at once without an account, with other guests or the bot; the guest can register later and keep the games
 - Leaderboard, game history, and watching rated games without seeing the hands
 - Resetting a forgotten password by email
 - Reconnection to an unfinished game, even after a restart of the server, and the result of a game that ended without the player
