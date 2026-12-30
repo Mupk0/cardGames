@@ -13,7 +13,7 @@ Outside production the server also shows the OpenAPI description at `/swagger/`.
 ## Common rules
 
 - **Bodies** are JSON of up to 1 MB (`MAX_REQUEST_BODY_SIZE`). A larger one gets `400`.
-- **Authorization.** `/api/ws-ticket`, `/api/guest/register`, `/api/games` and `/api/leaderboard` need `Authorization: Bearer <access token>` and answer `401` if it is not valid.
+- **Authorization.** `/api/ws-ticket`, `/api/guest/register`, `/api/games` and `/api/leaderboard` need `Authorization: Bearer <access token>` and answer `401` if it is not valid. `503` means that the database did not answer and the session may still be valid: try again, do not sign the player out.
 - **Wrong method**: `405`.
 - **Rate limits** are counted per IP address; for IPv6, per `/64` subnet. Above the limit the answer is `429` with the code `rate_limited`. Behind a proxy set `TRUST_PROXY`, otherwise all players share one address.
 - **CORS** allows the origins from `ALLOWED_ORIGINS`, with credentials.
@@ -25,7 +25,7 @@ Outside production the server also shows the OpenAPI description at `/swagger/`.
 | `/api/guest` | 10 |
 | `/api/forgot-password` and `/api/reset-password` together | 5 |
 | `/api/refresh` and `/api/logout` together | 60 |
-| `/api/ws-ticket`, `/api/games`, `/api/leaderboard` | 60 each |
+| `/api/ws-ticket`, `/api/games`, `/api/leaderboard`, `/ws` | 60 each |
 | `/api/client-errors` | 10 |
 
 ### Response format
@@ -209,4 +209,4 @@ The 10 players with the highest rating in one kind of game among those who have 
 
 The web client reports its unexpected errors here, without signing in. They go to the server log and the metric `cardsgo_client_errors_total`.
 
-The body is up to 16 KB: `message` (required), `category` (`game_logic`, `rendering` or `unknown`), `stack`, `browser`. The answer is `204`. With `CLIENT_ERROR_REPORTS=false` it is `404`, and the client stops sending reports. What the reports contain: [SECURITY_FIXES.md](SECURITY_FIXES.md#client-error-reports).
+The body is up to 16 KB: `message` (required), `category` (`game_logic`, `rendering` or `unknown`), `stack`, `browser`. The answer is `204`. With `CLIENT_ERROR_REPORTS=false` it is `404`, and the client stops sending reports. What the reports contain: [SECURITY.md](SECURITY.md#client-error-reports).

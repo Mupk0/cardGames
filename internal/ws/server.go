@@ -23,7 +23,8 @@ import (
 
 // Accounts checks sessions and returns user profiles.
 type Accounts interface {
-	// ValidateAccessSession fails if the session has been replaced by a newer login.
+	// ValidateAccessSession returns auth.ErrSessionEnded if the session has been replaced by a newer login. Other
+	// errors do not mean that.
 	ValidateAccessSession(ctx context.Context, userID string, sessionID int64) error
 	User(ctx context.Context, userID string) (*auth.User, error)
 }

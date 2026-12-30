@@ -79,3 +79,22 @@ func TestCodesAreTranslated(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteAuth(t *testing.T) {
+	for _, tt := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{errors.New("wrong signature"), 401, SessionExpired},
+		{New(AccountNotFound, "no user"), 401, SessionExpired},
+		{New(AccountRequired, "a guest"), 403, AccountRequired},
+		{fmt.Errorf("check: %w", New(ServerError, "no database")), 503, ServerError},
+	} {
+		rec := httptest.NewRecorder()
+		WriteAuth(rec, tt.err)
+		if rec.Code != tt.status || !strings.Contains(rec.Body.String(), `"code":"`+tt.code+`"`) {
+			t.Errorf("%v: %d %s", tt.err, rec.Code, rec.Body)
+		}
+	}
+}

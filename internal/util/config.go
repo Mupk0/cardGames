@@ -4,6 +4,7 @@ package util
 import (
 	"crypto/rand"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/mail"
@@ -61,9 +62,39 @@ type Config struct {
 // oldDefaultJWTSecret used to be the built-in secret.
 const oldDefaultJWTSecret = "your-secret-key-change-in-production"
 
-func envBool(v string) bool {
-	v = strings.TrimSpace(v)
-	return v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
+// envBool reads a switch.
+func envBool(getenv getenvFunc, key string, def bool) (bool, error) {
+	switch v := strings.ToLower(strings.TrimSpace(getenv(key))); v {
+	case "":
+		return def, nil
+	case "1", "true", "yes":
+		return true, nil
+	case "0", "false", "no":
+		return false, nil
+	default:
+		return false, fmt.Errorf("invalid %s: must be true or false, got: %s", key, v)
+	}
+}
+
+// envSeconds reads a duration of at least one second.
+func envSeconds(getenv getenvFunc, key string, def time.Duration) (time.Duration, error) {
+	n, err := envInt(getenv, key, int(def/time.Second), 1)
+	return time.Duration(n) * time.Second, err
+}
+
+// isProduction reads ENV and ENVIRONMENT. A mistake in them would turn off the checks of production silently.
+func isProduction(getenv getenvFunc) (bool, error) {
+	production := false
+	for _, key := range []string{"ENV", "ENVIRONMENT"} {
+		switch v := getenv(key); v {
+		case "", "development":
+		case "production":
+			production = true
+		default:
+			return false, fmt.Errorf("invalid %s: must be production or development, got: %s", key, v)
+		}
+	}
+	return production, nil
 }
 
 // isPlaintextRemoteDB reports whether the connection to a database on another host is not encrypted.
@@ -124,10 +155,13 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 	}
 
 	jwtSecret := getenv("JWT_SECRET")
-	isProduction := getenv("ENV") == "production" || getenv("ENVIRONMENT") == "production"
+	production, err := isProduction(getenv)
+	if err != nil {
+		return nil, err
+	}
 
 	if jwtSecret == "" {
-		if isProduction {
+		if production {
 			return nil, fmt.Errorf("JWT_SECRET environment variable is required in production")
 		}
 		// A fixed default would be known to anyone who has seen the code.
@@ -139,11 +173,15 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		}
 	}
 
-	if isProduction && jwtSecret == oldDefaultJWTSecret {
+	if production && jwtSecret == oldDefaultJWTSecret {
 		return nil, fmt.Errorf("JWT_SECRET is the publicly known example value; generate a random one")
 	}
 
-	if isProduction && !envBool(getenv("DB_ALLOW_PLAINTEXT")) && isPlaintextRemoteDB(dbURL) {
+	allowPlaintext, err := envBool(getenv, "DB_ALLOW_PLAINTEXT", false)
+	if err != nil {
+		return nil, err
+	}
+	if production && !allowPlaintext && isPlaintextRemoteDB(dbURL) {
 		return nil, fmt.Errorf("DATABASE_URL has sslmode=disable for a remote host: use sslmode=require or verify-full, or set DB_ALLOW_PLAINTEXT=true if the network is trusted")
 	}
 
@@ -153,10 +191,12 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 	}
 
 	trustedProxies := 0
-	if v := strings.TrimSpace(getenv("TRUST_PROXY")); envBool(v) {
-		trustedProxies = 1
-	} else if n, err := strconv.Atoi(v); err == nil && n > 0 {
-		trustedProxies = n
+	if on, err := envBool(getenv, "TRUST_PROXY", false); err == nil {
+		if on {
+			trustedProxies = 1
+		}
+	} else if trustedProxies, err = envInt(getenv, "TRUST_PROXY", 0, 0); err != nil {
+		return nil, err
 	}
 
 	allowedOrigins := []string{"http://localhost:8080", "http://127.0.0.1:8080"}
@@ -167,11 +207,9 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		}
 	}
 
-	queryTimeout := 10 * time.Second
-	if timeoutEnv := getenv("DB_QUERY_TIMEOUT"); timeoutEnv != "" {
-		if timeoutSeconds, err := strconv.Atoi(timeoutEnv); err == nil && timeoutSeconds > 0 {
-			queryTimeout = time.Duration(timeoutSeconds) * time.Second
-		}
+	queryTimeout, err := envSeconds(getenv, "DB_QUERY_TIMEOUT", 10*time.Second)
+	if err != nil {
+		return nil, err
 	}
 
 	dbMaxOpen, err := envInt(getenv, "DB_MAX_OPEN_CONNS", 25, 1)
@@ -187,7 +225,18 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		return nil, err
 	}
 
-	httpsOnly := envBool(getenv("HTTPS_ONLY"))
+	httpsOnly, err := envBool(getenv, "HTTPS_ONLY", false)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case httpsOnly && !production:
+		return nil, fmt.Errorf("HTTPS_ONLY=true requires ENV=production: otherwise Swagger UI is public and letters with their links go to the log")
+	case production && !httpsOnly:
+		LogWarn("HTTPS_ONLY is not set: the refresh cookie can be sent without encryption")
+	case httpsOnly && trustedProxies == 0:
+		LogWarn("TRUST_PROXY is not set: behind a proxy all players share the limits of one address")
+	}
 	sameSite := http.SameSiteStrictMode
 	switch v := strings.ToLower(strings.TrimSpace(getenv("COOKIE_SAMESITE"))); v {
 	case "", "strict":
@@ -202,41 +251,26 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		return nil, fmt.Errorf("invalid COOKIE_SAMESITE: must be strict, lax or none, got: %s", v)
 	}
 
-	maxRequestBodySize := int64(1024 * 1024)
-	if sizeEnv := getenv("MAX_REQUEST_BODY_SIZE"); sizeEnv != "" {
-		if sizeBytes, err := strconv.ParseInt(sizeEnv, 10, 64); err == nil && sizeBytes > 0 {
-			maxRequestBodySize = sizeBytes
-		}
+	maxRequestBodySize, err := envInt(getenv, "MAX_REQUEST_BODY_SIZE", 1024*1024, 1)
+	if err != nil {
+		return nil, err
 	}
-
-	wsWriteWait := 10 * time.Second
-	if writeWaitEnv := getenv("WS_WRITE_WAIT"); writeWaitEnv != "" {
-		if writeWaitSeconds, err := strconv.Atoi(writeWaitEnv); err == nil && writeWaitSeconds > 0 {
-			wsWriteWait = time.Duration(writeWaitSeconds) * time.Second
-		}
+	wsWriteWait, err := envSeconds(getenv, "WS_WRITE_WAIT", 10*time.Second)
+	if err != nil {
+		return nil, err
 	}
-
-	wsPongWait := 60 * time.Second
-	if pongWaitEnv := getenv("WS_PONG_WAIT"); pongWaitEnv != "" {
-		if pongWaitSeconds, err := strconv.Atoi(pongWaitEnv); err == nil && pongWaitSeconds > 0 {
-			wsPongWait = time.Duration(pongWaitSeconds) * time.Second
-		}
+	wsPongWait, err := envSeconds(getenv, "WS_PONG_WAIT", 60*time.Second)
+	if err != nil {
+		return nil, err
 	}
-
-	wsMaxMessageSize := int64(512)
-	if maxMsgSizeEnv := getenv("WS_MAX_MESSAGE_SIZE"); maxMsgSizeEnv != "" {
-		if maxMsgSize, err := strconv.ParseInt(maxMsgSizeEnv, 10, 64); err == nil && maxMsgSize > 0 {
-			wsMaxMessageSize = maxMsgSize
-		}
+	wsMaxMessageSize, err := envInt(getenv, "WS_MAX_MESSAGE_SIZE", 512, 1)
+	if err != nil {
+		return nil, err
 	}
-
-	turnTimeoutDuration := 30 * time.Second
-	if turnTimeoutEnv := getenv("TURN_TIMEOUT_DURATION"); turnTimeoutEnv != "" {
-		if turnTimeoutSeconds, err := strconv.Atoi(turnTimeoutEnv); err == nil && turnTimeoutSeconds > 0 {
-			turnTimeoutDuration = time.Duration(turnTimeoutSeconds) * time.Second
-		}
+	turnTimeoutDuration, err := envSeconds(getenv, "TURN_TIMEOUT_DURATION", 30*time.Second)
+	if err != nil {
+		return nil, err
 	}
-
 	botOfferDelay, err := envInt(getenv, "BOT_OFFER_DELAY", 60, 0)
 	if err != nil {
 		return nil, err
@@ -244,39 +278,34 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 
 	wsMaxMsgPerSec := 20.0
 	if v := strings.TrimSpace(getenv("WS_MAX_MESSAGES_PER_SEC")); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 {
-			wsMaxMsgPerSec = f
+		wsMaxMsgPerSec, err = strconv.ParseFloat(v, 64)
+		if err != nil || !(wsMaxMsgPerSec >= 0) || math.IsInf(wsMaxMsgPerSec, 0) { // NaN is not >= 0
+			return nil, fmt.Errorf("invalid WS_MAX_MESSAGES_PER_SEC: must be a number, at least 0, got: %s", v)
 		}
 	}
-	wsMsgBurst := 40
-	if v := strings.TrimSpace(getenv("WS_MESSAGE_BURST")); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			wsMsgBurst = n
-		}
+	wsMsgBurst, err := envInt(getenv, "WS_MESSAGE_BURST", 40, 1)
+	if err != nil {
+		return nil, err
 	}
-
-	wsMaxConnPerIP := 50
-	if v := strings.TrimSpace(getenv("WS_MAX_CONN_PER_IP")); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			wsMaxConnPerIP = n
-		}
+	wsMaxConnPerIP, err := envInt(getenv, "WS_MAX_CONN_PER_IP", 50, 0)
+	if err != nil {
+		return nil, err
 	}
-
-	wsCompression := strings.TrimSpace(getenv("WS_COMPRESSION"))
-	clientErrorReports := strings.TrimSpace(getenv("CLIENT_ERROR_REPORTS"))
-
-	accessTTL := 15 * time.Minute
-	if v := strings.TrimSpace(getenv("ACCESS_TOKEN_TTL")); v != "" {
-		if sec, err := strconv.Atoi(v); err == nil && sec > 0 {
-			accessTTL = time.Duration(sec) * time.Second
-		}
+	wsCompression, err := envBool(getenv, "WS_COMPRESSION", true)
+	if err != nil {
+		return nil, err
 	}
-
-	refreshTTL := 168 * time.Hour
-	if v := strings.TrimSpace(getenv("REFRESH_TOKEN_TTL")); v != "" {
-		if sec, err := strconv.Atoi(v); err == nil && sec > 0 {
-			refreshTTL = time.Duration(sec) * time.Second
-		}
+	clientErrorReports, err := envBool(getenv, "CLIENT_ERROR_REPORTS", true)
+	if err != nil {
+		return nil, err
+	}
+	accessTTL, err := envSeconds(getenv, "ACCESS_TOKEN_TTL", 15*time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	refreshTTL, err := envSeconds(getenv, "REFRESH_TOKEN_TTL", 7*24*time.Hour)
+	if err != nil {
+		return nil, err
 	}
 
 	smtpAddr := strings.TrimSpace(getenv("SMTP_ADDR"))
@@ -310,16 +339,16 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 		DBMaxOpenConns:          dbMaxOpen,
 		DBMaxIdleConns:          dbMaxIdle,
 		DBConnMaxLifetime:       time.Duration(dbLifetime) * time.Second,
-		WSCompression:           wsCompression == "" || envBool(wsCompression),
-		ClientErrorReports:      clientErrorReports == "" || envBool(clientErrorReports),
-		SwaggerUI:               !isProduction,
-		TestEnvironment:         !isProduction,
+		WSCompression:           wsCompression,
+		ClientErrorReports:      clientErrorReports,
+		SwaggerUI:               !production,
+		TestEnvironment:         !production,
 		AllowedOrigins:          allowedOrigins,
 		QueryTimeout:            queryTimeout,
-		MaxRequestBodySize:      maxRequestBodySize,
+		MaxRequestBodySize:      int64(maxRequestBodySize),
 		WebSocketWriteWait:      wsWriteWait,
 		WebSocketPongWait:       wsPongWait,
-		WebSocketMaxMessageSize: wsMaxMessageSize,
+		WebSocketMaxMessageSize: int64(wsMaxMessageSize),
 		TurnTimeoutDuration:     turnTimeoutDuration,
 		BotOfferDelay:           time.Duration(botOfferDelay) * time.Second,
 		WSMaxMessagesPerSec:     wsMaxMsgPerSec,
@@ -336,8 +365,7 @@ func loadConfigFromEnv(getenv getenvFunc) (*Config, error) {
 }
 
 // LoadConfig loads configuration from environment variables with sensible defaults.
-// It validates the format of DATABASE_URL, HTTP_ADDR, and JWT_SECRET.
-// Panics if configuration is invalid.
+// Panics if a value is invalid: a default used instead could silently turn off a protection.
 func LoadConfig() *Config {
 	cfg, err := loadConfigFromEnv(os.Getenv)
 	if err != nil {

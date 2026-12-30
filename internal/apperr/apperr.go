@@ -52,3 +52,27 @@ func Write(w http.ResponseWriter, status int, err error) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(Response{Status: "error", Code: e.Code, Message: e.Message, Params: e.Params})
 }
+
+// AuthStatus returns the HTTP status for an error of a check who sends a request: 503 if the check itself has failed,
+// so that the client does not sign the player out, 403 if a guest needs an account, and 401 otherwise.
+func AuthStatus(err error) int {
+	var e *Error
+	if errors.As(err, &e) {
+		switch e.Code {
+		case ServerError:
+			return http.StatusServiceUnavailable
+		case AccountRequired:
+			return http.StatusForbidden
+		}
+	}
+	return http.StatusUnauthorized
+}
+
+// WriteAuth answers a request that was refused by such a check, see AuthStatus.
+func WriteAuth(w http.ResponseWriter, err error) {
+	status := AuthStatus(err)
+	if status == http.StatusUnauthorized {
+		err = New(SessionExpired, "Invalid or expired access token")
+	}
+	Write(w, status, err)
+}

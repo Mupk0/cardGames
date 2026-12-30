@@ -2,13 +2,13 @@
 
 The server reads environment variables and does not load `.env` itself. All of them are optional for local use; [.env.example](../.env.example) shows how to load them from a file. The code is in `internal/util/config.go`.
 
-Durations are whole numbers of seconds. Switches are turned on with `true`, `yes` or `1`.
+Durations are whole numbers of seconds. Switches are `true`, `yes` or `1` and `false`, `no` or `0`. With a wrong value the server does not start.
 
 ## Required in production
 
 | Variable | Description |
 |----------|-------------|
-| `ENV` | `production` makes the server check the settings below, turns off Swagger UI and the connection status in the client, and writes logs as JSON. `ENVIRONMENT` works too, except for the log format |
+| `ENV` | `production` or `development`, the default. `production` makes the server check the settings below, turns off Swagger UI and the connection status in the client, and writes logs as JSON. `ENVIRONMENT` works too, except for the log format |
 | `DATABASE_URL` | PostgreSQL. For a remote host `sslmode=disable` is refused, unless `DB_ALLOW_PLAINTEXT=true` says that the network is trusted |
 | `JWT_SECRET` | The key of access tokens, at least 32 characters: `openssl rand -hex 32`. Outside production the default is random at every start |
 
@@ -20,7 +20,7 @@ Behind an HTTPS proxy also set `HTTPS_ONLY`, `TRUST_PROXY` and `ALLOWED_ORIGINS`
 |----------|---------|-------------|
 | `HTTP_ADDR` | `0.0.0.0:8080` | Address to listen on |
 | `ALLOWED_ORIGINS` | `http://localhost:8080,http://127.0.0.1:8080` | Origins of web clients for CORS and WebSocket, separated by commas |
-| `HTTPS_ONLY` | off | The site is available only over HTTPS: turns on HSTS and `Secure` cookies |
+| `HTTPS_ONLY` | off | The site is available only over HTTPS: turns on HSTS and `Secure` cookies. Needs `ENV=production`; in production without it there is a warning in the log |
 | `TRUST_PROXY` | off | The number of trusted proxies in front of the server; `true` is 1. The client's IP is taken from `X-Forwarded-For`, that many entries from the end. Leave it off without a proxy: clients could forge their IP and avoid the limits |
 | `COOKIE_SAMESITE` | `strict` | `strict`, `lax` or `none` for the refresh cookie. `none` is for a client on another site and needs `HTTPS_ONLY` |
 | `ACCESS_TOKEN_TTL` | 900 | Lifetime of an access token |

@@ -18,12 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache: false # it is shared with jobs that do not build the linter and the tests of this one
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with: # the same as in go-cache.yml
           path: |
             ~/go/pkg/mod
@@ -59,8 +59,8 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
@@ -71,15 +71,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The latest Go: a vulnerability fixed there means that go.mod needs a new minimum version
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: stable
           check-latest: true
           cache-dependency-path: go.sum
       - run: make vuln
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "26"
       - run: npm audit
@@ -114,12 +114,12 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "26"
           cache: npm
@@ -151,7 +151,7 @@ jobs:
       - name: Space on the disk during the tests
         if: always()
         run: cat "$RUNNER_TEMP/disk.log"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: playwright-report-${{ matrix.name }}
@@ -172,7 +172,7 @@ jobs:
       TELEGRAM_CHAT_ID: "1"
       HEARTBEAT_URL: http://localhost
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: docker compose up -d --build --wait server
       # On 8443, because 443 can be taken on the runner
       - name: nginx with a self-signed certificate
@@ -221,12 +221,12 @@ jobs:
     env:
       SITE: https://localhost:8444/games
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "26"
           cache: npm
@@ -259,6 +259,11 @@ jobs:
             location / { return 301 https://example.com/; }
           }
           EOF
+          # The same game with a whole domain
+          sudo mkdir -p /etc/letsencrypt/live/localhost
+          sudo cp "$RUNNER_TEMP/tls.crt" /etc/letsencrypt/live/localhost/fullchain.pem
+          sudo cp "$RUNNER_TEMP/tls.key" /etc/letsencrypt/live/localhost/privkey.pem
+          sed -e 's/game\.example\.com/localhost/g' -e 's/443 ssl/8443 ssl/' deploy/nginx/cardsgo.conf | sudo tee /etc/nginx/conf.d/cardsgo.conf > /dev/null
           sudo nginx -t
           sudo systemctl restart nginx
           cat > update <<EOF
@@ -306,6 +311,7 @@ jobs:
           for wrong in '' 'Bearer' 'Bearer ' "Bearer ${key}0" "$key"; do
             test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: $wrong" "$SITE/status")" = 404
           done
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/status)" = 404
           sudo systemctl stop cardsgo-monitor.timer
           # reset-failed: systemd limits how often a unit starts. The disk of the machine of CI may really be almost full.
           look() {
@@ -317,6 +323,7 @@ jobs:
           }
           sudo rm -f /var/lib/cardsgo-monitor/stats.tried # the first try was before the tables
           look "everything is fine"
+          curl -fsSk -H "Authorization: Bearer $key" https://localhost:8443/status | cmp - status
           test ! -s ids
           test $(($(date +%s) - $(jq .time status))) -lt 30
           jq -e '.info.running and .info.database and .info.started > 0 and .info.disk_free > 0 and .info.memory_free > 0 and
@@ -358,8 +365,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "26"
           cache: npm

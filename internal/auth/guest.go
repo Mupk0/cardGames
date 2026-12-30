@@ -211,6 +211,7 @@ func (h *Handlers) Guest(w http.ResponseWriter, r *http.Request) {
 //	@Failure		405				{object}	apperr.Response
 //	@Failure		429				{object}	apperr.Response
 //	@Failure		500				{object}	apperr.Response
+//	@Failure		503				{object}	apperr.Response			"The session could not be checked"
 //	@Router			/api/guest/register [post]
 func (h *Handlers) RegisterGuest(authenticate func(*http.Request) (userID string, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +223,7 @@ func (h *Handlers) RegisterGuest(authenticate func(*http.Request) (userID string
 		}
 		guestID, err := authenticate(r)
 		if err != nil {
-			apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.SessionExpired, "Invalid or expired access token"))
+			apperr.WriteAuth(w, err)
 			return
 		}
 		var req RegisterGuestRequest

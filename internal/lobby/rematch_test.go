@@ -74,7 +74,7 @@ func TestRematchNeedsLastOpponent(t *testing.T) {
 	for name, prepare := range map[string]func(*inviteTest){
 		"no games":                    func(*inviteTest) {},
 		"long ago":                    func(t *inviteTest) { t.play(t.host, t.guest, true); time.Sleep(rematchTime) },
-		"the opponent has left":       func(t *inviteTest) { t.play(t.host, t.guest, true); t.s.Drop(t.Context(), t.guest) },
+		"the opponent has left":       func(t *inviteTest) { t.play(t.host, t.guest, true); t.r.drop(t.s, t.guest) },
 		"the opponent played another": func(t *inviteTest) { t.play(t.host, t.guest, true); t.play(t.guest, t.other, true) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestRematchNeedsLastOpponent(t *testing.T) {
 func TestRematchOfferEnds(t *testing.T) {
 	for name, end := range map[string]func(*inviteTest, string){
 		"declined":       func(t *inviteTest, id string) { t.s.DeclineRematch(t.Context(), id) },
-		"disconnected":   func(t *inviteTest, id string) { t.s.Drop(t.Context(), id) },
+		"disconnected":   func(t *inviteTest, id string) { t.r.drop(t.s, id) },
 		"reconnected":    func(t *inviteTest, id string) { t.s.Join(t.Context(), id) },
 		"logged out":     func(t *inviteTest, id string) { t.s.Leave(t.Context(), id) },
 		"searches":       func(t *inviteTest, id string) { t.s.SetReady(t.Context(), id, true, "") },
@@ -147,5 +147,33 @@ func TestRematchOfferExpires(t *testing.T) {
 		time.Sleep(rematchAnswerTime / 2)
 		t.wantInvites("no answer", t.host+" rematch closed", t.guest+" rematch expired")
 		t.wantGames("nobody has agreed", 0)
+	})
+}
+
+func TestRefusedRematchIsNotOfferedForever(t *testing.T) {
+	testInvites(t, func(t *inviteTest) {
+		ctx := t.Context()
+		offer := func() {
+			t.s.OfferRematch(ctx, t.host)
+			t.s.DeclineRematch(ctx, t.guest)
+		}
+		t.play(t.host, t.guest, true)
+		for range maxRematchOffers {
+			offer()
+		}
+		t.wantCodes()
+		t.r.newInvites()
+		offer()
+		t.wantInvites("one too many")
+		t.wantCodes(apperr.RematchUnavailable)
+		t.s.OfferRematch(ctx, t.guest) // the opponent still can
+		t.wantInvites("the other player", t.guest+" rematch offered", t.host+" rematch received")
+		time.Sleep(time.Millisecond) // another ID
+		t.s.OfferRematch(ctx, t.host)
+		t.wantGames("both want", 1)
+		t.finish(t.r.games()[0], t.host)
+		t.r.newInvites()
+		t.s.OfferRematch(ctx, t.host)
+		t.wantInvites("after another game", t.host+" rematch offered", t.guest+" rematch received")
 	})
 }

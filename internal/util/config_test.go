@@ -106,7 +106,7 @@ func TestLoadConfigFromEnv_jwtPreviousTooShort(t *testing.T) {
 }
 
 func TestLoadConfigFromEnv_messageRateLimit(t *testing.T) {
-	for value, want := range map[string]float64{"": 20, "0": 0, "2.5": 2.5, "-1": 20, "abc": 20} {
+	for value, want := range map[string]float64{"": 20, "0": 0, "2.5": 2.5} {
 		cfg, err := loadConfigFromEnv(func(k string) string {
 			if k == "WS_MAX_MESSAGES_PER_SEC" {
 				return value
@@ -162,7 +162,9 @@ func TestLoadConfigFromEnv_cookieSameSite(t *testing.T) {
 		{"none", "", 0},
 		{"other", "true", 0},
 	} {
-		env := map[string]string{"COOKIE_SAMESITE": tt.value, "HTTPS_ONLY": tt.https}
+		env := map[string]string{
+			"COOKIE_SAMESITE": tt.value, "HTTPS_ONLY": tt.https, "ENV": "production", "JWT_SECRET": strings.Repeat("a", 32),
+		}
 		cfg, err := loadConfigFromEnv(func(k string) string { return env[k] })
 		if (err != nil) != (tt.want == 0) || err == nil && cfg.CookieSameSite != tt.want {
 			t.Errorf("%+v: %v", tt, err)
@@ -247,7 +249,7 @@ func TestLoadConfigFromEnv_numbers(t *testing.T) {
 		{"ACCESS_TOKEN_TTL", "3", func(c *Config) any { return c.AccessTokenTTL }, 3 * s, 15 * time.Minute},
 		{"REFRESH_TOKEN_TTL", "3", func(c *Config) any { return c.RefreshTokenTTL }, 3 * s, 7 * 24 * time.Hour},
 	} {
-		for value, want := range map[string]any{tt.value: tt.want, "": tt.def, "-1": tt.def, "abc": tt.def} {
+		for value, want := range map[string]any{tt.value: tt.want, "": tt.def} {
 			cfg, err := loadConfigFromEnv(func(k string) string { return map[string]string{tt.key: value}[k] })
 			if err != nil {
 				t.Fatal(err)
@@ -256,14 +258,27 @@ func TestLoadConfigFromEnv_numbers(t *testing.T) {
 				t.Errorf("%s=%q: got %v, want %v", tt.key, value, got, want)
 			}
 		}
+		for _, wrong := range []string{"-1", "abc", "5m"} {
+			_, err := loadConfigFromEnv(func(k string) string { return map[string]string{tt.key: wrong}[k] })
+			if err == nil || !strings.Contains(err.Error(), tt.key) {
+				t.Errorf("%s=%q: %v", tt.key, wrong, err)
+			}
+		}
 	}
 }
 
 func TestLoadConfigFromEnv_wrongValuesAreRefused(t *testing.T) {
-	for key, value := range map[string]string{"METRICS_ADDR": "noport", "BOT_OFFER_DELAY": "-1"} {
-		_, err := loadConfigFromEnv(func(k string) string { return map[string]string{key: value}[k] })
-		if err == nil || !strings.Contains(err.Error(), key) {
-			t.Errorf("%s=%q: %v", key, value, err)
+	for _, tt := range [][2]string{
+		{"METRICS_ADDR", "noport"}, {"BOT_OFFER_DELAY", "-1"},
+		{"ENV", "prod"}, {"ENV", "Production"}, {"ENVIRONMENT", "staging"},
+		{"HTTPS_ONLY", "on"}, {"HTTPS_ONLY", "true"}, // the second one needs ENV=production
+		{"TRUST_PROXY", "-1"}, {"TRUST_PROXY", "nginx"}, {"DB_ALLOW_PLAINTEXT", "ok"},
+		{"WS_COMPRESSION", "off"}, {"CLIENT_ERROR_REPORTS", "off"},
+		{"WS_MAX_MESSAGES_PER_SEC", "-1"}, {"WS_MAX_MESSAGES_PER_SEC", "abc"}, {"WS_MAX_MESSAGES_PER_SEC", "NaN"}, {"WS_MAX_MESSAGES_PER_SEC", "Inf"},
+	} {
+		_, err := loadConfigFromEnv(func(k string) string { return map[string]string{tt[0]: tt[1]}[k] })
+		if err == nil || !strings.Contains(err.Error(), tt[0]) {
+			t.Errorf("%s=%q: %v", tt[0], tt[1], err)
 		}
 	}
 }

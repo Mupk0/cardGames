@@ -208,8 +208,9 @@ func main() {
 		mux.Handle("/api/client-errors", util.RateLimitMiddleware(clientErrorLimiter)(http.HandlerFunc(clienterrors.Handle)))
 	}
 
-	// WebSocket (will check auth in handler)
-	mux.Handle("/ws", wsServer)
+	// WebSocket (will check auth in handler). As many as tickets, for clients that connect without them
+	connectRateLimiter := util.NewRateLimiter(60, time.Minute)
+	mux.Handle("/ws", util.RateLimitMiddleware(connectRateLimiter)(wsServer))
 
 	mux.Handle("/", staticHandler("./web/dist", cfg.PublicURL))
 

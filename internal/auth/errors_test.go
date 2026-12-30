@@ -259,12 +259,12 @@ func TestValidateAccessSessionDoesNotCacheErrors(t *testing.T) {
 	uid := uuid.NewString()
 	a, mock := mockAccounts(t)
 	mock.ExpectQuery(selectSession).WillReturnError(errDB)
-	if err := a.ValidateAccessSession(t.Context(), uid, 0); !errors.Is(err, errDB) {
+	if err := a.ValidateAccessSession(t.Context(), uid, 0); !errors.Is(err, errDB) || errors.Is(err, ErrSessionEnded) {
 		t.Errorf("error = %v", err)
 	}
 	mock.ExpectQuery(selectSession).WillReturnError(sql.ErrNoRows)
-	if a.ValidateAccessSession(t.Context(), uid, 0) == nil {
-		t.Error("the session of an unknown user was accepted")
+	if err := a.ValidateAccessSession(t.Context(), uid, 0); !errors.Is(err, ErrSessionEnded) {
+		t.Errorf("the session of an unknown user: %v", err)
 	}
 	mock.ExpectQuery(selectSession).WillReturnRows(sessionRow(3))
 	if err := a.ValidateAccessSession(t.Context(), uid, 3); err != nil {

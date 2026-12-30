@@ -56,7 +56,7 @@ func TestConfigPlaintextDatabase(t *testing.T) {
 }
 
 func TestConfigTrustedProxies(t *testing.T) {
-	for value, want := range map[string]int{"": 0, "false": 0, "0": 0, "-1": 0, "true": 1, "yes": 1, "1": 1, "2": 2} {
+	for value, want := range map[string]int{"": 0, "false": 0, "0": 0, "true": 1, "yes": 1, "1": 1, "2": 2} {
 		cfg, err := loadConfigFromEnv(env(map[string]string{"TRUST_PROXY": value}))
 		if err != nil || cfg.TrustedProxies != want {
 			t.Errorf("TRUST_PROXY=%q: %+v, %v, want %d", value, cfg, err, want)

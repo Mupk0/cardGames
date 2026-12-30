@@ -17,6 +17,10 @@ const rematchTime = 10 * time.Minute
 // rematchAnswerTime is how long the opponent can accept an offer. Then it is refused for them.
 const rematchAnswerTime = 15 * time.Second
 
+// maxRematchOffers is how many times a player can offer a rematch after the same game: an opponent who has refused must
+// not be asked again and again.
+const maxRematchOffers = 3
+
 // rematch is an offer to play once more. Offers are kept in memory only: they end with the connection.
 type rematch struct {
 	from, to string
@@ -60,7 +64,7 @@ func (s *Service) OfferRematch(ctx context.Context, playerID string) {
 		s.conns.SendError(ctx, playerID, apperr.New(apperr.ServerError, "Could not offer a rematch; try again"))
 		return
 	}
-	if last.OpponentID == "" {
+	if last.OpponentID == "" || !s.rematchOffers.Allow(playerID+" "+last.GameID) {
 		s.refuseRematch(ctx, playerID)
 		return
 	}
