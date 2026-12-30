@@ -77,7 +77,7 @@ The integration tests need `DATABASE_URL` with the migrations applied; for the b
 
 ### Branches
 
-Dependabot (`.github/dependabot.yml`) offers new versions of the dependencies every week, in pull requests to `dev`.
+Dependabot (`.github/dependabot.yml`) offers new versions of the dependencies every week, in pull requests to `dev`. Actions and Docker images are fixed by hash, so a tag that somebody moves changes nothing here; Dependabot updates the hashes too, except for the images inside the CI workflow, which have only tags.
 
 Work goes to `dev`, and `master` changes only through a pull request from `dev`. Run `make hooks` once after cloning: then git refuses to push to `master`. GitHub itself does not refuse it, but only a merged pull request from `dev` that has passed CI is [deployed](docs/DEPLOYMENT.md#updates-without-docker).
 

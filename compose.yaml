@@ -3,7 +3,7 @@ name: cardsgo
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     restart: unless-stopped
     environment:
       POSTGRES_DB: cardgame
@@ -17,7 +17,7 @@ services:
       retries: 12
 
   migrate:
-    image: migrate/migrate:v4.20.1
+    image: migrate/migrate:v4.20.1@sha256:76cc2074cb6642631f34a898ced71e6aeaa6b1a4d78c4daa743275a22e0c5be7
     command: ["-path", "/migrations", "-database", "postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/cardgame?sslmode=disable", "up"]
     volumes:
       - ./migrations:/migrations:ro
