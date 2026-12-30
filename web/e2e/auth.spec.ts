@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { Mailbox } from "./mailbox";
-import { choose, closeClients, expectConnected, openClient, PASSWORD, register } from "./players";
+import { choose, closeClients, expectConnected, openAuthForm, openClient, PASSWORD, register } from "./players";
 import { test } from "./test";
 
 test.afterEach(closeClients);
@@ -57,6 +57,7 @@ test("a player who forgot the password sets a new one by the link from a letter"
     const email = `${username}@example.com`;
 
     const visitor = await openClient(browser);
+    await openAuthForm(visitor, "login");
     await visitor.locator("#openForgotBtn").click();
     await expect(visitor.locator("#forgotEmail")).toBeFocused();
     await visitor.locator("#forgotEmail").fill("not an email");
@@ -105,6 +106,7 @@ test("a player who forgot the password sets a new one by the link from a letter"
 test("server errors are shown in the chosen language", async ({ browser }) => {
   const page = await openClient(browser);
   await page.locator('#localeSwitcher [data-locale="ru"]').click();
+  await openAuthForm(page, "login");
   await page.locator("#loginUsername").fill("nobody_here");
   await page.locator("#loginPassword").fill("wrong-password");
   await page.locator("#loginBtn").click();
@@ -117,7 +119,7 @@ test("a new visitor sees the language of their browser and gets the page afresh"
   const response = await page.goto("/");
   expect(response?.headers()["cache-control"]).toBe("no-store");
   await expect(page.locator("html")).toHaveAttribute("lang", "ru");
-  await expect(page.locator("#loginBtn")).toHaveText("Войти");
+  await expect(page.locator("#guestBtn")).toHaveText("Играть без регистрации");
   await page.locator('#localeSwitcher [data-locale="en"]').click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "en"); // the choice is remembered
@@ -135,6 +137,7 @@ test("a name with a hyphen is accepted", async ({ browser }) => {
 test("a player learns that the recovery of a password does not work now", async ({ browser }) => {
   const page = await openClient(browser, { locale: "ru-RU" });
   const text = "Функция восстановления пароля в данный момент недоступна";
+  await openAuthForm(page, "login");
   await page.locator("#openForgotBtn").click();
   await page.locator("#forgotEmail").fill("me@example.com");
   const answers = [
@@ -177,7 +180,8 @@ test("the sign-in screen: the cards stay clear of the form, and the password can
 
   // Everything a new player needs fits on a phone
   await page.setViewportSize({ width: 375, height: 667 });
-  await page.locator("#openRegisterBtn").click();
+  await expect(page.locator("#startRegisterBtn")).toBeInViewport({ ratio: 1 });
+  await openAuthForm(page, "register");
   await expect(page.locator("#openRegisterBtn")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#registerBtn")).toBeInViewport({ ratio: 1 });
   for (const [width, height] of [[667, 331], [1280, 720], [375, 667]]) {

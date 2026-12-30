@@ -1,5 +1,5 @@
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
-import { byRole, choose, closeClients, expectConnected, giveUp, HAND_SIZE, openClient, openGame, PASSWORD, register, startGame } from "./players";
+import { byRole, choose, closeClients, expectConnected, giveUp, HAND_SIZE, openAuthForm, openClient, openGame, PASSWORD, register, startGame } from "./players";
 import { test } from "./test";
 
 test.afterEach(closeClients);
@@ -265,8 +265,9 @@ test("a tab without a connection does not take the game from a newer one", async
 test("a login in one tab does not sign it out when the other one is disconnected", async ({ browser }) => {
   const first = await openClient(browser);
   const second = await first.context().newPage();
-  await second.goto("/"); // shows the sign-in form, because nobody has signed in yet
+  await second.goto("/"); // shows the first screen, because nobody has signed in yet
   const username = await register(first);
+  await openAuthForm(second, "login");
   await second.locator("#loginUsername").fill(username);
   await second.locator("#loginPassword").fill(PASSWORD);
   await second.locator("#loginBtn").click();

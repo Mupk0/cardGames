@@ -23,7 +23,7 @@ import (
 const (
 	// SQL query to select all user fields
 	selectUserFields = `
-		SELECT id, username, email, password_hash, created_at, updated_at,
+		SELECT id, username, email, password_hash, created_at, updated_at, is_guest,
 			(SELECT json_object_agg(r.kind, json_build_object('rating', r.rating, 'wins', r.wins, 'losses', r.losses))
 			FROM ratings r WHERE r.user_id = users.id)
 		FROM users`
@@ -40,7 +40,8 @@ type User struct {
 	ID           string    // Unique user identifier (UUID)
 	Username     string    // Unique username
 	Email        *string   // Email address in lower case; accounts not made by CreateUser may have none
-	PasswordHash string    // Bcrypt hashed password
+	PasswordHash string    // Bcrypt hashed password; empty for a guest
+	Guest        bool      // Plays without an account, see CreateGuest
 	CreatedAt    time.Time // Account creation timestamp
 	UpdatedAt    time.Time // Last update timestamp
 	// By kind of game, only those with a finished game: see StatsIn. Copies of a user share it, so do not change it
@@ -88,21 +89,9 @@ func CheckPasswordHash(password, hash string) bool {
 // Validates input, hashes the password, and stores the user in the database.
 // Returns the created User or an error if validation or database operation fails.
 func (a *Accounts) CreateUser(ctx context.Context, username, email, password string) (*User, error) {
-	username = strings.TrimSpace(username)
-	email = util.NormalizeEmail(email)
-	if err := util.ValidateUsername(username); err != nil {
-		return nil, err
-	}
-	if err := util.ValidateEmail(email); err != nil {
-		return nil, err
-	}
-	if err := util.ValidatePassword(password); err != nil {
-		return nil, err
-	}
-
-	passwordHash, err := HashPassword(password)
+	username, email, passwordHash, err := newCredentials(username, email, password)
 	if err != nil {
-		return nil, fmt.Errorf("%w: hash password: %w", errCreateUser, err)
+		return nil, err
 	}
 
 	// Generate user ID
@@ -120,17 +109,46 @@ func (a *Accounts) CreateUser(ctx context.Context, username, email, password str
 	defer cancel()
 	err = a.conn.QueryRowContext(ctx, insertUserQuery, userID, username, email, passwordHash).Scan(&user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
-		var pqErr *pq.Error
-		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
-			if pqErr.Constraint == "users_email_key" {
-				return nil, apperr.New(apperr.EmailTaken, "that email is already in use — sign in or use another")
-			}
-			return nil, apperr.New(apperr.UsernameTaken, "that username is already taken — choose another")
-		}
-		return nil, fmt.Errorf("%w: insert user: %w", errCreateUser, err)
+		return nil, saveUserError(err)
 	}
 
 	return user, nil
+}
+
+// newCredentials checks what a new user has entered. It returns the name and the email as they are stored, and the
+// hash of the password.
+func newCredentials(username, email, password string) (name, address, hash string, err error) {
+	name, address = strings.TrimSpace(username), util.NormalizeEmail(email)
+	if err := util.ValidateUsername(name); err != nil {
+		return "", "", "", err
+	}
+	if util.IsGuestName(name) {
+		return "", "", "", errUsernameTaken
+	}
+	if err := util.ValidateEmail(address); err != nil {
+		return "", "", "", err
+	}
+	if err := util.ValidatePassword(password); err != nil {
+		return "", "", "", err
+	}
+	if hash, err = HashPassword(password); err != nil {
+		return "", "", "", fmt.Errorf("%w: hash password: %w", errCreateUser, err)
+	}
+	return name, address, hash, nil
+}
+
+var errUsernameTaken = apperr.New(apperr.UsernameTaken, "that username is already taken — choose another")
+
+// saveUserError tells the user that the name or the email is taken; any other error is one of the server.
+func saveUserError(err error) error {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+		if pqErr.Constraint == "users_email_key" {
+			return apperr.New(apperr.EmailTaken, "that email is already in use — sign in or use another")
+		}
+		return errUsernameTaken
+	}
+	return fmt.Errorf("%w: save user: %w", errCreateUser, err)
 }
 
 // scanUserFromRow scans a user from a database row, handling nullable email field.
@@ -146,6 +164,7 @@ func scanUserFromRow(row *sql.Row) (*User, error) {
 		&user.PasswordHash,
 		&user.CreatedAt,
 		&user.UpdatedAt,
+		&user.Guest,
 		&ratings,
 	)
 
@@ -224,6 +243,10 @@ func (a *Accounts) AuthenticateUser(ctx context.Context, username, password stri
 		return nil, ErrInvalidCredentials
 	}
 
+	if user.Guest { // as if there were no such user, also in the response time
+		CheckPasswordHash(password, dummyHash())
+		return nil, ErrInvalidCredentials
+	}
 	if !CheckPasswordHash(password, user.PasswordHash) {
 		return nil, ErrInvalidCredentials
 	}

@@ -50,9 +50,9 @@ func mockDB(t *testing.T) (*DB, sqlmock.Sqlmock) {
 }
 
 func lobbyRows(ids ...string) *sqlmock.Rows {
-	rows := sqlmock.NewRows([]string{"player_id", "ready", "kind", "search_started_at", "rating"})
+	rows := sqlmock.NewRows([]string{"player_id", "ready", "kind", "search_started_at", "rating", "is_guest"})
 	for _, id := range ids {
-		rows.AddRow(id, true, "durak", time.Now(), 1500)
+		rows.AddRow(id, true, "durak", time.Now(), 1500, false)
 	}
 	return rows
 }
@@ -121,7 +121,7 @@ func TestEmptyLobbyIsCached(t *testing.T) {
 func TestLobbyListErrorsAreNotCached(t *testing.T) {
 	d, mock := mockDB(t)
 	mock.ExpectQuery(reLobby).WillReturnError(errDB)
-	mock.ExpectQuery(reLobby).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e"}).AddRow(uidA, "not a bool", "durak", time.Now(), 1500))
+	mock.ExpectQuery(reLobby).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f"}).AddRow(uidA, "not a bool", "durak", time.Now(), 1500, false))
 	mock.ExpectQuery(reLobby).WillReturnRows(lobbyRows(uidA, uidB).RowError(1, errDB)) // half of the list
 	for range 3 {
 		if entries, err := d.LobbyList(t.Context()); err == nil {

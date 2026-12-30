@@ -180,6 +180,8 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
       await expect.poll(overflow, `${screen} ${width}x${height}`).toEqual([0, 0]);
     }
   };
+  await fits("the first screen");
+  await page.locator("#startLoginBtn").click();
   await fits("sign-in");
   await page.locator("#loginBtn").click();
   await expect(page.locator("#loginPasswordError")).toBeVisible();

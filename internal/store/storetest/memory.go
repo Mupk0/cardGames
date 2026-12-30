@@ -69,6 +69,16 @@ func (m *Memory) AddUser(playerRating int) string {
 	return id
 }
 
+// AddGuest creates a user who plays without an account, with session 1.
+func (m *Memory) AddGuest() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := uuid.NewString()
+	m.users[id] = &auth.User{ID: id, Username: fmt.Sprintf("guest-%d", 10_000+len(m.users)), Guest: true}
+	m.sessions[id] = 1
+	return id
+}
+
 // SetRating gives a player a rating in one kind of game.
 func (m *Memory) SetRating(userID, kind string, playerRating int) {
 	m.mu.Lock()
@@ -345,7 +355,7 @@ func (m *Memory) LobbyUpsert(_ context.Context, playerID string, ready bool, kin
 	if !exists || ready && (!e.Ready || e.Kind != kind) {
 		e.SearchStartedAt = time.Now()
 	}
-	e.PlayerID, e.Ready, e.Kind, e.Rating = playerID, ready, kind, user.StatsIn(kind).Rating
+	e.PlayerID, e.Ready, e.Kind, e.Rating, e.Guest = playerID, ready, kind, user.StatsIn(kind).Rating, user.Guest
 	m.lobby[playerID] = e
 	return nil
 }
@@ -430,10 +440,10 @@ func (m *Memory) Username(ctx context.Context, playerID string) string {
 	return user.Username
 }
 
-// Rating implements play.Players. If the user is not found, it returns 0.
+// Rating implements play.Players. If the user is not found or a guest, it returns 0.
 func (m *Memory) Rating(ctx context.Context, playerID, kind string) int {
 	user, err := m.User(ctx, playerID)
-	if err != nil {
+	if err != nil || user.Guest {
 		return 0
 	}
 	return user.StatsIn(kind).Rating

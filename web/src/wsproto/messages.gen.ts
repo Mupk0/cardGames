@@ -109,7 +109,7 @@ export interface Player {
   hand_size: number;
   /** the server plays for them; only then the field is sent */
   bot?: boolean;
-  /** in this kind of game; not sent for the bot */
+  /** in this kind of game; not sent for the bot and guests */
   rating?: number;
   /** the connection has been lost for some seconds; only then the field is sent */
   offline?: boolean;
@@ -202,6 +202,8 @@ export interface UserInfoData {
   rating: number;
   /** only the games that the player has finished; in the others the rating is 1500 */
   ratings: KindRating[];
+  /** plays without an account */
+  guest: boolean;
 }
 
 /** Start or stop looking for an opponent. */

@@ -4,6 +4,7 @@ import { t } from "../i18n/i18n";
 import { getWithToken } from "./api";
 import { setDialogOpen, setText } from "./dom";
 import { gameNameKey, shownModule } from "./games";
+import { state } from "./state";
 import { initials } from "./timers";
 
 export interface Leader {
@@ -98,7 +99,7 @@ export function renderLeaderboard(): void {
   const messages: Record<Status, string> = {
     loading: t("leaderboard.loading"),
     failed: t("leaderboard.failed"),
-    ready: players.some((p) => p.me) ? "" : t("leaderboard.notRanked"),
+    ready: players.some((p) => p.me) ? "" : t(state.guest ? "leaderboard.guest" : "leaderboard.notRanked"),
   };
   setText("leaderboardStatus", isOpen ? messages[status] : "");
   document.getElementById("leaderboardRetryBtn")?.classList.toggle("hidden", status !== "failed");

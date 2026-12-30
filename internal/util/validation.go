@@ -17,10 +17,15 @@ var (
 	gameIDRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 	// usernameRegex validates username format (alphanumeric, underscores, hyphens, 3-20 chars)
 	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]{3,20}$`)
+	// guestNameRegex is not exact about the case, so that nobody can look like a guest
+	guestNameRegex = regexp.MustCompile(`(?i)^` + GuestNamePrefix + `\d+$`)
 	// emailRegex is what browsers accept in <input type="email">, with a dot in the domain. The client has the same one.
 	// It has no spaces or line breaks, so an address cannot add headers to a letter.
 	emailRegex = regexp.MustCompile("^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$")
 )
+
+// GuestNamePrefix begins the names that the server gives to guests; a number follows.
+const GuestNamePrefix = "guest-"
 
 const (
 	// MinUsernameLength is the minimum username length
@@ -113,6 +118,9 @@ func ValidateUsername(username string) error {
 	}
 	return nil
 }
+
+// IsGuestName reports whether only the server may give this name.
+func IsGuestName(username string) bool { return guestNameRegex.MatchString(username) }
 
 // NormalizeEmail returns the form in which emails are stored and compared: mail services ignore the case.
 func NormalizeEmail(email string) string {

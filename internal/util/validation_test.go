@@ -119,3 +119,13 @@ func TestValidateEmail(t *testing.T) {
 		t.Errorf("normalized = %q", got)
 	}
 }
+
+func TestGuestNames(t *testing.T) {
+	for name, want := range map[string]bool{
+		"guest-48213": true, "GUEST-1": true, "guest-": false, "guest-star": false, "my-guest-1": false, "guest_1": false,
+	} {
+		if IsGuestName(name) != want {
+			t.Errorf("%s: %v", name, !want)
+		}
+	}
+}

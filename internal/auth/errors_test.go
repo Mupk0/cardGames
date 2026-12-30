@@ -52,8 +52,8 @@ func mockAccounts(t *testing.T) (*Accounts, sqlmock.Sqlmock) {
 
 func userRow(id, username, password string) *sqlmock.Rows {
 	hash, _ := HashPassword(password)
-	return sqlmock.NewRows([]string{"id", "username", "email", "password_hash", "created_at", "updated_at", "ratings"}).
-		AddRow(id, username, nil, hash, time.Now(), time.Now(), []byte(`{"durak":{"rating":1524,"wins":1,"losses":0}}`))
+	return sqlmock.NewRows([]string{"id", "username", "email", "password_hash", "created_at", "updated_at", "is_guest", "ratings"}).
+		AddRow(id, username, nil, hash, time.Now(), time.Now(), false, []byte(`{"durak":{"rating":1524,"wins":1,"losses":0}}`))
 }
 
 func sessionRow(id int64) *sqlmock.Rows {

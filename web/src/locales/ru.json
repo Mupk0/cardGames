@@ -12,7 +12,6 @@
   "gameNotice.title": "Партия началась",
   "gameNotice.text": "Соперник уже за столом. Возвращайтесь в игру.",
   "locale.label": "Язык",
-
   "auth.introText": "Партии один на один с живым соперником",
   "auth.usernameLabel": "Имя",
   "auth.passwordLabel": "Пароль",
@@ -53,11 +52,24 @@
   "auth.resetSuccess": "Пароль изменён. Войдите с новым паролем.",
   "auth.resetFailed": "Не удалось сменить пароль: {{message}}",
   "auth.loadingReset": "Сохранение...",
-
+  "guest.name": "Гость {{number}}",
+  "guest.start": "Играть без регистрации",
+  "guest.startNote": "С ботом и другими гостями, без рейтинга",
+  "guest.or": "или с аккаунтом",
+  "guest.loading": "Начинаем...",
+  "guest.gameNote": "С гостем или с ботом",
+  "guest.banner": "Вы играете как гость, без рейтинга",
+  "guest.menuText": "Создайте аккаунт, чтобы сохранить партии и получить рейтинг",
+  "guest.upgrade": "Создать аккаунт",
+  "guest.upgradeText": "Партии с другими игроками останутся с вами. Рейтинг начнётся с 1500.",
+  "guest.haveAccount": "Уже есть аккаунт? Войти",
+  "guest.leaveTitle": "Войти в аккаунт?",
+  "guest.leaveText": "Партии, сыгранные гостем, в него не перейдут.",
+  "guest.leaveCancel": "Остаться гостем",
+  "guest.resultText": "Создайте аккаунт, чтобы играть на рейтинг",
   "otherTab.title": "Игра открыта в другой вкладке",
   "otherTab.text": "Играть можно только в одной вкладке. Если продолжить здесь, другая отключится.",
   "otherTab.playHere": "Играть здесь",
-
   "connection.heading": "Новая игра",
   "connection.activeGameTitle": "Найдена активная партия!",
   "connection.activeGameDesc": "У вас есть незавершённая игра. Нажмите «Вернуться в игру», чтобы продолжить.",
@@ -68,7 +80,6 @@
   "connection.reconnect": "Подключиться",
   "connection.statusConnected": "Подключено",
   "connection.statusSearching": "Идёт поиск игры",
-
   "game.heading": "Игра",
   "game.hideInfo": "Скрыть инфо",
   "game.showInfo": "Показать инфо",
@@ -88,6 +99,7 @@
   "game.giveUpHint": "Вы проиграете партию",
   "game.giveUpConfirm.title": "Сдаться?",
   "game.giveUpConfirm.text": "Вы проиграете, рейтинг снизится.",
+  "game.giveUpConfirm.textUnrated": "Вы проиграете эту партию.",
   "game.giveUpConfirm.cancel": "Играть дальше",
   "game.takeBack": "Вернуть в руку: {{card}}",
   "game.logHeading": "Журнал",
@@ -123,9 +135,6 @@
   "game.endTurnLoading": "Завершение хода...",
   "game.pickUpLoading": "Берём карты...",
   "game.giveUpLoading": "Сдача...",
-
-
-
   "game.result.wonCards": "{{name}} остаётся с картами.",
   "game.result.wonGiveUp": "{{name}} сдаётся.",
   "game.result.wonMissedTurns": "{{name}} пропускает 3 хода подряд.",
@@ -154,7 +163,6 @@
   "card.rank.Q": "дама",
   "card.rank.K": "король",
   "card.rank.A": "туз",
-
   "lobby.searching": "Ищут игру: {{n}}",
   "lobby.allGames": "Все игры",
   "lobby.searchTitle": "Ищем соперника",
@@ -174,7 +182,7 @@
   "invite.closed": "Приглашение больше не действует.",
   "invite.linkChanged": "Старая ссылка больше не работает. Отправьте другу новую.",
   "invite.offline": "Нет связи с сервером. Попробуйте ещё раз через несколько секунд.",
-  "invite.notice": "Друг зовёт вас сыграть. Войдите или зарегистрируйтесь — и партия начнётся.",
+  "invite.notice": "Друг зовёт вас сыграть. Играйте без регистрации или войдите — и партия начнётся.",
   "bot.name": "Бот",
   "bot.offer": "Соперник пока не нашёлся. Сыграть с ботом?",
   "bot.note": "Партия не изменит рейтинг.",
@@ -208,11 +216,9 @@
   "card.suitName.C": "трефы",
   "lobby.loginFirst": "Сначала войдите в аккаунт",
   "lobby.noActiveGame": "Активной игры нет. Возможно, партия уже завершена.",
-
   "cards.one": "{{n}} карта",
   "cards.few": "{{n}} карты",
   "cards.many": "{{n}} карт",
-
   "validation.usernameRequired": "Укажите имя пользователя",
   "validation.usernameMin": "Имя не короче 3 символов",
   "validation.usernameMax": "Имя не длиннее 20 символов",
@@ -221,15 +227,12 @@
   "validation.emailInvalid": "Укажите email вида name@example.com",
   "validation.passwordRequired": "Введите пароль",
   "validation.passwordMin": "Пароль не короче 8 символов",
-
   "password.strength.tooShort": "Слишком короткий",
   "password.strength.weak": "Слабый",
   "password.strength.fair": "Средний",
   "password.strength.good": "Хороший",
   "password.strength.strong": "Надёжный",
-
   "notify.closeAria": "Закрыть уведомление",
-
   "game.play.notConnected": "Нет соединения",
   "game.play.notYourTurn": "Не ваш ход",
   "game.play.finished": "Игра завершена",
@@ -243,7 +246,6 @@
   "game.play.alreadyFinished": "Игра уже завершена",
   "game.play.pickUpNotDefender": "Карты берёт только защитник",
   "game.play.noCardsToPickUp": "На столе нет карт",
-
   "drag.notYourTurn": "Не ваш ход",
   "drag.gameFinished": "Игра завершена",
   "drag.noCard": "Нет такой карты",
@@ -251,10 +253,8 @@
   "drag.notYourTurnDefend": "Сейчас не ваша защита",
   "drag.alreadyDefended": "Уже отбита",
   "drag.cannotBeat": "Не бьёт эту карту",
-
   "hand.sameRankWarning": "Только достоинства со стола",
   "hand.cannotBeatAny": "Эта карта ничего не бьёт",
-
   "error.networkFailed": "Сеть недоступна. Проверьте подключение.",
   "error.requestTimeout": "Время ожидания истекло. Повторите попытку.",
   "error.websocketLost": "Связь потеряна. Переподключение...",
@@ -266,12 +266,13 @@
   "error.gameGeneric": "Действие в игре не выполнено. Повторите.",
   "error.renderGeneric": "Ошибка отображения. Попробуйте обновить страницу.",
   "error.unexpected": "Произошла ошибка. Повторите попытку.",
-
   "serverError.invalid_request": "Сервер не понял запрос. Обновите страницу.",
   "serverError.method_not_allowed": "Сервер не понял запрос. Обновите страницу.",
   "serverError.rate_limited": "Слишком много запросов. Подождите немного и повторите.",
   "serverError.server_error": "Ошибка сервера. Повторите попытку.",
   "serverError.account_not_found": "Аккаунт не найден. Войдите снова.",
+  "serverError.account_required": "Для этого нужен аккаунт. Создать его можно в меню игрока.",
+  "serverError.already_registered": "У вас уже есть аккаунт.",
   "serverError.email_invalid": "Укажите email вида name@example.com.",
   "serverError.email_required": "Укажите email.",
   "serverError.email_taken": "Этот email уже занят. Войдите или укажите другой.",
@@ -325,7 +326,6 @@
   "serverError.draw_first": "Сначала возьмите карту.",
   "serverError.only_drawn_card": "Сейчас можно сыграть только взятую карту.",
   "serverError.wild_four_not_allowed": "«+4» можно сыграть, только если нет карт текущего цвета.",
-
   "journal.connecting": "🔌 Подключаемся к серверу...",
   "journal.connected": "✅ Подключено к серверу",
   "journal.disconnected": "❌ Соединение с сервером закрыто",
@@ -333,6 +333,7 @@
   "journal.serverUnavailable": "❌ Сервер недоступен",
   "journal.restoringSession": "🔄 Восстанавливаем сессию...",
   "journal.registered": "✅ Регистрация прошла успешно",
+  "journal.guestStarted": "✅ Вы играете как гость",
   "journal.loggedIn": "✅ Вход выполнен",
   "journal.loggedOut": "🚪 Вы вышли из аккаунта",
   "journal.signOutFailed": "⚠️ Не удалось завершить сессию на сервере",
@@ -374,13 +375,12 @@
   "leaderboard.failed": "Не удалось загрузить таблицу лидеров.",
   "leaderboard.retry": "Повторить",
   "leaderboard.notRanked": "Чтобы попасть в таблицу, завершите партию победой или поражением.",
+  "leaderboard.guest": "Чтобы попасть в таблицу, создайте аккаунт.",
   "journal.gameFinished": "🏁 {{result}} {{reason}}",
   "journal.gaveUp": "🏳️ Вы сдались",
   "journal.error": "❌ {{message}}",
-
   "ws.reconnecting": "Переподключение... ({{current}}/{{max}})",
   "ws.restored": "Соединение восстановлено!",
-
   "unknownPlayer": "Неизвестно",
   "rules.title": "Правила игры",
   "rules.open": "Правила",
@@ -412,7 +412,6 @@
   "rules.rating.text": "У каждой игры он свой: за победу растёт, за поражение падает. Каждая следующая победа над тем же соперником за 3 дня меняет рейтинг обоих вдвое меньше предыдущей. Партии с другом по ссылке и с ботом его не меняют. Рейтинговые партии могут смотреть другие игроки, но карт в руках они не видят.",
   "rules.controls.title": "Как сыграть карту",
   "rules.controls.text": "Нажмите на неё или перетащите на стол. Чтобы вернуть выбранную карту в руку до конца хода, нажмите на неё на столе или утащите её со стола.",
-
   "lobby.gameChoice": "Выберите свою игру",
   "durak.name": "Дурак",
   "points.one": "{{n}} очко",
@@ -510,7 +509,6 @@
   "uno.rules.time.text": "Кольцо вокруг значка показывает, сколько времени осталось. Когда оно вышло, игра берёт за вас карту и заканчивает ход. Три пропуска хода подряд — поражение. После пропуска на ход даётся вдвое меньше времени, пока вы не сходите сами. Если вас долго нет на связи, время тоже сокращается.",
   "uno.rules.rating.title": "Рейтинг",
   "uno.rules.rating.text": "У «Уно» свой рейтинг. Он меняется вдвое слабее, чем в «Дураке»: здесь больше зависит от везения. Каждая следующая победа над тем же соперником за 3 дня меняет рейтинг обоих вдвое меньше предыдущей. Партии с другом по ссылке и с ботом его не меняют. Рейтинговые партии могут смотреть другие игроки, но карт в руках они не видят.",
-
   "watch.open": "Смотреть партии",
   "watch.heading": "Идут сейчас",
   "watch.loading": "Загрузка…",

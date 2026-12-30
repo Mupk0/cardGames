@@ -12,7 +12,6 @@
   "gameNotice.title": "The game has started",
   "gameNotice.text": "Your opponent is at the table. Come back to play.",
   "locale.label": "Language",
-
   "auth.introText": "One-on-one games against a live opponent",
   "auth.usernameLabel": "Name",
   "auth.passwordLabel": "Password",
@@ -53,11 +52,24 @@
   "auth.resetSuccess": "The password has been changed. Sign in with the new one.",
   "auth.resetFailed": "Could not change the password: {{message}}",
   "auth.loadingReset": "Saving...",
-
+  "guest.name": "Guest {{number}}",
+  "guest.start": "Play without registration",
+  "guest.startNote": "With the bot and other guests, without a rating",
+  "guest.or": "or with an account",
+  "guest.loading": "Starting...",
+  "guest.gameNote": "With a guest or the bot",
+  "guest.banner": "You play as a guest, without a rating",
+  "guest.menuText": "Create an account to keep your games and get a rating",
+  "guest.upgrade": "Create an account",
+  "guest.upgradeText": "Your games with other players stay with you. The rating begins with 1500.",
+  "guest.haveAccount": "Already have an account? Sign in",
+  "guest.leaveTitle": "Sign in to an account?",
+  "guest.leaveText": "The games that you have played as a guest will not move to it.",
+  "guest.leaveCancel": "Stay a guest",
+  "guest.resultText": "Create an account to play for the rating",
   "otherTab.title": "The game is open in another tab",
   "otherTab.text": "Only one tab can play. If you go on here, the other one will be disconnected.",
   "otherTab.playHere": "Play here",
-
   "connection.heading": "New game",
   "connection.activeGameTitle": "Active Game Found!",
   "connection.activeGameDesc": "You have an active game. Click \"Rejoin Game\" to continue playing.",
@@ -68,7 +80,6 @@
   "connection.reconnect": "Reconnect",
   "connection.statusConnected": "Connected",
   "connection.statusSearching": "Searching game",
-
   "game.heading": "Game",
   "game.hideInfo": "Hide Info",
   "game.showInfo": "Show Info",
@@ -88,6 +99,7 @@
   "game.giveUpHint": "You will lose this game",
   "game.giveUpConfirm.title": "Give up?",
   "game.giveUpConfirm.text": "You will lose, and your rating will go down.",
+  "game.giveUpConfirm.textUnrated": "You will lose this game.",
   "game.giveUpConfirm.cancel": "Keep playing",
   "game.takeBack": "Take back: {{card}}",
   "game.logHeading": "Log",
@@ -123,9 +135,6 @@
   "game.endTurnLoading": "Ending turn...",
   "game.pickUpLoading": "Picking up...",
   "game.giveUpLoading": "Giving up...",
-
-
-
   "game.result.wonCards": "{{name}} is left with the cards.",
   "game.result.wonGiveUp": "{{name}} gave up.",
   "game.result.wonMissedTurns": "{{name}} missed 3 turns in a row.",
@@ -154,7 +163,6 @@
   "card.rank.Q": "queen",
   "card.rank.K": "king",
   "card.rank.A": "ace",
-
   "lobby.searching": "{{n}} searching for game",
   "lobby.allGames": "All games",
   "lobby.searchTitle": "Looking for an opponent",
@@ -174,7 +182,7 @@
   "invite.closed": "The invite is no longer valid.",
   "invite.linkChanged": "The old link no longer works. Send your friend the new one.",
   "invite.offline": "No connection to the server. Try again in a few seconds.",
-  "invite.notice": "A friend invites you to play. Sign in or register, and the game will begin.",
+  "invite.notice": "A friend invites you to play. Go on without registration or sign in, and the game will begin.",
   "bot.name": "Bot",
   "bot.offer": "Nobody has been found yet. Play with the bot?",
   "bot.note": "The game will not change your rating.",
@@ -208,11 +216,9 @@
   "card.suitName.C": "clubs",
   "lobby.loginFirst": "Please login first",
   "lobby.noActiveGame": "No active game found. The game may have finished.",
-
   "cards.one": "{{n}} card",
   "cards.few": "{{n}} cards",
   "cards.many": "{{n}} cards",
-
   "validation.usernameRequired": "Username is required",
   "validation.usernameMin": "Username must be at least 3 characters",
   "validation.usernameMax": "Username must be less than 20 characters",
@@ -221,15 +227,12 @@
   "validation.emailInvalid": "Enter an email such as name@example.com",
   "validation.passwordRequired": "Password is required",
   "validation.passwordMin": "Password must be at least 8 characters",
-
   "password.strength.tooShort": "Too Short",
   "password.strength.weak": "Weak",
   "password.strength.fair": "Fair",
   "password.strength.good": "Good",
   "password.strength.strong": "Strong",
-
   "notify.closeAria": "Close notification",
-
   "game.play.notConnected": "No connection",
   "game.play.notYourTurn": "Not your turn",
   "game.play.finished": "Game is finished",
@@ -243,7 +246,6 @@
   "game.play.alreadyFinished": "Game is already finished",
   "game.play.pickUpNotDefender": "Only the defender takes cards",
   "game.play.noCardsToPickUp": "No cards on the table",
-
   "drag.notYourTurn": "Not your turn",
   "drag.gameFinished": "Game is finished",
   "drag.noCard": "You don't have this card",
@@ -251,10 +253,8 @@
   "drag.notYourTurnDefend": "It is not your defence",
   "drag.alreadyDefended": "Already beaten",
   "drag.cannotBeat": "It does not beat that card",
-
   "hand.sameRankWarning": "Only ranks already on the table",
   "hand.cannotBeatAny": "This card beats nothing here",
-
   "error.networkFailed": "Network connection failed. Please check your internet connection.",
   "error.requestTimeout": "Request timed out. Please try again.",
   "error.websocketLost": "Connection lost. Attempting to reconnect...",
@@ -266,12 +266,13 @@
   "error.gameGeneric": "Game action failed. Please try again.",
   "error.renderGeneric": "Display error occurred. The page may need to be refreshed.",
   "error.unexpected": "An unexpected error occurred. Please try again.",
-
   "serverError.invalid_request": "The server did not understand the request. Please refresh the page.",
   "serverError.method_not_allowed": "The server did not understand the request. Please refresh the page.",
   "serverError.rate_limited": "Too many requests. Please wait a little and try again.",
   "serverError.server_error": "Server error. Please try again.",
   "serverError.account_not_found": "Your account was not found. Please log in again.",
+  "serverError.account_required": "This needs an account. Create one in the player menu.",
+  "serverError.already_registered": "You already have an account.",
   "serverError.email_invalid": "Enter an email such as name@example.com.",
   "serverError.email_required": "Enter an email.",
   "serverError.email_taken": "This email is already in use. Log in or enter another one.",
@@ -325,7 +326,6 @@
   "serverError.draw_first": "Draw a card first.",
   "serverError.only_drawn_card": "Now you can play only the card you have drawn.",
   "serverError.wild_four_not_allowed": "“+4” is allowed only when you have no cards of the color in play.",
-
   "journal.connecting": "🔌 Connecting to the server...",
   "journal.connected": "✅ Connected to the server",
   "journal.disconnected": "❌ Disconnected from the server",
@@ -333,6 +333,7 @@
   "journal.serverUnavailable": "❌ The server is unavailable",
   "journal.restoringSession": "🔄 Restoring the session...",
   "journal.registered": "✅ Registration successful",
+  "journal.guestStarted": "✅ Playing as a guest",
   "journal.loggedIn": "✅ Logged in",
   "journal.loggedOut": "🚪 Logged out",
   "journal.signOutFailed": "⚠️ Could not end the session on the server",
@@ -374,13 +375,12 @@
   "leaderboard.failed": "Could not load the leaderboard.",
   "leaderboard.retry": "Try again",
   "leaderboard.notRanked": "Win or lose a game to appear in the list.",
+  "leaderboard.guest": "Create an account to get into the table.",
   "journal.gameFinished": "🏁 {{result}} {{reason}}",
   "journal.gaveUp": "🏳️ You gave up",
   "journal.error": "❌ {{message}}",
-
   "ws.reconnecting": "Reconnecting... ({{current}}/{{max}})",
   "ws.restored": "Connection restored!",
-
   "unknownPlayer": "Unknown",
   "rules.title": "How to play",
   "rules.open": "Rules",
@@ -412,7 +412,6 @@
   "rules.rating.text": "Every game has its own. It grows when you win and falls when you lose. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link and with the bot do not change it. Other players may watch rated games, but they do not see the cards in the hands.",
   "rules.controls.title": "How to play a card",
   "rules.controls.text": "Tap it or drag it to the table. To take a chosen card back before the turn ends, tap it on the table or drag it off.",
-
   "lobby.gameChoice": "Choose your game",
   "durak.name": "Durak",
   "points.one": "{{n}} point",
@@ -510,7 +509,6 @@
   "uno.rules.time.text": "The ring around the avatar shows the time left. When it runs out, the game draws a card for you and ends the turn. Whoever misses 3 turns in a row loses the game. After a missed turn you have half the time until you move. If you have been without a connection for long, your turns are shorter too.",
   "uno.rules.rating.title": "Rating",
   "uno.rules.rating.text": "Uno has its own rating. It changes half as much as in Durak, because more depends on luck here. Within 3 days, every next win over the same opponent changes both ratings half as much as the one before. Games with a friend by a link and with the bot do not change it. Other players may watch rated games, but they do not see the cards in the hands.",
-
   "watch.open": "Watch games",
   "watch.heading": "Games now",
   "watch.loading": "Loading…",

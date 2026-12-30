@@ -134,10 +134,10 @@ func (p *Postgres) Username(ctx context.Context, playerID string) string {
 	return user.Username
 }
 
-// Rating implements play.Players. If the user is not found, it returns 0.
+// Rating implements play.Players. If the user is not found or a guest, it returns 0.
 func (p *Postgres) Rating(ctx context.Context, playerID, kind string) int {
 	user, err := p.userOfPlayer(ctx, playerID)
-	if err != nil {
+	if err != nil || user.Guest {
 		return 0
 	}
 	return user.StatsIn(kind).Rating

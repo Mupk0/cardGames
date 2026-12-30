@@ -50,18 +50,19 @@ export function giveWayToOtherTab(): void {
 
 /** Ends the session in this tab only (see signOut in ./auth for the logout button). */
 export function logout(isExpired = false) {
+    const { guest } = state;
     clearAccessTokenRefreshSchedule();
     setState({ sessionExpired: true });
     // An expired connection may be closed already
     if (!isExpired) sendMessage({ type: CLIENT_MESSAGE_TYPES.LEAVE_LOBBY });
 
-    leaveServer({ playerId: "", username: "", otherTab: false });
+    leaveServer({ playerId: "", username: "", guest: false, otherTab: false });
     // A newer login in another tab has ended this session: what is remembered belongs to that tab
     if (!session.claimedByOtherTab()) session.clear();
     log(t("journal.loggedOut"));
 
     // Show appropriate message based on logout reason
-    if (isExpired) {
+    if (isExpired && !guest) { // a guest has nothing to sign in with
         showWarning(t("auth.sessionExpired"));
     }
 }

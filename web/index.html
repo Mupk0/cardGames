@@ -50,7 +50,10 @@
                     <div class="menu__items">
                         <div class="player-menu__title">
                             <strong id="menuUsername"></strong>
+                            <span id="menuGuestText" class="player-menu__note hidden" data-i18n="guest.menuText">Create an account to keep your games and get a rating</span>
                         </div>
+                        <button type="button" id="menuUpgradeBtn" class="btn btn--upgrade hidden" data-i18n="guest.upgrade">Create an account</button>
+                        <button type="button" id="menuLoginBtn" class="btn hidden" data-i18n="auth.loginBtn">Login</button>
                         <button type="button" id="watchBtn" class="btn" data-i18n="watch.open">Watch games</button>
                         <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">My games</button>
                         <button type="button" id="settingsBtn" class="btn" data-i18n="settings.open">Settings</button>
@@ -85,6 +88,10 @@
                     <button type="button" id="rematchBtn" class="btn btn--primary">Rematch</button>
                     <button type="button" id="playAgainBtn" class="btn btn--outline" data-i18n="game.result.playAgain">New game</button>
                     <button type="button" id="closeResultBtn" class="btn btn--outline" data-i18n="game.result.close">Main menu</button>
+                </div>
+                <div id="resultGuestOffer" class="game-result__guest hidden">
+                    <span data-i18n="guest.resultText">Create an account to play for the rating</span>
+                    <button type="button" id="resultUpgradeBtn" class="btn btn--outline" data-i18n="guest.upgrade">Create an account</button>
                 </div>
             </div>
 
@@ -133,7 +140,7 @@
         <dialog id="giveUpDialog" class="dialog" aria-labelledby="giveUpDialogTitle" aria-describedby="giveUpDialogText">
             <div class="dialog__body">
                 <h3 id="giveUpDialogTitle" data-i18n="game.giveUpConfirm.title">Give up?</h3>
-                <p id="giveUpDialogText" data-i18n="game.giveUpConfirm.text">You will lose this game.</p>
+                <p id="giveUpDialogText"></p>
                 <div class="dialog__actions">
                     <button type="button" id="giveUpCancelBtn" class="btn btn--muted" autofocus data-i18n="game.giveUpConfirm.cancel">Keep playing</button>
                     <button type="button" id="giveUpConfirmBtn" class="btn btn--danger" data-i18n="game.giveUpBtn">Give Up</button>
@@ -148,12 +155,26 @@
                 <p class="auth-intro__text" data-i18n="auth.introText">One-on-one games against a live opponent</p>
             </div>
             <div>
-                <p id="inviteNotice" class="invite-notice hidden" role="status" data-i18n="invite.notice">A friend invites you to play. Sign in or register, and the game will begin.</p>
-                <div class="auth-tabs" role="group" data-i18n-aria-label="auth.heading">
-                    <button type="button" id="openLoginBtn" aria-pressed="true" data-i18n="auth.loginHeading">Sign in</button>
-                    <button type="button" id="openRegisterBtn" aria-pressed="false" data-i18n="auth.registerHeading">Register</button>
+                <p id="inviteNotice" class="invite-notice hidden" role="status" data-i18n="invite.notice">A friend invites you to play. Go on without registration or sign in, and the game will begin.</p>
+                <div id="startPanel" class="auth-start">
+                    <button type="button" id="guestBtn" class="btn btn--primary" aria-describedby="guestNote" data-i18n="guest.start">Play without registration</button>
+                    <p id="guestNote" class="auth-start__note" data-i18n="guest.startNote">With the bot and other guests, without a rating</p>
+                    <div class="auth-start__or" data-i18n="guest.or">or with an account</div>
+                    <div class="auth-start__pair">
+                        <button type="button" id="startLoginBtn" class="btn btn--outline" data-i18n="auth.loginBtn">Login</button>
+                        <button type="button" id="startRegisterBtn" class="btn btn--outline" data-i18n="auth.registerHeading">Register</button>
+                    </div>
                 </div>
-                <div id="loginForm">
+                <div id="authNav" class="auth-nav hidden">
+                    <button type="button" id="authBackBtn" class="btn btn--back" data-i18n-aria-label="guest.start" data-i18n-title="guest.start">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                    </button>
+                    <div class="auth-tabs" role="group" data-i18n-aria-label="auth.heading">
+                        <button type="button" id="openLoginBtn" aria-pressed="true" data-i18n="auth.loginHeading">Sign in</button>
+                        <button type="button" id="openRegisterBtn" aria-pressed="false" data-i18n="auth.registerHeading">Register</button>
+                    </div>
+                </div>
+                <div id="loginForm" class="hidden">
                     <div class="form-field">
                         <label for="loginUsername" data-i18n="auth.usernameLabel">Name</label>
                         <input id="loginUsername" type="text" data-i18n-placeholder="auth.loginUsernamePlaceholder" placeholder="Enter your name" autocomplete="username" autocapitalize="none" spellcheck="false" required>
@@ -252,6 +273,10 @@
             <div id="gameChoice" class="hidden">
                 <h3 id="gameChoiceTitle" class="lobby__title" data-i18n="lobby.gameChoice">Choose your game</h3>
                 <div id="gameChoiceButtons" class="game-list" role="group" aria-labelledby="gameChoiceTitle"></div>
+                <div id="guestBanner" class="guest-banner hidden">
+                    <span data-i18n="guest.banner">You play as a guest, without a rating</span>
+                    <button type="button" id="bannerUpgradeBtn" class="link-btn" data-i18n="guest.upgrade">Create an account</button>
+                </div>
             </div>
             <!-- The page of the chosen game, see gamePage in js/state.ts. The notices are also shown above the list -->
             <div class="lobby__main">
@@ -319,6 +344,50 @@
                 <div id="searchStatus" class="text-secondary text-sm" role="status" aria-live="polite" aria-atomic="true"></div>
             </div>
         </section>
+
+        <dialog class="dialog" id="upgradeDialog" aria-labelledby="upgrade-heading" aria-describedby="upgradeText">
+            <div class="dialog__body">
+                <div class="section-head">
+                    <h3 id="upgrade-heading" data-i18n="guest.upgrade">Create an account</h3>
+                    <button type="button" id="upgradeCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
+                </div>
+                <p id="upgradeText" class="upgrade__text" data-i18n="guest.upgradeText">Your games with other players stay with you. The rating begins with 1500.</p>
+                <div class="form-field">
+                    <label for="upgradeUsername" data-i18n="auth.usernameLabel">Name</label>
+                    <input id="upgradeUsername" type="text" data-i18n-placeholder="auth.regUsernamePlaceholder" placeholder="Choose a name" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="upgradeUsernameHint" required>
+                    <div id="upgradeUsernameHint" class="field-hint" data-i18n="auth.regUsernameHint">3 to 20 Latin letters, digits, _ and -</div>
+                    <div id="upgradeUsernameError" class="field-error hidden"></div>
+                </div>
+                <div class="form-field">
+                    <label for="upgradeEmail" data-i18n="auth.emailLabel">Email</label>
+                    <input id="upgradeEmail" type="email" data-i18n-placeholder="auth.emailPlaceholder" placeholder="name@example.com" autocomplete="email" autocapitalize="none" spellcheck="false" required>
+                    <div id="upgradeEmailError" class="field-error hidden"></div>
+                </div>
+                <div class="form-field">
+                    <label for="upgradePassword" data-i18n="auth.passwordLabel">Password</label>
+                    <div class="password-field">
+                        <input id="upgradePassword" type="password" data-i18n-placeholder="auth.regPasswordPlaceholder" placeholder="Min 8 characters" autocomplete="new-password" required>
+                        <button type="button" class="password-field__eye" data-reveals="upgradePassword" aria-pressed="false" data-i18n-aria-label="auth.showPassword" data-i18n-title="auth.showPassword">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12C5 7 8.5 5 12 5s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/><path class="icon__off" d="M4 3l17 18"/></svg>
+                        </button>
+                    </div>
+                    <div id="upgradePasswordError" class="field-error hidden"></div>
+                </div>
+                <button type="button" id="upgradeBtn" class="btn btn--primary" data-i18n="guest.upgrade">Create an account</button>
+                <button type="button" id="upgradeLoginBtn" class="link-btn" data-i18n="guest.haveAccount">Already have an account? Sign in</button>
+            </div>
+        </dialog>
+
+        <dialog class="dialog" id="leaveGuestDialog" aria-labelledby="leaveGuestTitle" aria-describedby="leaveGuestText">
+            <div class="dialog__body">
+                <h3 id="leaveGuestTitle" data-i18n="guest.leaveTitle">Sign in to an account?</h3>
+                <p id="leaveGuestText" data-i18n="guest.leaveText">The games that you have played as a guest will not move to it.</p>
+                <div class="dialog__actions">
+                    <button type="button" id="leaveGuestCancelBtn" class="btn btn--muted" autofocus data-i18n="guest.leaveCancel">Stay a guest</button>
+                    <button type="button" id="leaveGuestBtn" class="btn btn--primary" data-i18n="auth.loginBtn">Login</button>
+                </div>
+            </div>
+        </dialog>
 
         <dialog class="dialog" id="settingsDialog" aria-labelledby="settings-heading">
             <div class="dialog__body">

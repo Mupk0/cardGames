@@ -1,15 +1,19 @@
 // Authentication module
 // Handles user registration, login, logout, and session management
 
+import { postWithToken } from "./api";
 import { request } from "./request";
 import { getLocale, t } from "../i18n/i18n";
+import { CLIENT_MESSAGE_TYPES } from "../wsproto/messages.gen";
+import { closeGuestDialogs } from "./guest";
 import { inputValue, setVisible } from "./dom";
 import { preventDoubleSubmission, withLoading } from "./loading";
 import { logout } from "./logout";
 import { showError, showSuccess, showWarning } from "./notifications";
 import { serverErrorText } from "./serverError";
-import { session, setState } from "./state";
-import { scheduleAccessTokenRefresh } from "./tokens";
+import { sendMessage } from "./socket";
+import { session, setState, state } from "./state";
+import { scheduleAccessTokenRefresh, tryRefreshSession } from "./tokens";
 import { clearAuthForms, showAuthForm, type AuthForm } from "./ui";
 import { log } from "./utils";
 import {
@@ -29,13 +33,75 @@ import { playInThisTab } from "./websocket";
 let pendingSignOut: Promise<void> = Promise.resolve();
 
 /** Lets the player in after a successful login or registration. */
-function enter(user: { token: string; user_id: string; username: string }, journalKey: string, messageKey: string): void {
-    setState({ sessionExpired: false, authToken: user.token, playerId: user.user_id, username: user.username });
+function enter(user: { token: string; user_id: string; username: string; guest?: boolean }, journalKey: string, messageKey: string): void {
+    setState({
+        sessionExpired: false, authToken: user.token, playerId: user.user_id, username: user.username, guest: user.guest === true,
+    });
     session.save();
     scheduleAccessTokenRefresh();
     log(t(journalKey));
-    showSuccess(t(messageKey));
+    if (messageKey) showSuccess(t(messageKey));
     playInThisTab();
+}
+
+/** Lets a visitor play without an account. */
+export async function playAsGuest() {
+    return preventDoubleSubmission('guest', () =>
+        withLoading('guestBtn', async () => {
+            await pendingSignOut;
+            const response = await request("/api/guest", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ use_cookie: true }),
+                credentials: "include"
+            });
+            const data = await response.json();
+            if (data.status === "ok") {
+                enter(data.data, "journal.guestStarted", "");
+            } else {
+                showError(serverErrorText(data));
+            }
+        }, t("guest.loading"))
+    );
+}
+
+/** Makes an account of the guest, who keeps their games and the connection. */
+export async function upgradeGuest() {
+    return preventDoubleSubmission('upgrade', async () => {
+        if (!validateRegisterForm("upgrade").isValid) return;
+
+        return withLoading('upgradeBtn', async () => {
+            const { playerId } = state;
+            const response = await postWithToken("/api/guest/register", {
+                username: inputValue("upgradeUsername").trim(),
+                email: inputValue("upgradeEmail").trim(),
+                password: inputValue("upgradePassword")
+            });
+            const data = await response.json();
+            if (state.playerId !== playerId) return; // the session has ended meanwhile
+            if (data.status !== "ok") {
+                showError(t("auth.registerFailed", { message: serverErrorText(data) }));
+                // The first answer was lost, or the account was made in another tab
+                if (data.code === "already_registered" && (await tryRefreshSession())) closeGuestDialogs();
+                return;
+            }
+            setState({ authToken: data.data.token, username: data.data.username, guest: false });
+            session.save();
+            scheduleAccessTokenRefresh();
+            closeGuestDialogs();
+            clearAuthForms();
+            sendMessage({ type: CLIENT_MESSAGE_TYPES.GET_USER_INFO });
+            log(t("journal.registered"));
+            showSuccess(t("auth.registerSuccess"));
+        }, t("auth.loadingRegister"));
+    });
+}
+
+/** Ends the session of a guest, who has an account already. */
+export function leaveGuestForLogin(): void {
+    signOut();
+    chooseAuthForm("login");
+    document.getElementById("loginUsername")?.focus();
 }
 
 export async function register() {
@@ -217,69 +283,22 @@ export async function resetPassword() {
  * Initialize real-time validation for form inputs
  */
 export function initFormValidation() {
-    // Login form validation
-    const loginUsername = document.querySelector<HTMLInputElement>("#loginUsername");
-    const loginPassword = document.querySelector<HTMLInputElement>("#loginPassword");
-    
-    if (loginUsername) {
-        const debouncedValidate = debounce(() => {
-            const value = loginUsername.value.trim();
-            const validation = validateUsername(value);
-            showFieldError('loginUsername', validation.message);
-        }, 300);
-        
-        loginUsername.addEventListener('input', debouncedValidate);
-        loginUsername.addEventListener('blur', () => {
-            const value = loginUsername.value.trim();
-            const validation = validateUsername(value);
-            showFieldError('loginUsername', validation.message);
+    /** An empty field that the player only leaves is no mistake yet, and an error would move the button they press. */
+    const bind = (id: string, validate: () => void) => {
+        const field = document.getElementById(id);
+        field?.addEventListener("input", debounce(validate, 300));
+        field?.addEventListener("blur", () => {
+            if (inputValue(id) !== "") validate();
         });
+    };
+    for (const id of ["loginUsername", "regUsername", "upgradeUsername"]) {
+        bind(id, () => showFieldError(id, validateUsername(inputValue(id)).message));
     }
-    
-    if (loginPassword) {
-        const debouncedValidate = debounce(() => {
-            const value = loginPassword.value;
-            const validation = validateLoginPassword(value);
-            showFieldError('loginPassword', validation.message);
-        }, 300);
-        
-        loginPassword.addEventListener('input', debouncedValidate);
-        loginPassword.addEventListener('blur', () => {
-            const value = loginPassword.value;
-            const validation = validateLoginPassword(value);
-            showFieldError('loginPassword', validation.message);
-        });
+    bind("loginPassword", () => showFieldError("loginPassword", validateLoginPassword(inputValue("loginPassword")).message));
+    for (const id of ["regEmail", "forgotEmail", "upgradeEmail"]) {
+        bind(id, () => showFieldError(id, validateEmail(inputValue(id)).message));
     }
-    
-    // Register form validation
-    const regUsername = document.querySelector<HTMLInputElement>("#regUsername");
-    
-    if (regUsername) {
-        const debouncedValidate = debounce(() => {
-            const value = regUsername.value.trim();
-            const validation = validateUsername(value);
-            showFieldError('regUsername', validation.message);
-        }, 300);
-        
-        regUsername.addEventListener('input', debouncedValidate);
-        regUsername.addEventListener('blur', () => {
-            const value = regUsername.value.trim();
-            const validation = validateUsername(value);
-            showFieldError('regUsername', validation.message);
-        });
-    }
-    
-    for (const id of ["regEmail", "forgotEmail"]) {
-        const validate = () => showFieldError(id, validateEmail(inputValue(id)).message);
-        document.getElementById(id)?.addEventListener('input', debounce(validate, 300));
-        document.getElementById(id)?.addEventListener('blur', validate);
-    }
-
-    for (const id of ["regPassword", "newPassword"]) {
-        const validate = () => validateNewPassword(id);
-        document.getElementById(id)?.addEventListener('input', debounce(validate, 300));
-        document.getElementById(id)?.addEventListener('blur', validate);
-    }
+    for (const id of ["regPassword", "newPassword", "upgradePassword"]) bind(id, () => validateNewPassword(id));
 }
 
 export function restoreSession(): void {

@@ -13,12 +13,14 @@ The database is the only source of truth. Every action loads the game from it, c
 | `games.winner` | The id of the **loser**. Empty in an unfinished game; empty with `finished = true` is a draw |
 | `games.finish_reason` | `cards`, `deals`, `give_up` or `missed_turns` |
 | `games.turn_start_time` | When the turn began, for the time limit |
-| `games.rated` | `false` for a game with a friend or the bot |
+| `games.rated` | `false` for a game with a friend or the bot, or of guests |
 | `games.current_player` | A copy from the position, for the time limit; empty in a finished game |
 | `game_players.result_unseen` | The game ended while the player had no connection: they get the result when they return, once. Only the last game of a player can have it |
 | `game_players.rating_before`, `rating_after` | Written together with the result, for the history |
 
 `ratings` holds the rating, wins and losses of a player in one kind of game. **No row means 1500 and no games.** A result locks the rows of `users`, which always exist, and then reads the ratings. The columns `rating`, `wins` and `losses` of `users` are not used any more.
+
+A guest is a row in `users` with `is_guest`, a name `guest-<number>` and no email or password. Registration turns the same row into an account. A guest without a refresh token cannot come back and is deleted, with the games in which nobody else has a user.
 
 The bot is one player, `db.BotID`, with a row in `players` but not in `users`. It plays many games at once, so its moves (`internal/play/bot.go`) go by the id of the game, never by the player.
 

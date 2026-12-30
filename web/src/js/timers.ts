@@ -58,6 +58,8 @@ export interface TurnTimeDisplaySlice {
 
 /** The beginning of the name, for an avatar. */
 export function initials(name: string): string {
+    const guest = /\s(\d{2})\d+$/.exec(name); // see shownName: all guests begin with the same word
+    if (guest) return guest[1];
     return [...name].slice(0, 2).join("").toUpperCase();
 }
 

@@ -45,6 +45,8 @@ export interface AppStateShape {
   gameState: GameStateShape;
   playerId: string;
   username: string;
+  /** Plays without an account */
+  guest: boolean;
   authToken: string;
   /** The player's results in the games that they have finished; null until the server has told them */
   ratings: KindRating[] | null;
@@ -103,6 +105,7 @@ function emptyState(): AppStateShape {
     gameState: emptyGameState(),
     playerId: "",
     username: "",
+    guest: false,
     authToken: "",
     ratings: null,
     chosenKind: "durak",
@@ -192,6 +195,9 @@ export function currentScreen({ playerId, otherTab, gameState, isSearchingForGam
 /** Another one after every load of the page. */
 const TAB_ID = `${Date.now()}-${Math.random()}`;
 
+/** Stays after a logout. */
+const ACCOUNT_KEY = "cardsgo_account";
+
 /**
  * Remembers who is signed in, not how: the access token is kept in memory only, so that a script injected
  * into the page finds nothing in the storage. After a reload the refresh cookie is exchanged for a new one.
@@ -201,6 +207,12 @@ export const session = {
     if (state.playerId && state.username) {
       localStorage.setItem("playerId", state.playerId);
       localStorage.setItem("username", state.username);
+      if (state.guest) {
+        localStorage.setItem("guest", "1");
+      } else {
+        localStorage.removeItem("guest");
+        localStorage.setItem(ACCOUNT_KEY, "1");
+      }
     }
   },
 
@@ -208,8 +220,13 @@ export const session = {
     const playerId = localStorage.getItem("playerId");
     const username = localStorage.getItem("username");
     if (!playerId || !username) return false;
-    setState({ playerId, username });
+    setState({ playerId, username, guest: localStorage.getItem("guest") !== null });
     return true;
+  },
+
+  /** Whether somebody has signed in to an account in this browser: they need the form for that first. */
+  hadAccount(): boolean {
+    return localStorage.getItem(ACCOUNT_KEY) !== null;
   },
 
   /** This tab plays from now on: the one that the player has opened last. */
@@ -232,6 +249,6 @@ export const session = {
   },
 
   clear(): void {
-    for (const key of ["playerId", "username", "activeTab"]) localStorage.removeItem(key);
+    for (const key of ["playerId", "username", "guest", "activeTab"]) localStorage.removeItem(key);
   },
 };

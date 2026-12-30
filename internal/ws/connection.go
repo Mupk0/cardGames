@@ -310,6 +310,25 @@ func (s *Server) Authenticate(r *http.Request) (userID string, err error) {
 	return claims.UserID, nil
 }
 
+// AuthenticateRegistered is Authenticate that refuses guests with apperr.AccountRequired.
+func (s *Server) AuthenticateRegistered(r *http.Request) (userID string, err error) {
+	if userID, err = s.Authenticate(r); err != nil {
+		return "", err
+	}
+	return userID, s.checkRegistered(r.Context(), userID)
+}
+
+func (s *Server) checkRegistered(ctx context.Context, userID string) error {
+	user, err := s.accounts.User(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("check for a guest: %w", err)
+	}
+	if user.Guest {
+		return apperr.New(apperr.AccountRequired, "Create an account to do this")
+	}
+	return nil
+}
+
 // authenticateToken checks an access token and its session.
 func (s *Server) authenticateToken(ctx context.Context, token string) (*auth.Claims, error) {
 	if token == "" {

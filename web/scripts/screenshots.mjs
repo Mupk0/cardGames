@@ -43,8 +43,9 @@ const DEVICES = {
 
 // The number of a file is its place here, so it does not depend on the course of the game
 const SHOTS = [
-  "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
+  "auth-start", "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
   "auth-new-password", "invite-guest-signin",
+  "guest-lobby", "guest-menu", "guest-account", "guest-result",
   "lobby", "game-page", "player-menu", "my-games", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
@@ -163,7 +164,7 @@ async function capture(browser, base, device) {
   }
   const connected = (page) => page.waitForSelector(".app-header:not(.app-header--offline) #userInfo:not(.hidden)");
   async function register(page, name) {
-    await page.click("#openRegisterBtn");
+    await page.click("#startRegisterBtn:visible, #openRegisterBtn:visible");
     await page.fill("#regUsername", name);
     await page.fill("#regEmail", `${name}@example.com`);
     await page.fill("#regPassword", PASSWORD);
@@ -268,7 +269,9 @@ async function capture(browser, base, device) {
   const first = await open();
   const second = await open();
   const players = [first, second];
-  await shot(first, "auth-login", { delay: 1500 });
+  await shot(first, "auth-start", { delay: 1500 });
+  await first.click("#startLoginBtn");
+  await shot(first, "auth-login");
   await first.click("#openRegisterBtn");
   await shot(first, "auth-register");
   await first.fill("#regUsername", "ан");
@@ -320,6 +323,25 @@ async function capture(browser, base, device) {
   await shot(guest, "invite-guest-signin", { delay: 1500 });
   await guest.context().close();
   await first.click("#cancelInviteBtn");
+
+  const visitor = await open();
+  await visitor.click("#guestBtn");
+  await connected(visitor);
+  await shot(visitor, "guest-lobby", { delay: 1500 });
+  await openMenu(visitor);
+  await shot(visitor, "guest-menu");
+  await visitor.click("#menuUpgradeBtn");
+  await shot(visitor, "guest-account");
+  await visitor.keyboard.press("Escape");
+  await openGamePage(visitor);
+  await visitor.click("#playBotBtn");
+  await visitor.waitForSelector("#hand .card");
+  await visitor.click("#gameMenu summary");
+  await visitor.click("#giveUpBtn");
+  await visitor.click("#giveUpConfirmBtn");
+  await visitor.waitForSelector("#gameResult:not(.hidden)");
+  await shot(visitor, "guest-result", { delay: 1000 });
+  await visitor.context().close();
 
   // ---- The first game is played to the end
   await first.click("#searchBtn");

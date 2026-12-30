@@ -53,7 +53,7 @@
         { "name": "username", "type": "string" },
         { "name": "hand_size", "type": "int", "doc": "the number of cards; the cards themselves are never sent to others" },
         { "name": "bot", "type": "bool", "optional": true, "doc": "the server plays for them; only then the field is sent" },
-        { "name": "rating", "type": "int", "optional": true, "doc": "in this kind of game; not sent for the bot" },
+        { "name": "rating", "type": "int", "optional": true, "doc": "in this kind of game; not sent for the bot and guests" },
         { "name": "offline", "type": "bool", "optional": true, "doc": "the connection has been lost for some seconds; only then the field is sent" }
       ]
     },
@@ -144,7 +144,8 @@
         { "name": "wins", "type": "int", "doc": "in Durak, like losses and rating" },
         { "name": "losses", "type": "int" },
         { "name": "rating", "type": "int" },
-        { "name": "ratings", "type": "KindRating[]", "doc": "only the games that the player has finished; in the others the rating is 1500" }
+        { "name": "ratings", "type": "KindRating[]", "doc": "only the games that the player has finished; in the others the rating is 1500" },
+        { "name": "guest", "type": "bool", "doc": "plays without an account" }
       ]
     }
   ],

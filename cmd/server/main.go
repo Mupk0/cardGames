@@ -175,6 +175,11 @@ func main() {
 	loginHandler := util.RateLimitMiddleware(authRateLimiter)(http.HandlerFunc(authHandlers.Login))
 	mux.Handle("/api/login", loginHandler)
 
+	// Of its own: people behind one address may all begin as guests
+	guestRateLimiter := util.NewRateLimiter(10, time.Minute)
+	mux.Handle("/api/guest", util.RateLimitMiddleware(guestRateLimiter)(http.HandlerFunc(authHandlers.Guest)))
+	mux.Handle("/api/guest/register", util.RateLimitMiddleware(authRateLimiter)(authHandlers.RegisterGuest(wsServer.Authenticate)))
+
 	refreshHandler := util.RateLimitMiddleware(refreshRateLimiter)(http.HandlerFunc(authHandlers.Refresh))
 	mux.Handle("/api/refresh", refreshHandler)
 
@@ -193,7 +198,7 @@ func main() {
 
 	// Finished games of the player
 	historyRateLimiter := util.NewRateLimiter(60, time.Minute)
-	mux.Handle("/api/games", util.RateLimitMiddleware(historyRateLimiter)(history.Handler(database, games.All(), wsServer.Authenticate)))
+	mux.Handle("/api/games", util.RateLimitMiddleware(historyRateLimiter)(history.Handler(database, games.All(), wsServer.AuthenticateRegistered)))
 
 	leaderboardRateLimiter := util.NewRateLimiter(60, time.Minute)
 	mux.Handle("/api/leaderboard", util.RateLimitMiddleware(leaderboardRateLimiter)(leaderboard.Handler(database, games.All(), wsServer.Authenticate)))

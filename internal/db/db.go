@@ -266,6 +266,7 @@ type LobbyEntry struct {
 	Kind            string    // The game a ready player looks for; means nothing for the others
 	SearchStartedAt time.Time // When the current search session started (widens match range over time)
 	Rating          int       // In the game of Kind, for matchmaking
+	Guest           bool      // Plays without an account, only with other guests
 }
 
 // LobbyUpsert adds or updates a player's lobby entry.
@@ -328,7 +329,7 @@ func (d *DB) LobbyList(ctx context.Context) ([]LobbyEntry, error) {
 	var res []LobbyEntry
 	for rows.Next() {
 		var e LobbyEntry
-		if err := rows.Scan(&e.PlayerID, &e.Ready, &e.Kind, &e.SearchStartedAt, &e.Rating); err != nil {
+		if err := rows.Scan(&e.PlayerID, &e.Ready, &e.Kind, &e.SearchStartedAt, &e.Rating, &e.Guest); err != nil {
 			return nil, fmt.Errorf("lobby list: scan lobby entry: %w", err)
 		}
 		res = append(res, e)
@@ -341,6 +342,9 @@ func (d *DB) LobbyList(ctx context.Context) ([]LobbyEntry, error) {
 	d.lobby.store(res, version)
 	return res, nil
 }
+
+// ForgetLobby must be called after a change of the users that LobbyList shows: it keeps the last result.
+func (d *DB) ForgetLobby() { d.lobby.invalidate() }
 
 // LobbyRemove removes a player from the lobby.
 // This is called when a player leaves the lobby or joins a game.

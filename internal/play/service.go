@@ -39,7 +39,7 @@ type GameRepository interface {
 // Players provides information about players.
 type Players interface {
 	Username(ctx context.Context, playerID string) string
-	// Rating is the one in a kind of game, or 0 if the player is not found.
+	// Rating is the one in a kind of game, or 0 if the player is not found or a guest.
 	Rating(ctx context.Context, playerID, kind string) int
 }
 

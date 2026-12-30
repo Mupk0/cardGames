@@ -61,6 +61,12 @@ Only the listed fields are allowed; an unknown or missing one gets `error` with 
 
 Only players who look for the same game are paired: by their rating in it, every 2 seconds and whenever the lobby changes. The allowed difference starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
 
+### Guests
+
+A player without an account, see [`POST /api/guest`](API.md#post-apiguest), is paired only with other guests, and these games do not change ratings, wins and losses. The bot is offered to them after 15 seconds, or after `BOT_OFFER_DELAY` if it is shorter. They can play with a registered friend by an invite.
+
+`list_games` and `watch_game` get `error` with the code `account_required`. `lobby_update` counts guests for guests, and the others for the others.
+
 ### Kinds of games
 
 `kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the others are `twenty_one` and `uno`. Every game has its own rating, wins and losses. An unknown one gets `error` with the code `invalid_request`.
@@ -84,7 +90,7 @@ Only players who look for the same game are paired: by their rating in it, every
 |--------|--------|-------------|
 | `accept_bot` | `kind`, optional: [which game](#kinds-of-games) | Play with the bot. With `kind` this game starts at once, instead of a search, an invite or a rematch. Without it the bot must have been offered, and plays the game that the player looks for |
 
-- The server sends `bot_offer` once in every search, when it has lasted for a minute (`BOT_OFFER_DELAY`) and there is still no opponent. To refuse, send nothing: the search goes on.
+- The server sends `bot_offer` once in every search, when it has lasted for a minute (`BOT_OFFER_DELAY`; 15 seconds for [guests](#guests)) and there is still no opponent. To refuse, send nothing: the search goes on.
 - The game does not change ratings, wins and losses, cannot be watched and is not in the history. There is no rematch.
 - The bot has the same time for a turn and knows only what a player in its place would.
 - If there is no offer or the game cannot start, the error is `bot_unavailable`, and the search goes on. A player with an unfinished game gets `already_in_game`.
@@ -172,7 +178,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `twenty_one_watch_state` | as in `twenty_one_state` | The same for Twenty-one. `hand` is empty and `points` is 0; `last_deal` has the open cards, as for the players |
 | `uno_watch_state` | as in `uno_state` | The same for Uno. `hand` is empty, and `drawn_card` is not sent |
 | `active_game` | `data.game_id` | The unfinished game of the player, or an empty string |
-| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating`, `ratings` | The profile. `ratings` is a list of `kind`, `rating`, `wins` and `losses` for the games that the player has finished; in the others the rating is 1500. The fields next to it are those of Durak, for old clients |
+| `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating`, `ratings`, `guest` | The profile. `guest` is `true` for a player without an account. `ratings` is a list of `kind`, `rating`, `wins` and `losses` for the games that the player has finished; in the others the rating is 1500. The fields next to it are those of Durak, for old clients |
 | `error` | `code`, `message`, `params` | As in [HTTP answers](API.md#response-format) |
 
 ### `game_state`
@@ -182,7 +188,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | Field | Type | Description |
 |-------|------|-------------|
 | `game_id` | string | |
-| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others; `rating` is the one in this kind of game, after the end already the new one, and is not sent for the bot; `offline` is `true` for a player without a connection for more than 3 seconds, and is not sent for others. The state is sent again when it changes |
+| `players` | array | `id`, `username`, `hand_size`; `bot` is `true` for the bot and is not sent for others; `rating` is the one in this kind of game, after the end already the new one, and is not sent for the bot and guests; `offline` is `true` for a player without a connection for more than 3 seconds, and is not sent for others. The state is sent again when it changes |
 | `hand` | string[] | The cards of the receiver |
 | `round` | number | |
 | `current_player`, `attacker_id`, `defender_id` | string | Ids of players |

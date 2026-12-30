@@ -44,7 +44,8 @@ type Response struct {
 	Data   Page   `json:"data"`
 }
 
-// Handler returns the history of the player that authenticate finds in the request.
+// Handler returns the history of the player that authenticate finds in the request. If it returns
+// apperr.AccountRequired, the player is a guest, who has no history.
 //
 //	@Summary		Finished games
 //	@Description	Returns 20 finished games of the player, the latest first. Requires `Authorization: Bearer <access JWT>`. Rate limit: 60 requests/minute per IP.
@@ -56,6 +57,7 @@ type Response struct {
 //	@Success		200				{object}	Response
 //	@Failure		400				{object}	apperr.Response
 //	@Failure		401				{object}	apperr.Response
+//	@Failure		403				{object}	apperr.Response	"The player is a guest"
 //	@Failure		405				{object}	apperr.Response
 //	@Failure		429				{object}	apperr.Response
 //	@Failure		500				{object}	apperr.Response
@@ -70,6 +72,10 @@ func Handler(repo Repository, engines games.Engines, authenticate func(*http.Req
 		}
 		playerID, err := authenticate(r)
 		if err != nil {
+			if apperr.From(err).Code == apperr.AccountRequired {
+				apperr.Write(w, http.StatusForbidden, err)
+				return
+			}
 			apperr.Write(w, http.StatusUnauthorized, apperr.New(apperr.SessionExpired, "Invalid or expired access token"))
 			return
 		}

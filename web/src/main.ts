@@ -12,13 +12,16 @@ import { initDragAndDrop } from "./js/dragDrop";
 import {
   chooseAuthForm,
   initFormValidation,
+  leaveGuestForLogin,
   login,
+  playAsGuest,
   register,
   readResetLink,
   requestPasswordReset,
   resetPassword,
   restoreSession,
   signOut,
+  upgradeGuest,
 } from "./js/auth";
 import { bindDialog, focusLobby, setDialogOpen } from "./js/dom";
 import { setupGlobalErrorHandlers } from "./js/errorHandler";
@@ -46,7 +49,7 @@ import { initTheme } from "./js/theme";
 import { initGameNotice, toggleGameNotice } from "./js/gameNotice";
 import { initSound, toggleCardSounds, toggleTurnSound, toggleVibration } from "./js/sound";
 import { initTurnSignal } from "./js/turnSignal";
-import { initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
+import { clearAuthForms, initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
 import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
 import { renderView } from "./js/view";
 import { initWakeLock } from "./js/wakeLock";
@@ -83,6 +86,47 @@ function bindClick(id: string, handler: () => void): void {
 
 bindClick("loginBtn", () => {
   void login();
+});
+bindClick("guestBtn", () => {
+  void playAsGuest();
+});
+bindClick("startLoginBtn", () => {
+  chooseAuthForm("login");
+  document.getElementById("loginUsername")?.focus();
+});
+bindClick("startRegisterBtn", () => {
+  chooseAuthForm("register");
+  document.getElementById("regUsername")?.focus();
+});
+bindClick("authBackBtn", () => {
+  chooseAuthForm("start");
+  document.getElementById("guestBtn")?.focus(); // the pressed button has disappeared
+});
+for (const id of ["menuUpgradeBtn", "bannerUpgradeBtn", "resultUpgradeBtn"]) {
+  bindClick(id, () => {
+    closeMenu("userInfo"); // first, so that the dialog returns the focus to the menu button
+    setDialogOpen("upgradeDialog", true);
+  });
+}
+bindClick("upgradeBtn", () => {
+  void upgradeGuest();
+});
+bindClick("upgradeCloseBtn", () => {
+  setDialogOpen("upgradeDialog", false);
+});
+for (const id of ["menuLoginBtn", "upgradeLoginBtn"]) {
+  bindClick(id, () => {
+    closeMenu("userInfo");
+    setDialogOpen("upgradeDialog", false);
+    setDialogOpen("leaveGuestDialog", true);
+  });
+}
+bindClick("leaveGuestCancelBtn", () => {
+  setDialogOpen("leaveGuestDialog", false);
+});
+bindClick("leaveGuestBtn", () => {
+  setDialogOpen("leaveGuestDialog", false);
+  leaveGuestForLogin();
 });
 bindClick("openRegisterBtn", () => {
   chooseAuthForm("register");
@@ -213,6 +257,7 @@ for (const [submit, ids] of [
   [register, ["regUsername", "regEmail", "regPassword"]],
   [requestPasswordReset, ["forgotEmail"]],
   [resetPassword, ["newPassword"]],
+  [upgradeGuest, ["upgradeUsername", "upgradeEmail", "upgradePassword"]],
 ] as const) {
   for (const id of ids) {
     document.getElementById(id)?.addEventListener("keypress", (e) => {
@@ -242,6 +287,8 @@ window.addEventListener("load", () => {
   bindDialog("watchDialog", closeWatchList);
   bindDialog("rulesDialog", () => {});
   bindDialog("settingsDialog", () => {});
+  bindDialog("upgradeDialog", clearAuthForms); // the next person at this computer must not find the password
+  bindDialog("leaveGuestDialog", () => {});
   setConnectionHandlers({
     onMessage: handleMessage,
     onReconnectFailed: () => {
@@ -259,7 +306,6 @@ window.addEventListener("load", () => {
     return;
   }
   restoreSession();
-  if (state.openedInvite && !state.playerId) chooseAuthForm("register"); // most friends are new here
 });
 
 

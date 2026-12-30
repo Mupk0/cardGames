@@ -6,6 +6,7 @@ import { renderBotOffer } from "./bot";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { renderGameChoice } from "./gameChoice";
 import { chosenModule } from "./games";
+import { closeGuestDialogs, renderGuest, shownName } from "./guest";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
 import { showInvite, showSearching } from "./lobbyView";
@@ -15,7 +16,7 @@ import { renderGame } from "./render";
 import { currentScreen, state } from "./state";
 import { closeWatchList } from "./watch";
 import { updateTurnSignal } from "./turnSignal";
-import { showPlayer, syncConnection } from "./ui";
+import { showPlayer, showPlayerName, syncConnection } from "./ui";
 import { keepScreenOn } from "./wakeLock";
 
 let shownPlayerId: string | null = null;
@@ -23,9 +24,10 @@ let shownGameId: string | null = null;
 
 export function renderView(): void {
   if (state.playerId !== shownPlayerId) {
-    showPlayer(state.playerId, state.username, shownPlayerId !== null);
+    showPlayer(state.playerId, shownPlayerId !== null);
     shownPlayerId = state.playerId;
   }
+  showPlayerName(shownName(state.username));
   showScreen();
   syncConnection();
   closeOutdatedDialogs();
@@ -54,10 +56,10 @@ function showScreen(): void {
   }
   setVisible("playBotBtn", screen === "lobby");
   setVisible("inviteBtn", screen === "lobby");
-  setVisible("watchBtn", screen === "lobby" || screen === "result");
   showInvite(screen === "inviting" ? state.invite : null);
   renderRematch(screen === "lobby" || screen === "searching");
   renderBotOffer();
+  renderGuest();
   setVisible("inviteNotice", !!state.openedInvite);
   setText("searchBtn", t(searching ? "connection.cancelSearch" : "connection.searchGame"));
   showSearching(searching);
@@ -80,6 +82,7 @@ function closeOutdatedDialogs(): void {
   setDialogOpen("giveUpDialog", false);
   setDialogOpen("rulesDialog", false);
   setDialogOpen("settingsDialog", false);
+  closeGuestDialogs();
   if (gameId) {
     closeWatchList();
     closeHistory();

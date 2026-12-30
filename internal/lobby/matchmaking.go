@@ -30,7 +30,7 @@ func absInt(x int) int {
 	return x
 }
 
-// pickMatchPair chooses two ready players who look for the same game: rating distance within an expanding window
+// pickMatchPair chooses two ready players who look for the same game, both guests or both registered: rating distance within an expanding window
 // for the longest-waiting candidate A; tie-break on rating distance, then prefer B who
 // has been waiting longer (earlier SearchStartedAt).
 func pickMatchPair(ready []db.LobbyEntry, now time.Time) (a, b db.LobbyEntry, ok bool) {
@@ -54,7 +54,7 @@ func pickMatchPair(ready []db.LobbyEntry, now time.Time) (a, b db.LobbyEntry, ok
 
 		for j := range byWait {
 			B := byWait[j]
-			if i == j || A.Kind != B.Kind {
+			if i == j || A.Kind != B.Kind || A.Guest != B.Guest {
 				continue
 			}
 			rd := absInt(A.Rating - B.Rating)

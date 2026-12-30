@@ -28,9 +28,23 @@ export async function expectConnected(page: Page, timeout?: number): Promise<voi
   await expect(connected).toHaveCount(1, { timeout });
 }
 
+/** Opens the form from the first screen, or by its tab: a browser that has had an account begins with the forms. */
+export async function openAuthForm(page: Page, form: "login" | "register"): Promise<void> {
+  const [start, tab] = form === "login" ? ["#startLoginBtn", "#openLoginBtn"] : ["#startRegisterBtn", "#openRegisterBtn"];
+  await page.locator(`${start}:visible, ${tab}:visible`).click();
+}
+
+/** Plays without an account. Returns the name on the screen. */
+export async function playAsGuest(page: Page): Promise<string> {
+  await page.locator("#guestBtn").click();
+  await expect(page.locator("#currentUsername")).toHaveText(/^Guest \d{5,}$/);
+  await expectConnected(page);
+  return page.locator("#currentUsername").innerText();
+}
+
 export async function register(page: Page, prefix = "e2e_"): Promise<string> {
   const username = prefix + randomUUID().replaceAll("-", "").slice(0, 12);
-  await page.locator("#openRegisterBtn").click();
+  await openAuthForm(page, "register");
   await page.locator("#regUsername").fill(username);
   await page.locator("#regEmail").fill(`${username}@example.com`);
   await page.locator("#regPassword").fill(PASSWORD);

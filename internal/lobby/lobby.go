@@ -57,7 +57,7 @@ func (s *Service) TryStartGames() ([]string, error) {
 			continue
 		}
 
-		gameID, err := s.startTwoPlayerGame(ctx, pa.Kind, pa.PlayerID, pb.PlayerID, true)
+		gameID, err := s.startTwoPlayerGame(ctx, pa.Kind, pa.PlayerID, pb.PlayerID, !pa.Guest)
 		if err != nil {
 			return started, err
 		}
