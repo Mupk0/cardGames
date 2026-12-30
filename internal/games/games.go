@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/message"
@@ -20,7 +21,12 @@ type Engine interface {
 	// BotMove returns the next command of a bot whose turn it is. It gets only the View for the bot, and never the
 	// position: so the bot cannot know more than a player in its place.
 	BotMove(view any) (message.Message, error)
+	// TurnTime returns how long a turn lasts, from the time for a turn in the settings. It is not longer than that.
+	TurnTime(setting time.Duration) time.Duration
 }
+
+// quickTurn is the time for a turn in the games in which there is less to think about.
+func quickTurn(setting time.Duration) time.Duration { return setting * 2 / 3 }
 
 // Position is a game in progress. It is decoded for every action. After an error drop it: it may have changed.
 type Position interface {
@@ -131,6 +137,15 @@ func (e Engines) BotMove(kind string, view any) (message.Message, error) {
 		return nil, err
 	}
 	return engine.BotMove(view)
+}
+
+// TurnTime returns how long a turn lasts in a game of the given kind, see Engine.
+func (e Engines) TurnTime(kind string, setting time.Duration) time.Duration {
+	engine, err := e.engine(kind)
+	if err != nil {
+		return setting
+	}
+	return engine.TurnTime(setting)
 }
 
 // wrongGame is the error for a command that the game of the player does not have.

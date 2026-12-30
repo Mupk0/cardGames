@@ -9,7 +9,6 @@ export interface GameHudPatchSlice {
   playerId: string;
   players: GamePlayer[];
   finished: boolean;
-  winner: string | null;
   /** Missed in a row by this player */
   missedTurns: number;
   maxMissedTurns: number;
@@ -22,13 +21,7 @@ export function gameResult(loserId: string | null, playerId: string): "draw" | "
   return loserId === playerId ? "lost" : "won";
 }
 
-const RESULT_TEXT = {
-  draw: "game.statusDraw",
-  lost: "game.statusYouLost",
-  won: "game.statusYouWon",
-} as const;
-
-/** Whose turn it is, the missed turns, and how the game has ended. */
+/** Whose turn it is, the missed turns, and whether the player can give up. */
 export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
   const nameOf = (id: string) => slice.players.find((p) => p.id === id)?.username || id;
   const bottomId = slice.watching ? (slice.players[0]?.id ?? "") : slice.playerId;
@@ -56,25 +49,6 @@ export function patchGameHudFromSlice(slice: GameHudPatchSlice): void {
     setAvatarPlayer(myAvatar, bottomId, nameOf(bottomId));
   }
 
-  const statusEl = document.getElementById("gameStatus");
   const giveUpBtn = document.querySelector<HTMLButtonElement>("#giveUpBtn");
-  if (statusEl) {
-    statusEl.className = "info-value";
-    if (slice.finished && slice.watching) {
-      statusEl.textContent = t("watch.over");
-    } else if (slice.finished) {
-      const result = gameResult(slice.winner, slice.playerId);
-      statusEl.textContent = t(RESULT_TEXT[result]);
-      statusEl.classList.add(`status-${result}`);
-      if (giveUpBtn) {
-        giveUpBtn.disabled = true;
-      }
-    } else {
-      statusEl.textContent = t("game.statusInProgress");
-      statusEl.classList.add("status-progress");
-      if (giveUpBtn) {
-        giveUpBtn.disabled = false;
-      }
-    }
-  }
+  if (giveUpBtn) giveUpBtn.disabled = slice.finished && !slice.watching;
 }

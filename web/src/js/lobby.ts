@@ -4,6 +4,7 @@
 import type { Incoming } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import type { ActiveGameMessage } from "../wsproto/messages.gen";
+import { hasBot, playBot } from "./bot";
 import { openGame } from "./gameChoice";
 import { chosenModule, currentModule, gameChanged } from "./games";
 import { expectDeal } from "./gameUi/cardMotion";
@@ -93,7 +94,7 @@ export function handleError(data: ServerError) {
     }
     if (data.code === "account_not_found") {
         console.debug("🔒 User not found - logging out...");
-        logout(true);
+        logout(true); // it tells the player to log in again
     }
     if (["invite_not_found", "invite_taken", "already_in_game"].includes(data.code ?? "")) endInvite();
     if (data.code === "game_not_found" || data.code === "game_finished") watchFailed();
@@ -103,7 +104,7 @@ export function handleError(data: ServerError) {
     }
     setState({ startingGame: false, entering: false });
     currentModule().moveRefused();
-    showError(text);
+    if (data.code !== "account_not_found") showError(text);
 }
 
 /** The connection on which the server has been asked to search. */
@@ -134,10 +135,17 @@ function doStartSearch() {
     }
 }
 
-/** Closes the result of the last game and looks for the next opponent in the same kind of game. */
+/** Closes the result of the last game and begins the next one of the same kind: with the bot at once, if it was the opponent. */
 export function playAgain(): void {
-    const { finished, watching } = state.gameState;
+    const { finished, watching, players } = state.gameState;
     openGame(finished && !watching ? currentModule().kind : state.chosenKind); // it may have begun by the link of a friend
+    if (finished && hasBot(players)) {
+        batch(() => {
+            dismissGameResult();
+            playBot();
+        });
+        return;
+    }
     if (!state.isSearchingForGame) {
         toggleSearch();
     }

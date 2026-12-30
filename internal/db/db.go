@@ -438,28 +438,34 @@ func (d *DB) GetActiveGameForPlayer(ctx context.Context, playerID string) (strin
 	return gameID, nil
 }
 
-// GetExpiredGames returns ids of unfinished games whose current turn started at or before startedBefore.
-func (d *DB) GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error) {
+// Turn is the current turn of an unfinished game.
+type Turn struct {
+	GameID, Kind, PlayerID string
+	Start                  time.Time
+}
+
+// ListTurns returns the current turns of unfinished games that started at or before startedBefore.
+func (d *DB) ListTurns(ctx context.Context, startedBefore time.Time) ([]Turn, error) {
 	ctx, cancel := d.WithTimeout(ctx)
 	defer cancel()
-	rows, err := d.query(ctx, sqlGetExpiredGames, startedBefore.UTC())
+	rows, err := d.query(ctx, sqlListTurns, startedBefore.UTC())
 	if err != nil {
-		return nil, fmt.Errorf("get expired games: query: %w", err)
+		return nil, fmt.Errorf("list turns: query: %w", err)
 	}
 	defer rows.Close()
 
-	var gameIDs []string
+	var turns []Turn
 	for rows.Next() {
-		var gameID string
-		if err := rows.Scan(&gameID); err != nil {
-			return nil, fmt.Errorf("get expired games: scan: %w", err)
+		var t Turn
+		if err := rows.Scan(&t.GameID, &t.Kind, &t.PlayerID, &t.Start); err != nil {
+			return nil, fmt.Errorf("list turns: scan: %w", err)
 		}
-		gameIDs = append(gameIDs, gameID)
+		turns = append(turns, t)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("get expired games: rows: %w", err)
+		return nil, fmt.Errorf("list turns: rows: %w", err)
 	}
-	return gameIDs, nil
+	return turns, nil
 }
 
 // FilterFinishedGames returns those of the given games that are finished.

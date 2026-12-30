@@ -1,6 +1,6 @@
 import type { CardCode } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
-import { GAME_ID, GAME_TIME, type GameModule, STATUS } from "../module";
+import { GAME_TIME, type GameModule } from "../module";
 import { createUnoCard, unoCardLabel } from "./card";
 import { applyUnoState } from "./message";
 import { drawCard, dropRules, keepCard, moveRefused } from "./moves";
@@ -30,7 +30,7 @@ export const uno: GameModule = {
     { id: "drawCardBtn", label: "uno.drawBtn", move: drawCard },
     { id: "keepCardBtn", label: "uno.keepBtn", move: keepCard },
   ],
-  info: [STATUS, { id: "unoColor", label: "uno.labelColor" }, GAME_TIME, { id: "deckSize", label: "game.labelDeck" }, GAME_ID],
+  info: [{ id: "unoColor", label: "uno.labelColor" }, GAME_TIME, { id: "deckSize", label: "game.labelDeck" }],
   rules: ["goal", "cards", "actions", "black", "draw", "time", "rating"].map((name) => `uno.rules.${name}`),
   finishReasons: {
     cards: { won: "uno.result.won", lost: "uno.result.lost", draw: "uno.result.draw", watched: "uno.watch.result" },

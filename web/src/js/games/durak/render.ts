@@ -114,6 +114,7 @@ function showHand(slice: HandSlice): void {
   patchHand({
     watched: slice.watched,
     hand: sortCards(slice.hand, slice.trumpSuit),
+    emptyText: t("game.handEmpty"),
     away: [...slice.pendingAttacks, ...Object.values(slice.pendingDefence)],
     createCard: (card) => createCardElement(card, slice.trumpSuit),
     useOf: (card) => useOf(card, slice),

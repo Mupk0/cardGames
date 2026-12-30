@@ -13,7 +13,11 @@ import (
 
 func TestTimesOfTheTable(t *testing.T) {
 	now := time.Now().UTC()
-	g := &game{GameModel: &db.GameModel{CurrentPlayerID: "a", StartTime: now.Add(-90 * time.Second), TurnStartTime: now.Add(-10 * time.Second)}}
+	position, err := games.All().New(games.Durak, []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &game{position: position, GameModel: &db.GameModel{CurrentPlayerID: "a", StartTime: now.Add(-90 * time.Second), TurnStartTime: now.Add(-10 * time.Second)}}
 	if table := svc.table(t.Context(), g); table.ElapsedTime < 90 || table.ElapsedTime > 92 || table.TurnElapsedTime < 10 || table.TurnElapsedTime > 12 {
 		t.Errorf("elapsed = %d, turn = %d, want about 90 and 10", table.ElapsedTime, table.TurnElapsedTime)
 	}

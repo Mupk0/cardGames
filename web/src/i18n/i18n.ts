@@ -82,19 +82,6 @@ function plural(word: string, n: number): string {
   return t(`${word}.${form === "one" || form === "few" ? form : "many"}`, { n });
 }
 
-/** Map server phase id to a display label. */
-export function tPhase(phase: string | null | undefined): string {
-  if (!phase) {
-    return "-";
-  }
-  const k = `game.phase.${phase}`;
-  const resolved = messages[k] ?? catalogs.en[k];
-  if (resolved) {
-    return resolved;
-  }
-  return phase;
-}
-
 export function applyDomI18n(root: ParentNode = document): void {
   root.querySelectorAll("[data-i18n]").forEach((node) => {
     const el = node as HTMLElement;

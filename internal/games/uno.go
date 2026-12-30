@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/game/uno"
 	"github.com/Mupk0/cardsGo/internal/message"
@@ -18,6 +19,8 @@ const Uno = "uno"
 const botHurriesFrom = 2
 
 type unoEngine struct{}
+
+func (unoEngine) TurnTime(setting time.Duration) time.Duration { return quickTurn(setting) }
 
 func (unoEngine) New(playerIDs []string) (Position, error) {
 	st, err := uno.New(playerIDs)

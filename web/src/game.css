@@ -574,38 +574,49 @@
     min-width: 0;
     container-type: size;
 }
-/* The largest cards that fit in one, two or three columns, or in one row. A pair with its gap takes
-   1.05 card heights + 8px across and 1.36 + 8px down */
+/* The cards have the same size from the first to the last one of a round: the largest with which 6 pairs fit in one
+   or two rows, when they cover each other as much as they may. The index of every card stays in sight then: a pair is
+   1.05 card heights wide, and the next one begins at least 0.62 further. A row with its gap takes 1.36 heights + 8px.
+   --n is the number of pairs and --half how many of them are in one of two rows, see table.ts */
 .board-cards {
-    --one-column: min((100cqh / var(--n) - 8px) / 1.36, (100cqw - 8px) / 1.05);
-    --two-columns: min((100cqh / var(--half) - 8px) / 1.36, (50cqw - 8px) / 1.05);
-    --three-columns: min((100cqh / var(--third) - 8px) / 1.36, (33.3cqw - 8px) / 1.05);
-    --one-row: min((100cqh - 8px) / 1.36, (100cqw / var(--n) - 8px) / 1.05);
-    --card-height: min(var(--full-height), max(var(--one-column), var(--two-columns), var(--three-columns), var(--one-row)));
+    --two-rows: min((50cqh - 8px) / 1.36, 100cqw / (1.05 + 2 * 0.62));
+    --single-row: min((100cqh - 8px) / 1.36, 100cqw / (1.05 + 5 * 0.62));
+    --card-height: min(var(--full-height), max(var(--two-rows), var(--single-row)));
     --card-width: calc(var(--card-height) * 0.7);
+    --pair: calc(var(--card-height) * 1.05);
+    /* Two lengths as conditions, 0 or a very large one: all the pairs fit in one row side by side, and there is no
+       place for a second row */
+    --fits: clamp(0px, (100cqw - var(--n) * (var(--pair) + 8px) + 0.5px) * 10000, 10000px);
+    --low: clamp(0px, (var(--card-height) * 1.36 + 8px - 50cqh - 0.5px) * 10000, 10000px);
+    /* From one pair to the next: they lie side by side, or closer if there is not enough place */
+    --step-n: min(var(--pair) + 8px, (100cqw - var(--pair)) / max(1, var(--n) - 1), 100cqw / var(--n));
+    --step-half: min(var(--pair) + 8px, (100cqw - var(--pair)) / (var(--half) - 1), 100cqw / var(--half));
+    --step: max(var(--step-n), var(--step-half) - var(--low));
     display: flex;
     flex-wrap: wrap;
-    gap: var(--spacing-sm);
+    row-gap: var(--spacing-sm);
     align-content: center;
     align-items: center;
     justify-content: center;
     height: 100%;
     /* Cards that do not fit in one row make two equal ones: 3 + 3 and not 5 + 1, whose ends would lie on the rail */
-    max-width: max(
-        var(--half) * (1.05 * var(--card-height) + 8px),
-        (var(--one-row) - var(--card-height) + 0.5px) * 10000
-    );
+    max-width: max(var(--half) * var(--step) + 0.5px, var(--fits), var(--low));
     margin-inline: auto;
 }
 .board-cards-row {
     display: contents;
+}
+.board-card-area--pending > .card {
+    margin-inline: min(4px, (var(--step) - var(--card-width)) / 2);
 }
 .card.card--selected {
     cursor: pointer;
 }
 .table-card-pair {
     position: relative;
-    width: calc(var(--card-width) * 1.5);
+    isolation: isolate; /* the next pair covers this one, and not the other way round */
+    width: var(--pair);
+    margin-inline: calc((var(--step) - var(--pair)) / 2);
     height: calc(var(--card-height) * 1.32);
 }
 .table-card-pair .card {
@@ -693,12 +704,14 @@
     font-size: var(--font-sm);
 }
 /* A finished deal: both hands lie open on the felt instead of the score and the deck. The largest cards that fit:
-   the texts take 100px, and the cards of a hand cover each other by half */
+   the texts take 100px, and 5 cards of a hand cover each other by half. The size is the same in every deal: more
+   cards lie closer together */
 .deal-end {
+    --row: calc(min(100cqw, 640px) - 40px);
     --card-height: min(
         var(--full-height),
         max(52px, (100cqh - 100px) / 2),
-        (min(100cqw, 640px) - 40px) / (0.7 * (1 + (var(--n) - 1) * 0.5))
+        var(--row) / (0.7 * 3)
     );
     --card-width: calc(var(--card-height) * 0.7);
     display: grid;
@@ -740,15 +753,16 @@
     justify-content: center;
 }
 .deal-end__cards .card + .card {
-    margin-left: calc(var(--card-width) * -0.5);
+    margin-left: calc(min(var(--card-width) * 0.5, (var(--row) - var(--card-width)) / (var(--n) - 1)) - var(--card-width));
 }
 /* A phone on its side: the hands are next to each other */
 @container (max-height: 230px) and (min-width: 420px) {
     .deal-end {
+        --row: calc(50cqw - 40px);
         --card-height: min(
             var(--full-height),
             100cqh - 72px,
-            (50cqw - 40px) / (0.7 * (1 + (var(--n) - 1) * 0.5))
+            var(--row) / (0.7 * 3)
         );
         grid-template-columns: 1fr 1fr;
     }

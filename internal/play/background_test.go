@@ -56,11 +56,11 @@ func (r *failingRepo) GetActiveGameForPlayer(ctx context.Context, id string) (st
 	return r.GameRepository.GetActiveGameForPlayer(ctx, id)
 }
 
-func (r *failingRepo) GetExpiredGames(ctx context.Context, before time.Time) ([]string, error) {
+func (r *failingRepo) ListTurns(ctx context.Context, before time.Time) ([]db.Turn, error) {
 	if r.expired != nil && r.expired.Load() {
 		return nil, errDatabase
 	}
-	return r.GameRepository.GetExpiredGames(ctx, before)
+	return r.GameRepository.ListTurns(ctx, before)
 }
 
 func (r *failingRepo) FilterFinishedGames(ctx context.Context, ids []string) ([]string, error) {
@@ -88,11 +88,11 @@ func (r *panickingRepo) LoadGame(ctx context.Context, id string) (*db.GameModel,
 	return r.GameRepository.LoadGame(ctx, id)
 }
 
-func (r *panickingRepo) GetExpiredGames(ctx context.Context, before time.Time) ([]string, error) {
+func (r *panickingRepo) ListTurns(ctx context.Context, before time.Time) ([]db.Turn, error) {
 	if r.expired.Load() {
-		panic("bug in GetExpiredGames")
+		panic("bug in ListTurns")
 	}
-	return r.GameRepository.GetExpiredGames(ctx, before)
+	return r.GameRepository.ListTurns(ctx, before)
 }
 
 func TestPanicDoesNotStopTheGame(t *testing.T) {

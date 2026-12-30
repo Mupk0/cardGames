@@ -110,7 +110,15 @@ func TestGameLookups(t *testing.T) {
 		t.Fatal(err)
 	}
 	for limit, want := range map[time.Duration]bool{999 * time.Hour: false, 1001 * time.Hour: true} {
-		ids, err := testDB.GetExpiredGames(t.Context(), time.Now().Add(limit))
+		turns, err := testDB.ListTurns(t.Context(), time.Now().Add(limit))
+		var ids []string
+		for _, turn := range turns {
+			ids = append(ids, turn.GameID)
+			if want := (Turn{GameID: g.ID, Kind: g.Kind, PlayerID: g.CurrentPlayerID, Start: g.TurnStartTime}); turn.GameID == g.ID &&
+				(!turn.Start.Equal(want.Start) || turn.Kind != want.Kind || turn.PlayerID != want.PlayerID) {
+				t.Errorf("turn = %+v, want %+v", turn, want)
+			}
+		}
 		if err != nil || slices.Contains(ids, g.ID) != want {
 			t.Errorf("limit %v: found = %v, %v", limit, !want, err)
 		}

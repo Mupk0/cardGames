@@ -40,9 +40,9 @@ const (
 		INNER JOIN games g ON g.id = gp.game_id AND NOT g.finished
 		WHERE gp.player_id = $1
 		LIMIT 1`
-	sqlGetExpiredGames = `SELECT id FROM games WHERE finished = false AND turn_start_time <= $1`
-	sqlRestartTurns    = `UPDATE games SET turn_start_time = $1 WHERE finished = false AND turn_start_time < $1`
-	sqlLobbyList       = `
+	sqlListTurns    = `SELECT id, kind, current_player, turn_start_time FROM games WHERE finished = false AND turn_start_time <= $1`
+	sqlRestartTurns = `UPDATE games SET turn_start_time = $1 WHERE finished = false AND turn_start_time < $1`
+	sqlLobbyList    = `
 		SELECT l.player_id, l.ready, l.kind, l.search_started_at, COALESCE(r.rating, $1)
 		FROM lobby l
 		INNER JOIN users u ON u.id = l.player_id
@@ -72,7 +72,7 @@ const (
 func (d *DB) prepareStatements(ctx context.Context) error {
 	d.stmts = make(map[string]*sql.Stmt)
 	for _, query := range []string{
-		sqlLoadGame, sqlGetActiveGameForPlayer, sqlGetExpiredGames, sqlLobbyList, sqlUserExists,
+		sqlLoadGame, sqlGetActiveGameForPlayer, sqlListTurns, sqlLobbyList, sqlUserExists,
 		sqlLobbyRemove, sqlLobbyEnsurePlayer, sqlLobbyUpsertRow, sqlTakeUnseenResult,
 	} {
 		st, err := d.conn.PrepareContext(ctx, query)

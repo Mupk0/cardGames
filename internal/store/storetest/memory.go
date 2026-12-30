@@ -276,17 +276,17 @@ func (m *Memory) TakeUnseenResult(_ context.Context, playerID string) (string, e
 	return id, nil
 }
 
-// GetExpiredGames implements play.GameRepository.
-func (m *Memory) GetExpiredGames(_ context.Context, startedBefore time.Time) ([]string, error) {
+// ListTurns implements play.GameRepository.
+func (m *Memory) ListTurns(_ context.Context, startedBefore time.Time) ([]db.Turn, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var ids []string
+	var turns []db.Turn
 	for id, g := range m.games {
 		if !g.Finished && !g.TurnStartTime.IsZero() && !g.TurnStartTime.After(startedBefore) {
-			ids = append(ids, id)
+			turns = append(turns, db.Turn{GameID: id, Kind: g.Kind, PlayerID: g.CurrentPlayerID, Start: g.TurnStartTime})
 		}
 	}
-	return ids, nil
+	return turns, nil
 }
 
 // ListRatedGames implements play.GameRepository.

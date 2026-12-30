@@ -6,7 +6,6 @@
 // stay unconditional because their visible output depends on `Date.now()`
 // even when the slice itself is stable.
 
-import { setText } from "./dom";
 import { withErrorBoundary } from "./errorHandler";
 import { currentModule } from "./games";
 import { showGameParts } from "./gameUi/gameParts";
@@ -17,12 +16,13 @@ import { patchGameTimeDisplayFromSlice, updateTurnTimeDisplay } from "./timers";
 import { renderWatchControls } from "./watch";
 
 function renderHud(): void {
-  const { gameId, finished, gameStartTime, elapsedTime, currentPlayer, players, winner, missedTurns, maxMissedTurns, watching } =
+  const { gameId, finished, gameStartTime, elapsedTime, currentPlayer, players, missedTurns, maxMissedTurns, watching } =
     state.gameState;
-  if (gameId) setText("gameId", gameId); // a finished game has none, and the last one stays
+  const section = document.getElementById("gameSection");
+  if (section && gameId) section.dataset.gameId = gameId; // for tests and looking for errors
   patchGameTimeDisplayFromSlice({ finished, gameStartTime, elapsedTime });
   const slice: GameHudPatchSlice = {
-    currentPlayer, playerId: state.playerId, players, finished, winner, missedTurns, maxMissedTurns, watching,
+    currentPlayer, playerId: state.playerId, players, finished, missedTurns, maxMissedTurns, watching,
   };
   if (shouldApplySlice("hud", slice)) patchGameHudFromSlice(slice);
   updateTurnTimeDisplay(); // after the HUD, which says whose avatar is whose

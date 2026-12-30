@@ -197,7 +197,7 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | `last_defended_pair` | object? | `attack_card` and `defend_card` of the last successful defence |
 | `last_table` | object? | All the pairs, if `end_turn` of the defender has ended the round at once and nobody has seen them in `table_cards` |
 | `elapsed_time`, `turn_elapsed_time` | number | Seconds since the start of the game and of the turn |
-| `turn_timeout` | number | Seconds for this turn. Fewer if the player has been `offline` for long when it begins; a player who comes back gets the usual time |
+| `turn_timeout` | number | Seconds for this turn. It depends on the game. Half as many if the player has missed their last turn, except right after the end of a deal in Twenty-one. Fewer if the player has been `offline` for long when it begins; a player who comes back gets the usual time |
 | `missed_turns` | number | How many turns in a row the receiver has missed. The opponent's number is not sent |
 | `max_missed_turns` | number | After so many the game is lost |
 | `finished` | boolean | |

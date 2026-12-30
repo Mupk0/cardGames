@@ -140,15 +140,7 @@ async function requestTicketWithRefresh(): Promise<TicketResult> {
 
 function endExpiredSession(): void {
   resetRetryState();
-  setState({ sessionExpired: true });
-  handleError(
-    new Error("Session expired"),
-    ErrorCategory.AUTHENTICATION,
-    ErrorSeverity.HIGH,
-    {},
-    true
-  );
-  logout(true);
+  logout(true); // tells the player about it
 }
 
 function scheduleReconnect(): void {

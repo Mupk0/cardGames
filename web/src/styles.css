@@ -577,37 +577,12 @@ button:disabled {
     color: var(--color-warning);
 }
 
-.info-value.phase-attack {
-    color: var(--color-info);
-}
-
-.info-value.phase-defend {
-    color: var(--color-warning);
-}
-
-.info-value.phase-pickup {
-    color: var(--color-error);
-}
-
 .info-value.attacker {
     color: var(--color-info);
 }
 
 .info-value.defender {
     color: var(--color-warning);
-}
-
-.info-value.status-won {
-    color: var(--color-success);
-}
-
-.info-value.status-lost {
-    color: var(--color-error);
-}
-
-.info-value.status-draw,
-.info-value.status-progress {
-    color: var(--color-info);
 }
 
 /* Hand Container */
@@ -874,18 +849,11 @@ button:disabled {
     color: #d1fae5;
 }
 
-.info-value--mono {
-    font-size: 14px;
-}
 .game-time-display {
     font-size: 16px;
     font-weight: bold;
     color: var(--color-success);
 }
-.phase-capitalize {
-    text-transform: capitalize;
-}
-
 .app-log {
     max-height: 280px;
     overflow-y: auto;

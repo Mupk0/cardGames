@@ -67,9 +67,9 @@ func (p *Postgres) TakeUnseenResult(ctx context.Context, playerID string) (strin
 	return p.db.TakeUnseenResult(ctx, playerID)
 }
 
-// GetExpiredGames implements play.GameRepository.
-func (p *Postgres) GetExpiredGames(ctx context.Context, startedBefore time.Time) ([]string, error) {
-	return p.db.GetExpiredGames(ctx, startedBefore)
+// ListTurns implements play.GameRepository.
+func (p *Postgres) ListTurns(ctx context.Context, startedBefore time.Time) ([]db.Turn, error) {
+	return p.db.ListTurns(ctx, startedBefore)
 }
 
 // FilterFinishedGames implements play.GameRepository.

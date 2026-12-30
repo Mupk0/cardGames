@@ -48,6 +48,16 @@ it("offers the game that has just been played, but not the one that has been wat
   expect(state.chosenKind).toBe("twenty_one");
 });
 
+it("begins the next game with the bot at once after a game with it", () => {
+  const send = vi.fn();
+  vi.stubGlobal("WebSocket", { OPEN: 1 });
+  setState({ playerId: "me", socket: { readyState: 1, send } as unknown as WebSocket });
+  setGame({ kind: "uno", finished: true, players: [{ id: "me", username: "me" }, { id: "bot", username: "Bot", bot: true }] });
+  playAgain();
+  expect(send.mock.calls).toEqual([['{"type":"accept_bot","kind":"uno"}']]);
+  expect(state).toMatchObject({ startingGame: true, isSearchingForGame: false });
+});
+
 it("opens and closes the page of the game with the buttons of the browser", () => {
   initGameChoice();
   expect(state.gamePage).toBe(false);

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/game/twentyone"
 	"github.com/Mupk0/cardsGo/internal/message"
@@ -21,6 +22,8 @@ const (
 )
 
 type twentyOneEngine struct{}
+
+func (twentyOneEngine) TurnTime(setting time.Duration) time.Duration { return quickTurn(setting) }
 
 func (twentyOneEngine) New(playerIDs []string) (Position, error) {
 	st, err := twentyone.New(playerIDs)

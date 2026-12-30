@@ -86,7 +86,7 @@ export function renderUno(): void {
       if (tableChanged) patchUnoTable(table);
       if (handChanged) {
         patchHand({
-          watched, hand: sortUnoCards(game.hand), away: laid ? [laid] : [], createCard: createUnoCard, useOf, onPlay: playCard,
+          watched, hand: sortUnoCards(game.hand), emptyText: t("game.handEmpty"), away: laid ? [laid] : [], createCard: createUnoCard, useOf, onPlay: playCard,
         });
       }
     });

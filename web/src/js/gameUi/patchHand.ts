@@ -21,6 +21,8 @@ export interface HandView {
   watched: { name: string; size: number } | null;
   /** In the order in which the cards are shown */
   hand: CardCode[];
+  /** What an empty hand says; without it there is just an empty place */
+  emptyText?: string;
   /** Cards of the hand that are shown somewhere else */
   away: CardCode[];
   createCard(card: CardCode): HTMLElement;
@@ -46,9 +48,10 @@ function rebuildHand(view: HandView): void {
   }
 
   if (view.hand.length === 0) {
+    if (!view.emptyText) return;
     const empty = document.createElement("div");
     empty.className = "hand-empty";
-    empty.textContent = t("game.handEmpty");
+    empty.textContent = view.emptyText;
     handEl.appendChild(empty);
     return;
   }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/Mupk0/cardsGo/internal/apperr"
 	"github.com/Mupk0/cardsGo/internal/game/durak"
@@ -17,6 +18,8 @@ import (
 const Durak = "durak"
 
 type durakEngine struct{}
+
+func (durakEngine) TurnTime(setting time.Duration) time.Duration { return setting }
 
 func (durakEngine) New(playerIDs []string) (Position, error) {
 	st, err := durak.New(playerIDs)
