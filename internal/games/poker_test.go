@@ -95,7 +95,7 @@ func TestPokerHidesSecrets(t *testing.T) {
 
 	// A folded hand stays unknown to everybody, and so does the one that has won
 	p := decodePoker(t, savedPoker)
-	if _, err := p.Move(ann, message.Message{"type": message.TypePokerFold}); err != nil {
+	if _, err := p.Move(ann, message.PokerFold{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, viewer := range []string{ann, bob, ""} {
@@ -110,7 +110,7 @@ func TestPokerHidesSecrets(t *testing.T) {
 }
 
 func TestPokerMovesAndTimeout(t *testing.T) {
-	move := func(player, data string, command message.Message) pokerPosition {
+	move := func(player, data string, command message.Move) pokerPosition {
 		t.Helper()
 		p := decodePoker(t, data)
 		if effect, err := p.Move(player, command); err != nil || effect != (Effect{Played: true, RestartTurn: true}) {
@@ -118,19 +118,19 @@ func TestPokerMovesAndTimeout(t *testing.T) {
 		}
 		return p
 	}
-	p := move(ann, savedPoker, message.Message{"type": message.TypePokerRaise, "amount": 300.0})
+	p := move(ann, savedPoker, message.PokerRaise{Amount: 300})
 	if p.CurrentPlayer() != bob || p.st.Players[0].Bet != 300 || p.HasNews() {
 		t.Errorf("after a raise: %+v", p.st)
 	}
-	p = move(ann, savedPoker, message.Message{"type": message.TypePokerCall})
+	p = move(ann, savedPoker, message.PokerCall{})
 	if p.CurrentPlayer() != bob || p.st.Pot != 400 || len(p.st.Board) != 4 {
 		t.Errorf("after a call: %+v", p.st)
 	}
 	checked := save(t, p)
-	p = move(bob, checked, message.Message{"type": message.TypePokerCheck})
-	p = move(ann, save(t, p), message.Message{"type": message.TypePokerCheck})
-	p = move(bob, save(t, p), message.Message{"type": message.TypePokerCheck})
-	p = move(ann, save(t, p), message.Message{"type": message.TypePokerCheck})
+	p = move(bob, checked, message.PokerCheck{})
+	p = move(ann, save(t, p), message.PokerCheck{})
+	p = move(bob, save(t, p), message.PokerCheck{})
+	p = move(ann, save(t, p), message.PokerCheck{})
 	if !p.HasNews() || len(p.st.LastHands) != 1 || len(p.st.LastHands[0].Hands) != 2 {
 		t.Errorf("after a showdown: %+v", p.st)
 	}
@@ -176,17 +176,17 @@ func TestPokerBotChoice(t *testing.T) {
 	free, bet, allIn := state(100, 0, 0, 1000), state(100, 0, 100, 1000), state(100, 0, 1000, 1000)
 	allIn.RaiseMin, allIn.RaiseMax = 0, 0
 	short := state(0, 10, 20, 100)
-	raise := func(amount int) message.Message {
-		return message.Message{"type": message.TypePokerRaise, "amount": amount}
+	raise := func(amount int) message.Move {
+		return message.PokerRaise{Amount: amount}
 	}
-	fold, check, call := message.Message{"type": message.TypePokerFold}, message.Message{"type": message.TypePokerCheck}, message.Message{"type": message.TypePokerCall}
+	fold, check, call := message.PokerFold{}, message.PokerCheck{}, message.PokerCall{}
 	for _, tt := range []struct {
 		name   string
 		state  *message.PokerState
 		equity float64
 		bluff  bool
 		size   float64
-		want   message.Message
+		want   message.Move
 	}{
 		{"checks a weak hand", free, 0.4, false, 0, check},
 		{"bets a half of the pot", free, 0.65, false, 0, raise(50)},
@@ -213,23 +213,23 @@ func TestPokerBotChoice(t *testing.T) {
 // The bot wins against those who do not look at their cards, and all its moves are allowed.
 func TestPokerBotWins(t *testing.T) {
 	const games = 40
-	for name, move := range map[string]func(view *message.PokerState) message.Message{
-		"always calls": func(view *message.PokerState) message.Message {
+	for name, move := range map[string]func(view *message.PokerState) message.Move{
+		"always calls": func(view *message.PokerState) message.Move {
 			if view.ToCall > 0 {
-				return message.Message{"type": message.TypePokerCall}
+				return message.PokerCall{}
 			}
-			return message.Message{"type": message.TypePokerCheck}
+			return message.PokerCheck{}
 		},
-		"moves at random": func(view *message.PokerState) message.Message {
+		"moves at random": func(view *message.PokerState) message.Move {
 			switch n := rand.IntN(4); {
 			case n == 0 && view.RaiseMax > 0:
-				return message.Message{"type": message.TypePokerRaise, "amount": view.RaiseMin + rand.IntN(view.RaiseMax-view.RaiseMin+1)}
+				return message.PokerRaise{Amount: view.RaiseMin + rand.IntN(view.RaiseMax-view.RaiseMin+1)}
 			case view.ToCall == 0:
-				return message.Message{"type": message.TypePokerCheck}
+				return message.PokerCheck{}
 			case n == 1:
-				return message.Message{"type": message.TypePokerFold}
+				return message.PokerFold{}
 			default:
-				return message.Message{"type": message.TypePokerCall}
+				return message.PokerCall{}
 			}
 		},
 	} {
@@ -250,7 +250,7 @@ func TestPokerBotWins(t *testing.T) {
 						break
 					}
 					player := p.CurrentPlayer()
-					var command message.Message
+					var command message.Move
 					if player == bob {
 						command = botMove(t, p, player, Poker)
 					} else {

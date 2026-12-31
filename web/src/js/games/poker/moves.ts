@@ -1,7 +1,7 @@
 // The moves of the player.
 
 import { t } from "../../../i18n/i18n";
-import type { ClientMessage } from "../../../wsproto/messages.gen";
+import type { PokerCommand } from "../../../wsproto/messages.gen";
 import { showError } from "../../notifications";
 import { sendMessage } from "../../socket";
 import { state } from "../../state";
@@ -10,7 +10,7 @@ import { setPoker } from "./setPoker";
 
 const myMove = () => canMove(state.gameState, state.playerId);
 
-function send(message: ClientMessage): void {
+function send(message: PokerCommand): void {
   if (!sendMessage(message)) {
     showError(t("game.play.notConnected"));
     return;

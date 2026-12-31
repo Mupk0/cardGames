@@ -26,7 +26,7 @@ const (
 
 // BotMove compares how often its hand wins with the price of the call. Sometimes it bluffs, so its bets do not give
 // its cards away.
-func (pokerEngine) BotMove(view any) (message.Message, error) {
+func (pokerEngine) BotMove(view any) (message.Move, error) {
 	state, ok := view.(*message.PokerState)
 	if !ok {
 		return nil, fmt.Errorf("poker: the bot cannot read %T", view)
@@ -39,30 +39,30 @@ func (pokerEngine) BotMove(view any) (message.Message, error) {
 
 // pokerBotMove chooses a move by the equity of the hand. size, from 0 to 1, is how large a bet is: a bluff must not
 // differ from the others in it.
-func pokerBotMove(state *message.PokerState, equity float64, bluff bool, size float64) message.Message {
+func pokerBotMove(state *message.PokerState, equity float64, bluff bool, size float64) message.Move {
 	pot, highest := state.Pot, 0
 	for _, bet := range state.Bets {
 		pot += bet
 		highest = max(highest, bet)
 	}
 	canRaise := state.RaiseMax > 0
-	raise := func() message.Message {
+	raise := func() message.Move {
 		// From a half of the pot to the whole one, after the call
 		amount := highest + int((0.5+size/2)*float64(pot+state.ToCall))
 		amount = min(max(amount, state.RaiseMin), state.RaiseMax)
 		if float64(amount) > botAllInFrom*float64(state.RaiseMax) {
 			amount = state.RaiseMax
 		}
-		return message.Message{"type": message.TypePokerRaise, "amount": amount}
+		return message.PokerRaise{Amount: amount}
 	}
 	if canRaise && state.RaiseMax < botShortStack*state.BigBlind && equity >= botPushesFrom && float64(state.ToCall) < float64(state.RaiseMax)/2 {
-		return message.Message{"type": message.TypePokerRaise, "amount": state.RaiseMax}
+		return message.PokerRaise{Amount: state.RaiseMax}
 	}
 	if state.ToCall == 0 {
 		if canRaise && (equity >= botBetsFrom || bluff) {
 			return raise()
 		}
-		return message.Message{"type": message.TypePokerCheck}
+		return message.PokerCheck{}
 	}
 	bet := float64(state.ToCall) / float64(max(1, pot-state.ToCall)) // of the bet, compared with the pot before it
 	equity -= botRespect * min(1, bet)
@@ -71,8 +71,8 @@ func pokerBotMove(state *message.PokerState, equity float64, bluff bool, size fl
 	case canRaise && equity >= botRaisesFrom:
 		return raise()
 	case equity >= price:
-		return message.Message{"type": message.TypePokerCall}
+		return message.PokerCall{}
 	default:
-		return message.Message{"type": message.TypePokerFold}
+		return message.PokerFold{}
 	}
 }

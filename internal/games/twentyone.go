@@ -64,7 +64,7 @@ func checkTwentyOne(st *twentyone.State) error {
 }
 
 // BotMove takes cards up to a limit.
-func (twentyOneEngine) BotMove(view any) (message.Message, error) {
+func (twentyOneEngine) BotMove(view any) (message.Move, error) {
 	state, ok := view.(*message.TwentyOneState)
 	if !ok {
 		return nil, fmt.Errorf("twentyone: the bot cannot read %T", view)
@@ -74,9 +74,9 @@ func (twentyOneEngine) BotMove(view any) (message.Message, error) {
 		limit = botDealerStandsWith
 	}
 	if state.Points < limit {
-		return message.Message{"type": message.TypeTakeCard}, nil
+		return message.TakeCard{}, nil
 	}
-	return message.Message{"type": message.TypeStand}, nil
+	return message.Stand{}, nil
 }
 
 type twentyOnePosition struct{ st *twentyone.State }
@@ -86,12 +86,12 @@ func (p twentyOnePosition) MarshalJSON() ([]byte, error) { return json.Marshal(p
 func (p twentyOnePosition) CurrentPlayer() string { return p.st.CurrentPlayerID() }
 
 // Move gives a full turn after every card: there cannot be many of them.
-func (p twentyOnePosition) Move(playerID string, command message.Message) (Effect, error) {
+func (p twentyOnePosition) Move(playerID string, command message.Move) (Effect, error) {
 	var err error
-	switch command.Type() {
-	case message.TypeTakeCard:
+	switch command.(type) {
+	case message.TakeCard:
 		err = p.st.Take(playerID)
-	case message.TypeStand:
+	case message.Stand:
 		err = p.st.Stand(playerID)
 	default:
 		err = wrongGame(command)

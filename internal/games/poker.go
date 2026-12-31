@@ -96,17 +96,17 @@ func (p pokerPosition) MarshalJSON() ([]byte, error) { return json.Marshal(p.st)
 
 func (p pokerPosition) CurrentPlayer() string { return p.st.CurrentPlayerID() }
 
-func (p pokerPosition) Move(playerID string, command message.Message) (Effect, error) {
+func (p pokerPosition) Move(playerID string, command message.Move) (Effect, error) {
 	var err error
-	switch command.Type() {
-	case message.TypePokerFold:
+	switch m := command.(type) {
+	case message.PokerFold:
 		err = p.st.Fold(playerID)
-	case message.TypePokerCheck:
+	case message.PokerCheck:
 		err = p.st.Check(playerID)
-	case message.TypePokerCall:
+	case message.PokerCall:
 		err = p.st.Call(playerID)
-	case message.TypePokerRaise:
-		err = p.st.RaiseTo(playerID, command.Int("amount"))
+	case message.PokerRaise:
+		err = p.st.RaiseTo(playerID, m.Amount)
 	default:
 		err = wrongGame(command)
 	}

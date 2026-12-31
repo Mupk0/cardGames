@@ -38,7 +38,7 @@ func decodeUno(t *testing.T, data string) unoPosition {
 // The whole message, so that a change of the code cannot change it unnoticed.
 func TestUnoState(t *testing.T) {
 	p := unoGame(t, "G1a", "B1a Wa", "R2a")
-	if _, err := p.Move(ann, message.Message{"type": message.TypeUnoDraw}); err != nil {
+	if _, err := p.Move(ann, message.UnoDraw{}); err != nil {
 		t.Fatal(err)
 	}
 	table := twentyOneTable(p)
@@ -134,7 +134,11 @@ func TestUnoBot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if text := strings.TrimSpace(got.String("card") + " " + got.String("color")); text != tt.want && got.Type() != tt.want {
+		text := got.Type()
+		if play, ok := got.(message.UnoPlay); ok {
+			text = strings.TrimSpace(play.Card + " " + play.Color)
+		}
+		if text != tt.want {
 			t.Errorf("%s: %v, want %s", tt.name, got, tt.want)
 		}
 		if _, err := p.Move(ann, got); err != nil {
@@ -165,7 +169,7 @@ func TestUnoTimeout(t *testing.T) {
 	} {
 		p := unoGame(t, "G1a", "B1a", tt.deck)
 		if tt.drawn {
-			if effect, err := p.Move(ann, message.Message{"type": message.TypeUnoDraw}); err != nil || effect != (Effect{Played: true, RestartTurn: true}) {
+			if effect, err := p.Move(ann, message.UnoDraw{}); err != nil || effect != (Effect{Played: true, RestartTurn: true}) {
 				t.Fatalf("%+v, %v", effect, err)
 			}
 		}
@@ -186,7 +190,7 @@ func TestUnoTimeout(t *testing.T) {
 
 func TestUnoResult(t *testing.T) {
 	p := unoGame(t, "R1a", "B1a", "")
-	if _, err := p.Move(ann, message.Message{"type": message.TypeUnoPlay, "card": "R1a"}); err != nil {
+	if _, err := p.Move(ann, message.UnoPlay{Card: "R1a"}); err != nil {
 		t.Fatal(err)
 	}
 	if loser, reason, over := p.Result(); loser != bob || reason != message.FinishReasonCards || !over || p.CurrentPlayer() != "" {

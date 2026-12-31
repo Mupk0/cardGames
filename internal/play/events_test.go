@@ -85,7 +85,11 @@ func TestMovesAreLoggedAndCanBeReplayed(t *testing.T) {
 			}
 		}
 		command["type"] = e.Action
-		if _, err := position.Move(e.PlayerID, command); err != nil {
+		move, err := message.Decode(command)
+		if err != nil {
+			t.Fatalf("event %d: %v", i+2, err)
+		}
+		if _, err := position.Move(e.PlayerID, move.(message.Move)); err != nil {
 			t.Fatalf("event %d: %v", i+2, err)
 		}
 		replayed, err := json.Marshal(position)

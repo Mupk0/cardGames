@@ -292,9 +292,11 @@ The next hand begins in the same message that tells the end of the last one: `nu
 | Names, fields and types of all messages | `schema/websocket.json` |
 | Types made from it by `make messages` | `internal/message/messages.gen.go`, `web/src/wsproto/messages.gen.ts` |
 | Connections, close codes, tickets | `internal/ws` |
-| Checks of client messages | `internal/message/message.go` |
+| Checks of client messages, which become typed commands there | `internal/message/message.go` |
 | `game_state`, `twenty_one_state`, `uno_state`, `poker_state` | `internal/games/durak.go`, `twentyone.go`, `uno.go`, `poker.go` |
 | Codec of the web client | `web/src/wsproto/index.ts` |
+
+A move has the `game` that it belongs to in the schema. From it the server gets the interface `message.Move`, and the client a type with the moves of each game, such as `PokerCommand`. It is not sent: the server knows which game the player is in.
 
 To change the messages, edit the schema, run `make messages` and update this file. `make test` fails if the generated files are out of date, or if a message or a field is missing here.
 

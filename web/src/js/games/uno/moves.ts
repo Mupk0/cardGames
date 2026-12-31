@@ -2,7 +2,7 @@
 
 import type { CardCode } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
-import type { ClientMessage } from "../../../wsproto/messages.gen";
+import type { UnoCommand } from "../../../wsproto/messages.gen";
 import type { DropRules } from "../../dragDrop";
 import { showError } from "../../notifications";
 import { sendMessage } from "../../socket";
@@ -12,7 +12,7 @@ import { setUno } from "./setUno";
 
 const myMove = () => canMove(state.gameState, state.playerId);
 
-function send(message: ClientMessage, shown: { card?: CardCode; color?: string } = {}): void {
+function send(message: UnoCommand, shown: { card?: CardCode; color?: string } = {}): void {
   if (!sendMessage(message)) {
     showError(t("game.play.notConnected"));
     return;

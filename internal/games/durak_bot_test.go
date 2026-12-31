@@ -9,7 +9,7 @@ import (
 	"github.com/Mupk0/cardGames/internal/message"
 )
 
-func botMove(t *testing.T, p Position, playerID, kind string) message.Message {
+func botMove(t *testing.T, p Position, playerID, kind string) message.Move {
 	t.Helper()
 	command, err := All().BotMove(kind, p.View(playerID, Table{Players: []message.Player{{ID: ann}, {ID: bob}}}))
 	if err != nil {
@@ -63,14 +63,10 @@ func TestDurakBotDoesNotSeeHiddenCards(t *testing.T) {
 }
 
 func TestDurakBotChoice(t *testing.T) {
-	play := func(card, attackCard string) message.Message {
-		m := message.Message{"type": message.TypePlayCard, "card": card}
-		if attackCard != "" {
-			m["attack_card"] = attackCard
-		}
-		return m
+	play := func(card, attackCard string) message.Move {
+		return message.PlayCard{Card: card, AttackCard: attackCard}
 	}
-	pickup, endTurn := message.Message{"type": message.TypePickup}, message.Message{"type": message.TypeEndTurn}
+	pickup, endTurn := message.Pickup{}, message.EndTurn{}
 	six := []string{"6C", "7C", "8C", "9C", "10C", "JC"}
 	deck := []string{"AS", "2H"}
 	tests := []struct {
@@ -81,7 +77,7 @@ func TestDurakBotChoice(t *testing.T) {
 		deck    []string
 		against []string
 		defend  bool
-		want    message.Message
+		want    message.Move
 	}{
 		{name: "the lowest card, not a trump", hand: []string{"6H", "KS", "9D"}, deck: deck, against: six, want: play("9D", "")},
 		{name: "a second card of the rank", hand: []string{"7S", "7D"}, pending: []string{"7D"}, deck: deck, against: six, want: play("7S", "")},

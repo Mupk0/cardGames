@@ -269,12 +269,13 @@ func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playe
 			s.hub.SendError(ctx, playerID, apperr.New(apperr.InvalidRequest, "Message must be valid JSON (a single object such as {\"type\":\"play_card\", ...})"))
 			continue
 		}
-		if err := message.Validate(m); err != nil {
+		command, err := message.Decode(m)
+		if err != nil {
 			util.LogWarnContext(ctx, "Invalid message received", "player_id", playerID, "error", err, "message", m)
 			s.hub.SendError(ctx, playerID, apperr.New(apperr.InvalidRequest, err.Error()))
 			continue
 		}
-		util.LogDebugContext(ctx, "Received message", "player_id", playerID, "message_type", m.Type())
+		util.LogDebugContext(ctx, "Received message", "player_id", playerID, "message_type", command.Type())
 
 		reason, err := s.checkAccess(ctx, playerID)
 		if err != nil {
@@ -285,7 +286,7 @@ func (s *Server) readMessages(ctx context.Context, socket *websocket.Conn, playe
 			s.disconnect(ctx, playerID, reason)
 			return
 		}
-		s.handleMessage(ctx, playerID, m)
+		s.handleMessage(ctx, playerID, command)
 	}
 }
 

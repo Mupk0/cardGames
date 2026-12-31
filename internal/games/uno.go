@@ -69,7 +69,7 @@ func checkUno(st *uno.State) error {
 }
 
 // BotMove plays the cards that keep the turn first, and saves the black ones until the opponent is about to win.
-func (unoEngine) BotMove(view any) (message.Message, error) {
+func (unoEngine) BotMove(view any) (message.Move, error) {
 	state, ok := view.(*message.UnoState)
 	if !ok {
 		return nil, fmt.Errorf("uno: the bot cannot read %T", view)
@@ -91,9 +91,9 @@ func (unoEngine) BotMove(view any) (message.Message, error) {
 	}
 	if len(fitting) == 0 {
 		if state.DrawnCard != "" {
-			return message.Message{"type": message.TypeUnoPass}, nil
+			return message.UnoPass{}, nil
 		}
-		return message.Message{"type": message.TypeUnoDraw}, nil
+		return message.UnoDraw{}, nil
 	}
 	card := slices.MinFunc(fitting, func(x, y string) int {
 		return cmp.Or(
@@ -102,7 +102,7 @@ func (unoEngine) BotMove(view any) (message.Message, error) {
 			cmp.Compare(x, y),
 		)
 	})
-	command := message.Message{"type": message.TypeUnoPlay, "card": card}
+	play := message.UnoPlay{Card: card}
 	if uno.Color(card) == "" {
 		best := uno.Colors[:1]
 		for _, color := range uno.Colors {
@@ -110,9 +110,9 @@ func (unoEngine) BotMove(view any) (message.Message, error) {
 				best = string(color)
 			}
 		}
-		command["color"] = best
+		play.Color = best
 	}
-	return command, nil
+	return play, nil
 }
 
 // botUnoOrder returns when the bot plays the card: the smallest number goes first.
@@ -142,14 +142,14 @@ func (p unoPosition) CurrentPlayer() string { return p.st.CurrentPlayerID() }
 
 // Move gives a full turn after every command: a player can draw only once in a turn. Drawing counts as a turn too, so
 // the bot shows the drawn card a moment before it plays it.
-func (p unoPosition) Move(playerID string, command message.Message) (Effect, error) {
+func (p unoPosition) Move(playerID string, command message.Move) (Effect, error) {
 	var err error
-	switch command.Type() {
-	case message.TypeUnoPlay:
-		err = p.st.Play(playerID, command.String("card"), command.String("color"))
-	case message.TypeUnoDraw:
+	switch m := command.(type) {
+	case message.UnoPlay:
+		err = p.st.Play(playerID, m.Card, m.Color)
+	case message.UnoDraw:
 		err = p.st.Draw(playerID)
-	case message.TypeUnoPass:
+	case message.UnoPass:
 		err = p.st.Pass(playerID)
 	default:
 		err = wrongGame(command)

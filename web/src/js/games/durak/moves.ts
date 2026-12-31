@@ -2,6 +2,7 @@
 
 import type { CardCode } from "../../../gameTypes";
 import { cardCount, t } from "../../../i18n/i18n";
+import type { DurakCommand } from "../../../wsproto/messages.gen";
 import { chooseTarget, focusHand } from "../../gameUi/cardKeyboard";
 import { buttonStateManager, preventDoubleSubmission } from "../../loading";
 import { showError, showInfo, showWarning } from "../../notifications";
@@ -11,6 +12,9 @@ import { log } from "../../utils";
 import { hideBeatenCards } from "./beatenCards";
 import { attackContext, attackProblem, canBeat, getPlayerTurnFlags, listUncoveredAttackCards, listUndefendedAttackCards } from "./rules";
 import { showMove } from "./sentMoves";
+
+/** Sends a move of this game, and no other command. */
+const send = (command: DurakCommand): boolean => sendMessage(command);
 
 export function playCard(card: CardCode, attackCard: CardCode | null = null) {
     // Prevent double-submission
@@ -45,7 +49,7 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             }
 
             // Attacker: select card to add to pending attacks
-            sendMessage({type: "play_card", card: card});
+            send({type: "play_card", card: card});
             log(t("journal.attackSelected", { card }));
             batch(() => {
                 hideBeatenCards();
@@ -80,7 +84,7 @@ export function playCard(card: CardCode, attackCard: CardCode | null = null) {
             }
             
             // The card can still be moved or taken back: it is played at the end of the turn
-            sendMessage({
+            send({
                 type: "select_defence",
                 card: card,
                 attack_card: targetAttackCard
@@ -101,7 +105,7 @@ function chooseAttackCard(card: CardCode, attackCards: CardCode[]): void {
 
 /** Takes a card selected for the attack or the defence back into the hand. */
 export function unselectCard(card: CardCode): void {
-    if (!sendMessage({ type: "unselect_card", card })) {
+    if (!send({ type: "unselect_card", card })) {
         showError(t("game.play.notConnected"));
         return;
     }
@@ -138,7 +142,7 @@ export function endTurn() {
         // Show loading state on button
         buttonStateManager.setLoading("endTurnBtn", t("game.endTurnLoading"), true);
 
-        sendMessage({type: "end_turn"});
+        send({type: "end_turn"});
 
         log(t("journal.turnEnded", { cards: cardCount(state.gameState.durak.pendingAttacks.length) }));
 
@@ -160,7 +164,7 @@ function endDefence(): void {
         showWarning(t("serverError.not_all_beaten"));
         return;
     }
-    sendMessage({ type: "end_turn" });
+    send({ type: "end_turn" });
     log(t("journal.defenceEnded", { cards: cardCount(cards.length) }));
     showMove({ type: "endDefence", cards });
 }
@@ -203,7 +207,7 @@ export function pickUp() {
         // Show loading state on button
         buttonStateManager.setLoading("pickUpBtn", t("game.pickUpLoading"), true);
 
-        sendMessage({type: "pickup"});
+        send({type: "pickup"});
 
         log(t("journal.pickedUp"));
         

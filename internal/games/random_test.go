@@ -99,7 +99,7 @@ func randomMove(t *testing.T, kind string, p Position, saved string) string {
 		commands := commandsOf(p, player)
 		rand.Shuffle(len(commands), func(i, j int) { commands[i], commands[j] = commands[j], commands[i] })
 		if rand.IntN(10) > 0 { // with too many cards drawn for nothing, a game of Uno goes on almost forever
-			slices.SortStableFunc(commands, func(x, y message.Message) int { return drawsCard(x) - drawsCard(y) })
+			slices.SortStableFunc(commands, func(x, y message.Move) int { return drawsCard(x) - drawsCard(y) })
 		}
 		for i, command := range commands {
 			if _, err := p.Move(player, command); err == nil {
@@ -122,12 +122,12 @@ func randomMove(t *testing.T, kind string, p Position, saved string) string {
 	return "the timeout of " + current
 }
 
-func describe(command message.Message) string {
+func describe(command message.Move) string {
 	data, _ := json.Marshal(command)
-	return string(data)
+	return command.Type() + " " + string(data)
 }
 
-func drawsCard(command message.Message) int {
+func drawsCard(command message.Move) int {
 	if command.Type() == message.TypeUnoDraw || command.Type() == message.TypeUnoPass {
 		return 1
 	}
@@ -142,37 +142,37 @@ func other(playerID string) string {
 }
 
 // commandsOf returns the commands that the client could send for this player, legal or not.
-func commandsOf(p Position, playerID string) []message.Message {
-	var commands []message.Message
-	add := func(command message.Message) { commands = append(commands, command) }
+func commandsOf(p Position, playerID string) []message.Move {
+	var commands []message.Move
+	add := func(command message.Move) { commands = append(commands, command) }
 	switch view := p.View(playerID, Table{}).(type) {
 	case *message.GameState:
-		add(message.Message{"type": message.TypeEndTurn})
-		add(message.Message{"type": message.TypePickup})
+		add(message.EndTurn{})
+		add(message.Pickup{})
 		for _, card := range view.Hand {
-			add(message.Message{"type": message.TypePlayCard, "card": card})
-			add(message.Message{"type": message.TypeUnselectCard, "card": card})
+			add(message.PlayCard{Card: card})
+			add(message.UnselectCard{Card: card})
 			for attack := range view.TableCards {
-				add(message.Message{"type": message.TypePlayCard, "card": card, "attack_card": attack})
-				add(message.Message{"type": message.TypeSelectDefence, "card": card, "attack_card": attack})
+				add(message.PlayCard{Card: card, AttackCard: attack})
+				add(message.SelectDefence{Card: card, AttackCard: attack})
 			}
 		}
 	case *message.TwentyOneState:
-		add(message.Message{"type": message.TypeTakeCard})
-		add(message.Message{"type": message.TypeStand})
+		add(message.TakeCard{})
+		add(message.Stand{})
 	case *message.UnoState:
-		add(message.Message{"type": message.TypeUnoDraw})
-		add(message.Message{"type": message.TypeUnoPass})
+		add(message.UnoDraw{})
+		add(message.UnoPass{})
 		for _, card := range view.Hand {
 			color := string(uno.Colors[rand.IntN(len(uno.Colors))])
-			add(message.Message{"type": message.TypeUnoPlay, "card": card, "color": color})
+			add(message.UnoPlay{Card: card, Color: color})
 		}
 	case *message.PokerState:
-		add(message.Message{"type": message.TypePokerFold})
-		add(message.Message{"type": message.TypePokerCheck})
-		add(message.Message{"type": message.TypePokerCall})
+		add(message.PokerFold{})
+		add(message.PokerCheck{})
+		add(message.PokerCall{})
 		amount := view.RaiseMin - 5 + rand.IntN(view.RaiseMax-view.RaiseMin+10) // also a little less and more than allowed
-		add(message.Message{"type": message.TypePokerRaise, "amount": amount})
+		add(message.PokerRaise{Amount: amount})
 	}
 	return commands
 }

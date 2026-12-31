@@ -20,7 +20,7 @@ const (
 
 // BotMove attacks with the lowest cards and beats with the cheapest ones. It does not remember the cards that
 // have left the game.
-func (durakEngine) BotMove(view any) (message.Message, error) {
+func (durakEngine) BotMove(view any) (message.Move, error) {
 	state, ok := view.(*message.GameState)
 	if !ok {
 		return nil, fmt.Errorf("durak: the bot cannot read %T", view)
@@ -29,16 +29,16 @@ func (durakEngine) BotMove(view any) (message.Message, error) {
 	switch state.Phase {
 	case durak.PhaseAttack.String():
 		if card := b.attackCard(); card != "" {
-			return message.Message{"type": message.TypePlayCard, "card": card}, nil
+			return message.PlayCard{Card: card}, nil
 		}
-		return message.Message{"type": message.TypeEndTurn}, nil
+		return message.EndTurn{}, nil
 	case durak.PhaseDefend.String():
 		if attackCard, card := b.defence(); card != "" {
-			return message.Message{"type": message.TypePlayCard, "card": card, "attack_card": attackCard}, nil
+			return message.PlayCard{Card: card, AttackCard: attackCard}, nil
 		}
-		return message.Message{"type": message.TypePickup}, nil
+		return message.Pickup{}, nil
 	case durak.PhasePickup.String():
-		return message.Message{"type": message.TypePickup}, nil
+		return message.Pickup{}, nil
 	default:
 		return nil, fmt.Errorf("durak: no move for the bot in the phase %q", state.Phase)
 	}

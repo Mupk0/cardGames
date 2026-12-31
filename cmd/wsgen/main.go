@@ -37,6 +37,7 @@ type object struct {
 	Fields    []field
 	SameAs    string `json:"same_as"` // a message before this one, which has the same fields
 	Includes  string // one of the types, whose fields the message has besides its own
+	Game      string // the kind of game that a message of the client is a move in
 }
 
 // field has one of the types below, the name of an enum or an object, or a type with a suffix or a prefix:
@@ -50,8 +51,10 @@ var (
 	goTypes = map[string]string{"string": "string", "card": "string", "int": "int", "bool": "bool", "scalar": "any"}
 	tsTypes = map[string]string{
 		"string": "string", "card": "CardCode", "int": "number", "bool": "boolean", "scalar": "string | number",
-		"flag": `boolean | "true" | "false"`, // from clients only: the server has no type for it
+		"flag": `boolean | "true" | "false"`, // from clients only: the server gets a bool
 	}
+	// The fields of commands: their types in Go, which are also the names of the methods of Message that read them
+	commandTypes = map[string]string{"string": "string", "card": "string", "int": "int", "bool": "bool", "flag": "bool"}
 )
 
 func main() {
@@ -138,6 +141,24 @@ func (s *schema) check() error {
 		}
 	}
 
+	for _, game := range s.games() {
+		if err := add(pascal(game) + "Command"); err != nil {
+			return err
+		}
+	}
+	for _, o := range slices.Concat(s.Types, s.Server) {
+		if o.Game != "" {
+			return fmt.Errorf("%s: game is only for messages of the client", o.Name)
+		}
+	}
+	for _, o := range s.Client {
+		for _, f := range o.Fields {
+			if commandTypes[f.Type] == "" {
+				return fmt.Errorf("%s.%s: a client cannot send the type %q", o.Name, f.Name, f.Type)
+			}
+		}
+	}
+
 	for i, o := range s.Server {
 		if o.SameAs != "" && (len(o.Fields) > 0 || !slices.ContainsFunc(s.Server[:i], func(b object) bool { return b.Name == o.SameAs && b.SameAs == "" })) {
 			return fmt.Errorf("%s: same_as needs a message before it, and no fields", o.Name)
@@ -184,6 +205,22 @@ func (s *schema) check() error {
 		return err
 	}
 	return checkFields(slices.Concat(s.Types, s.Server), goTypes)
+}
+
+// games returns the kinds of games that have moves, in the order of the schema.
+func (s *schema) games() []string {
+	var games []string
+	for _, o := range s.Client {
+		if o.Game != "" && !slices.Contains(games, o.Game) {
+			games = append(games, o.Game)
+		}
+	}
+	return games
+}
+
+// movesIn returns the moves of a kind of game.
+func (s *schema) movesIn(game string) []object {
+	return slices.DeleteFunc(slices.Clone(s.Client), func(o object) bool { return o.Game != game })
 }
 
 // split takes a list or a map apart.
@@ -270,9 +307,36 @@ func (s *schema) goCode() []byte {
 			}
 			p("}")
 		}
-		p("},\n")
+		p(", decode: func(m Message) Command {\nreturn %s{", pascal(o.Name))
+		for i, f := range o.Fields {
+			if i > 0 {
+				p(", ")
+			}
+			p("%s: m.%s(%q)", pascal(f.Name), pascal(commandTypes[f.Type]), f.Name)
+		}
+		p("}\n}},\n")
 	}
 	p("}\n\n")
+
+	for _, o := range s.Client {
+		name := pascal(o.Name)
+		p("// %s: %s\ntype %s struct {\n", name, o.Doc, name)
+		for _, f := range o.Fields {
+			tag := f.Name
+			if f.Optional {
+				tag += ",omitempty"
+			}
+			p("%s %s `json:%q`", pascal(f.Name), commandTypes[f.Type], tag)
+			if f.Doc != "" {
+				p(" // %s", f.Doc)
+			}
+			p("\n")
+		}
+		p("}\n\n// Type returns Type%s.\nfunc (%s) Type() string { return Type%s }\n\n", name, name, name)
+		if o.Game != "" {
+			p("// Game returns the kind of game that has this move.\nfunc (%s) Game() string { return %q }\n\n", name, o.Game)
+		}
+	}
 
 	write := func(o object, isMessage bool) {
 		name := pascal(o.Name)
@@ -404,6 +468,10 @@ func (s *schema) tsCode() []byte {
 	}
 	union("ClientMessage", "Everything that the client may send.", s.Client)
 	p("\n")
+	for _, game := range s.games() {
+		union(pascal(game)+"Command", fmt.Sprintf("The moves in the game %q.", game), s.movesIn(game))
+		p("\n")
+	}
 	union("ServerMessage", "Everything that the server may send.", s.Server)
 	return b.Bytes()
 }

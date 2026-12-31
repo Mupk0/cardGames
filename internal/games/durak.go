@@ -84,28 +84,27 @@ func (p durakPosition) MarshalJSON() ([]byte, error) { return json.Marshal(p.st)
 
 func (p durakPosition) CurrentPlayer() string { return p.st.CurrentPlayerID() }
 
-func (p durakPosition) Move(playerID string, command message.Message) (Effect, error) {
+func (p durakPosition) Move(playerID string, command message.Move) (Effect, error) {
 	restart := p.watchTurn()
 	played, private := true, false
 	var err error
-	switch command.Type() {
-	case message.TypePlayCard:
-		card := command.String("card")
-		if card == "" {
+	switch m := command.(type) {
+	case message.PlayCard:
+		if m.Card == "" {
 			return Effect{}, apperr.New(apperr.InvalidRequest, "Invalid card: card field is required")
 		}
 		// Selecting an attack card is not a turn: otherwise a player could stall the game forever
 		played = p.st.Phase != durak.PhaseAttack
-		_, err = p.st.PlayCard(playerID, card, command.String("attack_card"))
-	case message.TypeSelectDefence:
+		_, err = p.st.PlayCard(playerID, m.Card, m.AttackCard)
+	case message.SelectDefence:
 		played, private = false, true
-		err = p.st.SelectDefence(playerID, command.String("card"), command.String("attack_card"))
-	case message.TypeUnselectCard:
+		err = p.st.SelectDefence(playerID, m.Card, m.AttackCard)
+	case message.UnselectCard:
 		played, private = false, p.st.Phase == durak.PhaseDefend
-		err = p.st.UnselectCard(playerID, command.String("card"))
-	case message.TypeEndTurn:
+		err = p.st.UnselectCard(playerID, m.Card)
+	case message.EndTurn:
 		err = p.st.EndTurn(playerID)
-	case message.TypePickup:
+	case message.Pickup:
 		err = p.st.Pickup(playerID)
 	default:
 		err = wrongGame(command)

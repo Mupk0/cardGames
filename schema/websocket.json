@@ -207,6 +207,7 @@
     },
     {
       "name": "play_card",
+      "game": "durak",
       "doc": "Select a card for an attack, throw one in, or beat attack_card.",
       "fields": [
         { "name": "card", "type": "card" },
@@ -217,6 +218,7 @@
     },
     {
       "name": "select_defence",
+      "game": "durak",
       "doc": "Choose a card to beat attack_card with. end_turn plays the chosen cards.",
       "fields": [
         { "name": "card", "type": "card" },
@@ -225,34 +227,37 @@
     },
     {
       "name": "unselect_card",
+      "game": "durak",
       "doc": "Take a selected card back.",
       "fields": [{ "name": "card", "type": "card" }]
     },
-    { "name": "end_turn", "doc": "Put the selected cards on the table, beat the attack with the chosen ones, or say \"Done\"." },
+    { "name": "end_turn", "game": "durak", "doc": "Put the selected cards on the table, beat the attack with the chosen ones, or say \"Done\"." },
     {
       "name": "get_game_state",
       "doc": "Ask for game_state of one's own unfinished game.",
       "fields": [{ "name": "game_id", "type": "string", "optional": true, "doc": "without it nothing is sent" }]
     },
     { "name": "give_up", "doc": "Lose the game." },
-    { "name": "pickup", "doc": "Take the cards from the table." },
-    { "name": "take_card", "doc": "Take one more card in Twenty-one." },
-    { "name": "stand", "doc": "Take no more cards in Twenty-one." },
+    { "name": "pickup", "game": "durak", "doc": "Take the cards from the table." },
+    { "name": "take_card", "game": "twenty_one", "doc": "Take one more card in Twenty-one." },
+    { "name": "stand", "game": "twenty_one", "doc": "Take no more cards in Twenty-one." },
     {
       "name": "uno_play",
+      "game": "uno",
       "doc": "Play a card in Uno.",
       "fields": [
         { "name": "card", "type": "card" },
         { "name": "color", "type": "string", "optional": true, "doc": "R, Y, G or B; required for a black card" }
       ]
     },
-    { "name": "uno_draw", "doc": "Draw a card in Uno. If it cannot be played, the turn is over." },
-    { "name": "uno_pass", "doc": "Keep the card just drawn in Uno and end the turn." },
-    { "name": "poker_fold", "doc": "Give up the hand of Poker, and what has been put in the pot." },
-    { "name": "poker_check", "doc": "Pass the move in Poker, if there is no bet to call." },
-    { "name": "poker_call", "doc": "Make the bet equal to the one of the opponent in Poker, or put in all the chips if there are fewer." },
+    { "name": "uno_draw", "game": "uno", "doc": "Draw a card in Uno. If it cannot be played, the turn is over." },
+    { "name": "uno_pass", "game": "uno", "doc": "Keep the card just drawn in Uno and end the turn." },
+    { "name": "poker_fold", "game": "poker", "doc": "Give up the hand of Poker, and what has been put in the pot." },
+    { "name": "poker_check", "game": "poker", "doc": "Pass the move in Poker, if there is no bet to call." },
+    { "name": "poker_call", "game": "poker", "doc": "Make the bet equal to the one of the opponent in Poker, or put in all the chips if there are fewer." },
     {
       "name": "poker_raise",
+      "game": "poker",
       "doc": "Bet or raise in Poker.",
       "fields": [{ "name": "amount", "type": "int", "doc": "what the whole bet of this round becomes, from raise_min to raise_max" }]
     },

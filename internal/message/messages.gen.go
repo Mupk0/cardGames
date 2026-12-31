@@ -111,36 +111,356 @@ const (
 
 // clientMessages lists the messages that clients may send, with their fields besides the type.
 var clientMessages = []clientMessage{
-	{name: TypeSetReady, fields: []clientField{{name: "ready"}, {name: "kind", optional: true}}},
-	{name: TypePlayCard, fields: []clientField{{name: "card"}, {name: "card_index", optional: true}, {name: "defending_card", optional: true}, {name: "attack_card", optional: true}}},
-	{name: TypeSelectDefence, fields: []clientField{{name: "card"}, {name: "attack_card"}}},
-	{name: TypeUnselectCard, fields: []clientField{{name: "card"}}},
-	{name: TypeEndTurn},
-	{name: TypeGetGameState, fields: []clientField{{name: "game_id", optional: true}}},
-	{name: TypeGiveUp},
-	{name: TypePickup},
-	{name: TypeTakeCard},
-	{name: TypeStand},
-	{name: TypeUnoPlay, fields: []clientField{{name: "card"}, {name: "color", optional: true}}},
-	{name: TypeUnoDraw},
-	{name: TypeUnoPass},
-	{name: TypePokerFold},
-	{name: TypePokerCheck},
-	{name: TypePokerCall},
-	{name: TypePokerRaise, fields: []clientField{{name: "amount"}}},
-	{name: TypeCreateInvite, fields: []clientField{{name: "kind", optional: true}}},
-	{name: TypeAcceptInvite, fields: []clientField{{name: "code"}}},
-	{name: TypeCancelInvite},
-	{name: TypeOfferRematch},
-	{name: TypeDeclineRematch},
-	{name: TypeAcceptBot, fields: []clientField{{name: "kind", optional: true}}},
-	{name: TypeLeaveLobby},
-	{name: TypeGetUserInfo},
-	{name: TypeGetActiveGame},
-	{name: TypeListGames},
-	{name: TypeWatchGame, fields: []clientField{{name: "game_id"}}},
-	{name: TypeStopWatching},
+	{name: TypeSetReady, fields: []clientField{{name: "ready"}, {name: "kind", optional: true}}, decode: func(m Message) Command {
+		return SetReady{Ready: m.Bool("ready"), Kind: m.String("kind")}
+	}},
+	{name: TypePlayCard, fields: []clientField{{name: "card"}, {name: "card_index", optional: true}, {name: "defending_card", optional: true}, {name: "attack_card", optional: true}}, decode: func(m Message) Command {
+		return PlayCard{Card: m.String("card"), CardIndex: m.Int("card_index"), DefendingCard: m.String("defending_card"), AttackCard: m.String("attack_card")}
+	}},
+	{name: TypeSelectDefence, fields: []clientField{{name: "card"}, {name: "attack_card"}}, decode: func(m Message) Command {
+		return SelectDefence{Card: m.String("card"), AttackCard: m.String("attack_card")}
+	}},
+	{name: TypeUnselectCard, fields: []clientField{{name: "card"}}, decode: func(m Message) Command {
+		return UnselectCard{Card: m.String("card")}
+	}},
+	{name: TypeEndTurn, decode: func(m Message) Command {
+		return EndTurn{}
+	}},
+	{name: TypeGetGameState, fields: []clientField{{name: "game_id", optional: true}}, decode: func(m Message) Command {
+		return GetGameState{GameID: m.String("game_id")}
+	}},
+	{name: TypeGiveUp, decode: func(m Message) Command {
+		return GiveUp{}
+	}},
+	{name: TypePickup, decode: func(m Message) Command {
+		return Pickup{}
+	}},
+	{name: TypeTakeCard, decode: func(m Message) Command {
+		return TakeCard{}
+	}},
+	{name: TypeStand, decode: func(m Message) Command {
+		return Stand{}
+	}},
+	{name: TypeUnoPlay, fields: []clientField{{name: "card"}, {name: "color", optional: true}}, decode: func(m Message) Command {
+		return UnoPlay{Card: m.String("card"), Color: m.String("color")}
+	}},
+	{name: TypeUnoDraw, decode: func(m Message) Command {
+		return UnoDraw{}
+	}},
+	{name: TypeUnoPass, decode: func(m Message) Command {
+		return UnoPass{}
+	}},
+	{name: TypePokerFold, decode: func(m Message) Command {
+		return PokerFold{}
+	}},
+	{name: TypePokerCheck, decode: func(m Message) Command {
+		return PokerCheck{}
+	}},
+	{name: TypePokerCall, decode: func(m Message) Command {
+		return PokerCall{}
+	}},
+	{name: TypePokerRaise, fields: []clientField{{name: "amount"}}, decode: func(m Message) Command {
+		return PokerRaise{Amount: m.Int("amount")}
+	}},
+	{name: TypeCreateInvite, fields: []clientField{{name: "kind", optional: true}}, decode: func(m Message) Command {
+		return CreateInvite{Kind: m.String("kind")}
+	}},
+	{name: TypeAcceptInvite, fields: []clientField{{name: "code"}}, decode: func(m Message) Command {
+		return AcceptInvite{Code: m.String("code")}
+	}},
+	{name: TypeCancelInvite, decode: func(m Message) Command {
+		return CancelInvite{}
+	}},
+	{name: TypeOfferRematch, decode: func(m Message) Command {
+		return OfferRematch{}
+	}},
+	{name: TypeDeclineRematch, decode: func(m Message) Command {
+		return DeclineRematch{}
+	}},
+	{name: TypeAcceptBot, fields: []clientField{{name: "kind", optional: true}}, decode: func(m Message) Command {
+		return AcceptBot{Kind: m.String("kind")}
+	}},
+	{name: TypeLeaveLobby, decode: func(m Message) Command {
+		return LeaveLobby{}
+	}},
+	{name: TypeGetUserInfo, decode: func(m Message) Command {
+		return GetUserInfo{}
+	}},
+	{name: TypeGetActiveGame, decode: func(m Message) Command {
+		return GetActiveGame{}
+	}},
+	{name: TypeListGames, decode: func(m Message) Command {
+		return ListGames{}
+	}},
+	{name: TypeWatchGame, fields: []clientField{{name: "game_id"}}, decode: func(m Message) Command {
+		return WatchGame{GameID: m.String("game_id")}
+	}},
+	{name: TypeStopWatching, decode: func(m Message) Command {
+		return StopWatching{}
+	}},
 }
+
+// SetReady: Start or stop looking for an opponent.
+type SetReady struct {
+	Ready bool   `json:"ready"`          // a boolean, or "true" / "false"
+	Kind  string `json:"kind,omitempty"` // which game, "durak" without it
+}
+
+// Type returns TypeSetReady.
+func (SetReady) Type() string { return TypeSetReady }
+
+// PlayCard: Select a card for an attack, throw one in, or beat attack_card.
+type PlayCard struct {
+	Card          string `json:"card"`
+	CardIndex     int    `json:"card_index,omitempty"`     // not used
+	DefendingCard string `json:"defending_card,omitempty"` // not used
+	AttackCard    string `json:"attack_card,omitempty"`    // required in defence
+}
+
+// Type returns TypePlayCard.
+func (PlayCard) Type() string { return TypePlayCard }
+
+// Game returns the kind of game that has this move.
+func (PlayCard) Game() string { return "durak" }
+
+// SelectDefence: Choose a card to beat attack_card with. end_turn plays the chosen cards.
+type SelectDefence struct {
+	Card       string `json:"card"`
+	AttackCard string `json:"attack_card"`
+}
+
+// Type returns TypeSelectDefence.
+func (SelectDefence) Type() string { return TypeSelectDefence }
+
+// Game returns the kind of game that has this move.
+func (SelectDefence) Game() string { return "durak" }
+
+// UnselectCard: Take a selected card back.
+type UnselectCard struct {
+	Card string `json:"card"`
+}
+
+// Type returns TypeUnselectCard.
+func (UnselectCard) Type() string { return TypeUnselectCard }
+
+// Game returns the kind of game that has this move.
+func (UnselectCard) Game() string { return "durak" }
+
+// EndTurn: Put the selected cards on the table, beat the attack with the chosen ones, or say "Done".
+type EndTurn struct {
+}
+
+// Type returns TypeEndTurn.
+func (EndTurn) Type() string { return TypeEndTurn }
+
+// Game returns the kind of game that has this move.
+func (EndTurn) Game() string { return "durak" }
+
+// GetGameState: Ask for game_state of one's own unfinished game.
+type GetGameState struct {
+	GameID string `json:"game_id,omitempty"` // without it nothing is sent
+}
+
+// Type returns TypeGetGameState.
+func (GetGameState) Type() string { return TypeGetGameState }
+
+// GiveUp: Lose the game.
+type GiveUp struct {
+}
+
+// Type returns TypeGiveUp.
+func (GiveUp) Type() string { return TypeGiveUp }
+
+// Pickup: Take the cards from the table.
+type Pickup struct {
+}
+
+// Type returns TypePickup.
+func (Pickup) Type() string { return TypePickup }
+
+// Game returns the kind of game that has this move.
+func (Pickup) Game() string { return "durak" }
+
+// TakeCard: Take one more card in Twenty-one.
+type TakeCard struct {
+}
+
+// Type returns TypeTakeCard.
+func (TakeCard) Type() string { return TypeTakeCard }
+
+// Game returns the kind of game that has this move.
+func (TakeCard) Game() string { return "twenty_one" }
+
+// Stand: Take no more cards in Twenty-one.
+type Stand struct {
+}
+
+// Type returns TypeStand.
+func (Stand) Type() string { return TypeStand }
+
+// Game returns the kind of game that has this move.
+func (Stand) Game() string { return "twenty_one" }
+
+// UnoPlay: Play a card in Uno.
+type UnoPlay struct {
+	Card  string `json:"card"`
+	Color string `json:"color,omitempty"` // R, Y, G or B; required for a black card
+}
+
+// Type returns TypeUnoPlay.
+func (UnoPlay) Type() string { return TypeUnoPlay }
+
+// Game returns the kind of game that has this move.
+func (UnoPlay) Game() string { return "uno" }
+
+// UnoDraw: Draw a card in Uno. If it cannot be played, the turn is over.
+type UnoDraw struct {
+}
+
+// Type returns TypeUnoDraw.
+func (UnoDraw) Type() string { return TypeUnoDraw }
+
+// Game returns the kind of game that has this move.
+func (UnoDraw) Game() string { return "uno" }
+
+// UnoPass: Keep the card just drawn in Uno and end the turn.
+type UnoPass struct {
+}
+
+// Type returns TypeUnoPass.
+func (UnoPass) Type() string { return TypeUnoPass }
+
+// Game returns the kind of game that has this move.
+func (UnoPass) Game() string { return "uno" }
+
+// PokerFold: Give up the hand of Poker, and what has been put in the pot.
+type PokerFold struct {
+}
+
+// Type returns TypePokerFold.
+func (PokerFold) Type() string { return TypePokerFold }
+
+// Game returns the kind of game that has this move.
+func (PokerFold) Game() string { return "poker" }
+
+// PokerCheck: Pass the move in Poker, if there is no bet to call.
+type PokerCheck struct {
+}
+
+// Type returns TypePokerCheck.
+func (PokerCheck) Type() string { return TypePokerCheck }
+
+// Game returns the kind of game that has this move.
+func (PokerCheck) Game() string { return "poker" }
+
+// PokerCall: Make the bet equal to the one of the opponent in Poker, or put in all the chips if there are fewer.
+type PokerCall struct {
+}
+
+// Type returns TypePokerCall.
+func (PokerCall) Type() string { return TypePokerCall }
+
+// Game returns the kind of game that has this move.
+func (PokerCall) Game() string { return "poker" }
+
+// PokerRaise: Bet or raise in Poker.
+type PokerRaise struct {
+	Amount int `json:"amount"` // what the whole bet of this round becomes, from raise_min to raise_max
+}
+
+// Type returns TypePokerRaise.
+func (PokerRaise) Type() string { return TypePokerRaise }
+
+// Game returns the kind of game that has this move.
+func (PokerRaise) Game() string { return "poker" }
+
+// CreateInvite: Get a code for a friend.
+type CreateInvite struct {
+	Kind string `json:"kind,omitempty"` // which game, "durak" without it
+}
+
+// Type returns TypeCreateInvite.
+func (CreateInvite) Type() string { return TypeCreateInvite }
+
+// AcceptInvite: Accept the invite of a friend.
+type AcceptInvite struct {
+	Code string `json:"code"`
+}
+
+// Type returns TypeAcceptInvite.
+func (AcceptInvite) Type() string { return TypeAcceptInvite }
+
+// CancelInvite: Close one's own invite, or leave the one of a friend.
+type CancelInvite struct {
+}
+
+// Type returns TypeCancelInvite.
+func (CancelInvite) Type() string { return TypeCancelInvite }
+
+// OfferRematch: Offer another game to the last opponent, or accept their offer.
+type OfferRematch struct {
+}
+
+// Type returns TypeOfferRematch.
+func (OfferRematch) Type() string { return TypeOfferRematch }
+
+// DeclineRematch: Refuse the offer, or take one's own back.
+type DeclineRematch struct {
+}
+
+// Type returns TypeDeclineRematch.
+func (DeclineRematch) Type() string { return TypeDeclineRematch }
+
+// AcceptBot: Play with the bot: after bot_offer the game that the player looks for, or at once the named one.
+type AcceptBot struct {
+	Kind string `json:"kind,omitempty"` // which game; without it the bot must have been offered
+}
+
+// Type returns TypeAcceptBot.
+func (AcceptBot) Type() string { return TypeAcceptBot }
+
+// LeaveLobby: Leave the lobby.
+type LeaveLobby struct {
+}
+
+// Type returns TypeLeaveLobby.
+func (LeaveLobby) Type() string { return TypeLeaveLobby }
+
+// GetUserInfo: Ask for user_info.
+type GetUserInfo struct {
+}
+
+// Type returns TypeGetUserInfo.
+func (GetUserInfo) Type() string { return TypeGetUserInfo }
+
+// GetActiveGame: Ask for active_game.
+type GetActiveGame struct {
+}
+
+// Type returns TypeGetActiveGame.
+func (GetActiveGame) Type() string { return TypeGetActiveGame }
+
+// ListGames: Ask for games.
+type ListGames struct {
+}
+
+// Type returns TypeListGames.
+func (ListGames) Type() string { return TypeListGames }
+
+// WatchGame: Get the state of the game for watchers, for example watch_state, now and after every move.
+type WatchGame struct {
+	GameID string `json:"game_id"`
+}
+
+// Type returns TypeWatchGame.
+func (WatchGame) Type() string { return TypeWatchGame }
+
+// StopWatching: Stop watching.
+type StopWatching struct {
+}
+
+// Type returns TypeStopWatching.
+func (StopWatching) Type() string { return TypeStopWatching }
 
 // Player: A player at the table.
 type Player struct {

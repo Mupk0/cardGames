@@ -100,7 +100,7 @@ func TestPokerRefusalAndTimeout(t *testing.T) {
 	g := loadForPlay(t, id)
 	player := g.CurrentPlayerID
 	in := attachConn(t, player)
-	svc.Move(ctx, player, message.Message{"type": message.TypePokerRaise, "amount": 30.0})
+	svc.Move(ctx, player, message.PokerRaise{Amount: 30})
 	if got := readError(t, in); got != "The smallest bet is 40" {
 		t.Errorf("error = %q", got)
 	}

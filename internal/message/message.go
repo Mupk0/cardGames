@@ -12,8 +12,29 @@ import (
 	"github.com/Mupk0/cardGames/internal/util"
 )
 
-// Message is a decoded client message. Call Validate before using its fields.
+// Command is a checked message of a client: one of the types made from the schema, for example PlayCard.
+type Command interface {
+	// Type returns the name of the command.
+	Type() string
+}
+
+// Move is a command that is a move in one kind of game.
+type Move interface {
+	Command
+	// Game returns the kind of this game.
+	Game() string
+}
+
+// Message is a client message as it has come, with any fields. Decode makes a Command from it.
 type Message map[string]any
+
+// Decode checks a message and returns its command.
+func Decode(msg Message) (Command, error) {
+	if err := Validate(msg); err != nil {
+		return nil, err
+	}
+	return findClientMessage(msg.Type()).decode(msg), nil
+}
 
 // Type returns the command name.
 func (m Message) Type() string { return m.String("type") }
@@ -32,15 +53,13 @@ func (m Message) Bool(key string) bool {
 	return m.String(key) == "true"
 }
 
-// Int returns a whole number, or 0 if it is absent. A decoded message has float64, and the bot may use int.
+// Int returns a whole number, which may also be sent as a string of digits, or 0 if it is absent.
 func (m Message) Int(key string) int {
-	switch n := m[key].(type) {
-	case float64:
+	if n, ok := m[key].(float64); ok {
 		return int(n)
-	case int:
-		return n
 	}
-	return 0
+	n, _ := strconv.Atoi(m.String(key))
+	return n
 }
 
 // MaxCardIndex is the maximum accepted hand index in play_card (sanity bound).
@@ -49,7 +68,8 @@ const MaxCardIndex = 64
 // clientMessage is a message that clients may send, see clientMessages.
 type clientMessage struct {
 	name   string
-	fields []clientField // besides the type
+	fields []clientField         // besides the type
+	decode func(Message) Command // the message must be valid
 }
 
 type clientField struct {

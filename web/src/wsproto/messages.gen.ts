@@ -659,6 +659,32 @@ export type ClientMessage =
   | WatchGameMessage
   | StopWatchingMessage;
 
+/** The moves in the game "durak". */
+export type DurakCommand =
+  | PlayCardMessage
+  | SelectDefenceMessage
+  | UnselectCardMessage
+  | EndTurnMessage
+  | PickupMessage;
+
+/** The moves in the game "twenty_one". */
+export type TwentyOneCommand =
+  | TakeCardMessage
+  | StandMessage;
+
+/** The moves in the game "uno". */
+export type UnoCommand =
+  | UnoPlayMessage
+  | UnoDrawMessage
+  | UnoPassMessage;
+
+/** The moves in the game "poker". */
+export type PokerCommand =
+  | PokerFoldMessage
+  | PokerCheckMessage
+  | PokerCallMessage
+  | PokerRaiseMessage;
+
 /** Everything that the server may send. */
 export type ServerMessage =
   | LobbyUpdateMessage
