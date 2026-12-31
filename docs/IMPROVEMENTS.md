@@ -7,7 +7,7 @@ What is worth improving. Finished work is in the git history.
 - **Thresholds of the alerts.** The first ones are guesses ([MONITORING.md](MONITORING.md)). Correct them by the metrics of a working server.
 - **Dashboard.** The metrics can only be seen in Prometheus.
 - **Analytics.** How long players search and whether they give up, how often the bot, invites and rematches are accepted is not saved anywhere.
-- **Size of `game_events`.** The table is never cleaned. Decide how long to keep the log of a game.
+- **Size of `game_events`.** The table is never cleaned. Logs older than 30 days will move to a file once a week: [the plan](GAME_LOG_ARCHIVE.md).
 - **Load test in CI.** `make load-test` is only run by hand: response times on shared CI machines vary too much.
 - **Old columns of `users`.** `rating`, `wins` and `losses` were replaced by the table `ratings` and are only needed to return to the version before it. Drop them in a new migration when nobody will.
 - **Rating of Twenty-one, Uno and Poker.** That it changes half as much as in Durak (`kindFactors` in `internal/rating`) is a guess. Check it when enough games have been played.
