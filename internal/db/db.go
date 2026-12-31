@@ -192,7 +192,7 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, event GameEvent, cre
 	} else {
 		args = append(args, game.FinishReason)
 	}
-	res, err := tx.ExecContext(ctx, query, args...)
+	res, err := d.execTx(ctx, tx, query, args...)
 	if err != nil {
 		return fmt.Errorf("save game: write game (gameID=%s): %w", game.ID, err)
 	}
@@ -214,7 +214,7 @@ func (d *DB) saveGame(ctx context.Context, game *GameModel, event GameEvent, cre
 	}
 
 	details := sql.NullString{String: string(event.Details), Valid: len(event.Details) > 0}
-	if _, err := tx.ExecContext(ctx, sqlInsertEvent, game.ID, event.Action, event.PlayerID, details); err != nil {
+	if _, err := d.execTx(ctx, tx, sqlInsertEvent, game.ID, event.Action, event.PlayerID, details); err != nil {
 		return fmt.Errorf("save game: write event (gameID=%s): %w", game.ID, err)
 	}
 

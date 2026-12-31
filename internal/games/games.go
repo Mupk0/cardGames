@@ -92,6 +92,26 @@ func (t Table) State() message.TableState {
 	}
 }
 
+// decodeState reads the state of the rules from its JSON and checks it. The name is for the errors.
+func decodeState[S any](name string, data []byte, check func(*S) error) (*S, error) {
+	st := new(S)
+	if err := json.Unmarshal(data, st); err != nil {
+		return nil, fmt.Errorf("%s: decode: %w", name, err)
+	}
+	if err := check(st); err != nil {
+		return nil, fmt.Errorf("%s: wrong position: %w", name, err)
+	}
+	return st, nil
+}
+
+func setHandSize(players []message.Player, playerID string, size int) {
+	for i := range players {
+		if players[i].ID == playerID {
+			players[i].HandSize = size
+		}
+	}
+}
+
 // Engines are the known games by kind.
 type Engines map[string]Engine
 

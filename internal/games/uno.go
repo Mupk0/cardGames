@@ -31,12 +31,9 @@ func (unoEngine) New(playerIDs []string) (Position, error) {
 }
 
 func (unoEngine) Decode(data []byte) (Position, error) {
-	st := &uno.State{}
-	if err := json.Unmarshal(data, st); err != nil {
-		return nil, fmt.Errorf("uno: decode: %w", err)
-	}
-	if err := checkUno(st); err != nil {
-		return nil, fmt.Errorf("uno: wrong position: %w", err)
+	st, err := decodeState("uno", data, checkUno)
+	if err != nil {
+		return nil, err
 	}
 	return unoPosition{st}, nil
 }
@@ -59,10 +56,7 @@ func checkUno(st *uno.State) error {
 		return errors.New("the drawn card is not in the hand")
 	}
 	// Every card is somewhere, and only once
-	cards, want := slices.Concat(st.Players[0].Hand, st.Players[1].Hand, st.Deck, st.Played), uno.NewDeck()
-	slices.Sort(cards)
-	slices.Sort(want)
-	if !slices.Equal(cards, want) {
+	if !uno.IsFullDeck(slices.Concat(st.Players[0].Hand, st.Players[1].Hand, st.Deck, st.Played)) {
 		return errors.New("the cards are not a full deck")
 	}
 	return nil

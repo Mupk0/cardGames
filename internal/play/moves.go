@@ -35,7 +35,7 @@ func (s *Service) Move(ctx context.Context, playerID string, command message.Mov
 		return
 	}
 	if effect.Private {
-		s.sendState(ctx, playerID, gameState)
+		s.sendState(ctx, playerID, gameState, s.table(ctx, gameState))
 		return
 	}
 	s.broadcastState(ctx, gameState)
@@ -109,9 +109,10 @@ func countSaveError(operation string, err error) {
 
 // broadcastState is sendState for all players of the game, and for those who watch it. If it is the turn of the bot, it moves soon.
 func (s *Service) broadcastState(ctx context.Context, gameState *game) {
+	table := s.table(ctx, gameState)
 	for _, id := range gameState.PlayerIDs {
-		s.sendState(ctx, id, gameState)
+		s.sendState(ctx, id, gameState, table)
 	}
-	s.sendToWatchers(ctx, gameState)
+	s.sendToWatchers(ctx, gameState, table)
 	s.scheduleBot(gameState)
 }

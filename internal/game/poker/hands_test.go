@@ -1,9 +1,12 @@
 package poker
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Mupk0/cardGames/internal/game/cards"
 )
 
 func TestBest(t *testing.T) {
@@ -82,15 +85,15 @@ func TestAllHands(t *testing.T) {
 		t.Skip("2.6 million hands")
 	}
 	var got [StraightFlush + 1]int
-	hand := make([]string, handSize)
+	codes, hand := encode(deck), make([]code, handSize)
 	n := len(deck)
 	for a := range n {
 		for b := a + 1; b < n; b++ {
 			for c := b + 1; c < n; c++ {
 				for d := c + 1; d < n; d++ {
 					for e := d + 1; e < n; e++ {
-						hand[0], hand[1], hand[2], hand[3], hand[4] = deck[a], deck[b], deck[c], deck[d], deck[e]
-						got[evaluate(hand).Category]++
+						hand[0], hand[1], hand[2], hand[3], hand[4] = codes[a], codes[b], codes[c], codes[d], codes[e]
+						got[strength(hand)>>(4*handSize)]++
 					}
 				}
 			}
@@ -105,4 +108,108 @@ func TestAllHands(t *testing.T) {
 			t.Errorf("%s: %d hands, want %d", category, got[category], number)
 		}
 	}
+}
+
+// Best must agree with a simple evaluation, also about which of equal cards count.
+func TestBestAgreesWithTheRules(t *testing.T) {
+	seen := map[Category]bool{}
+	for i := range 80000 {
+		deck := cards.NewDeck(ranks...)
+		if i%2 == 0 { // straight flushes and the like are rare in the whole deck
+			deck = cards.NewDeck("2", "3", "4", "5", "A")
+		}
+		hand := deck[:i/2%8]
+		got, want := Best(hand), slowBest(hand)
+		seen[want.Category] = true
+		if got.Category != want.Category || got.value != want.value || !slices.Equal(got.Cards, want.Cards) {
+			t.Fatalf("%v: %s %v %x, want %s %v %x", hand, got.Category, got.Cards, got.value, want.Category, want.Cards, want.value)
+		}
+	}
+	if len(seen) != len(categoryNames) {
+		t.Errorf("only %v were compared", seen)
+	}
+}
+
+// slowBest compares all the combinations of five cards, literally by the rules.
+func slowBest(hand []string) Combination {
+	if len(hand) <= handSize {
+		return evaluate(hand)
+	}
+	var best Combination
+	five := make([]string, 0, len(hand))
+	var choose func(from int)
+	choose = func(from int) {
+		if len(five) == handSize {
+			if c := evaluate(five); best.Cards == nil || c.Compare(best) > 0 {
+				best = c
+			}
+			return
+		}
+		for i := from; i <= len(hand)-(handSize-len(five)); i++ {
+			five = append(five, hand[i])
+			choose(i + 1)
+			five = five[:len(five)-1]
+		}
+	}
+	choose(0)
+	return best
+}
+
+func evaluate(hand []string) Combination {
+	order := func(card string) int { return rankOrder[cards.Rank(card)] }
+	var count [15]int // by the order of the rank
+	different := 0
+	flush := len(hand) == handSize
+	for _, card := range hand {
+		if count[order(card)]++; count[order(card)] == 1 {
+			different++
+		}
+		flush = flush && cards.Suit(card) == cards.Suit(hand[0])
+	}
+	sorted := slices.SortedFunc(slices.Values(hand), func(x, y string) int {
+		return cmp.Or(cmp.Compare(count[order(y)], count[order(x)]), cmp.Compare(order(y), order(x)), cmp.Compare(x, y))
+	})
+	straight := different == handSize && order(sorted[0])-order(sorted[4]) == 4
+	if different == handSize && order(sorted[0]) == rankOrder["A"] && order(sorted[1]) == rankOrder["5"] {
+		straight = true // from the ace to the five: the ace is the lowest card
+		sorted = append(sorted[1:], sorted[0])
+	}
+
+	c := Combination{Cards: sorted}
+	// How many cards of the first and of the second rank there are
+	var first, second int
+	if len(sorted) > 0 {
+		first = count[order(sorted[0])]
+	}
+	if len(sorted) > first {
+		second = count[order(sorted[first])]
+	}
+	switch {
+	case straight && flush:
+		c.Category = StraightFlush
+	case first == 4:
+		c.Category = FourOfAKind
+	case first == 3 && second == 2:
+		c.Category = FullHouse
+	case flush:
+		c.Category = Flush
+	case straight:
+		c.Category = Straight
+	case first == 3:
+		c.Category = ThreeOfAKind
+	case first == 2 && second == 2:
+		c.Category = TwoPairs
+	case first == 2:
+		c.Category = Pair
+	}
+	// The cards are compared in their order. An ace at the end of a straight is worth as much as in any other one, and
+	// there it changes nothing
+	c.value = int(c.Category)
+	for i := range handSize {
+		c.value *= 16
+		if i < len(sorted) {
+			c.value += order(sorted[i])
+		}
+	}
+	return c
 }

@@ -56,16 +56,36 @@ func NewDeck() []string {
 	return deck
 }
 
-var allCards = func() map[string]bool {
-	known := make(map[string]bool)
-	for _, card := range NewDeck() {
-		known[card] = true
+// allCards has the place of every card in the full deck.
+var allCards = func() map[string]int {
+	known := make(map[string]int)
+	for i, card := range NewDeck() {
+		known[card] = i
 	}
 	return known
 }()
 
 // IsCard reports whether there is such a card.
-func IsCard(card string) bool { return allCards[card] }
+func IsCard(card string) bool {
+	_, known := allCards[card]
+	return known
+}
+
+// IsFullDeck reports whether these are all the cards, each of them once, in any order.
+func IsFullDeck(cards []string) bool {
+	if len(cards) != len(allCards) {
+		return false
+	}
+	seen := make([]bool, len(allCards))
+	for _, card := range cards {
+		i, known := allCards[card]
+		if !known || seen[i] {
+			return false
+		}
+		seen[i] = true
+	}
+	return true
+}
 
 // IsColor reports whether it is one of Colors.
 func IsColor(color string) bool { return len(color) == 1 && strings.Contains(Colors, color) }

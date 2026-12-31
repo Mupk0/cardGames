@@ -2,6 +2,7 @@ package poker
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,22 +26,27 @@ func TestEquity(t *testing.T) {
 	}
 }
 
-// The quick evaluation must agree with the one that the rules use.
-func TestStrength(t *testing.T) {
-	seen := map[Category]bool{}
-	for i := range 60000 {
-		deck := cards.NewDeck(ranks...)
-		if i%2 == 0 { // straight flushes and the like are rare in the whole deck
-			deck = cards.NewDeck("2", "3", "4", "5", "A")
-		}
-		hand := deck[:5+i%3]
-		best := Best(hand)
-		seen[best.Category] = true
-		if got := strength(encode(hand)); got != best.value {
-			t.Fatalf("%v: %x, want %s %x", hand, got, best.Category, best.value)
+// With the whole board nothing is random.
+func TestEquityOnTheRiver(t *testing.T) {
+	hand, board := strings.Fields("AH KD"), strings.Fields("KH 9C 4H 7S 2D")
+	want, hands := 0.0, 0
+	mine := Best(append(strings.Fields("AH KD"), board...))
+	deck := slices.DeleteFunc(cards.NewDeck(ranks...), func(card string) bool {
+		return slices.Contains(hand, card) || slices.Contains(board, card)
+	})
+	for i, first := range deck {
+		for _, second := range deck[i+1:] {
+			switch result := mine.Compare(Best(append([]string{first, second}, board...))); {
+			case result > 0:
+				want++
+			case result == 0:
+				want += 0.5
+			}
+			hands++
 		}
 	}
-	if len(seen) != len(categoryNames) {
-		t.Errorf("only %v were compared", seen)
+	want /= float64(hands)
+	if got := Equity(hand, board, 1); hands != 990 || math.Abs(got-want) > 1e-9 {
+		t.Errorf("wins %.4f, want %.4f of %d hands", got, want, hands)
 	}
 }

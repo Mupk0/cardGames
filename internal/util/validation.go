@@ -7,12 +7,22 @@ import (
 	"strings"
 
 	"github.com/Mupk0/cardGames/internal/apperr"
+	"github.com/Mupk0/cardGames/internal/game/cards"
 	"github.com/google/uuid"
 )
 
 var (
-	// cardRegex validates card format: value (2-9, A, J, Q, K, 10) + suit (S, H, D, C)
-	cardRegex = regexp.MustCompile(`^([2-9]|10|[AJQK])[SHDC]$`)
+	// validCards has every card: rank (2-10, J, Q, K, A) + suit (S, H, D, C). All cards of a game are checked in every
+	// action, and a map is much quicker than an expression
+	validCards = func() map[string]bool {
+		valid := make(map[string]bool)
+		for _, rank := range []string{"2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"} {
+			for _, suit := range cards.Suits {
+				valid[rank+string(suit)] = true
+			}
+		}
+		return valid
+	}()
 	// gameIDRegex validates game ID format (alphanumeric, underscores, hyphens)
 	gameIDRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 	// usernameRegex validates username format (alphanumeric, underscores, hyphens, 3-20 chars)
@@ -50,15 +60,15 @@ func ValidateCard(card string) error {
 	if card == "" {
 		return fmt.Errorf("card cannot be empty. %s", CardFormatHelp)
 	}
-	if !cardRegex.MatchString(card) {
+	if !validCards[card] {
 		return fmt.Errorf("%q is not a valid card. %s", card, CardFormatHelp)
 	}
 	return nil
 }
 
 // ValidateCards validates every card in a slice using ValidateCard.
-func ValidateCards(cards []string) error {
-	for i, c := range cards {
+func ValidateCards(hand []string) error {
+	for i, c := range hand {
 		if err := ValidateCard(c); err != nil {
 			return fmt.Errorf("card #%d is invalid: %v", i+1, err)
 		}

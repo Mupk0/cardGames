@@ -34,12 +34,9 @@ func (twentyOneEngine) New(playerIDs []string) (Position, error) {
 }
 
 func (twentyOneEngine) Decode(data []byte) (Position, error) {
-	st := &twentyone.State{}
-	if err := json.Unmarshal(data, st); err != nil {
-		return nil, fmt.Errorf("twentyone: decode: %w", err)
-	}
-	if err := checkTwentyOne(st); err != nil {
-		return nil, fmt.Errorf("twentyone: wrong position: %w", err)
+	st, err := decodeState("twentyone", data, checkTwentyOne)
+	if err != nil {
+		return nil, err
 	}
 	return twentyOnePosition{st}, nil
 }
@@ -142,11 +139,7 @@ func (p twentyOnePosition) View(viewerID string, table Table) any {
 			msg.Hand = append(msg.Hand, player.Hand...)
 			msg.Points = twentyone.Points(player.Hand)
 		}
-		for i := range msg.Players {
-			if msg.Players[i].ID == player.ID {
-				msg.Players[i].HandSize = len(player.Hand)
-			}
-		}
+		setHandSize(msg.Players, player.ID, len(player.Hand))
 	}
 	if last := p.st.LastDeal; last != nil {
 		msg.LastDeal = &message.FinishedDeal{DealerID: last.DealerID, WinnerID: last.WinnerID}

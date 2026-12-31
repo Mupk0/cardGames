@@ -3,6 +3,7 @@ package play
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,10 +80,7 @@ func TestWatchingEndsWithTheGame(t *testing.T) {
 	if last, _ := readWatched(t, in); !last.Finished || last.Winner != attacker || last.FinishReason != message.FinishReasonGiveUp {
 		t.Errorf("last state = %+v", last)
 	}
-	svc.watchers.Lock()
-	_, still := svc.watchers.gameOf[watcher]
-	svc.watchers.Unlock()
-	if still {
+	if len(svc.watchers.of(id)) > 0 || svc.watchers.count() > 0 {
 		t.Error("the watcher is not forgotten")
 	}
 	svc.Watch(ctx, watcher, id)
@@ -138,20 +136,42 @@ func TestNewGameEndsWatching(t *testing.T) {
 	in := attachConn(t, watcher)
 	svc.Watch(ctx, watcher, watched)
 	readWatched(t, in)
-	svc.watchers.Lock()
-	n := len(svc.watchers.gameOf)
-	svc.watchers.Unlock()
-	if n != 1 {
+	if n := svc.watchers.count(); n != 1 {
 		t.Fatalf("watchers = %d", n)
 	}
 	own, a, _ := createGame(t, []string{"9S"}, []string{"6S"}, []string{"2H"})
-	svc.watchers.Lock()
-	svc.watchers.gameOf[a] = watched
-	svc.watchers.Unlock()
+	svc.watchers.add(a, watched)
 	svc.AnnounceNewGame(ctx, own)
 	inA := attachConn(t, a)
 	playCard(ctx, svc, attacker, "9S", "")
 	readWatched(t, in)
 	nothingMore(t, inA)
 	svc.StopWatching(watcher)
+}
+
+func TestWatchers(t *testing.T) {
+	var w watchers
+	check := func(gameID string, want ...string) {
+		t.Helper()
+		if got := slices.Sorted(slices.Values(w.of(gameID))); !slices.Equal(got, want) {
+			t.Errorf("%s is watched by %v, want %v", gameID, got, want)
+		}
+	}
+	w.remove("a") // watches nothing
+	check("one")
+	w.add("a", "one")
+	w.add("a", "one")
+	w.add("b", "one")
+	w.add("c", "two")
+	check("one", "a", "b")
+	w.add("a", "two") // instead of the first game
+	check("one", "b")
+	check("two", "a", "c")
+	w.remove("b")
+	check("one")
+	w.removeGame("two")
+	check("two")
+	if w.count() != 0 || len(w.byGame) != 0 {
+		t.Errorf("left: %v, %v", w.gameOf, w.byGame)
+	}
 }

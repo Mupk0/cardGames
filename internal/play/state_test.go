@@ -50,3 +50,17 @@ func TestUnreadableGameIsNotPlayed(t *testing.T) {
 		}
 	}
 }
+
+// The end of a game must not make the server forget the next game of its players.
+func TestForgetGame(t *testing.T) {
+	s := New(Config{})
+	s.rememberGame("a", "old")
+	s.rememberGame("b", "old")
+	s.rememberGame("b", "old")
+	s.rememberGame("a", "new")
+	s.clearGameState("old")
+	s.clearGameState("unknown")
+	if len(s.states.gameOf) != 1 || s.states.gameOf["a"] != "new" || len(s.states.byID) != 1 || s.states.byID["new"] == nil {
+		t.Errorf("left: %v, %v", s.states.gameOf, s.states.byID)
+	}
+}

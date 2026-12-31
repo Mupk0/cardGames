@@ -89,11 +89,7 @@ type Service struct {
 		// may have ended in another process, so check the loaded game before using it.
 		gameOf map[string]string
 	}
-	// watchers holds the games that players watch by player ID
-	watchers struct {
-		sync.Mutex
-		gameOf map[string]string
-	}
+	watchers watchers
 	// locks holds one mutex per game that is being used right now
 	locks struct {
 		sync.Mutex
@@ -124,7 +120,6 @@ func New(cfg Config) *Service {
 	}
 	s.states.byID = make(map[string]*GameState)
 	s.states.gameOf = make(map[string]string)
-	s.watchers.gameOf = make(map[string]string)
 	s.locks.byID = make(map[string]*gameLock)
 	return s
 }
@@ -147,7 +142,7 @@ func (s *Service) Resume(ctx context.Context, playerID string) bool {
 	}
 	util.LogInfoContext(ctx, "Player connected to active game", "player_id", playerID, "game_id", gameID)
 	s.playerBack(ctx, playerID, gameState) // first: it may give the player more time
-	s.sendState(ctx, playerID, gameState)
+	s.sendState(ctx, playerID, gameState, s.table(ctx, gameState))
 	s.scheduleBot(gameState) // it may have been its turn when the server stopped
 	return true
 }

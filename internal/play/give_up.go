@@ -46,7 +46,8 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) {
 		return
 	}
 
-	s.sendToWatchers(ctx, gameState)
+	table := s.table(ctx, gameState)
+	s.sendToWatchers(ctx, gameState, table)
 	// Broadcast to all players with delay to ensure message delivery
 	for _, id := range gameState.PlayerIDs {
 		// Check for context cancellation
@@ -61,7 +62,7 @@ func (s *Service) GiveUp(ctx context.Context, playerID string) {
 			return
 		case <-time.After(50 * time.Millisecond):
 		}
-		s.sendState(ctx, id, gameState)
+		s.sendState(ctx, id, gameState, table)
 		util.LogDebugContext(ctx, "Broadcasting final state", "game_id", gameID, "player_id", id)
 	}
 	util.LogInfoContext(ctx, "Give up processed", "player_id", playerID, "game_id", gameID)

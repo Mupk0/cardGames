@@ -28,12 +28,9 @@ func (pokerEngine) New(playerIDs []string) (Position, error) {
 }
 
 func (pokerEngine) Decode(data []byte) (Position, error) {
-	st := &poker.State{}
-	if err := json.Unmarshal(data, st); err != nil {
-		return nil, fmt.Errorf("poker: decode: %w", err)
-	}
-	if err := checkPoker(st); err != nil {
-		return nil, fmt.Errorf("poker: wrong position: %w", err)
+	st, err := decodeState("poker", data, checkPoker)
+	if err != nil {
+		return nil, err
 	}
 	return pokerPosition{st}, nil
 }
@@ -177,11 +174,7 @@ func (p pokerPosition) View(viewerID string, table Table) any {
 			combination := pokerCombination(player.Hand, p.st.Board)
 			msg.Combination = &combination
 		}
-		for i := range msg.Players {
-			if msg.Players[i].ID == player.ID {
-				msg.Players[i].HandSize = len(player.Hand)
-			}
-		}
+		setHandSize(msg.Players, player.ID, len(player.Hand))
 	}
 	for _, last := range p.st.LastHands {
 		finished := message.FinishedPokerHand{

@@ -30,12 +30,9 @@ func (durakEngine) New(playerIDs []string) (Position, error) {
 }
 
 func (durakEngine) Decode(data []byte) (Position, error) {
-	st := &durak.State{}
-	if err := json.Unmarshal(data, st); err != nil {
-		return nil, fmt.Errorf("durak: decode: %w", err)
-	}
-	if err := checkDurak(st); err != nil {
-		return nil, fmt.Errorf("durak: wrong position: %w", err)
+	st, err := decodeState("durak", data, checkDurak)
+	if err != nil {
+		return nil, err
 	}
 	if st.Table == nil {
 		st.Table = make(map[string]string)
@@ -180,11 +177,7 @@ func (p durakPosition) View(viewerID string, table Table) any {
 		if player.ID == viewerID {
 			msg.Hand = append(msg.Hand, player.Hand...)
 		}
-		for i := range msg.Players {
-			if msg.Players[i].ID == player.ID {
-				msg.Players[i].HandSize = len(player.Hand)
-			}
-		}
+		setHandSize(msg.Players, player.ID, len(player.Hand))
 	}
 	// A finished game has it too: the last move is shown to the players
 	if p.st.LastAttack != "" && p.st.LastDefence != "" {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -27,6 +26,8 @@ type GameState struct {
 	botThinks bool
 	// away has the players whose lost connection the others have been told about, and since when
 	away map[string]time.Time
+	// players have this game in states.gameOf. Guarded by the lock of states
+	players []string
 }
 
 func (gs *GameState) missedTurnCount(playerID string) int {
@@ -56,12 +57,27 @@ func (gs *GameState) recordPlayedTurn(playerID string) {
 func (s *Service) inMemory(gameID string) *GameState {
 	s.states.Lock()
 	defer s.states.Unlock()
+	return s.inMemoryLocked(gameID)
+}
+
+func (s *Service) inMemoryLocked(gameID string) *GameState {
 	gs := s.states.byID[gameID]
 	if gs == nil {
 		gs = &GameState{}
 		s.states.byID[gameID] = gs
 	}
 	return gs
+}
+
+// rememberGame lets the next move of the player find the game without a search, and the periodic cleanup find it too.
+func (s *Service) rememberGame(playerID, gameID string) {
+	s.states.Lock()
+	defer s.states.Unlock()
+	gs := s.inMemoryLocked(gameID)
+	if !slices.Contains(gs.players, playerID) {
+		gs.players = append(gs.players, playerID)
+	}
+	s.states.gameOf[playerID] = gameID
 }
 
 // clearGameState removes the in-memory state of a finished game.
@@ -73,8 +89,16 @@ func (s *Service) clearGameState(gameID string) {
 
 // forgetGame must be called with s.states locked.
 func (s *Service) forgetGame(gameID string) {
+	gs := s.states.byID[gameID]
+	if gs == nil {
+		return
+	}
+	for _, playerID := range gs.players {
+		if s.states.gameOf[playerID] == gameID { // otherwise they play another one already
+			delete(s.states.gameOf, playerID)
+		}
+	}
 	delete(s.states.byID, gameID)
-	maps.DeleteFunc(s.states.gameOf, func(_, id string) bool { return id == gameID })
 }
 
 // game is a stored game together with its position. The rules of its kind change only the position: storePosition
@@ -152,10 +176,7 @@ func (s *Service) lockAndLoad(ctx context.Context, playerID, gameID string) (*ga
 		s.clearGameState(gameID)
 		return gameState, unlock
 	}
-	s.inMemory(gameID) // lets the periodic cleanup find the game
-	s.states.Lock()
-	s.states.gameOf[playerID] = gameID
-	s.states.Unlock()
+	s.rememberGame(playerID, gameID)
 	return gameState, unlock
 }
 

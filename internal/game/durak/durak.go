@@ -37,57 +37,16 @@ func IsTrump(card, trumpSuit string) bool {
 	return cards.Suit(card) == trumpSuit
 }
 
-// CanBeat checks if a defending card can beat an attacking card in Durak.
-// Rules:
-//   - Trump cards beat non-trump cards
-//   - Within the same category (trump or non-trump), higher value wins
-//   - If both are non-trump, they must be the same suit
-//   - If both are trump, higher value wins
-//   - Equal values cannot beat (defending card must be strictly higher)
-//
-// Returns true if defendingCard can beat attackingCard.
-// Returns false if cards are invalid or cannot be compared.
+// CanBeat reports whether a defending card beats an attacking one: a higher card of the same suit does, and a trump
+// beats every other suit. A string that is not a card neither beats nor can be beaten.
 func CanBeat(attackingCard, defendingCard, trumpSuit string) bool {
-	// Validate that we can extract suit and value from both cards
-	attackingSuit := cards.Suit(attackingCard)
-	defendingSuit := cards.Suit(defendingCard)
-	attackingValue := cards.Rank(attackingCard)
-	defendingValue := cards.Rank(defendingCard)
-
-	// If we can't extract valid suit or value, return false
-	if attackingSuit == "" || defendingSuit == "" || attackingValue == "" || defendingValue == "" {
+	attacking, attackingOk := RankOrder[cards.Rank(attackingCard)]
+	defending, defendingOk := RankOrder[cards.Rank(defendingCard)]
+	if !attackingOk || !defendingOk {
 		return false
 	}
-
-	// Validate that card values exist in RankOrder
-	attackingVal, attackingValOk := RankOrder[attackingValue]
-	defendingVal, defendingValOk := RankOrder[defendingValue]
-	if !attackingValOk || !defendingValOk {
-		return false
+	if cards.Suit(attackingCard) == cards.Suit(defendingCard) {
+		return defending > attacking
 	}
-
-	attackingIsTrump := IsTrump(attackingCard, trumpSuit)
-	defendingIsTrump := IsTrump(defendingCard, trumpSuit)
-
-	// Trump beats non-trump
-	if defendingIsTrump && !attackingIsTrump {
-		return true
-	}
-	if !defendingIsTrump && attackingIsTrump {
-		return false
-	}
-
-	// Both are trump or both are non-trump
-	if attackingIsTrump && defendingIsTrump {
-		// Both trump: higher value wins (strictly greater)
-		return defendingVal > attackingVal
-	}
-
-	// Both non-trump: must be same suit and higher value
-	if attackingSuit != defendingSuit {
-		return false
-	}
-
-	// Same suit, non-trump: defending card must have strictly higher value
-	return defendingVal > attackingVal
+	return IsTrump(defendingCard, trumpSuit)
 }
