@@ -208,6 +208,10 @@ const misplaced = (page: Page) =>
     for (const el of document.querySelectorAll<HTMLElement>("#moveButtons .btn, #movePanel .btn, .poker-title, .poker-info")) {
       if (el.offsetParent && el.scrollWidth > el.clientWidth + 1) problems.push(`cut: ${el.textContent}`);
     }
+    const font = getComputedStyle(document.body).fontFamily;
+    for (const el of document.querySelectorAll("button, input")) {
+      if (getComputedStyle(el).fontFamily !== font) problems.push(`another font: ${el.id || el.className}`);
+    }
     // The text of a button keeps away from its edges
     for (const el of document.querySelectorAll<HTMLElement>("#moveButtons .btn, .poker-presets .btn")) {
       if (!el.offsetParent) continue;
