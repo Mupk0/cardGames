@@ -197,7 +197,7 @@ const misplaced = (page: Page) =>
 
     const parts: [string, DOMRect][] = [
       ".poker-bet__text", ".poker-message", ".poker-title > *", ".poker-note", ".poker-board", ".poker-info", "#hand .card", ".poker-presets", ".poker-slider",
-      "#moveButtons .btn", ".player-bar .player-avatar", ".opponent-panel .player-plate", ".opponent-hand .card", ".game-menu summary",
+      "#moveButtons .btn", ".player-bar .player-avatar", ".opponent-panel .player-plate", ".opponent-hand .card", ".game-menu summary", ".player-menu summary",
     ].flatMap((selector) => boxes(selector).filter((r) => r.width > 0).map((r): [string, DOMRect] => [selector, r]));
     const TILT = 4; // the cards in the hand are a little askew
     const cross = (p: DOMRect, q: DOMRect) => p.right > q.left + TILT && p.left < q.right - TILT && p.bottom > q.top + TILT && p.top < q.bottom - TILT;
@@ -241,7 +241,11 @@ const misplaced = (page: Page) =>
     const upright = innerWidth < 900 && innerHeight > 560;
     if (upright && boxes("#moveButtons .btn, #movePanel .btn").some((r) => r.top < bar.bottom)) problems.push("the time is not over the buttons");
     const plate = document.querySelector(".player-bar .player-plate")!.getBoundingClientRect();
-    if (upright && Math.abs(plate.left + plate.right - innerWidth) > 2) problems.push("the time is not in the middle");
+    const below = boxes("#moveButtons .btn, #movePanel .btn");
+    if (upright && below.length > 0) {
+      if (Math.abs(plate.left - Math.min(...below.map((r) => r.left))) > 2) problems.push("the time is not on the left");
+      if (Math.min(...below.map((r) => r.top)) - plate.bottom > 16) problems.push("the time is far from the buttons");
+    }
     return problems;
   });
 

@@ -15,6 +15,11 @@ test("the whole game fits on the screen and can be played from the keyboard", as
   for (const [width, height] of [[1920, 1080], [1280, 650], [768, 1024], [375, 667], [568, 320], [667, 331], [844, 390], [1000, 550], [1280, 720]]) {
     await pages[0].setViewportSize({ width, height });
     await expect(pages[0].locator("#gameMenu summary")).toBeInViewport({ ratio: 1 });
+    // The header takes no place: the menu of the player is to the right of the menu of the game, at the same height
+    const [menu, player] = await Promise.all(["#gameMenu", "#userInfo"].map(async (id) => (await pages[0].locator(`${id} summary`).boundingBox())!));
+    expect(player.x, `${width}x${height}`).toBeGreaterThanOrEqual(menu.x + menu.width);
+    expect(player.x + player.width, `${width}x${height}`).toBeLessThanOrEqual(width);
+    expect(Math.abs(player.y - menu.y), `${width}x${height}`).toBeLessThanOrEqual(3);
     await expect(pages[0].locator("#hand")).toBeInViewport({ ratio: 1 });
     await expect(pages[0].locator("#currentPlayer")).toBeInViewport({ ratio: 1 });
     const size = await pages[0].evaluate(() => ({

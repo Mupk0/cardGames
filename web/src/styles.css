@@ -780,7 +780,7 @@ button:disabled {
     }
     /* During a game whose turn it is and the buttons are there: messages go to the upper edge of the table */
     body:has(.game-section:not(.hidden)) .toast-container {
-        top: 132px;
+        top: 84px;
         bottom: auto;
         flex-direction: column;
     }
