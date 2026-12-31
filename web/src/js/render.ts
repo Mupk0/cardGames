@@ -20,6 +20,7 @@ function renderHud(): void {
     state.gameState;
   const section = document.getElementById("gameSection");
   if (section && gameId) section.dataset.gameId = gameId; // for tests and looking for errors
+  if (section) section.dataset.kind = currentModule().kind; // for the layout
   patchGameTimeDisplayFromSlice({ finished, gameStartTime, elapsedTime });
   const slice: GameHudPatchSlice = {
     currentPlayer, playerId: state.playerId, players, finished, missedTurns, maxMissedTurns, watching,

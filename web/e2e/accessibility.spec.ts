@@ -89,7 +89,7 @@ test("the table and the result are accessible", async ({ browser }) => {
   }
 });
 
-for (const kind of ["twenty_one", "uno"] as const) {
+for (const kind of ["twenty_one", "uno", "poker"] as const) {
   test(`the table of ${kind} is accessible`, async ({ browser }) => {
     const page = await openClient(browser, { reducedMotion: "reduce" });
     await register(page);

@@ -150,7 +150,7 @@ If the client and the API are on **different sites**, set `COOKIE_SAMESITE=none`
 
 ### `GET /api/games?kind=&before=`
 
-The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. A guest gets `403`, `account_required`. `kind` leaves only one game: `durak`, `twenty_one` or `uno`; without it the games of all kinds are returned. For the next page pass the last `game_id` as `?before=`.
+The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. A guest gets `403`, `account_required`. `kind` leaves only one game: `durak`, `twenty_one`, `uno` or `poker`; without it the games of all kinds are returned. For the next page pass the last `game_id` as `?before=`.
 
 ```json
 {

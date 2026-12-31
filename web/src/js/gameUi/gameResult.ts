@@ -107,9 +107,9 @@ export function showGameResult(data: ServerTableState): void {
   log(t("journal.gameFinished", { result: title(shown), reason: resultReason(shown) }));
   renderGameResult();
   clearTimeout(timer);
-  const { finishReasons, lastLookMs = 0 } = currentModule();
-  const byRules = Object.hasOwn(finishReasons, shown.reason);
-  const delay = shown.whileAway ? 0 : Math.max(lastMoveMs(byRules), byRules ? lastLookMs : 0);
+  const module = currentModule();
+  const byRules = Object.hasOwn(module.finishReasons, shown.reason);
+  const delay = shown.whileAway ? 0 : Math.max(lastMoveMs(byRules), byRules ? (module.lastLookMs?.() ?? 0) : 0);
   if (delay === 0) return openResult();
   document.getElementById("gameSection")?.classList.add("game-ending");
   timer = setTimeout(openResult, delay);

@@ -64,6 +64,6 @@ export interface GameModule {
    */
   finishReasons: Readonly<Record<string, { won: string; lost: string; draw?: string; watched?: string }>>;
   /** How long the end by the rules can be looked at before the result covers it, if longer than usual. */
-  lastLookMs?: number;
+  lastLookMs?(): number;
 }
 

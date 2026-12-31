@@ -3,6 +3,7 @@
 import type { CardCode, GamePlayer } from "../gameTypes";
 import type { KindRating, RematchStatus } from "../wsproto/messages.gen";
 import { type DurakState, emptyDurakState } from "./games/durak/state";
+import { emptyPokerState, type PokerState } from "./games/poker/state";
 import { emptyTwentyOneState, type TwentyOneState } from "./games/twentyone/state";
 import { emptyUnoState, type UnoState } from "./games/uno/state";
 
@@ -33,6 +34,7 @@ export interface GameStateShape {
   durak: DurakState;
   twentyOne: TwentyOneState;
   uno: UnoState;
+  poker: PokerState;
 }
 
 export interface AppStateShape {
@@ -93,6 +95,7 @@ export function emptyGameState(): GameStateShape {
     durak: emptyDurakState(),
     twentyOne: emptyTwentyOneState(),
     uno: emptyUnoState(),
+    poker: emptyPokerState(),
   };
 }
 

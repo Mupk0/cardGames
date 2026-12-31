@@ -2173,6 +2173,7 @@ button:disabled {
         border-radius: 18px;
     }
     .game-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 6px;
     }
     .game-card {

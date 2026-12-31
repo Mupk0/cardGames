@@ -24,5 +24,6 @@ it("shows the results in every game, also in one that the player has not played"
     ["Durak", "1500", "Wins: 0 · Losses: 0"],
     ["Twenty-one", "1512", "Wins: 1 · Losses: 0"],
     ["Uno", "1500", "Wins: 0 · Losses: 0"],
+    ["Poker", "1500", "Wins: 0 · Losses: 0"],
   ]);
 });

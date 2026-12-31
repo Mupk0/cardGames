@@ -49,6 +49,7 @@ export function showGameParts(): void {
   document.getElementById("gameInfoContainer")?.replaceChildren(...info.map(infoItem));
   document.querySelectorAll("[data-move]").forEach((button) => button.remove());
   document.getElementById("moveButtons")?.prepend(...buttons.map(moveButton));
+  for (const id of ["tableNote", "movePanel"]) document.getElementById(id)?.replaceChildren(); // not every game has them
   resetSliceCache(); // the new elements are empty, and the table is that of another game
 }
 

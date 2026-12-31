@@ -33,7 +33,7 @@ try {
       background: #fffdf6; border: 2px solid #b9b5a8; border-radius: 20px; box-shadow: 0 8px 26px rgb(0 0 0 / 40%); transform-origin: 50% 135%; }
     .card b { display: inline-block; font-size: 44px; line-height: 1; text-align: center; }
     .card i { position: absolute; right: 22px; bottom: 14px; font-size: 130px; font-style: normal; line-height: 1; }
-  </style>${icon}<h1>Карты на двоих</h1><h2>Cards for Two</h2><p>Дурак · 21 · Уно<br>Durak · 21 · Uno</p>${fan.join("")}`);
+  </style>${icon}<h1>Карты на двоих</h1><h2>Cards for Two</h2><p>Дурак · 21 · Уно · Покер<br>Durak · 21 · Uno · Poker</p>${fan.join("")}`);
   await page.screenshot({ path: file("public/share.jpg"), type: "jpeg", quality: 88 });
 } finally {
   await browser.close();
