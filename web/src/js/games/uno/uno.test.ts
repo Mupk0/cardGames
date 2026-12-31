@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyGameState } from "../../gameMessage";
+import { showWarning } from "../../notifications";
 import { emptyGameState, type GameStateShape, resetState, setState, state } from "../../state";
 import { unoCardLabel } from "./card";
 import { chooseColor, drawCard, dropRules, keepCard, moveRefused, playCard, takeBack } from "./moves";
@@ -27,7 +28,7 @@ const part = () => state.gameState.uno;
 
 beforeEach(() => {
   resetState();
-  send.mockClear();
+  vi.clearAllMocks();
   send.mockReturnValue(true);
   setState({ playerId: "me" });
 });
@@ -76,6 +77,7 @@ describe("the moves", () => {
     show();
     playCard("G1a"); // does not fit
     expect(send).not.toHaveBeenCalled();
+    expect(showWarning).toHaveBeenCalledOnce();
     playCard("R2a");
     expect(send).toHaveBeenCalledWith({ type: "uno_play", card: "R2a" });
     expect(part().sent).toEqual({ card: "R2a" });

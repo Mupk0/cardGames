@@ -234,3 +234,26 @@ test("a black card needs a color, and can be taken back or dragged", async ({ br
   await expect(page.locator('.uno-pile [data-card="R9a"]')).toBeVisible();
   expect(sent[1]).toEqual({ type: "uno_play", card: "R9a" });
 });
+
+test("without the hints any card can be tried, and a wrong one is refused", async ({ browser }) => {
+  const { page, sent, show } = await stagedGame(browser, { width: 1280, height: 720 });
+  const cards = page.locator("#hand .hand-card--playable");
+  show(["G1a", "R1a", "B2a"]);
+  await expect(cards).toHaveCount(1);
+  await expect(page.locator("#hand .hand-card--dimmed")).toHaveCount(2);
+  await choose(page, "settings"); // the table follows them during a game
+  await page.locator("#cardHintsBtn").click();
+  await page.locator("#settingsCloseBtn").click();
+  await expect(cards).toHaveCount(3);
+  await expect(page.locator("#hand .hand-card--dimmed")).toHaveCount(0);
+
+  const green = page.locator('#hand [data-card="G1a"]');
+  await green.click();
+  await expect(page.locator("body")).toContainText("This card has neither the color nor the value of the last one.");
+  await expect(green).toBeVisible();
+  expect(sent).toEqual([]);
+  show(["G1a", "B2a"]); // nothing fits, and nothing says so
+  await expect(page.locator("#turnHint")).toHaveText("Match the color or the value");
+  show(["G1a", "R9a"], { drawn_card: "R9a" });
+  await expect(cards).toHaveCount(1);
+});

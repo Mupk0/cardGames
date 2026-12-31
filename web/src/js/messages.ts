@@ -7,14 +7,12 @@ import { handleInvite, handleInviteClosed } from "./invite";
 import { handleActiveGame, handleError, handleNewGame } from "./lobby";
 import { handleUserInfo } from "./playerStats";
 import { handleRematch } from "./rematch";
-import { setState } from "./state";
 import { handleGames, handleWatchState } from "./watch";
 
 export function handleMessage(data: ServerMessage): void {
   switch (data.type) {
     case SERVER_MESSAGE_TYPES.LOBBY_UPDATE:
-      setState({ lobby: { searching: data.searching_by_kind } });
-      break;
+      break; // how many players are looking for a game is not shown
     case SERVER_MESSAGE_TYPES.INVITE:
       handleInvite(data);
       break;

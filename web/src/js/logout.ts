@@ -28,7 +28,6 @@ function leaveServer(change: Partial<AppStateShape>): void {
             invite: null,
             rematch: null,
             botOffer: null,
-            lobby: null,
             ...change,
         });
         gameChanged();

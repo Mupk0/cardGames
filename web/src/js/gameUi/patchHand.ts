@@ -9,6 +9,7 @@ import { layOutHand } from "./fan";
 
 /** What the player can do with a card now. */
 export interface CardUse {
+  /** Can be clicked and dragged. If the player has turned the hints off, on their turn that is every card */
   playable: boolean;
   /** Looks unsuitable. Without it a card that cannot be played looks as usual: it is not the player's turn */
   dimmed: boolean;

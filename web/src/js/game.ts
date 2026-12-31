@@ -28,7 +28,7 @@ const updateGameStateInternal = (message: ServerTableState) => {
     batch(() => {
         if (data.game_id && !data.finished) dismissGameResult(); // of the previous game
         setState({ gameState: applyGameState(before, data, Date.now()) });
-        if (state.gameState.open) setState({ isSearchingForGame: false, startingGame: false, lobby: null });
+        if (state.gameState.open) setState({ isSearchingForGame: false, startingGame: false });
         gameChanged();
     });
     reportNews(before, state.gameState, state.playerId);

@@ -4,7 +4,7 @@ import type { CardCode } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
 import type { UnoCommand } from "../../../wsproto/messages.gen";
 import type { DropRules } from "../../dragDrop";
-import { showError } from "../../notifications";
+import { showError, showWarning } from "../../notifications";
 import { sendMessage } from "../../socket";
 import { state } from "../../state";
 import { canMove, cardProblem, isBlack } from "./rules";
@@ -23,7 +23,12 @@ function send(message: UnoCommand, shown: { card?: CardCode; color?: string } = 
 /** Plays the card. A black one is only laid on the table: it needs a color. */
 export function playCard(card: CardCode): void {
   const game = state.gameState;
-  if (!myMove() || !game.hand.includes(card) || cardProblem(card, game)) return;
+  if (!myMove() || !game.hand.includes(card)) return;
+  const problem = cardProblem(card, game);
+  if (problem) {
+    showWarning(t(problem));
+    return;
+  }
   if (isBlack(card)) setUno({ choosing: card });
   else send({ type: "uno_play", card }, { card });
 }

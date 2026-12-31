@@ -41,6 +41,7 @@ import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
 import { dealFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { handleMessage } from "./js/messages";
+import { initCardHints, toggleCardHints } from "./js/cardHints";
 import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessibility";
 import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
@@ -156,6 +157,7 @@ bindClick("historyBtn", () => {
   openHistory();
 });
 bindClick("leaderboardBtn", toggleLeaderboard);
+bindClick("cardHintsBtn", toggleCardHints);
 bindClick("speechBtn", toggleSpeech);
 bindClick("fourColorsBtn", toggleFourColors);
 bindClick("settingsBtn", () => {
@@ -277,6 +279,7 @@ window.addEventListener("load", () => {
   initGameNotice();
   initWakeLock();
   initAccessibility();
+  initCardHints();
   initMenus();
   initGameInfo();
   initGameChoice();

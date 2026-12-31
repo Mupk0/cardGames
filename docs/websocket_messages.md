@@ -172,7 +172,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 
 | `type` | Fields | Description |
 |--------|--------|-------------|
-| `lobby_update` | `online`, `searching`, `searching_by_kind` | How many players are connected, including those who play, and how many look for an opponent. `searching_by_kind` counts them for every game, for example `{"durak": 2}`, without the games that nobody looks for; `searching` counts only Durak. Only for players in the lobby; changes within 150 ms are sent together |
+| `lobby_update` | `online`, `searching`, `searching_by_kind` | How many players are connected, including those who play, and how many look for an opponent. `searching_by_kind` counts them for every game, for example `{"durak": 2}`, without the games that nobody looks for; `searching` counts only Durak. Only for players in the lobby; changes within 150 ms are sent together. The web client does not show it |
 | `new_game` | `game_id` | A game has started; its state follows |
 | `game_state` | [see below](#game_state) | The game of Durak as this player may see it |
 | `twenty_one_state` | [see below](#twenty_one_state) | The same for Twenty-one |

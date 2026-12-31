@@ -53,7 +53,7 @@ test("the search goes on after a lost connection", async ({ browser }) => {
   await openGame(first);
   await openGame(second);
   await first.locator("#searchBtn").click();
-  await expect(first.locator("#searchStatus")).toContainText("1");
+  await expect(first.locator("#searchBtn")).toHaveClass(/search-btn--cancel/);
 
   const before = connections;
   await server?.close();

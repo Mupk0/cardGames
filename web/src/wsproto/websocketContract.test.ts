@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleMessage } from "../js/messages";
 import { modules } from "../js/games";
-import { resetState, state } from "../js/state";
+import { resetState } from "../js/state";
 import { SERVER_MESSAGE_TYPES, type ServerMessage } from "./messages.gen";
 import { decodeServerWebSocketFrame, encodeClientMessage } from "./index";
 
@@ -33,8 +33,8 @@ vi.mock("../js/watch", () => handlers);
 vi.mock("../js/accessibility", () => ({ announce: vi.fn(), speak: vi.fn() }));
 
 /** A new message in the schema does not compile until it is added here. */
-const handlerOf: Record<ServerMessage["type"], keyof typeof handlers | "lobby"> = {
-  lobby_update: "lobby",
+const handlerOf: Record<ServerMessage["type"], keyof typeof handlers | null> = {
+  lobby_update: null, // not shown
   invite: "handleInvite",
   invite_closed: "handleInviteClosed",
   rematch: "handleRematch",
@@ -70,10 +70,9 @@ describe("messages of the server", () => {
   });
 
   it.each(Object.values(SERVER_MESSAGE_TYPES))("%s reaches its handler and no other", (type) => {
-    receive({ type, game_id: "g1", searching_by_kind: { uno: 2 } });
+    receive({ type, game_id: "g1" });
     const called = Object.entries(handlers).filter(([, handler]) => handler.mock.calls.length > 0).map(([name]) => name);
-    expect(called).toEqual(handlerOf[type] === "lobby" ? [] : [handlerOf[type]]);
-    expect(state.lobby).toEqual(handlerOf[type] === "lobby" ? { searching: { uno: 2 } } : null);
+    expect(called).toEqual([handlerOf[type]].filter(Boolean));
   });
 
   it("have a game for every state, for the players and for those who watch", () => {

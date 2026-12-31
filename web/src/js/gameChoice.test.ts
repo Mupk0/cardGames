@@ -90,8 +90,8 @@ it("deals the cards every time the page of the game appears, but not while it st
   expect(add).toHaveBeenCalledTimes(2);
 });
 
-it("shows the rating in every game, and the searching players if there are any", () => {
-  setState({ ratings: [{ kind: "durak", rating: 1540, wins: 3, losses: 1 }], lobby: { searching: { twenty_one: 2 } } });
+it("shows the rating in every game", () => {
+  setState({ ratings: [{ kind: "durak", rating: 1540, wins: 3, losses: 1 }] });
   expect(gameNote("durak")).toMatch(/1540$/);
-  expect(gameNote("twenty_one")).toMatch(/1500 · .*2/);
+  expect(gameNote("twenty_one")).toMatch(/1500$/);
 });
