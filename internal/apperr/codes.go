@@ -46,6 +46,8 @@ const (
 	AlreadyDrawn        = "already_drawn"
 	AttackCardInvalid   = "attack_card_invalid"
 	AttackCardRequired  = "attack_card_required"
+	CannotCheck         = "cannot_check"
+	CannotRaise         = "cannot_raise"
 	CardAlreadyBeaten   = "card_already_beaten"
 	CardAlreadySelected = "card_already_selected"
 	CardCannotBeat      = "card_cannot_beat" // card, attack_card
@@ -64,9 +66,12 @@ const (
 	NotYourAttack       = "not_your_attack"
 	NotYourDefence      = "not_your_defence"
 	NotYourTurn         = "not_your_turn"
+	NothingToCall       = "nothing_to_call"
 	OnlyDrawnCard       = "only_drawn_card"
-	AttackFull          = "attack_full"    // count
-	TooManyCards        = "too_many_cards" // count
+	AttackFull          = "attack_full"     // count
+	RaiseTooLarge       = "raise_too_large" // max
+	RaiseTooSmall       = "raise_too_small" // min
+	TooManyCards        = "too_many_cards"  // count
 	WildFourNotAllowed  = "wild_four_not_allowed"
 	WrongGame           = "wrong_game"
 	WrongPhase          = "wrong_phase"
