@@ -11,23 +11,26 @@ import (
 	"github.com/Mupk0/cardGames/internal/util"
 )
 
-// RequestState processes a request to get the current game state.
-// If gameID is provided, it loads that specific game. Otherwise, it finds the player's active game.
+// RequestState sends the state of an unfinished game to one of its players, or an error. Without a game ID it does nothing.
 func (s *Service) RequestState(ctx context.Context, playerID string, gameID string) {
-	if gameID != "" {
-		gameState, err := s.repo.LoadGame(ctx, gameID)
-		if err != nil {
-			s.conns.SendError(ctx, playerID, apperr.New(apperr.GameNotFound, "Game not found"))
-			return
-		}
-		// Check if game is finished - don't allow reconnection to finished games
-		if gameState != nil && gameState.Finished {
-			s.conns.SendError(ctx, playerID, apperr.New(apperr.GameFinished, "Cannot reconnect to finished game"))
-			util.LogWarnContext(ctx, "Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
-			return
-		}
-		s.SendState(ctx, playerID, gameID)
+	if gameID == "" {
+		return
 	}
+	unlock := s.lockGame(gameID)
+	defer unlock()
+	gameState, err := s.loadGame(ctx, gameID)
+	if err != nil {
+		util.LogWarnContext(ctx, "Could not load the requested game", "error", err, "player_id", playerID, "game_id", gameID)
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.GameNotFound, "Game not found"))
+		return
+	}
+	if gameState.Finished {
+		s.conns.SendError(ctx, playerID, apperr.New(apperr.GameFinished, "Cannot reconnect to finished game"))
+		util.LogWarnContext(ctx, "Player tried to get state for finished game", "player_id", playerID, "game_id", gameID)
+		return
+	}
+	s.sendState(ctx, playerID, gameState, s.table(ctx, gameState))
+	s.scheduleBot(gameState)
 }
 
 // SendActiveGame sends the active game ID for the current player via WebSocket.
@@ -51,16 +54,16 @@ func (s *Service) SendState(ctx context.Context, playerID, gameID string) {
 		util.LogErrorContext(ctx, "Error loading game for broadcast", err, "player_id", playerID, "game_id", gameID)
 		return
 	}
-	s.sendState(ctx, playerID, gameState)
+	s.sendState(ctx, playerID, gameState, s.table(ctx, gameState))
 	s.scheduleBot(gameState)
 }
 
 // sendState sends the current game state to a specific player.
 // gameState must be exactly what is stored in the database: just loaded, or just saved with
-// saveMove or finishGame and not changed since.
+// saveMove or finishGame and not changed since. table is made from it, once for all the receivers.
 //
 // The caller must hold the game lock, otherwise an older state may arrive after a newer one.
-func (s *Service) sendState(ctx context.Context, playerID string, gameState *game) {
+func (s *Service) sendState(ctx context.Context, playerID string, gameState *game, table games.Table) {
 	// Check for context cancellation
 	select {
 	case <-ctx.Done():
@@ -72,7 +75,6 @@ func (s *Service) sendState(ctx context.Context, playerID string, gameState *gam
 	if !gameState.has(playerID) {
 		return
 	}
-	table := s.table(ctx, gameState)
 	if !gameState.Finished { // the in-memory state of a finished game is gone
 		table.MissedTurns = s.inMemory(gameState.ID).missedTurnCount(playerID)
 	}

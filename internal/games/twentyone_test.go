@@ -133,7 +133,7 @@ func TestTwentyOneTurns(t *testing.T) {
 	if view := p.View("", twentyOneTable(p)).(*message.TwentyOneState); len(view.Stopped) != 0 {
 		t.Errorf("stopped = %v", view.Stopped)
 	}
-	if got, err := p.Move(ann, message.Message{"type": message.TypeTakeCard}); err != nil || got != turn { // 26: the deal is over
+	if got, err := p.Move(ann, message.TakeCard{}); err != nil || got != turn { // 26: the deal is over
 		t.Fatalf("effect = %+v, %v", got, err)
 	}
 	if !p.HasNews() || p.st.Number != 3 || p.st.LastDeal.WinnerID != bob {

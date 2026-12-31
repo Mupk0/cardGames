@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"time"
 
 	"github.com/Mupk0/cardGames/internal/apperr"
@@ -18,7 +17,7 @@ import (
 
 // Move carries out a command of a player in their active game. The rules are in the engine of the game; this
 // function loads and saves the game and sends the result.
-func (s *Service) Move(ctx context.Context, playerID string, command message.Message) {
+func (s *Service) Move(ctx context.Context, playerID string, command message.Move) {
 	gameState, _, unlock := s.lockPlayerGame(ctx, playerID)
 	if gameState == nil {
 		s.conns.SendError(ctx, playerID, apperr.New(apperr.NoActiveGame, "You are not in any active game"))
@@ -36,7 +35,7 @@ func (s *Service) Move(ctx context.Context, playerID string, command message.Mes
 		return
 	}
 	if effect.Private {
-		s.sendState(ctx, playerID, gameState)
+		s.sendState(ctx, playerID, gameState, s.table(ctx, gameState))
 		return
 	}
 	s.broadcastState(ctx, gameState)
@@ -44,7 +43,7 @@ func (s *Service) Move(ctx context.Context, playerID string, command message.Mes
 
 // applyMove carries out and saves a command of a player or the bot. The returned error is for the player. The
 // caller must hold the game lock, and send the state after success.
-func (s *Service) applyMove(ctx context.Context, gameState *game, playerID string, command message.Message) (games.Effect, error) {
+func (s *Service) applyMove(ctx context.Context, gameState *game, playerID string, command message.Move) (games.Effect, error) {
 	gameID, action := gameState.ID, command.Type()
 	effect, err := gameState.position.Move(playerID, command)
 	if err != nil {
@@ -71,16 +70,14 @@ func (s *Service) applyMove(ctx context.Context, gameState *game, playerID strin
 }
 
 // commandEvent describes a command of a player for the log of the game.
-func commandEvent(playerID string, command message.Message) (db.GameEvent, error) {
+func commandEvent(playerID string, command message.Move) (db.GameEvent, error) {
 	event := db.GameEvent{Action: command.Type(), PlayerID: playerID}
-	fields := maps.Clone(command)
-	delete(fields, "type")
-	if len(fields) == 0 {
-		return event, nil
-	}
-	var err error
-	if event.Details, err = json.Marshal(fields); err != nil {
+	details, err := json.Marshal(command)
+	if err != nil {
 		return db.GameEvent{}, fmt.Errorf("encode the command %s: %w", event.Action, err)
+	}
+	if string(details) != "{}" { // most commands have no fields
+		event.Details = details
 	}
 	return event, nil
 }
@@ -112,9 +109,10 @@ func countSaveError(operation string, err error) {
 
 // broadcastState is sendState for all players of the game, and for those who watch it. If it is the turn of the bot, it moves soon.
 func (s *Service) broadcastState(ctx context.Context, gameState *game) {
+	table := s.table(ctx, gameState)
 	for _, id := range gameState.PlayerIDs {
-		s.sendState(ctx, id, gameState)
+		s.sendState(ctx, id, gameState, table)
 	}
-	s.sendToWatchers(ctx, gameState)
+	s.sendToWatchers(ctx, gameState, table)
 	s.scheduleBot(gameState)
 }

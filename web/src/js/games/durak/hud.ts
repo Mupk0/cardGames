@@ -89,43 +89,15 @@ export function patchDurakHud(slice: DurakHudSlice): void {
     }
   }
 
-  const attackerEl = document.getElementById("attacker");
-  if (attackerEl) {
-    attackerEl.className = "info-value";
-    if (slice.attackerId) {
-      const attacker = slice.players.find((p) => p.id === slice.attackerId);
-      const attackerName = attacker
-        ? attacker.username || slice.attackerId
-        : slice.attackerId;
-      attackerEl.textContent = slice.attackerId === slice.playerId ? t("game.you") : attackerName;
-      if (slice.attackerId === slice.playerId) {
-        attackerEl.classList.add("current-player");
-      } else {
-        attackerEl.classList.add("attacker");
-      }
-    } else {
-      attackerEl.textContent = "-";
-    }
-  }
-
-  const defenderEl = document.getElementById("defender");
-  if (defenderEl) {
-    defenderEl.className = "info-value";
-    if (slice.defenderId) {
-      const defender = slice.players.find((p) => p.id === slice.defenderId);
-      const defenderName = defender
-        ? defender.username || slice.defenderId
-        : slice.defenderId;
-      defenderEl.textContent = slice.defenderId === slice.playerId ? t("game.you") : defenderName;
-      if (slice.defenderId === slice.playerId) {
-        defenderEl.classList.add("current-player");
-      } else {
-        defenderEl.classList.add("defender");
-      }
-    } else {
-      defenderEl.textContent = "-";
-    }
-  }
+  const showRole = (role: "attacker" | "defender", id: string | null) => {
+    const el = document.getElementById(role);
+    if (!el) return;
+    const mine = id === slice.playerId;
+    el.className = id ? `info-value ${mine ? "current-player" : role}` : "info-value";
+    el.textContent = !id ? "-" : mine ? t("game.you") : nameOf(id);
+  };
+  showRole("attacker", slice.attackerId);
+  showRole("defender", slice.defenderId);
 
   const pickUpBtn = document.getElementById("pickUpBtn");
   const isDefender = slice.defenderId === slice.playerId;

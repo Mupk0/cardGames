@@ -33,6 +33,7 @@ export function handleMessage(data: ServerMessage): void {
     case SERVER_MESSAGE_TYPES.GAME_STATE:
     case SERVER_MESSAGE_TYPES.TWENTY_ONE_STATE:
     case SERVER_MESSAGE_TYPES.UNO_STATE:
+    case SERVER_MESSAGE_TYPES.POKER_STATE:
       void updateGameState(data);
       break;
     case SERVER_MESSAGE_TYPES.GAMES:
@@ -41,6 +42,7 @@ export function handleMessage(data: ServerMessage): void {
     case SERVER_MESSAGE_TYPES.WATCH_STATE:
     case SERVER_MESSAGE_TYPES.TWENTY_ONE_WATCH_STATE:
     case SERVER_MESSAGE_TYPES.UNO_WATCH_STATE:
+    case SERVER_MESSAGE_TYPES.POKER_WATCH_STATE:
       handleWatchState(data);
       break;
     case SERVER_MESSAGE_TYPES.TURN_MISSED:

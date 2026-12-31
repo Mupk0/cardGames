@@ -257,3 +257,18 @@ func TestRandomGames(t *testing.T) {
 		}
 	}
 }
+
+func TestIsFullDeck(t *testing.T) {
+	deck := NewDeck()
+	slices.Reverse(deck)
+	if !IsFullDeck(deck) {
+		t.Error("the order matters")
+	}
+	twice, unknown := slices.Clone(deck), slices.Clone(deck)
+	twice[0], unknown[0] = twice[1], "R0b"
+	for name, cards := range map[string][]string{"empty": nil, "short": deck[1:], "long": append(slices.Clone(deck), "R1a"), "twice": twice, "unknown": unknown} {
+		if IsFullDeck(cards) {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

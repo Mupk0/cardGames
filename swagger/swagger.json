@@ -136,7 +136,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Only games of this kind: durak, twenty_one or uno; all games without it",
+                        "description": "Only games of this kind: durak, twenty_one, uno or poker; all games without it",
                         "name": "kind",
                         "in": "query"
                     },
@@ -360,7 +360,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Which game: durak (default), twenty_one or uno",
+                        "description": "Which game: durak (default), twenty_one, uno or poker",
                         "name": "kind",
                         "in": "query"
                     }

@@ -3,13 +3,14 @@
 import { state } from "../state";
 import { durak } from "./durak";
 import type { GameModule } from "./module";
+import { poker } from "./poker";
 import { twentyOne } from "./twentyone";
 import { uno } from "./uno";
 
 export type { GameModule };
 
 /** In the order of the lobby. */
-export const modules: readonly GameModule[] = [durak, twentyOne, uno];
+export const modules: readonly GameModule[] = [durak, twentyOne, uno, poker];
 
 /** Durak for a kind that this page does not know: the server may be newer. */
 function moduleOf(kind: string): GameModule {

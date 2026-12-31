@@ -1,15 +1,16 @@
 # Cards for Two
 
-Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), twenty-one and Uno: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
+Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), twenty-one, Uno and poker: a Go server, a TypeScript client without a UI framework, WebSocket between them and PostgreSQL behind.
 
 ![A game of Durak in a desktop browser: two cards to beat, and the cards in the hand that cannot beat them are dimmed](docs/images/game-desktop.webp)
 
 <p align="center">
-  <img src="docs/images/lobby-phone.webp" width="19%" alt="The main screen on a phone">
-  <img src="docs/images/game-phone.webp" width="19%" alt="A game of Durak on a phone">
-  <img src="docs/images/twenty-one-phone.webp" width="19%" alt="A game of Twenty-one on a phone">
-  <img src="docs/images/uno-phone.webp" width="19%" alt="A game of Uno on a phone">
-  <img src="docs/images/result-phone.webp" width="19%" alt="The result of a won game with the new rating">
+  <img src="docs/images/lobby-phone.webp" width="16%" alt="The main screen on a phone">
+  <img src="docs/images/game-phone.webp" width="16%" alt="A game of Durak on a phone">
+  <img src="docs/images/twenty-one-phone.webp" width="16%" alt="A game of Twenty-one on a phone">
+  <img src="docs/images/uno-phone.webp" width="16%" alt="A game of Uno on a phone">
+  <img src="docs/images/poker-phone.webp" width="16%" alt="A game of Poker on a phone">
+  <img src="docs/images/result-phone.webp" width="16%" alt="The result of a won game with the new rating">
 </p>
 
 ## Features
@@ -100,7 +101,7 @@ Two browsers play real games on temporary servers and databases, which are delet
 | Command | What it makes |
 |---------|---------------|
 | `make screenshots` | All the screens on a desktop and a phone, in `screenshots/`, about 5 minutes; `DEVICES=mobile` for the phone only. Not kept in git: the cards are random, and the pictures become outdated with every change of the interface |
-| `make readme-images` | The same in English, in `screenshots/en/`, with smaller copies of six pictures in `docs/images/` for this page |
+| `make readme-images` | The same in English, in `screenshots/en/`, with smaller copies of seven pictures in `docs/images/` for this page |
 | `make share-image` | `web/public/share.jpg`, which messengers show next to a link to the game |
 
 To add a screen, put its name in the list `SHOTS` of `web/scripts/screenshots.mjs` and take it with `shot`. The script names the pictures of states that did not occur in the games: run it again.
@@ -110,9 +111,9 @@ To add a screen, put its name in the list `SHOTS` of `web/scripts/screenshots.mj
 - **The database is the source of truth.** Every move saves the whole game in one transaction, and the copy in memory can be restored from it at any time ([docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md)).
 - **The server checks every move.** The client only sends intentions. It never receives the opponent's cards, just their number, and the cards chosen for an attack stay hidden until the turn ends.
 - **The moves of a game go one at a time.** Each game has its own lock, and on shutdown the server waits for the moves in progress.
-- **A turn takes 30 seconds in Durak and 20 in Twenty-one and Uno.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done"; in Uno it draws a card. After a missed turn the next ones are half as long until the player moves, and three in a row lose the game. For a player who has been without a connection for more than 20 seconds a turn takes at most 10, so that the opponent does not wait long.
+- **A turn takes 30 seconds in Durak and Poker and 20 in Twenty-one and Uno.** Then the server moves for the player: it plays the chosen or the lowest card, picks up, or says "Done"; in Uno it draws a card, in Poker it checks or folds. After a missed turn the next ones are half as long until the player moves, and three in a row lose the game. For a player who has been without a connection for more than 20 seconds a turn takes at most 10, so that the opponent does not wait long.
 - **Matchmaking widens with time.** The allowed difference in rating starts at 50 and grows by 50 every 10 seconds; after a minute any opponent will do.
-- **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them. In Twenty-one and Uno, where more depends on luck, the changes are half of those in Durak.
+- **Ratings cannot be farmed.** Each further win over the same opponent within 3 days changes both ratings half as much as the one before, and games by a link do not change them. In Twenty-one, Uno and Poker, where more depends on luck, the changes are half of those in Durak.
 - **One session per account.** A new sign-in ends the previous one. Access tokens live for 15 minutes; refresh tokens change on every use and stay in an `HttpOnly` cookie.
 - **One server instance.** Connections, locks and limits live in memory, so a second instance on the same database is not supported.
 
@@ -168,6 +169,17 @@ The goal is to be the first to play all the cards. A game is one deal, without p
 - After a "draw two" or a "wild draw four" the opponent draws the cards and misses the turn. A "wild draw four" is allowed only without cards of the color in play.
 - A player may draw one card instead of playing, and may then play it at once if it fits.
 - When the deck runs out, the played cards except the top one are shuffled into a new deck. If nobody can draw or play, it is a draw.
+
+### Poker
+
+This is no-limit Texas hold'em for two. The goal is to take all the chips of the opponent; both start with 1,500.
+
+- There are 52 cards. Both players get two, and five more are opened for both: three, then one, then one. The best five of the seven count.
+- There are bets before the first open cards and after each step. A player can check, call, raise or fold. A raise is at least as large as the one before, and nobody can bet more than the opponent is able to call.
+- The players deal in turn. The dealer puts the small blind and moves first before the open cards, and second after them.
+- The blinds rise every 5 hands, so that a game comes to an end.
+- When a player is all in, both hands and the rest of the cards are opened. After a fold nobody sees the cards.
+- With equal combinations the ranks decide, then the kicker. If all are equal, the pot is split.
 
 ## Documentation
 

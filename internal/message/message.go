@@ -12,8 +12,29 @@ import (
 	"github.com/Mupk0/cardGames/internal/util"
 )
 
-// Message is a decoded client message. Call Validate before using its fields.
+// Command is a checked message of a client: one of the types made from the schema, for example PlayCard.
+type Command interface {
+	// Type returns the name of the command.
+	Type() string
+}
+
+// Move is a command that is a move in one kind of game.
+type Move interface {
+	Command
+	// Game returns the kind of this game.
+	Game() string
+}
+
+// Message is a client message as it has come, with any fields. Decode makes a Command from it.
 type Message map[string]any
+
+// Decode checks a message and returns its command.
+func Decode(msg Message) (Command, error) {
+	if err := Validate(msg); err != nil {
+		return nil, err
+	}
+	return findClientMessage(msg.Type()).decode(msg), nil
+}
 
 // Type returns the command name.
 func (m Message) Type() string { return m.String("type") }
@@ -32,13 +53,23 @@ func (m Message) Bool(key string) bool {
 	return m.String(key) == "true"
 }
 
+// Int returns a whole number, which may also be sent as a string of digits, or 0 if it is absent.
+func (m Message) Int(key string) int {
+	if n, ok := m[key].(float64); ok {
+		return int(n)
+	}
+	n, _ := strconv.Atoi(m.String(key))
+	return n
+}
+
 // MaxCardIndex is the maximum accepted hand index in play_card (sanity bound).
 const MaxCardIndex = 64
 
 // clientMessage is a message that clients may send, see clientMessages.
 type clientMessage struct {
 	name   string
-	fields []clientField // besides the type
+	fields []clientField         // besides the type
+	decode func(Message) Command // the message must be valid
 }
 
 type clientField struct {
@@ -232,6 +263,17 @@ func validateUnoPlay(msg Message) error {
 	return nil
 }
 
+// maxAmount is more chips than any game has.
+const maxAmount = 1_000_000
+
+// validatePokerRaise validates a "poker_raise" message. How much may be bet, the rules know.
+func validatePokerRaise(msg Message) error {
+	if n, ok := msg["amount"].(float64); !ok || math.Trunc(n) != n || n < 1 || n > maxAmount {
+		return fmt.Errorf("\"amount\" must be a whole number of chips, e.g. 100")
+	}
+	return nil
+}
+
 // validateGetGameState validates a "get_game_state" message.
 func validateGetGameState(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
@@ -323,6 +365,8 @@ func Validate(msg Message) error {
 		return validateUnselectCard(msg)
 	case TypeUnoPlay:
 		return validateUnoPlay(msg)
+	case TypePokerRaise:
+		return validatePokerRaise(msg)
 	case TypeGetGameState:
 		return validateGetGameState(msg)
 	case TypeWatchGame:

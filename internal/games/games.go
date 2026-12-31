@@ -20,7 +20,7 @@ type Engine interface {
 	Decode(data []byte) (Position, error)
 	// BotMove returns the next command of a bot whose turn it is. It gets only the View for the bot, and never the
 	// position: so the bot cannot know more than a player in its place.
-	BotMove(view any) (message.Message, error)
+	BotMove(view any) (message.Move, error)
 	// TurnTime returns how long a turn lasts, from the time for a turn in the settings. It is not longer than that.
 	TurnTime(setting time.Duration) time.Duration
 }
@@ -35,7 +35,7 @@ type Position interface {
 	CurrentPlayer() string
 	// Move carries out a command of a player. A move against the rules returns an *apperr.Error, and a command of
 	// another game wrongGame.
-	Move(playerID string, command message.Message) (Effect, error)
+	Move(playerID string, command message.Move) (Effect, error)
 	// Timeout moves for the current player, who has run out of time, and returns what was done: the action and
 	// the cards.
 	Timeout() (Effect, message.TurnMissed, error)
@@ -92,12 +92,32 @@ func (t Table) State() message.TableState {
 	}
 }
 
+// decodeState reads the state of the rules from its JSON and checks it. The name is for the errors.
+func decodeState[S any](name string, data []byte, check func(*S) error) (*S, error) {
+	st := new(S)
+	if err := json.Unmarshal(data, st); err != nil {
+		return nil, fmt.Errorf("%s: decode: %w", name, err)
+	}
+	if err := check(st); err != nil {
+		return nil, fmt.Errorf("%s: wrong position: %w", name, err)
+	}
+	return st, nil
+}
+
+func setHandSize(players []message.Player, playerID string, size int) {
+	for i := range players {
+		if players[i].ID == playerID {
+			players[i].HandSize = size
+		}
+	}
+}
+
 // Engines are the known games by kind.
 type Engines map[string]Engine
 
 // All returns the engines of all games.
 func All() Engines {
-	return Engines{Durak: durakEngine{}, TwentyOne: twentyOneEngine{}, Uno: unoEngine{}}
+	return Engines{Durak: durakEngine{}, TwentyOne: twentyOneEngine{}, Uno: unoEngine{}, Poker: pokerEngine{}}
 }
 
 // Known returns the kind that a client has asked for, or an error if there is no such game. Clients made for Durak
@@ -131,7 +151,7 @@ func (e Engines) Decode(kind string, data []byte) (Position, error) {
 }
 
 // BotMove returns the command of a bot in a game of the given kind, see Engine.
-func (e Engines) BotMove(kind string, view any) (message.Message, error) {
+func (e Engines) BotMove(kind string, view any) (message.Move, error) {
 	engine, err := e.engine(kind)
 	if err != nil {
 		return nil, err
@@ -149,7 +169,7 @@ func (e Engines) TurnTime(kind string, setting time.Duration) time.Duration {
 }
 
 // wrongGame is the error for a command that the game of the player does not have.
-func wrongGame(command message.Message) error {
+func wrongGame(command message.Move) error {
 	return apperr.New(apperr.WrongGame, fmt.Sprintf("%q is not a move in this game", command.Type()))
 }
 

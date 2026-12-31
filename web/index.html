@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title data-i18n="app.pageTitle">Cards for Two: durak, 21 and Uno online</title>
+    <title data-i18n="app.pageTitle">Cards for Two: durak, 21, Uno and poker online</title>
     <!-- For search engines and links in messengers, which do not run scripts: both languages at once -->
-    <meta name="description" content="Карты на двоих: дурак, 21 и уно онлайн, один на один с живым соперником. Cards for Two: durak, twenty-one and Uno online, one-on-one against a live opponent.">
+    <meta name="description" content="Карты на двоих: дурак, 21, уно и покер онлайн, один на один с живым соперником. Cards for Two: durak, twenty-one, Uno and poker online, one-on-one against a live opponent.">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Карты на двоих · Cards for Two">
-    <meta property="og:description" content="Карты на двоих: дурак, 21 и уно онлайн, один на один с живым соперником. Cards for Two: durak, twenty-one and Uno online, one-on-one against a live opponent.">
+    <meta property="og:description" content="Карты на двоих: дурак, 21, уно и покер онлайн, один на один с живым соперником. Cards for Two: durak, twenty-one, Uno and poker online, one-on-one against a live opponent.">
     <!-- The server makes the address of the picture absolute, as messengers need it -->
     <meta property="og:image" content="/share.jpg">
     <meta property="og:image:width" content="1200">
@@ -113,6 +113,7 @@
             <div class="game-info hidden" id="gameInfoContainer"></div>
 
             <div id="tableCardsContainer" class="hidden">
+                <div id="tableNote" class="table-note"></div>
                 <div id="tableCards" class="table-cards"></div>
             </div>
 
@@ -120,6 +121,7 @@
             <div id="hand" class="hand" role="group" aria-labelledby="hand-heading"></div>
 
             <div class="player-bar">
+                <div id="movePanel" class="move-panel"></div>
                 <div class="player-plate">
                     <div id="myAvatar" class="player-avatar player-avatar--mine"></div>
                     <div class="player-status" aria-live="polite" aria-atomic="true">

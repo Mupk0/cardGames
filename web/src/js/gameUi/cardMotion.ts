@@ -149,9 +149,9 @@ function deckPlace(): Place | null {
   return { x: rect.left + card.offsetWidth / 2, y: rect.top + card.offsetHeight / 2, width: card.offsetWidth };
 }
 
-/** The end of the opponent's hand, where their cards come from and go to. */
-function opponentPlace(): Place | null {
-  const hand = document.querySelector<HTMLElement>(".opponent-hand");
+/** The end of a hand, where its cards come from and go to. */
+function endOfHand(selector: string): Place | null {
+  const hand = document.querySelector<HTMLElement>(selector);
   const last = hand?.querySelector<HTMLElement>(".card:last-child");
   if (last) return placeOf(last);
   return hand && { ...placeOf(hand), width: 40 }; // no cards left: about the size of one
@@ -288,14 +288,6 @@ export interface MotionGame {
   takerId: string | null;
 }
 
-/** The end of the hand of the watched player at the bottom. */
-function bottomPlace(): Place | null {
-  const hand = document.querySelector<HTMLElement>("#hand");
-  const last = hand?.querySelector<HTMLElement>(".card:last-child");
-  if (last) return placeOf(last);
-  return hand && { ...placeOf(hand), width: 40 };
-}
-
 /** Call around the rebuilding of the table and the hand. */
 export function withCardMotion(game: MotionGame, rebuild: () => void): void {
   const sameGame = game.gameId !== null && game.gameId === shownGameId;
@@ -362,8 +354,8 @@ export function withCardMotion(game: MotionGame, rebuild: () => void): void {
     fly(card, after.elements.get(card)!, { from, startAt: now + delay, faceDown: false });
   });
   draw(after, plan.drawn);
-  const opponent = opponentPlace();
-  const bottom = game.watching ? bottomPlace() : null;
+  const opponent = endOfHand(".opponent-hand");
+  const bottom = game.watching ? endOfHand("#hand") : null;
   // The player's own cards are found in the hand one by one, so the others are always about the opponent
   const placeOfPlayer = (id: string | null) => (bottom && id === game.bottomId ? bottom : opponent);
   const takerPlace = placeOfPlayer(game.takerId);

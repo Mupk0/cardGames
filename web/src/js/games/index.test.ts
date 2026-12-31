@@ -5,6 +5,7 @@ import { applyGameState } from "../gameMessage";
 import { emptyGameState, resetState, setGame, setState } from "../state";
 import { chosenModule, currentModule, moduleOfMessage, modules } from ".";
 import { durak } from "./durak";
+import { poker } from "./poker";
 import { twentyOne } from "./twentyone";
 import { uno } from "./uno";
 
@@ -20,6 +21,8 @@ describe("games", () => {
     expect(moduleOfMessage("twenty_one_watch_state")).toBe(twentyOne);
     expect(moduleOfMessage("uno_state")).toBe(uno);
     expect(moduleOfMessage("uno_watch_state")).toBe(uno);
+    expect(moduleOfMessage("poker_state")).toBe(poker);
+    expect(moduleOfMessage("poker_watch_state")).toBe(poker);
     expect(moduleOfMessage("lobby_update")).toBeUndefined();
     const other = { ...emptyGameState(), kind: "other" };
     expect(applyGameState(other, { type: "game_state", game_id: "g1" }, 0).kind).toBe("durak");

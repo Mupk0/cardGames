@@ -1,7 +1,9 @@
 package message
 
 import (
+	"encoding/json"
 	"maps"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -160,6 +162,18 @@ func TestValidateUnoPlay(t *testing.T) {
 	}
 }
 
+func TestValidatePokerRaise(t *testing.T) {
+	for _, tt := range []struct {
+		amount any
+		ok     bool
+	}{{1.0, true}, {1500.0, true}, {0.0, false}, {-100.0, false}, {100.5, false}, {1e9, false}, {math.NaN(), false}, {"100", false}, {true, false}, {nil, false}} {
+		msg := Message{"type": TypePokerRaise, "amount": tt.amount}
+		if err := Validate(msg); (err == nil) != tt.ok {
+			t.Errorf("%v: %v", tt.amount, err)
+		}
+	}
+}
+
 func TestValidate_unknownType(t *testing.T) {
 	err := Validate(Message{"type": "nope"})
 	if err == nil {
@@ -186,12 +200,33 @@ func TestRejectInvalidJSONValueKinds(t *testing.T) {
 	}
 }
 
-// Validate and the schema must agree about which fields there are and which are required.
+func TestDecode(t *testing.T) {
+	for _, tt := range []struct {
+		msg  Message
+		want Command
+	}{
+		{Message{"type": "set_ready", "ready": "true", "kind": "uno"}, SetReady{Ready: true, Kind: "uno"}},
+		{Message{"type": "set_ready", "ready": "false"}, SetReady{}},
+		{Message{"type": "play_card", "card": "AS", "card_index": "3"}, PlayCard{Card: "AS", CardIndex: 3}},
+		{Message{"type": "poker_raise", "amount": 100.0}, PokerRaise{Amount: 100}},
+		{Message{"type": "poker_fold"}, PokerFold{}},
+	} {
+		if got, err := Decode(tt.msg); err != nil || got != tt.want {
+			t.Errorf("%v: %#v, %v, want %#v", tt.msg, got, err, tt.want)
+		}
+	}
+	if got, err := Decode(Message{"type": "poker_raise"}); err == nil {
+		t.Errorf("a wrong message became %#v", got)
+	}
+}
+
+// Validate and the schema must agree about which fields there are and which are required. The JSON of a command has
+// the same fields as the message: it is stored in game_events.
 func TestValidateFollowsSchema(t *testing.T) {
 	values := map[string]any{
 		"ready": true, "card": "AS", "attack_card": "10H", "defending_card": "KD", "card_index": 1.0,
 		"game_id": "ab", "code": "ABC", "kind": "durak",
-		"color": "R",
+		"color": "R", "amount": 100.0,
 	}
 	cards := map[string]string{TypeUnoPlay: "R7a"} // of the games that have their own
 	for _, m := range clientMessages {
@@ -207,6 +242,19 @@ func TestValidateFollowsSchema(t *testing.T) {
 		}
 		if err := Validate(full); err != nil {
 			t.Errorf("%v: %v", full, err)
+		}
+		command := m.decode(full)
+		data, err := json.Marshal(command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored := Message{}
+		if err := json.Unmarshal(data, &stored); err != nil {
+			t.Fatal(err)
+		}
+		stored["type"] = command.Type()
+		if !maps.Equal(stored, full) {
+			t.Errorf("%v became %v", full, stored)
 		}
 		for _, f := range m.fields {
 			without := maps.Clone(full)

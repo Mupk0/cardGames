@@ -43,6 +43,7 @@ const handlerOf: Record<ServerMessage["type"], keyof typeof handlers | "lobby"> 
   game_state: "updateGameState",
   twenty_one_state: "updateGameState",
   uno_state: "updateGameState",
+  poker_state: "updateGameState",
   turn_missed: "handleTurnMissed",
   error: "handleError",
   user_info: "handleUserInfo",
@@ -51,6 +52,7 @@ const handlerOf: Record<ServerMessage["type"], keyof typeof handlers | "lobby"> 
   watch_state: "handleWatchState",
   twenty_one_watch_state: "handleWatchState",
   uno_watch_state: "handleWatchState",
+  poker_watch_state: "handleWatchState",
 };
 
 /** Passes a message through the codec, as it comes from the connection. */

@@ -34,12 +34,9 @@ func (twentyOneEngine) New(playerIDs []string) (Position, error) {
 }
 
 func (twentyOneEngine) Decode(data []byte) (Position, error) {
-	st := &twentyone.State{}
-	if err := json.Unmarshal(data, st); err != nil {
-		return nil, fmt.Errorf("twentyone: decode: %w", err)
-	}
-	if err := checkTwentyOne(st); err != nil {
-		return nil, fmt.Errorf("twentyone: wrong position: %w", err)
+	st, err := decodeState("twentyone", data, checkTwentyOne)
+	if err != nil {
+		return nil, err
 	}
 	return twentyOnePosition{st}, nil
 }
@@ -64,7 +61,7 @@ func checkTwentyOne(st *twentyone.State) error {
 }
 
 // BotMove takes cards up to a limit.
-func (twentyOneEngine) BotMove(view any) (message.Message, error) {
+func (twentyOneEngine) BotMove(view any) (message.Move, error) {
 	state, ok := view.(*message.TwentyOneState)
 	if !ok {
 		return nil, fmt.Errorf("twentyone: the bot cannot read %T", view)
@@ -74,9 +71,9 @@ func (twentyOneEngine) BotMove(view any) (message.Message, error) {
 		limit = botDealerStandsWith
 	}
 	if state.Points < limit {
-		return message.Message{"type": message.TypeTakeCard}, nil
+		return message.TakeCard{}, nil
 	}
-	return message.Message{"type": message.TypeStand}, nil
+	return message.Stand{}, nil
 }
 
 type twentyOnePosition struct{ st *twentyone.State }
@@ -86,12 +83,12 @@ func (p twentyOnePosition) MarshalJSON() ([]byte, error) { return json.Marshal(p
 func (p twentyOnePosition) CurrentPlayer() string { return p.st.CurrentPlayerID() }
 
 // Move gives a full turn after every card: there cannot be many of them.
-func (p twentyOnePosition) Move(playerID string, command message.Message) (Effect, error) {
+func (p twentyOnePosition) Move(playerID string, command message.Move) (Effect, error) {
 	var err error
-	switch command.Type() {
-	case message.TypeTakeCard:
+	switch command.(type) {
+	case message.TakeCard:
 		err = p.st.Take(playerID)
-	case message.TypeStand:
+	case message.Stand:
 		err = p.st.Stand(playerID)
 	default:
 		err = wrongGame(command)
@@ -142,11 +139,7 @@ func (p twentyOnePosition) View(viewerID string, table Table) any {
 			msg.Hand = append(msg.Hand, player.Hand...)
 			msg.Points = twentyone.Points(player.Hand)
 		}
-		for i := range msg.Players {
-			if msg.Players[i].ID == player.ID {
-				msg.Players[i].HandSize = len(player.Hand)
-			}
-		}
+		setHandSize(msg.Players, player.ID, len(player.Hand))
 	}
 	if last := p.st.LastDeal; last != nil {
 		msg.LastDeal = &message.FinishedDeal{DealerID: last.DealerID, WinnerID: last.WinnerID}

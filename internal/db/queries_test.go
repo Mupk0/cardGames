@@ -385,6 +385,7 @@ func TestPreparedStatements(t *testing.T) {
 		d, mock := mockDB(t)
 		mock.MatchExpectationsInOrder(false)
 		load := mock.ExpectPrepare(reLoadGame).WillBeClosed()
+		update, event := mock.ExpectPrepare(reUpdGame).WillBeClosed(), mock.ExpectPrepare(reInsEvent).WillBeClosed()
 		for _, query := range []string{`SELECT gp.game_id`, `turn_start_time <=`, reLobby, reUserExists, reDelLobby, reInsPlayers, reInsLobby, `UPDATE game_players SET result_unseen`} {
 			mock.ExpectPrepare(query).WillBeClosed()
 		}
@@ -393,6 +394,14 @@ func TestPreparedStatements(t *testing.T) {
 		}
 		load.ExpectQuery().WillReturnRows(gameRow(nil))
 		if _, err := d.LoadGame(t.Context(), "game-1"); err != nil {
+			t.Error(err)
+		}
+		mock.ExpectBegin()
+		update.ExpectExec().WillReturnResult(done)
+		event.ExpectExec().WillReturnResult(done)
+		mock.ExpectCommit()
+		game := &GameModel{ID: "game-1", Kind: "durak", PlayerIDs: []string{uidA, uidB}, Position: []byte(`{}`)}
+		if err := d.SaveGame(t.Context(), game, GameEvent{Action: "end_turn"}); err != nil {
 			t.Error(err)
 		}
 		mock.ExpectClose()

@@ -74,6 +74,7 @@ func (d *DB) prepareStatements(ctx context.Context) error {
 	for _, query := range []string{
 		sqlLoadGame, sqlGetActiveGameForPlayer, sqlListTurns, sqlLobbyList, sqlUserExists,
 		sqlLobbyRemove, sqlLobbyEnsurePlayer, sqlLobbyUpsertRow, sqlTakeUnseenResult,
+		sqlUpdateGame, sqlInsertEvent, // every move
 	} {
 		st, err := d.conn.PrepareContext(ctx, query)
 		if err != nil {
@@ -106,6 +107,13 @@ func (d *DB) queryRow(ctx context.Context, query string, args ...any) *sql.Row {
 		return st.QueryRowContext(ctx, args...)
 	}
 	return d.conn.QueryRowContext(ctx, query, args...)
+}
+
+func (d *DB) execTx(ctx context.Context, tx *sql.Tx, query string, args ...any) (sql.Result, error) {
+	if st := d.stmts[query]; st != nil {
+		return tx.StmtContext(ctx, st).ExecContext(ctx, args...)
+	}
+	return tx.ExecContext(ctx, query, args...)
 }
 
 func (d *DB) exec(ctx context.Context, query string, args ...any) (sql.Result, error) {

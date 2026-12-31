@@ -63,7 +63,7 @@ func TestSlowGameDoesNotDelayOtherTimeouts(t *testing.T) {
 // The first missed turn takes the whole time, and the next ones half of it, until the player moves.
 func TestTurnTimeOfEveryGame(t *testing.T) {
 	ctx := context.Background()
-	for kind, want := range map[string][2]int{games.Durak: {30, 15}, games.TwentyOne: {20, 10}, games.Uno: {20, 10}} {
+	for kind, want := range map[string][2]int{games.Durak: {30, 15}, games.TwentyOne: {20, 10}, games.Uno: {20, 10}, games.Poker: {30, 15}} {
 		t.Run(kind, func(t *testing.T) {
 			players := []string{createUser(t), createUser(t)}
 			id := createKind(t, kind, players...)

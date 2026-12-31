@@ -150,7 +150,7 @@ If the client and the API are on **different sites**, set `COOKIE_SAMESITE=none`
 
 ### `GET /api/games?kind=&before=`
 
-The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. A guest gets `403`, `account_required`. `kind` leaves only one game: `durak`, `twenty_one` or `uno`; without it the games of all kinds are returned. For the next page pass the last `game_id` as `?before=`.
+The finished games of the player, the latest first, 20 at a time. Games with the bot are not among them. A guest gets `403`, `account_required`. `kind` leaves only one game: `durak`, `twenty_one`, `uno` or `poker`; without it the games of all kinds are returned. For the next page pass the last `game_id` as `?before=`.
 
 ```json
 {
@@ -173,7 +173,7 @@ The finished games of the player, the latest first, 20 at a time. Games with the
 }
 ```
 
-- `kind`: which game it was: `durak`, `twenty_one` or `uno`.
+- `kind`: which game it was: `durak`, `twenty_one`, `uno` or `poker`.
 - `outcome`: `won`, `lost` or `draw` for this player.
 - `finish_reason`: as in [`game_state`](websocket_messages.md#game_state).
 - `opponent` is absent if that account no longer exists.
@@ -182,7 +182,7 @@ An invalid `before` or an unknown `kind` gets `400`.
 
 ### `GET /api/leaderboard?kind=`
 
-The 10 players with the highest rating in one kind of game among those who have won or lost it at least once. `kind` is `durak`, also when it is absent, `twenty_one` or `uno`; another one gets `400`.
+The 10 players with the highest rating in one kind of game among those who have won or lost it at least once. `kind` is `durak`, also when it is absent, `twenty_one`, `uno` or `poker`; another one gets `400`.
 
 ```json
 {

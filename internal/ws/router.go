@@ -12,54 +12,52 @@ import (
 	"github.com/Mupk0/cardGames/internal/util"
 )
 
-// handleMessage executes a validated client message.
-func (s *Server) handleMessage(ctx context.Context, playerID string, m message.Message) {
-	// The type is one of the known ones, see message.Validate.
-	ctx, span := telemetry.StartSpan(ctx, "ws "+m.Type())
+// handleMessage executes a command of a client.
+func (s *Server) handleMessage(ctx context.Context, playerID string, command message.Command) {
+	ctx, span := telemetry.StartSpan(ctx, "ws "+command.Type())
 	defer span.End()
-	defer telemetry.ObserveAction(m.Type(), time.Now())
+	defer telemetry.ObserveAction(command.Type(), time.Now())
 
-	switch m.Type() {
-	case message.TypeSetReady:
+	switch m := command.(type) {
+	case message.SetReady:
 		// A player joins the lobby not ready; the search starts with this message
-		s.lobby.SetReady(ctx, playerID, m.Bool("ready"), m.String("kind"))
-	case message.TypeCreateInvite:
-		s.lobby.CreateInvite(ctx, playerID, m.String("kind"))
-	case message.TypeAcceptInvite:
-		s.lobby.AcceptInvite(ctx, playerID, m.String("code"))
-	case message.TypeCancelInvite:
+		s.lobby.SetReady(ctx, playerID, m.Ready, m.Kind)
+	case message.CreateInvite:
+		s.lobby.CreateInvite(ctx, playerID, m.Kind)
+	case message.AcceptInvite:
+		s.lobby.AcceptInvite(ctx, playerID, m.Code)
+	case message.CancelInvite:
 		s.lobby.CancelInvite(ctx, playerID)
-	case message.TypeOfferRematch:
+	case message.OfferRematch:
 		s.lobby.OfferRematch(ctx, playerID)
-	case message.TypeDeclineRematch:
+	case message.DeclineRematch:
 		s.lobby.DeclineRematch(ctx, playerID)
-	case message.TypeAcceptBot:
-		s.lobby.AcceptBot(ctx, playerID, m.String("kind"))
-	case message.TypeLeaveLobby:
+	case message.AcceptBot:
+		s.lobby.AcceptBot(ctx, playerID, m.Kind)
+	case message.LeaveLobby:
 		s.lobby.Leave(ctx, playerID)
-	case message.TypePlayCard, message.TypeSelectDefence, message.TypeUnselectCard, message.TypeEndTurn, message.TypePickup,
-		message.TypeTakeCard, message.TypeStand, message.TypeUnoPlay, message.TypeUnoDraw, message.TypeUnoPass:
+	case message.Move:
 		s.games.Move(ctx, playerID, m)
-	case message.TypeGiveUp:
+	case message.GiveUp:
 		s.games.GiveUp(ctx, playerID)
-	case message.TypeGetGameState:
-		s.games.RequestState(ctx, playerID, m.String("game_id"))
-	case message.TypeListGames:
+	case message.GetGameState:
+		s.games.RequestState(ctx, playerID, m.GameID)
+	case message.ListGames:
 		if s.registered(ctx, playerID) {
 			s.games.ListGames(ctx, playerID)
 		}
-	case message.TypeWatchGame:
+	case message.WatchGame:
 		if s.registered(ctx, playerID) {
-			s.games.Watch(ctx, playerID, m.String("game_id"))
+			s.games.Watch(ctx, playerID, m.GameID)
 		}
-	case message.TypeStopWatching:
+	case message.StopWatching:
 		s.games.StopWatching(playerID)
-	case message.TypeGetActiveGame:
+	case message.GetActiveGame:
 		s.games.SendActiveGame(ctx, playerID)
-	case message.TypeGetUserInfo:
+	case message.GetUserInfo:
 		s.sendUserInfo(ctx, playerID)
 	default:
-		util.LogWarnContext(ctx, "Unknown message type", "player_id", playerID, "message_type", m.Type(), "message", m)
+		util.LogWarnContext(ctx, "Unknown message type", "player_id", playerID, "message_type", command.Type(), "message", command)
 	}
 }
 

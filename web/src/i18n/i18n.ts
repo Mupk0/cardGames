@@ -77,6 +77,11 @@ export function pointCount(n: number): string {
   return plural("points", n);
 }
 
+/** E.g. "1 495" or "1,495". */
+export function formatNumber(n: number): string {
+  return n.toLocaleString(currentLocale);
+}
+
 function plural(word: string, n: number): string {
   const form = new Intl.PluralRules(currentLocale).select(n);
   return t(`${word}.${form === "one" || form === "few" ? form : "many"}`, { n });

@@ -94,10 +94,11 @@ func (s *Service) playerBack(ctx context.Context, playerID string, g *game) {
 
 // sendToOthers sends the state to everybody but one player. The caller must hold the game lock.
 func (s *Service) sendToOthers(ctx context.Context, playerID string, g *game) {
+	table := s.table(ctx, g)
 	for _, id := range g.PlayerIDs {
 		if id != playerID {
-			s.sendState(ctx, id, g)
+			s.sendState(ctx, id, g, table)
 		}
 	}
-	s.sendToWatchers(ctx, g)
+	s.sendToWatchers(ctx, g, table)
 }

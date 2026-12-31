@@ -34,7 +34,7 @@ type Stats struct {
 func (s Stats) Games() int { return s.Wins + s.Losses }
 
 // kindFactors makes the changes smaller in games that depend more on luck. The other kinds have 1.
-var kindFactors = map[string]float64{"twenty_one": 0.5, "uno": 0.5}
+var kindFactors = map[string]float64{"twenty_one": 0.5, "uno": 0.5, "poker": 0.5}
 
 // KindFactor returns how much a game of this kind changes the rating, compared with Durak.
 func KindFactor(kind string) float64 {

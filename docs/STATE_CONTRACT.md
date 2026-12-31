@@ -8,10 +8,10 @@ The database is the only source of truth. Every action loads the game from it, c
 
 | Column | Meaning |
 |--------|---------|
-| `games.kind` | Which game is played: `durak`, `twenty_one` or `uno` |
+| `games.kind` | Which game is played: `durak`, `twenty_one`, `uno` or `poker` |
 | `games.position` | Everything the rules depend on, including the hands and the order of the players, as JSON. Only the engine of this kind reads it. |
 | `games.winner` | The id of the **loser**. Empty in an unfinished game; empty with `finished = true` is a draw |
-| `games.finish_reason` | `cards`, `deals`, `give_up` or `missed_turns` |
+| `games.finish_reason` | `cards`, `deals`, `chips`, `give_up` or `missed_turns` |
 | `games.turn_start_time` | When the turn began, for the time limit |
 | `games.rated` | `false` for a game with a friend or the bot, or of guests |
 | `games.current_player` | A copy from the position, for the time limit; empty in a finished game |
@@ -31,7 +31,7 @@ The position of Durak is `durak.State`. **Its JSON names are a storage format**:
 | Action | Meaning |
 |--------|---------|
 | `start` | The game was dealt |
-| `play_card`, `select_defence`, `unselect_card`, `end_turn`, `pickup`; `take_card`, `stand`; `uno_play`, `uno_draw`, `uno_pass` | The command of a player in Durak, Twenty-one and Uno |
+| `play_card`, `select_defence`, `unselect_card`, `end_turn`, `pickup`; `take_card`, `stand`; `uno_play`, `uno_draw`, `uno_pass`; `poker_fold`, `poker_check`, `poker_call`, `poker_raise` | The command of a player in Durak, Twenty-one, Uno and Poker |
 | `timeout` | The server moved for the player; `details` say what it did |
 | `give_up`, `missed_turns` | The game ended without a move |
 

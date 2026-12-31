@@ -72,47 +72,15 @@ export function listUncoveredAttackCards({ tableCards, pendingDefence }: Pick<Du
     return listUndefendedAttackCards(tableCards).filter((card) => !pendingDefence[card]);
 }
 
-// canBeat checks if a defending card can beat an attacking card (matches backend logic)
+/** A higher card of the same suit beats, and a trump beats every other suit. The server has the same rule. */
 export function canBeat(attackingCard: string, defendingCard: string, trumpSuit: string | null): boolean {
-    const attackParsed = parseCard(attackingCard);
-    const defendParsed = parseCard(defendingCard);
-    
-    // Validate cards
-    if (!attackParsed.suit || !defendParsed.suit || !attackParsed.value || !defendParsed.value) {
-        return false;
-    }
-    
-    // Validate card values exist
-    const attackVal = CardValueOrder[attackParsed.value];
-    const defendVal = CardValueOrder[defendParsed.value];
-    if (attackVal === undefined || defendVal === undefined) {
-        return false;
-    }
-    
-    const attackingIsTrump = attackParsed.suit === trumpSuit;
-    const defendingIsTrump = defendParsed.suit === trumpSuit;
-    
-    // Trump beats non-trump
-    if (defendingIsTrump && !attackingIsTrump) {
-        return true;
-    }
-    if (!defendingIsTrump && attackingIsTrump) {
-        return false;
-    }
-    
-    // Both are trump or both are non-trump
-    if (attackingIsTrump && defendingIsTrump) {
-        // Both trump: higher value wins (strictly greater)
-        return defendVal > attackVal;
-    }
-    
-    // Both non-trump: must be same suit and higher value
-    if (attackParsed.suit !== defendParsed.suit) {
-        return false;
-    }
-    
-    // Same suit, non-trump: defending card must have strictly higher value
-    return defendVal > attackVal;
+    const attacking = parseCard(attackingCard);
+    const defending = parseCard(defendingCard);
+    const attackingRank = CardValueOrder[attacking.value];
+    const defendingRank = CardValueOrder[defending.value];
+    if (attackingRank === undefined || defendingRank === undefined) return false; // not a card
+    if (attacking.suit === defending.suit) return defendingRank > attackingRank;
+    return defending.suit === trumpSuit;
 }
 
 // canBeatAnyAttackCard checks if a card can beat any of the undefended attack cards

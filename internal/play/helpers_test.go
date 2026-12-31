@@ -223,27 +223,23 @@ func saveGame(t *testing.T, g *durakGame) {
 // The commands of Durak.
 
 func playCard(ctx context.Context, s *Service, playerID, card, attackCard string) {
-	command := message.Message{"type": message.TypePlayCard, "card": card}
-	if attackCard != "" {
-		command["attack_card"] = attackCard
-	}
-	s.Move(ctx, playerID, command)
+	s.Move(ctx, playerID, message.PlayCard{Card: card, AttackCard: attackCard})
 }
 
 func selectDefence(ctx context.Context, s *Service, playerID, card, attackCard string) {
-	s.Move(ctx, playerID, message.Message{"type": message.TypeSelectDefence, "card": card, "attack_card": attackCard})
+	s.Move(ctx, playerID, message.SelectDefence{Card: card, AttackCard: attackCard})
 }
 
 func unselectCard(ctx context.Context, s *Service, playerID, card string) {
-	s.Move(ctx, playerID, message.Message{"type": message.TypeUnselectCard, "card": card})
+	s.Move(ctx, playerID, message.UnselectCard{Card: card})
 }
 
 func endTurn(ctx context.Context, s *Service, playerID string) {
-	s.Move(ctx, playerID, message.Message{"type": message.TypeEndTurn})
+	s.Move(ctx, playerID, message.EndTurn{})
 }
 
 func pickUp(ctx context.Context, s *Service, playerID string) {
-	s.Move(ctx, playerID, message.Message{"type": message.TypePickup})
+	s.Move(ctx, playerID, message.Pickup{})
 }
 
 // metric returns the value of a metric, given with its labels.

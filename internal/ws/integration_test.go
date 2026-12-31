@@ -152,7 +152,7 @@ func TestSimultaneousGiveUpCountsOnce(t *testing.T) {
 func TestReconnectReceivesGameState(t *testing.T) {
 	gameID, attacker, _ := createGame(t, []string{"6S", "6C"}, []string{"7S", "9D"}, nil)
 	before, _ := newServer(t)
-	before.games.Move(context.Background(), attacker, message.Message{"type": message.TypePlayCard, "card": "6S"})
+	before.games.Move(context.Background(), attacker, message.PlayCard{Card: "6S"})
 	_, url := newServer(t) // as after a restart: nothing is kept in memory
 
 	for _, name := range []string{"first connection", "reconnection"} {

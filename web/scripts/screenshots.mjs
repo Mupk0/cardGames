@@ -21,6 +21,7 @@ const README_IMAGES = [
   { device: "mobile", shot: "result-won", file: "result-phone.webp", width: 780 },
   { device: "mobile", shot: "twenty-one-middle", file: "twenty-one-phone.webp", width: 780 },
   { device: "mobile", shot: "uno-turn", file: "uno-phone.webp", width: 780 },
+  { device: "mobile", shot: "poker-turn", file: "poker-phone.webp", width: 780 },
 ];
 const PASSWORD = "screenshots-1";
 
@@ -29,6 +30,7 @@ const DEVICES = {
     names: ["Anna", "Boris", "Viktor"],
     twentyOneNames: ["Olga", "Pavel"],
     unoNames: ["Nina", "Gleb"],
+    pokerNames: ["Daria", "Fedor"],
     context: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 },
     overview: { columns: 3, width: 640, perPage: 12 },
   },
@@ -36,6 +38,7 @@ const DEVICES = {
     names: ["Elena", "Denis", "Maxim"],
     twentyOneNames: ["Irina", "Roman"],
     unoNames: ["Vera", "Artem"],
+    pokerNames: ["Alisa", "Timur"],
     context: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
     overview: { columns: 8, width: 300, perPage: 24 },
   },
@@ -61,6 +64,8 @@ const SHOTS = [
   "twenty-one-info", "twenty-one-result-won", "twenty-one-result-lost", "twenty-one-history",
   "uno-lobby", "uno-rules", "uno-turn", "uno-waiting", "uno-light", "uno-colors", "uno-drawn", "uno-last-card",
   "uno-result-won", "uno-result-lost",
+  "poker-lobby", "poker-rules", "poker-start", "poker-turn", "poker-waiting", "poker-light", "poker-raise", "poker-all-in", "poker-showdown", "poker-fold",
+  "poker-result-won", "poker-result-lost",
 ];
 
 const fileName = (shot) => `${String(SHOTS.indexOf(shot) + 1).padStart(2, "0")}-${shot}.png`;
@@ -126,7 +131,7 @@ async function startServer(binary, device) {
 }
 
 async function capture(browser, base, device) {
-  const { names, twentyOneNames, unoNames, context: contextOptions } = DEVICES[device];
+  const { names, twentyOneNames, unoNames, pokerNames, context: contextOptions } = DEVICES[device];
   const dir = join(OUT, device);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -265,6 +270,31 @@ async function capture(browser, base, device) {
     for (const page of pages) await page.context().close();
   }
 
+  async function capturePoker() {
+    const pages = [];
+    for (const name of pokerNames) {
+      const page = await open();
+      await register(page, name);
+      await page.click('#gameChoiceButtons [data-kind="poker"]');
+      pages.push(page);
+    }
+    const [first, second] = pages;
+    await shot(first, "poker-lobby", { delay: 1500 });
+    await first.click("#rulesBtn");
+    await shot(first, "poker-rules");
+    await first.keyboard.press("Escape");
+    for (const page of pages) await page.click("#searchBtn");
+    for (const page of pages) await page.waitForSelector("#hand .card", { timeout: 25_000 });
+    await wait(1500);
+    await playPoker(pages, shot, shotInLight);
+
+    const firstLost = await first.locator('#gameResult[data-outcome="lost"]').count();
+    const [loser, winner] = firstLost ? pages : [second, first];
+    await shot(winner, "poker-result-won", { delay: 3000 });
+    await shot(loser, "poker-result-lost");
+    for (const page of pages) await page.context().close();
+  }
+
   // ---- Sign-in and the lobby
   const first = await open();
   const second = await open();
@@ -368,7 +398,8 @@ async function capture(browser, base, device) {
   // The other games are played by others at the same time: this game mostly waits for missed turns
   const twentyOne = captureTwentyOne();
   const uno = captureUno();
-  for (const other of [twentyOne, uno]) other.catch(() => {}); // the error is thrown below, where it is awaited
+  const poker = capturePoker();
+  for (const other of [twentyOne, uno, poker]) other.catch(() => {}); // the error is thrown below, where it is awaited
 
   // ---- The second game: menus, a watcher and missed turns
   await wait(3500);
@@ -449,6 +480,7 @@ async function capture(browser, base, device) {
   await captureDraw(defender, names, shot);
   await twentyOne;
   await uno;
+  await poker;
 
   const missing = SHOTS.filter((name) => !taken.has(name));
   console.log(`${device}: ${taken.size} of ${SHOTS.length}`);
@@ -611,6 +643,53 @@ async function playUno(players, shot, shotInLight) {
     await wait(700);
   }
   throw new Error("The game of Uno does not end");
+}
+
+/** Plays Poker: a few usual hands, then everything at once. Takes a picture of every kind of position. */
+async function playPoker(players, shot, shotInLight) {
+  for (let move = 0; move < 300; move++) {
+    const turn = await byTurn(players);
+    if (!turn) return;
+    const [me, opponent] = turn;
+    await wait(500);
+    // The turn may pass on its own at any moment, so a click that is late is not an error
+    const click = (selector) => me.locator(selector).click({ timeout: 3000 }).catch(() => {});
+    const can = (selector) => me.locator(selector).first().isVisible();
+    if ((await can(".opponent-hand [data-card]")) && !(await can("#pokerNextBtn"))) continue; // the cards are being opened
+    if (await can("#pokerNextBtn")) {
+      await shot(me, "poker-showdown", { delay: 300 });
+      await click("#pokerNextBtn");
+      continue;
+    }
+    const board = await me.locator(".poker-board .card").count();
+    if (board === 0) await shot(me, "poker-start");
+    if (board >= 3 && (await can("#pokerCallBtn"))) {
+      await shot(me, "poker-turn");
+      await shot(opponent, "poker-waiting");
+      await shotInLight(me, "poker-light");
+    }
+    if (move > 14 && (await can("#pokerRaiseBtn"))) {
+      await click("#pokerRaiseBtn");
+      if (await can("#pokerBetBtn")) {
+        await click(".poker-presets button:last-child");
+        await click("#pokerBetBtn");
+      }
+    } else if (board >= 3 && (await can("#pokerCheckBtn"))) {
+      await click("#pokerRaiseBtn");
+      await click(".poker-presets button:nth-child(2)");
+      await shot(me, "poker-raise", { delay: 300 });
+      await click("#pokerBetBtn");
+    } else if (move > 10 && move <= 14 && (await can("#pokerFoldBtn"))) {
+      await click("#pokerFoldBtn");
+      await shot(opponent, "poker-fold", { delay: 500 });
+    } else {
+      const allIn = move > 14;
+      await click((await can("#pokerCallBtn")) ? "#pokerCallBtn" : "#pokerCheckBtn");
+      if (allIn) await shot(me, "poker-all-in", { delay: 500 });
+    }
+    await wait(700);
+  }
+  throw new Error("The game of Poker does not end");
 }
 
 /** A draw is too rare to wait for, so its messages come from here and not from the server. */

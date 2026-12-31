@@ -3,6 +3,7 @@ package games
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -46,10 +47,6 @@ func TestEveryEngine(t *testing.T) {
 			t.Errorf("%s: a saved game differs: %v", kind, err)
 		}
 
-		var appErr *apperr.Error
-		if _, err := p.Move(p.CurrentPlayer(), message.Message{"type": "no_such_move"}); !errors.As(err, &appErr) || appErr.Code != apperr.WrongGame {
-			t.Errorf("%s: foreign command: %v", kind, err)
-		}
 		if effect, _, err := p.Timeout(); err != nil || effect.Played || !effect.RestartTurn {
 			t.Errorf("%s: timeout: %+v, %v", kind, effect, err)
 		}
@@ -163,12 +160,12 @@ func TestDurakHidesDefence(t *testing.T) {
 		}
 	}
 	for _, tt := range []struct {
-		command message.Message
+		command message.Move
 		want    Effect
 	}{
-		{message.Message{"type": message.TypeUnselectCard, "card": "KC"}, Effect{Private: true}},
-		{message.Message{"type": message.TypeSelectDefence, "card": "KC", "attack_card": "6C"}, Effect{Private: true}},
-		{message.Message{"type": message.TypeEndTurn}, Effect{Played: true, RestartTurn: true}},
+		{message.UnselectCard{Card: "KC"}, Effect{Private: true}},
+		{message.SelectDefence{Card: "KC", AttackCard: "6C"}, Effect{Private: true}},
+		{message.EndTurn{}, Effect{Played: true, RestartTurn: true}},
 	} {
 		if got, err := p.Move(bob, tt.command); err != nil || got != tt.want {
 			t.Errorf("%v: %+v, %v, want %+v", tt.command, got, err, tt.want)
@@ -196,20 +193,59 @@ func TestDurakTurns(t *testing.T) {
 	p := decode(t, strings.Replace(savedDurak, `["6S"]`, `[]`, 1))
 	for _, tt := range []struct {
 		player  string
-		command message.Message
+		command message.Move
 		want    Effect
 	}{
-		{ann, message.Message{"type": message.TypePlayCard, "card": "6S"}, Effect{}}, // only selected
-		{ann, message.Message{"type": message.TypeUnselectCard, "card": "6S"}, Effect{}},
-		{ann, message.Message{"type": message.TypePlayCard, "card": "6S"}, Effect{}},
-		{ann, message.Message{"type": message.TypeEndTurn}, Effect{Played: true, RestartTurn: true}},
-		{bob, message.Message{"type": message.TypePickup}, Effect{Played: true, RestartTurn: true}},
+		{ann, message.PlayCard{Card: "6S"}, Effect{}}, // only selected
+		{ann, message.UnselectCard{Card: "6S"}, Effect{}},
+		{ann, message.PlayCard{Card: "6S"}, Effect{}},
+		{ann, message.EndTurn{}, Effect{Played: true, RestartTurn: true}},
+		{bob, message.Pickup{}, Effect{Played: true, RestartTurn: true}},
 	} {
 		if got, err := p.Move(tt.player, tt.command); err != nil || got != tt.want {
 			t.Errorf("%v: %+v, %v, want %+v", tt.command, got, err, tt.want)
 		}
 	}
-	if _, err := p.Move(ann, message.Message{"type": message.TypePlayCard}); err == nil {
+	if _, err := p.Move(ann, message.PlayCard{}); err == nil {
 		t.Error("a move without a card is accepted")
+	}
+}
+
+// Every move of the schema belongs to one of the games, which knows it, and the others refuse it.
+func TestEveryMoveHasItsGame(t *testing.T) {
+	moves := []message.Move{
+		message.PlayCard{}, message.SelectDefence{}, message.UnselectCard{}, message.EndTurn{}, message.Pickup{},
+		message.TakeCard{}, message.Stand{},
+		message.UnoPlay{}, message.UnoDraw{}, message.UnoPass{},
+		message.PokerFold{}, message.PokerCheck{}, message.PokerCall{}, message.PokerRaise{},
+	}
+	raw, err := os.ReadFile("../../schema/websocket.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct{ Client []struct{ Name, Game string } }
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range schema.Client {
+		if m.Game != "" && !slices.ContainsFunc(moves, func(move message.Move) bool { return move.Type() == m.Name }) {
+			t.Errorf("add %s to this test", m.Name)
+		}
+	}
+	for _, move := range moves {
+		if _, err := All().Known(move.Game()); err != nil {
+			t.Errorf("%s: unknown game %q", move.Type(), move.Game())
+		}
+		for kind := range All() {
+			p, err := All().New(kind, []string{ann, bob})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = p.Move(p.CurrentPlayer(), move)
+			var appErr *apperr.Error
+			if wrong := errors.As(err, &appErr) && appErr.Code == apperr.WrongGame; wrong != (kind != move.Game()) {
+				t.Errorf("%s in %s: %v", move.Type(), kind, err)
+			}
+		}
 	}
 }

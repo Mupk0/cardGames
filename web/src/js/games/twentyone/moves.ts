@@ -1,12 +1,13 @@
 // The moves of the player.
 
 import { t } from "../../../i18n/i18n";
+import type { TwentyOneCommand } from "../../../wsproto/messages.gen";
 import { showError } from "../../notifications";
 import { sendMessage } from "../../socket";
 import { state } from "../../state";
 import { setTwentyOne } from "./setTwentyOne";
 
-function move(type: "take_card" | "stand"): void {
+function move(type: TwentyOneCommand["type"]): void {
   const { finished, currentPlayer, twentyOne } = state.gameState;
   // The cards of the next deal are not on the screen yet while the last one is. A second press must not take another card before the first one has been seen
   if (finished || currentPlayer !== state.playerId || twentyOne.moveSent || twentyOne.shownDeal) return;
