@@ -523,3 +523,35 @@ test("the defender can change their mind until the end of the turn", async ({ br
     "select_defence QD 7D", "unselect_card QD", "select_defence QD 7D", "end_turn",
   ]);
 });
+
+test("without the hints the defender can try any card, and a wrong one is refused", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  await page.evaluate(() => localStorage.setItem("cardsgo_card_hints", "off"));
+  const sent: string[] = [];
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    ws.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      if (message.type === "select_defence") sent.push(message.card);
+      if (message.type !== "get_active_game") return;
+      ws.send(
+        JSON.stringify({
+          type: "game_state", game_id: "g1", finished: false, hand: ["7D", "8C", "QH"], round: 0, deck_size: 10, current_player: me,
+          attacker_id: "other", defender_id: me, phase: "defend", trump_card: "6S", table_cards: { "9H": "" }, pending_attacks: [],
+          pending_attacks_count: 0, winner: "", elapsed_time: 1, turn_elapsed_time: 0,
+          players: [{ id: me, username: "me", hand_size: 3 }, { id: "other", username: "other", hand_size: 5 }],
+        })
+      );
+    });
+  });
+  await page.reload();
+  await expect(page.locator("#hand .hand-card--playable")).toHaveCount(3);
+  await expect(page.locator("#hand .hand-card--dimmed")).toHaveCount(0);
+  await page.locator('#hand [data-card="7D"]').click();
+  await expect(page.locator("body")).toContainText("This card beats nothing here");
+  await expect(page.locator('#hand [data-card="7D"]')).toBeVisible();
+  expect(sent).toEqual([]);
+  await page.locator('#hand [data-card="QH"]').click();
+  await expect.poll(() => sent).toEqual(["QH"]);
+});

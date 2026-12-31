@@ -24,7 +24,7 @@ describe("the end of the work with the server", () => {
     resetState();
     setState({
       playerId: "me", username: "Ann", authToken: "token", connected: true, socket: socket as unknown as WebSocket,
-      gameState: { ...emptyGameState(), open: true, gameId: "g1", hand: ["AS"] }, isSearchingForGame: true, lobby: { searching: {} },
+      gameState: { ...emptyGameState(), open: true, gameId: "g1", hand: ["AS"] }, isSearchingForGame: true,
     });
   });
   afterEach(() => {
@@ -33,7 +33,7 @@ describe("the end of the work with the server", () => {
   });
 
   const expectNothingLeft = () => {
-    expect(state).toMatchObject({ authToken: "", connected: false, socket: null, isSearchingForGame: false, lobby: null });
+    expect(state).toMatchObject({ authToken: "", connected: false, socket: null, isSearchingForGame: false });
     expect(state.gameState).toEqual(emptyGameState());
     for (const close of [closeHistory, closeLeaderboard, closeWatchList, socket.close]) expect(close).toHaveBeenCalledOnce();
   };

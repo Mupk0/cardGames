@@ -5,7 +5,6 @@ import { t } from "../i18n/i18n";
 import { renderBotOffer } from "./bot";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { renderGameChoice } from "./gameChoice";
-import { chosenModule } from "./games";
 import { closeGuestDialogs, renderGuest, shownName } from "./guest";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
@@ -65,13 +64,6 @@ function showScreen(): void {
   showSearching(searching);
   renderGameChoice(screen === "lobby");
   renderPlayerStats();
-  setText("searchStatus", lobbyText(state.lobby, chosenModule().kind));
-}
-
-/** How many players look for an opponent in this kind of game. */
-export function lobbyText(lobby: { searching: Record<string, number> } | null, kind: string): string {
-  const n = lobby?.searching[kind] ?? 0;
-  return n > 0 ? t("lobby.searching", { n }) : "";
 }
 
 /** A dialog must not outlive the game it is about, nor cover a new one: its time is running. */

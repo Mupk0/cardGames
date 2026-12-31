@@ -69,8 +69,8 @@ export interface AppStateShape {
   rematch: RematchStatus | null;
   /** A game with the bot: offered in this search, or refused until the next one */
   botOffer: "offered" | "declined" | null;
-  /** How many players look for each kind of game, as the server last reported; null if it has not yet */
-  lobby: { searching: Record<string, number> } | null;
+  /** The player wants to see which cards of the hand can be played now: a setting, see cardHints.ts */
+  cardHints: boolean;
 }
 
 export function emptyGameState(): GameStateShape {
@@ -120,7 +120,7 @@ function emptyState(): AppStateShape {
     openedInvite: "",
     rematch: null,
     botOffer: null,
-    lobby: null,
+    cardHints: true,
   };
 }
 

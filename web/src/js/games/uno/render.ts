@@ -20,6 +20,7 @@ function hint(game: GameStateShape, playerId: string): string {
   if (currentPlayer !== playerId) return t("uno.hint.opponent");
   if (uno.choosing) return t("uno.chooseColor");
   if (uno.drawnCard) return t("uno.hint.drawn");
+  if (!state.cardHints) return t("uno.hint.play"); // not whether there is a card that fits
   return t(hand.some((card) => !cardProblem(card, game)) ? "uno.hint.play" : "uno.hint.draw");
 }
 
@@ -69,11 +70,14 @@ export function renderUno(): void {
   const watched = player ? { name: playerName(game, player.id), size: player.hand_size ?? 0 } : null;
 
   const table = tableSlice(game, playerId);
+  // Without the hints any card can be tried. The drawn one is still shown: nothing else tells which it is
+  const hints = state.cardHints || !!game.uno.drawnCard;
   const hand = {
-    watched, laid, mine,
+    watched, laid, mine, hints,
     cards: game.hand.map((card) => ({ card, problem: cardProblem(card, game) })),
   };
   const useOf = (card: CardCode): CardUse => {
+    if (!hints) return { playable: mine, dimmed: false, problem: null }; // playCard says what is wrong with the card
     const problem = cardProblem(card, game);
     return { playable: mine && !problem, dimmed: mine && !!problem, problem: mine && problem ? t(problem) : null };
   };

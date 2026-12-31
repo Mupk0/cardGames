@@ -41,8 +41,9 @@ function hudSlice(gs: GameStateShape, { isMyDefendTurn, canThrowIn }: PlayerTurn
     selectedCount: pendingAttacks.length,
     // The beaten cards are only shown: the moves and the buttons depend on the real table
     hasCommittedCards: Object.keys(tableCards).length > 0,
-    hasCardToThrowIn: canThrowIn && gs.hand.some((card) => !attackProblem(card, attackContext(gs))),
-    hasNothingToBeatWith: isMyDefendTurn && uncovered.length > 0 && !gs.hand.some((card) => canBeatAnyAttackCard(card, uncovered, trumpSuit)),
+    // Without the hints nothing tells whether a card fits
+    hasCardToThrowIn: state.cardHints && canThrowIn && gs.hand.some((card) => !attackProblem(card, attackContext(gs))),
+    hasNothingToBeatWith: state.cardHints && isMyDefendTurn && uncovered.length > 0 && !gs.hand.some((card) => canBeatAnyAttackCard(card, uncovered, trumpSuit)),
     defenceReady: isMyDefendTurn && uncovered.length === 0 && Object.keys(gs.durak.pendingDefence).length > 0,
   };
 }
@@ -79,6 +80,7 @@ interface HandSlice extends PlayerTurnFlags {
   trumpSuit: string | null;
   finished: boolean;
   defenderHandSize: number;
+  cardHints: boolean;
   watched: HandView["watched"];
 }
 
@@ -89,13 +91,16 @@ function handSlice(gs: GameStateShape, flags: PlayerTurnFlags): HandSlice {
     ...flags, pendingAttacks, pendingDefence, tableCards, trumpSuit,
     hand: gs.hand,
     finished: gs.finished,
+    cardHints: state.cardHints,
     defenderHandSize: attackContext(gs).defenderHandSize,
     watched: player ? { name: player.username || player.id, size: player.hand_size ?? 0 } : null,
   };
 }
 
 function useOf(card: CardCode, slice: HandSlice): CardUse {
-  const { isMyAttackTurn, isMyDefendTurn, canThrowIn, finished } = slice;
+  const { isMyAttackTurn, isMyDefendTurn, canThrowIn, finished, cardHints } = slice;
+  // playCard says what is wrong with the card
+  if (!cardHints) return { playable: !finished && (isMyAttackTurn || isMyDefendTurn || canThrowIn), dimmed: false, problem: null };
   let fits = false;
   let problem: string | null = null;
   if (isMyAttackTurn || canThrowIn) {

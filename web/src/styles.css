@@ -1684,7 +1684,7 @@ button:disabled {
     color: var(--color-text-secondary);
 }
 /* The list of games. Only notices go with it */
-.lobby--choosing :is(.lobby-fan, .lobby__actions, .lobby__links, #searchStatus),
+.lobby--choosing :is(.lobby-fan, .lobby__actions, .lobby__links),
 .lobby--choosing:not(:has(#rematchNotice:not(.hidden))) .lobby__main {
     display: none;
 }
@@ -1762,10 +1762,6 @@ button:disabled {
     width: 40px;
     height: 40px;
 }
-/* No gap for the last line while it says nothing. It stays on the page for screen readers */
-.lobby__links:has(+ #searchStatus:empty) {
-    margin-bottom: calc(var(--lobby-gap) * -1);
-}
 .game-list {
     display: grid;
     gap: var(--spacing-sm);
@@ -1818,7 +1814,7 @@ button:disabled {
 .lobby--searching .lobby-fan {
     display: none;
 }
-.lobby--inviting :is(.lobby-fan, #searchStatus) {
+.lobby--inviting .lobby-fan {
     display: none;
 }
 .lobby--inviting .lobby-backs {

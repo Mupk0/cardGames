@@ -36,7 +36,6 @@ export function handleNewGame(gameId: string) {
             startingGame: false,
             rematch: null,
             botOffer: null,
-            lobby: null,
             gameState: { ...emptyGameState(), open: true, gameId, gameStartTime: Date.now() },
         });
         gameChanged();
@@ -159,7 +158,7 @@ export function stopSearch() {
 
 /** Shows that there is no search. The server is not told about it. */
 function resetSearch(): void {
-    setState({ isSearchingForGame: false, lobby: null, botOffer: null });
+    setState({ isSearchingForGame: false, botOffer: null });
 }
 
 export async function rejoinGame() {
