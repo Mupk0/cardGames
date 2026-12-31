@@ -32,6 +32,17 @@ func (m Message) Bool(key string) bool {
 	return m.String(key) == "true"
 }
 
+// Int returns a whole number, or 0 if it is absent. A decoded message has float64, and the bot may use int.
+func (m Message) Int(key string) int {
+	switch n := m[key].(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	}
+	return 0
+}
+
 // MaxCardIndex is the maximum accepted hand index in play_card (sanity bound).
 const MaxCardIndex = 64
 
@@ -232,6 +243,17 @@ func validateUnoPlay(msg Message) error {
 	return nil
 }
 
+// maxAmount is more chips than any game has.
+const maxAmount = 1_000_000
+
+// validatePokerRaise validates a "poker_raise" message. How much may be bet, the rules know.
+func validatePokerRaise(msg Message) error {
+	if n, ok := msg["amount"].(float64); !ok || math.Trunc(n) != n || n < 1 || n > maxAmount {
+		return fmt.Errorf("\"amount\" must be a whole number of chips, e.g. 100")
+	}
+	return nil
+}
+
 // validateGetGameState validates a "get_game_state" message.
 func validateGetGameState(msg Message) error {
 	if err := rejectInvalidJSONValueKinds(msg); err != nil {
@@ -323,6 +345,8 @@ func Validate(msg Message) error {
 		return validateUnselectCard(msg)
 	case TypeUnoPlay:
 		return validateUnoPlay(msg)
+	case TypePokerRaise:
+		return validatePokerRaise(msg)
 	case TypeGetGameState:
 		return validateGetGameState(msg)
 	case TypeWatchGame:

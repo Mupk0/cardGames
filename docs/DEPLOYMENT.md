@@ -255,7 +255,7 @@ Set `METRICS_ADDR`, for example `127.0.0.1:9090`, to serve Prometheus metrics at
 | `cardsgo_games_overdue` | Unfinished games whose turn ended more than 30 seconds ago; the server should have moved for the player. Absent while the database does not respond |
 | `cardsgo_save_errors_total{operation}` | Failed attempts to save a game: `move`, `finish` — the last action with the result, `create`. An expired turn is tried again every second |
 | `cardsgo_mail_errors_total` | Letters that could not be sent |
-| `cardsgo_games_started_total{kind}`, `cardsgo_games_finished_total{kind}` | Started and finished games of each kind: `durak`, `twenty_one`, `uno`. Games with a friend and with the bot are counted too |
+| `cardsgo_games_started_total{kind}`, `cardsgo_games_finished_total{kind}` | Started and finished games of each kind: `durak`, `twenty_one`, `uno`, `poker`. Games with a friend and with the bot are counted too |
 | `cardsgo_guests_created_total`, `cardsgo_guests_registered_total` | Players who began without an account, and those of them who have made one |
 | `cardsgo_action_duration_seconds{action}` | Time to handle a player's message, including saving. `give_up` includes a short deliberate pause |
 | `cardsgo_panics_total` | Recovered panics. Each one is a bug; the stack is in the log (`Panic recovered`) |

@@ -10,7 +10,7 @@ What is worth improving. Finished work is in the git history.
 - **Size of `game_events`.** The table is never cleaned. Decide how long to keep the log of a game.
 - **Load test in CI.** `make load-test` is only run by hand: response times on shared CI machines vary too much.
 - **Old columns of `users`.** `rating`, `wins` and `losses` were replaced by the table `ratings` and are only needed to return to the version before it. Drop them in a new migration when nobody will.
-- **Rating of Twenty-one and Uno.** That it changes half as much as in Durak (`kindFactors` in `internal/rating`) is a guess. Check it when enough games have been played.
+- **Rating of Twenty-one, Uno and Poker.** That it changes half as much as in Durak (`kindFactors` in `internal/rating`) is a guess. Check it when enough games have been played.
 - **Old passwords.** Early versions of `.env` are in the git history. If such a password is used anywhere, change it.
 
 ## More than one server

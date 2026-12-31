@@ -52,7 +52,7 @@ type Response struct {
 //	@Tags			games
 //	@Produce		json
 //	@Param			Authorization	header		string	true	"Bearer <access JWT>"
-//	@Param			kind			query		string	false	"Only games of this kind: durak, twenty_one or uno; all games without it"
+//	@Param			kind			query		string	false	"Only games of this kind: durak, twenty_one, uno or poker; all games without it"
 //	@Param			before			query		string	false	"Return games that ended before this game: game_id of the last one received"
 //	@Success		200				{object}	Response
 //	@Failure		400				{object}	apperr.Response

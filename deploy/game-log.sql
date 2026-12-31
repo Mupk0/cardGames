@@ -26,6 +26,16 @@ SELECT
             'top: ' || (e.position->'played'->>-1),
             'color: ' || (e.position->>'color'),
             'drawn: ' || (e.position->>'drawn'))
+        WHEN 'poker' THEN concat_ws(E'\n',
+            'hand ' || (e.position->>'number'),
+            'board: ' || (SELECT string_agg(card, ' ') FROM jsonb_array_elements_text(e.position->'board') AS card),
+            'pot: ' || COALESCE(e.position->>'pot', '0'),
+            (SELECT string_agg(COALESCE(pu.username, p->>'id') || ' has ' || (p->>'stack')
+                || COALESCE(', bets ' || (p->>'bet'), ''), E'\n')
+             FROM jsonb_array_elements(e.position->'players') AS p LEFT JOIN users pu ON pu.id = p->>'id'),
+            'last hands: ' || (SELECT string_agg(concat_ws(' ', '#' || (h->>'number'), 'pot ' || (h->>'pot'),
+                    COALESCE('to ' || COALESCE(wu.username, h->>'winner_id'), 'divided')), ', ')
+                FROM jsonb_array_elements(e.position->'last_hands') AS h LEFT JOIN users wu ON wu.id = h->>'winner_id'))
     END AS state,
     COALESCE(jsonb_array_length(e.position->'deck'), 0) AS deck
 FROM game_events e

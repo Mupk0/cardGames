@@ -17,6 +17,10 @@ const (
 	TypeUnoPlay        = "uno_play"        // Play a card in Uno.
 	TypeUnoDraw        = "uno_draw"        // Draw a card in Uno. If it cannot be played, the turn is over.
 	TypeUnoPass        = "uno_pass"        // Keep the card just drawn in Uno and end the turn.
+	TypePokerFold      = "poker_fold"      // Give up the hand of Poker, and what has been put in the pot.
+	TypePokerCheck     = "poker_check"     // Pass the move in Poker, if there is no bet to call.
+	TypePokerCall      = "poker_call"      // Make the bet equal to the one of the opponent in Poker, or put in all the chips if there are fewer.
+	TypePokerRaise     = "poker_raise"     // Bet or raise in Poker.
 	TypeCreateInvite   = "create_invite"   // Get a code for a friend.
 	TypeAcceptInvite   = "accept_invite"   // Accept the invite of a friend.
 	TypeCancelInvite   = "cancel_invite"   // Close one's own invite, or leave the one of a friend.
@@ -42,6 +46,7 @@ const (
 	TypeGameState           = "game_state"             // The game of Durak as the receiver may see it.
 	TypeTwentyOneState      = "twenty_one_state"       // The game of Twenty-one as the receiver may see it. The players take cards in turn; the dealer moves second.
 	TypeUnoState            = "uno_state"              // The game of Uno as the receiver may see it.
+	TypePokerState          = "poker_state"            // The game of Poker, Texas hold'em without a limit, as the receiver may see it.
 	TypeTurnMissed          = "turn_missed"            // What was done for the player. Follows the game_state with the result.
 	TypeError               = "error"                  // The last command has failed.
 	TypeUserInfo            = "user_info"              // The profile of the player.
@@ -50,6 +55,7 @@ const (
 	TypeWatchState          = "watch_state"            // Somebody else's game, without anything that only one of the players knows.
 	TypeTwentyOneWatchState = "twenty_one_watch_state" // The same for Twenty-one: the hand is empty and has 0 points.
 	TypeUnoWatchState       = "uno_watch_state"        // The same for Uno: the hand is empty.
+	TypePokerWatchState     = "poker_watch_state"      // The same for Poker: the hand is empty.
 )
 
 // Phase: The phase of a game as the receiver may see it.
@@ -64,6 +70,7 @@ const (
 const (
 	FinishReasonCards       = "cards"        // somebody ran out of cards
 	FinishReasonDeals       = "deals"        // somebody won enough deals of Twenty-one
+	FinishReasonChips       = "chips"        // somebody lost all their chips in Poker
 	FinishReasonGiveUp      = "give_up"      // the loser gave up
 	FinishReasonMissedTurns = "missed_turns" // the loser, or both players in a draw, missed too many turns in a row
 )
@@ -77,6 +84,21 @@ const (
 	MissedActionStand    = "stand"     // no more cards were taken in Twenty-one
 	MissedActionDraw     = "draw"      // a card was drawn in Uno, and the turn is over
 	MissedActionPass     = "pass"      // the card drawn in Uno was not played, or there was none to draw
+	MissedActionCheck    = "check"     // the move was passed in Poker without a bet
+	MissedActionFold     = "fold"      // the hand of Poker was given up, because there was a bet to call
+)
+
+// PokerCategory: A kind of combination in Poker, from the weakest one.
+const (
+	PokerCategoryHighCard      = "high_card"       //
+	PokerCategoryPair          = "pair"            //
+	PokerCategoryTwoPairs      = "two_pairs"       //
+	PokerCategoryThreeOfAKind  = "three_of_a_kind" //
+	PokerCategoryStraight      = "straight"        //
+	PokerCategoryFlush         = "flush"           //
+	PokerCategoryFullHouse     = "full_house"      //
+	PokerCategoryFourOfAKind   = "four_of_a_kind"  //
+	PokerCategoryStraightFlush = "straight_flush"  // also the royal one
 )
 
 // RematchStatus: What has become of a rematch offer.
@@ -102,6 +124,10 @@ var clientMessages = []clientMessage{
 	{name: TypeUnoPlay, fields: []clientField{{name: "card"}, {name: "color", optional: true}}},
 	{name: TypeUnoDraw},
 	{name: TypeUnoPass},
+	{name: TypePokerFold},
+	{name: TypePokerCheck},
+	{name: TypePokerCall},
+	{name: TypePokerRaise, fields: []clientField{{name: "amount"}}},
 	{name: TypeCreateInvite, fields: []clientField{{name: "kind", optional: true}}},
 	{name: TypeAcceptInvite, fields: []clientField{{name: "code"}}},
 	{name: TypeCancelInvite},
@@ -154,6 +180,29 @@ type FinishedDeal struct {
 	DealerID string     `json:"dealer_id"`
 	WinnerID string     `json:"winner_id"` // the id of the player who has won it
 	Hands    []DealHand `json:"hands"`
+}
+
+// PokerCombination: What the cards of a player and the open ones are worth together.
+type PokerCombination struct {
+	Category string   `json:"category"` // see PokerCategory
+	Cards    []string `json:"cards"`    // those that count, at most five, the most important first: the pair before the kickers
+}
+
+// ShownPokerHand: The cards of a player at a showdown.
+type ShownPokerHand struct {
+	PlayerID    string           `json:"player_id"`
+	Cards       []string         `json:"cards"`
+	Combination PokerCombination `json:"combination"`
+}
+
+// FinishedPokerHand: How a hand of Poker has ended.
+type FinishedPokerHand struct {
+	Number   int              `json:"number"`
+	DealerID string           `json:"dealer_id"`
+	Board    []string         `json:"board"`     // the open cards
+	Pot      int              `json:"pot"`       // without the part of a bet that nobody has called
+	WinnerID string           `json:"winner_id"` // the id of the player who has won it; empty if the pot was divided
+	Hands    []ShownPokerHand `json:"hands"`     // empty if somebody has folded: then nobody learns the cards
 }
 
 // DefendedPair: A successful defence.
@@ -285,6 +334,29 @@ type UnoState struct {
 	DeckSize  int      `json:"deck_size"`
 }
 
+// PokerState: The game of Poker, Texas hold'em without a limit, as the receiver may see it.
+type PokerState struct {
+	Type string `json:"type"` // TypePokerState or TypePokerWatchState
+	TableState
+	Hand           []string            `json:"hand"`                  // the cards of the receiver; empty for a watcher
+	Combination    *PokerCombination   `json:"combination,omitempty"` // the best one of the receiver now; not sent without a hand
+	Board          []string            `json:"board"`                 // the open cards: none, 3, 4 or 5
+	Number         int                 `json:"number"`                // of the hand, from 1
+	DealerID       string              `json:"dealer_id"`             // has put the small blind, and moves first before the flop and second after it
+	SmallBlind     int                 `json:"small_blind"`
+	BigBlind       int                 `json:"big_blind"`
+	NextLevel      int                 `json:"next_level"`       // the number of the first hand with higher blinds; 0 if they do not rise any more
+	NextSmallBlind int                 `json:"next_small_blind"` // in that hand; 0 if the blinds do not rise any more
+	NextBigBlind   int                 `json:"next_big_blind"`
+	Stacks         map[string]int      `json:"stacks"`     // player id -> chips, without the bet
+	Bets           map[string]int      `json:"bets"`       // player id -> chips put in this round of betting
+	Pot            int                 `json:"pot"`        // from the earlier rounds of betting
+	ToCall         int                 `json:"to_call"`    // how many chips current_player needs to call; 0 if they may check
+	RaiseMin       int                 `json:"raise_min"`  // the smallest amount for poker_raise of current_player; 0 if they cannot raise
+	RaiseMax       int                 `json:"raise_max"`  // the largest one: all the chips of the player, or as many as the opponent is able to call
+	LastHands      []FinishedPokerHand `json:"last_hands"` // the hands that ended with the last move that has ended any, the latest at the end. There are several if a blind took all the chips of a player
+}
+
 // TurnMissed: What was done for the player. Follows the game_state with the result.
 type TurnMissed struct {
 	Type   string   `json:"type"` // TypeTurnMissed
@@ -327,3 +399,6 @@ type TwentyOneWatchState = TwentyOneState
 
 // UnoWatchState: The same for Uno: the hand is empty.
 type UnoWatchState = UnoState
+
+// PokerWatchState: The same for Poker: the hand is empty.
+type PokerWatchState = PokerState

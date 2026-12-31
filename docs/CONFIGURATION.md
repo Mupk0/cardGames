@@ -52,7 +52,7 @@ The server sends letters with links for a new password. Without `SMTP_ADDR` it d
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `TURN_TIMEOUT_DURATION` | 30 | Time for a turn in Durak; in Twenty-one and Uno it is two thirds of it. After a missed turn a player has half of the time until they move. It is at most 10 seconds for a player who has been without a connection for more than 20 |
+| `TURN_TIMEOUT_DURATION` | 30 | Time for a turn in Durak and Poker; in Twenty-one and Uno it is two thirds of it. After a missed turn a player has half of the time until they move. It is at most 10 seconds for a player who has been without a connection for more than 20 |
 | `BOT_OFFER_DELAY` | 60 | How long a player looks for an opponent before a game with the bot is offered; `0` is never. Guests wait for 15 seconds at most. The button on the page of a game starts one at any time |
 | `WS_MAX_MESSAGE_SIZE` | 512 | Bytes in a client message |
 | `WS_MAX_MESSAGES_PER_SEC` | 20 | Messages per second from one connection; `0` is no limit |

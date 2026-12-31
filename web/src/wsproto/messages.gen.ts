@@ -17,6 +17,10 @@ export const CLIENT_MESSAGE_TYPES = {
   UNO_PLAY: "uno_play",
   UNO_DRAW: "uno_draw",
   UNO_PASS: "uno_pass",
+  POKER_FOLD: "poker_fold",
+  POKER_CHECK: "poker_check",
+  POKER_CALL: "poker_call",
+  POKER_RAISE: "poker_raise",
   CREATE_INVITE: "create_invite",
   ACCEPT_INVITE: "accept_invite",
   CANCEL_INVITE: "cancel_invite",
@@ -41,6 +45,7 @@ export const SERVER_MESSAGE_TYPES = {
   GAME_STATE: "game_state",
   TWENTY_ONE_STATE: "twenty_one_state",
   UNO_STATE: "uno_state",
+  POKER_STATE: "poker_state",
   TURN_MISSED: "turn_missed",
   ERROR: "error",
   USER_INFO: "user_info",
@@ -49,6 +54,7 @@ export const SERVER_MESSAGE_TYPES = {
   WATCH_STATE: "watch_state",
   TWENTY_ONE_WATCH_STATE: "twenty_one_watch_state",
   UNO_WATCH_STATE: "uno_watch_state",
+  POKER_WATCH_STATE: "poker_watch_state",
 } as const;
 
 /** The phase of a game as the receiver may see it. */
@@ -68,6 +74,8 @@ export type FinishReason =
   | "cards"
   /** somebody won enough deals of Twenty-one */
   | "deals"
+  /** somebody lost all their chips in Poker */
+  | "chips"
   /** the loser gave up */
   | "give_up"
   /** the loser, or both players in a draw, missed too many turns in a row */
@@ -88,7 +96,32 @@ export type MissedAction =
   /** a card was drawn in Uno, and the turn is over */
   | "draw"
   /** the card drawn in Uno was not played, or there was none to draw */
-  | "pass";
+  | "pass"
+  /** the move was passed in Poker without a bet */
+  | "check"
+  /** the hand of Poker was given up, because there was a bet to call */
+  | "fold";
+
+/** A kind of combination in Poker, from the weakest one. */
+export type PokerCategory =
+  /**  */
+  | "high_card"
+  /**  */
+  | "pair"
+  /**  */
+  | "two_pairs"
+  /**  */
+  | "three_of_a_kind"
+  /**  */
+  | "straight"
+  /**  */
+  | "flush"
+  /**  */
+  | "full_house"
+  /**  */
+  | "four_of_a_kind"
+  /** also the royal one */
+  | "straight_flush";
 
 /** What has become of a rematch offer. */
 export type RematchStatus =
@@ -153,6 +186,34 @@ export interface FinishedDeal {
   /** the id of the player who has won it */
   winner_id: string;
   hands: DealHand[];
+}
+
+/** What the cards of a player and the open ones are worth together. */
+export interface PokerCombination {
+  category: PokerCategory;
+  /** those that count, at most five, the most important first: the pair before the kickers */
+  cards: CardCode[];
+}
+
+/** The cards of a player at a showdown. */
+export interface ShownPokerHand {
+  player_id: string;
+  cards: CardCode[];
+  combination: PokerCombination;
+}
+
+/** How a hand of Poker has ended. */
+export interface FinishedPokerHand {
+  number: number;
+  dealer_id: string;
+  /** the open cards */
+  board: CardCode[];
+  /** without the part of a bet that nobody has called */
+  pot: number;
+  /** the id of the player who has won it; empty if the pot was divided */
+  winner_id: string;
+  /** empty if somebody has folded: then nobody learns the cards */
+  hands: ShownPokerHand[];
 }
 
 /** A successful defence. */
@@ -288,6 +349,28 @@ export interface UnoDrawMessage {
 /** Keep the card just drawn in Uno and end the turn. */
 export interface UnoPassMessage {
   type: "uno_pass";
+}
+
+/** Give up the hand of Poker, and what has been put in the pot. */
+export interface PokerFoldMessage {
+  type: "poker_fold";
+}
+
+/** Pass the move in Poker, if there is no bet to call. */
+export interface PokerCheckMessage {
+  type: "poker_check";
+}
+
+/** Make the bet equal to the one of the opponent in Poker, or put in all the chips if there are fewer. */
+export interface PokerCallMessage {
+  type: "poker_call";
+}
+
+/** Bet or raise in Poker. */
+export interface PokerRaiseMessage {
+  type: "poker_raise";
+  /** what the whole bet of this round becomes, from raise_min to raise_max */
+  amount: number;
 }
 
 /** Get a code for a friend. */
@@ -460,6 +543,42 @@ export interface UnoStateMessage extends TableState {
   deck_size: number;
 }
 
+/** The game of Poker, Texas hold'em without a limit, as the receiver may see it. */
+export interface PokerStateMessage extends TableState {
+  type: "poker_state";
+  /** the cards of the receiver; empty for a watcher */
+  hand: CardCode[];
+  /** the best one of the receiver now; not sent without a hand */
+  combination?: PokerCombination;
+  /** the open cards: none, 3, 4 or 5 */
+  board: CardCode[];
+  /** of the hand, from 1 */
+  number: number;
+  /** has put the small blind, and moves first before the flop and second after it */
+  dealer_id: string;
+  small_blind: number;
+  big_blind: number;
+  /** the number of the first hand with higher blinds; 0 if they do not rise any more */
+  next_level: number;
+  /** in that hand; 0 if the blinds do not rise any more */
+  next_small_blind: number;
+  next_big_blind: number;
+  /** player id -> chips, without the bet */
+  stacks: Record<string, number>;
+  /** player id -> chips put in this round of betting */
+  bets: Record<string, number>;
+  /** from the earlier rounds of betting */
+  pot: number;
+  /** how many chips current_player needs to call; 0 if they may check */
+  to_call: number;
+  /** the smallest amount for poker_raise of current_player; 0 if they cannot raise */
+  raise_min: number;
+  /** the largest one: all the chips of the player, or as many as the opponent is able to call */
+  raise_max: number;
+  /** the hands that ended with the last move that has ended any, the latest at the end. There are several if a blind took all the chips of a player */
+  last_hands: FinishedPokerHand[];
+}
+
 /** What was done for the player. Follows the game_state with the result. */
 export interface TurnMissedMessage {
   type: "turn_missed";
@@ -505,6 +624,9 @@ export type TwentyOneWatchStateMessage = Omit<TwentyOneStateMessage, "type"> & {
 /** The same for Uno: the hand is empty. */
 export type UnoWatchStateMessage = Omit<UnoStateMessage, "type"> & { type: "uno_watch_state" };
 
+/** The same for Poker: the hand is empty. */
+export type PokerWatchStateMessage = Omit<PokerStateMessage, "type"> & { type: "poker_watch_state" };
+
 /** Everything that the client may send. */
 export type ClientMessage =
   | SetReadyMessage
@@ -520,6 +642,10 @@ export type ClientMessage =
   | UnoPlayMessage
   | UnoDrawMessage
   | UnoPassMessage
+  | PokerFoldMessage
+  | PokerCheckMessage
+  | PokerCallMessage
+  | PokerRaiseMessage
   | CreateInviteMessage
   | AcceptInviteMessage
   | CancelInviteMessage
@@ -544,6 +670,7 @@ export type ServerMessage =
   | GameStateMessage
   | TwentyOneStateMessage
   | UnoStateMessage
+  | PokerStateMessage
   | TurnMissedMessage
   | ErrorMessage
   | UserInfoMessage
@@ -551,4 +678,5 @@ export type ServerMessage =
   | GamesMessage
   | WatchStateMessage
   | TwentyOneWatchStateMessage
-  | UnoWatchStateMessage;
+  | UnoWatchStateMessage
+  | PokerWatchStateMessage;

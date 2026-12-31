@@ -9,9 +9,9 @@ import (
 	"github.com/Mupk0/cardGames/internal/message"
 )
 
-func botMove(t *testing.T, p Position, playerID string) message.Message {
+func botMove(t *testing.T, p Position, playerID, kind string) message.Message {
 	t.Helper()
-	command, err := All().BotMove(Durak, p.View(playerID, Table{Players: []message.Player{{ID: ann}, {ID: bob}}}))
+	command, err := All().BotMove(kind, p.View(playerID, Table{Players: []message.Player{{ID: ann}, {ID: bob}}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestDurakBotFinishesItsGames(t *testing.T) {
 				break
 			}
 			player := p.CurrentPlayer()
-			command := botMove(t, p, player)
+			command := botMove(t, p, player, Durak)
 			if _, err := p.Move(player, command); err != nil {
 				t.Fatalf("%v: %v", command, err)
 			}
@@ -50,13 +50,13 @@ func TestDurakBotDoesNotSeeHiddenCards(t *testing.T) {
 			t.Fatal(err)
 		}
 		st.AttackerID, st.DefenderID = ann, bob
-		before := botMove(t, durakPosition{st}, ann)
+		before := botMove(t, durakPosition{st}, ann, Durak)
 		// The opponent gets other cards, and the rest of the deck is in another order. The trump card is seen by all
 		hidden := slices.Concat(st.Players[1].Hand, st.Deck[:len(st.Deck)-1])
 		slices.Reverse(hidden)
 		st.Players[1].Hand = hidden[:6]
 		st.Deck = append(slices.Clone(hidden[6:]), st.TrumpCard)
-		if after := botMove(t, durakPosition{st}, ann); !reflect.DeepEqual(before, after) {
+		if after := botMove(t, durakPosition{st}, ann, Durak); !reflect.DeepEqual(before, after) {
 			t.Fatalf("%v became %v", before, after)
 		}
 	}
@@ -105,7 +105,7 @@ func TestDurakBotChoice(t *testing.T) {
 		if tt.defend {
 			st.AttackerID, st.DefenderID, st.Phase = bob, ann, durak.PhaseDefend
 		}
-		if got := botMove(t, durakPosition{st}, ann); !reflect.DeepEqual(got, tt.want) {
+		if got := botMove(t, durakPosition{st}, ann, Durak); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
 	}

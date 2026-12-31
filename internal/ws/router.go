@@ -38,7 +38,8 @@ func (s *Server) handleMessage(ctx context.Context, playerID string, m message.M
 	case message.TypeLeaveLobby:
 		s.lobby.Leave(ctx, playerID)
 	case message.TypePlayCard, message.TypeSelectDefence, message.TypeUnselectCard, message.TypeEndTurn, message.TypePickup,
-		message.TypeTakeCard, message.TypeStand, message.TypeUnoPlay, message.TypeUnoDraw, message.TypeUnoPass:
+		message.TypeTakeCard, message.TypeStand, message.TypeUnoPlay, message.TypeUnoDraw, message.TypeUnoPass,
+		message.TypePokerFold, message.TypePokerCheck, message.TypePokerCall, message.TypePokerRaise:
 		s.games.Move(ctx, playerID, m)
 	case message.TypeGiveUp:
 		s.games.GiveUp(ctx, playerID)

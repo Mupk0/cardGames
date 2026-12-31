@@ -69,7 +69,7 @@ A player without an account, see [`POST /api/guest`](API.md#post-apiguest), is p
 
 ### Kinds of games
 
-`kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the others are `twenty_one` and `uno`. Every game has its own rating, wins and losses. An unknown one gets `error` with the code `invalid_request`.
+`kind` is the name of a game. `durak` is also meant when a client sends no `kind`; the others are `twenty_one`, `uno` and `poker`. Every game has its own rating, wins and losses. An unknown one gets `error` with the code `invalid_request`.
 
 ### Game with a friend
 
@@ -139,6 +139,15 @@ And these are the moves of Uno:
 
 **A card of Uno** is a color (`R`, `Y`, `G`, `B`), a value (`0`–`9`, `S` for skip, `R` for reverse, `D` for draw two) and the letter `a` or `b`, which tells apart two equal cards: `R7a`, `BDb`. The black cards are `Wa`–`Wd`, a wild card, and `Fa`–`Fd`, a wild draw four.
 
+The moves of Poker, which is Texas hold'em without a limit:
+
+| `type` | Fields | Description |
+|--------|--------|-------------|
+| `poker_fold` | — | Give up this hand. The opponent takes the pot, and nobody sees the cards |
+| `poker_check` | — | Pass the move without a bet. If there is one, the error is `cannot_check` |
+| `poker_call` | — | Make the bet equal to the one of the opponent, or put in all the chips if there are fewer. Without a bet the error is `nothing_to_call` |
+| `poker_raise` | `amount` | Bet or raise. `amount` is what the whole bet of this round becomes, and not how much is added: from `raise_min` to `raise_max` of the state. Errors: `raise_too_small` with `min`, `raise_too_large` with `max`, and `cannot_raise` if one of the players has no more chips to bet |
+
 Out of turn the error is `not_your_turn`. A move that the game of the player does not have gets `wrong_game`.
 
 A successful move sends the state of the game to both players; choosing cards for the defence, only to the defender. Otherwise the player gets an error:
@@ -154,7 +163,7 @@ A successful move sends the state of the game to both players; choosing cards fo
 | `get_active_game` | — | Ask for `active_game` |
 | `get_game_state` | `game_id` | Ask for `game_state` of one's own unfinished game. **Without a `game_id` nothing is sent** |
 | `list_games` | — | Ask for `games`, which can be watched |
-| `watch_game` | `game_id` | Get `watch_state`, `twenty_one_watch_state` or `uno_watch_state` now and after every move |
+| `watch_game` | `game_id` | Get `watch_state`, `twenty_one_watch_state`, `uno_watch_state` or `poker_watch_state` now and after every move |
 | `stop_watching` | — | Stop it |
 
 Only rated games can be watched, and only by those who do not play. Watching ends with the connection and when the watcher's own game starts. Errors: `game_not_found`, `game_finished`, `already_in_game`.
@@ -168,7 +177,8 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `game_state` | [see below](#game_state) | The game of Durak as this player may see it |
 | `twenty_one_state` | [see below](#twenty_one_state) | The same for Twenty-one |
 | `uno_state` | [see below](#uno_state) | The same for Uno |
-| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards, `stand` — took no more cards in Twenty-one, `draw` — drew `cards` in Uno, `pass` — did not play the card drawn in Uno, or there was none to draw. Follows the state with the result; not sent if the game has ended |
+| `poker_state` | [see below](#poker_state) | The same for Poker |
+| `turn_missed` | `game_id`, `action`, `cards` | The time was up, and the server moved for the player: `attack` — played `cards`, `defend` — beat with the `cards` chosen for the whole attack, `end_round` — said "Done", `pickup` — took the cards, `stand` — took no more cards in Twenty-one, `draw` — drew `cards` in Uno, `pass` — did not play the card drawn in Uno, or there was none to draw, `check` — passed the move in Poker, `fold` — gave up the hand of Poker, because there was a bet. Follows the state with the result; not sent if the game has ended |
 | `invite` | `code`, `host`, `kind` | The player waits for a friend to play the game `kind`. `host` is `true` for the creator of the link |
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
 | `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
@@ -177,6 +187,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `watch_state` | as in `game_state` | Somebody else's game. `hand`, `pending_attacks` and `pending_defence` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
 | `twenty_one_watch_state` | as in `twenty_one_state` | The same for Twenty-one. `hand` is empty and `points` is 0; `last_deal` has the open cards, as for the players |
 | `uno_watch_state` | as in `uno_state` | The same for Uno. `hand` is empty, and `drawn_card` is not sent |
+| `poker_watch_state` | as in `poker_state` | The same for Poker. `hand` is empty, and `combination` is not sent; `last_hands` has the cards shown at a showdown, as for the players |
 | `active_game` | `data.game_id` | The unfinished game of the player, or an empty string |
 | `user_info` | `data`: `user_id`, `username`, `wins`, `losses`, `rating`, `ratings`, `guest` | The profile. `guest` is `true` for a player without an account. `ratings` is a list of `kind`, `rating`, `wins` and `losses` for the games that the player has finished; in the others the rating is 1500. The fields next to it are those of Durak, for old clients |
 | `error` | `code`, `message`, `params` | As in [HTTP answers](API.md#response-format) |
@@ -203,12 +214,12 @@ The state of a game of Durak. The fields `game_id`, `players`, `current_player`,
 | `last_defended_pair` | object? | `attack_card` and `defend_card` of the last successful defence |
 | `last_table` | object? | All the pairs, if `end_turn` of the defender has ended the round at once and nobody has seen them in `table_cards` |
 | `elapsed_time`, `turn_elapsed_time` | number | Seconds since the start of the game and of the turn |
-| `turn_timeout` | number | Seconds for this turn. It depends on the game. Half as many if the player has missed their last turn, except right after the end of a deal in Twenty-one. Fewer if the player has been `offline` for long when it begins; a player who comes back gets the usual time |
+| `turn_timeout` | number | Seconds for this turn. It depends on the game. Half as many if the player has missed their last turn, except right after the end of a deal in Twenty-one or a showdown in Poker. Fewer if the player has been `offline` for long when it begins; a player who comes back gets the usual time |
 | `missed_turns` | number | How many turns in a row the receiver has missed. The opponent's number is not sent |
 | `max_missed_turns` | number | After so many the game is lost |
 | `finished` | boolean | |
 | `winner` | string | **The id of the loser**; the name is historical. Empty during the game and for a draw |
-| `finish_reason` | string? | `cards` — somebody has run out of cards, `deals` — somebody has won enough deals of Twenty-one, `give_up`, or `missed_turns`. Only in the last message of the game |
+| `finish_reason` | string? | `cards` — somebody has run out of cards, `deals` — somebody has won enough deals of Twenty-one, `chips` — somebody has lost all their chips in Poker, `give_up`, or `missed_turns`. Only in the last message of the game |
 | `ended_while_away` | boolean? | `true` if the game ended while the receiver had no connection, and they learn about it only now; otherwise not sent |
 
 ### Phases
@@ -250,6 +261,30 @@ It has the fields of `TableState`, as `game_state` does, and these:
 
 After a skip, a reverse, a draw two and a wild draw four `current_player` stays the same. If nobody can draw or play, the game is a draw with the `finish_reason` `cards`.
 
+### `poker_state`
+
+It has the fields of `TableState`, as `game_state` does, and these:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `hand` | string[] | The two cards of the receiver. Those of the opponent are only sent at a showdown, in `last_hands` |
+| `combination` | object? | The best combination of the receiver with the open cards: `category` and the `cards` that count, at most five, the most important first. The categories are `high_card`, `pair`, `two_pairs`, `three_of_a_kind`, `straight`, `flush`, `full_house`, `four_of_a_kind` and `straight_flush`, which is also the royal one |
+| `board` | string[] | The open cards: none, 3, 4 or 5 |
+| `number` | number | The number of the hand, from 1 |
+| `dealer_id` | string | Who deals. They put the small blind, and move first before the flop and second after it |
+| `small_blind`, `big_blind` | number | In this hand |
+| `next_level`, `next_small_blind`, `next_big_blind` | number | The number of the first hand with higher blinds, and those blinds. 0 if they do not rise any more |
+| `stacks` | object | Player id → chips, without the bet |
+| `bets` | object | Player id → chips put in this round of betting |
+| `pot` | number | Chips from the earlier rounds of betting, without `bets` |
+| `to_call` | number | How many chips `current_player` needs to call, not more than they have. 0 if they may check |
+| `raise_min`, `raise_max` | number | The limits of `amount` for `poker_raise` of `current_player`; 0 if they cannot raise. Nobody can bet more than the opponent is able to call |
+| `last_hands` | array | The hands that ended with the last move that has ended any, the latest at the end; empty in the first hand |
+
+A hand in `last_hands` has `number`, `dealer_id`, `board`, `pot` without the part of a bet that nobody has called, `winner_id` (here it is really the winner, or an empty string if the pot was divided) and `hands`. After a showdown these are the `player_id`, `cards` and `combination` of both players, and after a fold the list is empty.
+
+The next hand begins in the same message that tells the end of the last one: `number` grows. When somebody is all in and the bet is called, the rest of the board is only in `last_hands`: the client opens the cards one by one itself. **Several hands may end with one move**: when a blind takes all the chips of a player, nobody has anything to decide, and the hand is played at once.
+
 ## In the code
 
 | What | Where |
@@ -258,7 +293,7 @@ After a skip, a reverse, a draw two and a wild draw four `current_player` stays 
 | Types made from it by `make messages` | `internal/message/messages.gen.go`, `web/src/wsproto/messages.gen.ts` |
 | Connections, close codes, tickets | `internal/ws` |
 | Checks of client messages | `internal/message/message.go` |
-| `game_state`, `twenty_one_state`, `uno_state` | `internal/games/durak.go`, `twentyone.go`, `uno.go` |
+| `game_state`, `twenty_one_state`, `uno_state`, `poker_state` | `internal/games/durak.go`, `twentyone.go`, `uno.go`, `poker.go` |
 | Codec of the web client | `web/src/wsproto/index.ts` |
 
 To change the messages, edit the schema, run `make messages` and update this file. `make test` fails if the generated files are out of date, or if a message or a field is missing here.

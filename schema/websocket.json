@@ -16,6 +16,7 @@
       "values": [
         { "value": "cards", "doc": "somebody ran out of cards" },
         { "value": "deals", "doc": "somebody won enough deals of Twenty-one" },
+        { "value": "chips", "doc": "somebody lost all their chips in Poker" },
         { "value": "give_up", "doc": "the loser gave up" },
         { "value": "missed_turns", "doc": "the loser, or both players in a draw, missed too many turns in a row" }
       ]
@@ -30,7 +31,24 @@
         { "value": "pickup", "doc": "the cards on the table were picked up" },
         { "value": "stand", "doc": "no more cards were taken in Twenty-one" },
         { "value": "draw", "doc": "a card was drawn in Uno, and the turn is over" },
-        { "value": "pass", "doc": "the card drawn in Uno was not played, or there was none to draw" }
+        { "value": "pass", "doc": "the card drawn in Uno was not played, or there was none to draw" },
+        { "value": "check", "doc": "the move was passed in Poker without a bet" },
+        { "value": "fold", "doc": "the hand of Poker was given up, because there was a bet to call" }
+      ]
+    },
+    {
+      "name": "PokerCategory",
+      "doc": "A kind of combination in Poker, from the weakest one.",
+      "values": [
+        { "value": "high_card" },
+        { "value": "pair" },
+        { "value": "two_pairs" },
+        { "value": "three_of_a_kind" },
+        { "value": "straight" },
+        { "value": "flush" },
+        { "value": "full_house" },
+        { "value": "four_of_a_kind" },
+        { "value": "straight_flush", "doc": "also the royal one" }
       ]
     },
     {
@@ -91,6 +109,35 @@
         { "name": "dealer_id", "type": "string" },
         { "name": "winner_id", "type": "string", "doc": "the id of the player who has won it" },
         { "name": "hands", "type": "DealHand[]" }
+      ]
+    },
+    {
+      "name": "PokerCombination",
+      "doc": "What the cards of a player and the open ones are worth together.",
+      "fields": [
+        { "name": "category", "type": "PokerCategory" },
+        { "name": "cards", "type": "card[]", "doc": "those that count, at most five, the most important first: the pair before the kickers" }
+      ]
+    },
+    {
+      "name": "ShownPokerHand",
+      "doc": "The cards of a player at a showdown.",
+      "fields": [
+        { "name": "player_id", "type": "string" },
+        { "name": "cards", "type": "card[]" },
+        { "name": "combination", "type": "PokerCombination" }
+      ]
+    },
+    {
+      "name": "FinishedPokerHand",
+      "doc": "How a hand of Poker has ended.",
+      "fields": [
+        { "name": "number", "type": "int" },
+        { "name": "dealer_id", "type": "string" },
+        { "name": "board", "type": "card[]", "doc": "the open cards" },
+        { "name": "pot", "type": "int", "doc": "without the part of a bet that nobody has called" },
+        { "name": "winner_id", "type": "string", "doc": "the id of the player who has won it; empty if the pot was divided" },
+        { "name": "hands", "type": "ShownPokerHand[]", "doc": "empty if somebody has folded: then nobody learns the cards" }
       ]
     },
     {
@@ -201,6 +248,14 @@
     },
     { "name": "uno_draw", "doc": "Draw a card in Uno. If it cannot be played, the turn is over." },
     { "name": "uno_pass", "doc": "Keep the card just drawn in Uno and end the turn." },
+    { "name": "poker_fold", "doc": "Give up the hand of Poker, and what has been put in the pot." },
+    { "name": "poker_check", "doc": "Pass the move in Poker, if there is no bet to call." },
+    { "name": "poker_call", "doc": "Make the bet equal to the one of the opponent in Poker, or put in all the chips if there are fewer." },
+    {
+      "name": "poker_raise",
+      "doc": "Bet or raise in Poker.",
+      "fields": [{ "name": "amount", "type": "int", "doc": "what the whole bet of this round becomes, from raise_min to raise_max" }]
+    },
     {
       "name": "create_invite",
       "doc": "Get a code for a friend.",
@@ -313,6 +368,30 @@
       ]
     },
     {
+      "name": "poker_state",
+      "doc": "The game of Poker, Texas hold'em without a limit, as the receiver may see it.",
+      "includes": "TableState",
+      "fields": [
+        { "name": "hand", "type": "card[]", "doc": "the cards of the receiver; empty for a watcher" },
+        { "name": "combination", "type": "PokerCombination", "optional": true, "doc": "the best one of the receiver now; not sent without a hand" },
+        { "name": "board", "type": "card[]", "doc": "the open cards: none, 3, 4 or 5" },
+        { "name": "number", "type": "int", "doc": "of the hand, from 1" },
+        { "name": "dealer_id", "type": "string", "doc": "has put the small blind, and moves first before the flop and second after it" },
+        { "name": "small_blind", "type": "int" },
+        { "name": "big_blind", "type": "int" },
+        { "name": "next_level", "type": "int", "doc": "the number of the first hand with higher blinds; 0 if they do not rise any more" },
+        { "name": "next_small_blind", "type": "int", "doc": "in that hand; 0 if the blinds do not rise any more" },
+        { "name": "next_big_blind", "type": "int" },
+        { "name": "stacks", "type": "map<int>", "doc": "player id -> chips, without the bet" },
+        { "name": "bets", "type": "map<int>", "doc": "player id -> chips put in this round of betting" },
+        { "name": "pot", "type": "int", "doc": "from the earlier rounds of betting" },
+        { "name": "to_call", "type": "int", "doc": "how many chips current_player needs to call; 0 if they may check" },
+        { "name": "raise_min", "type": "int", "doc": "the smallest amount for poker_raise of current_player; 0 if they cannot raise" },
+        { "name": "raise_max", "type": "int", "doc": "the largest one: all the chips of the player, or as many as the opponent is able to call" },
+        { "name": "last_hands", "type": "FinishedPokerHand[]", "doc": "the hands that ended with the last move that has ended any, the latest at the end. There are several if a blind took all the chips of a player" }
+      ]
+    },
+    {
       "name": "turn_missed",
       "doc": "What was done for the player. Follows the game_state with the result.",
       "fields": [
@@ -347,6 +426,7 @@
     },
     { "name": "watch_state", "doc": "Somebody else's game, without anything that only one of the players knows.", "same_as": "game_state" },
     { "name": "twenty_one_watch_state", "doc": "The same for Twenty-one: the hand is empty and has 0 points.", "same_as": "twenty_one_state" },
-    { "name": "uno_watch_state", "doc": "The same for Uno: the hand is empty.", "same_as": "uno_state" }
+    { "name": "uno_watch_state", "doc": "The same for Uno: the hand is empty.", "same_as": "uno_state" },
+    { "name": "poker_watch_state", "doc": "The same for Poker: the hand is empty.", "same_as": "poker_state" }
   ]
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Mupk0/cardGames/internal/game/cards"
+	"github.com/Mupk0/cardGames/internal/game/poker"
 	"github.com/Mupk0/cardGames/internal/game/uno"
 	"github.com/Mupk0/cardGames/internal/message"
 )
@@ -166,6 +167,12 @@ func commandsOf(p Position, playerID string) []message.Message {
 			color := string(uno.Colors[rand.IntN(len(uno.Colors))])
 			add(message.Message{"type": message.TypeUnoPlay, "card": card, "color": color})
 		}
+	case *message.PokerState:
+		add(message.Message{"type": message.TypePokerFold})
+		add(message.Message{"type": message.TypePokerCheck})
+		add(message.Message{"type": message.TypePokerCall})
+		amount := view.RaiseMin - 5 + rand.IntN(view.RaiseMax-view.RaiseMin+10) // also a little less and more than allowed
+		add(message.Message{"type": message.TypePokerRaise, "amount": amount})
 	}
 	return commands
 }
@@ -195,6 +202,15 @@ func checkCards(p Position, over bool) string {
 		all, want = slices.Clone(p.st.Deck), deck36
 	case unoPosition:
 		all, want = slices.Concat(p.st.Deck, p.st.Played), deckUno
+	case pokerPosition: // only the cards of this hand are kept, and Decode has checked that they are different
+		chips := p.st.Pot
+		for _, player := range p.st.Players {
+			chips += player.Stack + player.Bet
+		}
+		if chips != 2*poker.StartingStack {
+			return fmt.Sprintf("there are %d chips", chips)
+		}
+		return ""
 	}
 	all = append(append(all, handOf(p, ann)...), handOf(p, bob)...)
 	slices.Sort(all)
@@ -212,6 +228,8 @@ func handOf(p Position, playerID string) []string {
 		return view.Hand
 	case *message.UnoState:
 		return view.Hand
+	case *message.PokerState:
+		return view.Hand
 	}
 	return nil
 }
@@ -227,6 +245,8 @@ func checkViews(t *testing.T, p Position, seen map[string]bool) string {
 			switch view := view.(type) {
 			case *message.TwentyOneState:
 				view.LastDeal = nil // it is over, and its cards are dealt again
+			case *message.PokerState:
+				view.LastHands = nil // the same; TestPokerHidesSecrets checks them
 			case *message.UnoState:
 				public = append(public, view.TopCard) // there are two of most cards
 			}

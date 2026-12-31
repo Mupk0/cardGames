@@ -313,8 +313,8 @@ paths:
         name: Authorization
         required: true
         type: string
-      - description: 'Only games of this kind: durak, twenty_one or uno; all games
-          without it'
+      - description: 'Only games of this kind: durak, twenty_one, uno or poker; all
+          games without it'
         in: query
         name: kind
         type: string
@@ -472,7 +472,7 @@ paths:
         name: Authorization
         required: true
         type: string
-      - description: 'Which game: durak (default), twenty_one or uno'
+      - description: 'Which game: durak (default), twenty_one, uno or poker'
         in: query
         name: kind
         type: string

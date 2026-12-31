@@ -2,6 +2,7 @@ package message
 
 import (
 	"maps"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -160,6 +161,21 @@ func TestValidateUnoPlay(t *testing.T) {
 	}
 }
 
+func TestValidatePokerRaise(t *testing.T) {
+	for _, tt := range []struct {
+		amount any
+		ok     bool
+	}{{1.0, true}, {1500.0, true}, {0.0, false}, {-100.0, false}, {100.5, false}, {1e9, false}, {math.NaN(), false}, {"100", false}, {true, false}, {nil, false}} {
+		msg := Message{"type": TypePokerRaise, "amount": tt.amount}
+		if err := Validate(msg); (err == nil) != tt.ok {
+			t.Errorf("%v: %v", tt.amount, err)
+		}
+	}
+	if (Message{"amount": 100.0}).Int("amount") != 100 || (Message{"amount": 100}).Int("amount") != 100 || (Message{"amount": "100"}).Int("amount") != 0 {
+		t.Error("wrong numbers")
+	}
+}
+
 func TestValidate_unknownType(t *testing.T) {
 	err := Validate(Message{"type": "nope"})
 	if err == nil {
@@ -191,7 +207,7 @@ func TestValidateFollowsSchema(t *testing.T) {
 	values := map[string]any{
 		"ready": true, "card": "AS", "attack_card": "10H", "defending_card": "KD", "card_index": 1.0,
 		"game_id": "ab", "code": "ABC", "kind": "durak",
-		"color": "R",
+		"color": "R", "amount": 100.0,
 	}
 	cards := map[string]string{TypeUnoPlay: "R7a"} // of the games that have their own
 	for _, m := range clientMessages {
