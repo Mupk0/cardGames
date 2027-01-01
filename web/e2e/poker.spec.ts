@@ -171,7 +171,7 @@ async function stagedGame(browser: Browser, size: { width: number; height: numbe
   return { page, sent, me, bot, flop, showdown, fold };
 }
 
-/** Cards of the board that are not on the felt as a whole, and parts that are outside of the window or lie on each other. */
+/** Cards of the board that are not on the table as a whole, and parts that are outside of the window or lie on each other. */
 const misplaced = (page: Page) =>
   page.evaluate(() => {
     const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => el.offsetParent).map((el) => el.getBoundingClientRect());
@@ -179,19 +179,13 @@ const misplaced = (page: Page) =>
     if (document.documentElement.scrollWidth > innerWidth) problems.push("the page is too wide");
     if (document.documentElement.scrollHeight > innerHeight) problems.push(`the page is too high: ${document.documentElement.scrollHeight}`);
 
-    const container = document.querySelector("#tableCards")!;
-    const table = container.getBoundingClientRect();
-    const oval = getComputedStyle(container, "::before");
-    const rail = parseFloat(oval.borderTopWidth);
-    const [a, b] = [parseFloat(oval.width) / 2 - rail, parseFloat(oval.height) / 2 - rail];
-    const [x, y] = [table.left + table.width / 2, table.top + table.height / 2];
+    const table = document.querySelector("#tableCards")!.getBoundingClientRect();
     const OUTLINE = 2;
-    const inside = (px: number, py: number) => ((px - x) / a) ** 2 + ((py - y) / b) ** 2 <= 1;
     const board = boxes(".poker-board > *");
     if (board.length !== 5) problems.push(`${board.length} places on the board`);
     board.forEach((r, i) => {
-      const corners = [[r.left - OUTLINE, r.top - OUTLINE], [r.right + OUTLINE, r.top - OUTLINE], [r.left - OUTLINE, r.bottom + OUTLINE], [r.right + OUTLINE, r.bottom + OUTLINE]];
-      if (!corners.every(([px, py]) => inside(px, py))) problems.push(`card ${i} of the board is on the rail`);
+      const sides = [r.left - OUTLINE - table.left, table.right - r.right - OUTLINE, r.top - OUTLINE - table.top, table.bottom - r.bottom - OUTLINE];
+      if (Math.min(...sides) < 0) problems.push(`card ${i} of the board is not on the table`);
     });
     if (board[0].height < 40) problems.push(`the board is too small: ${board[0].height}`);
 
@@ -226,20 +220,7 @@ const misplaced = (page: Page) =>
     if (note) {
       const range = document.createRange();
       range.selectNodeContents(note);
-      const lines = [...range.getClientRects()];
-      if (!lines.every((r) => [r.left, r.right].every((px) => inside(px, r.bottom - 3)))) problems.push("the note is on the rail");
-    }
-    // The line with the blinds keeps away from the table
-    const GAP = 6;
-    const outside = (px: number, py: number) => ((px - x) / (a + rail + GAP)) ** 2 + ((py - y) / (b + rail + GAP)) ** 2 >= 1;
-    const line = document.createRange();
-    line.selectNodeContents(document.querySelector(".poker-info")!);
-    for (const r of [...line.getClientRects(), ...boxes(".poker-share")]) {
-      const near = Math.min(Math.max(x, r.left), r.right); // the nearest point of its bottom edge to the middle of the table
-      if (![near, r.left, r.right].every((px) => outside(px, r.bottom))) {
-        problems.push("the blinds are too near to the table");
-        break;
-      }
+      if ([...range.getClientRects()].some((r) => r.left < table.left || r.right > table.right || r.bottom > table.bottom + 1)) problems.push("the note is not on the table");
     }
     const bar = document.querySelector(".player-bar .player-avatar")!.getBoundingClientRect();
     const upright = innerWidth < 900 && innerHeight > 560;
@@ -247,7 +228,7 @@ const misplaced = (page: Page) =>
     const plate = document.querySelector(".player-bar .player-plate")!.getBoundingClientRect();
     const below = boxes("#moveButtons .btn, #movePanel .btn");
     if (upright && below.length > 0) {
-      if (Math.abs(plate.left - Math.min(...below.map((r) => r.left))) > 2) problems.push("the time is not on the left");
+      if (plate.left > 0) problems.push("the time is not on the left");
       if (Math.min(...below.map((r) => r.top)) - plate.bottom > 16) problems.push("the time is far from the buttons");
     }
     return problems;

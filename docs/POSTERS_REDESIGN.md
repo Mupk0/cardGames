@@ -1,6 +1,6 @@
 # Plan: posters instead of the green felt
 
-**Status: release 1 is written. Of release 2, steps 2 and 3 are written in the branch `posters`; before step 4 the owner looks at the table of Durak on a real phone.** Every game gets a colour of its own, and all the screens, also the table, look like its poster. The games to watch are grouped by game.
+**Status: release 1 is written. Of release 2, steps 2 to 4 are written in the branch `posters`: the foundation and the tables of all four games. Nobody has looked at them on a real phone yet.** Every game gets a colour of its own, and all the screens, also the table, look like its poster. The games to watch are grouped by game.
 
 The mockups are on the page «Афиши» of the design canvas, which the owner of the project has. This plan names its screens by their titles there.
 

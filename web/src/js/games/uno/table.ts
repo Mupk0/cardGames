@@ -2,8 +2,7 @@ import type { CardCode } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
 import { makeCardDraggable } from "../../dragDrop";
 import { makeCardButton } from "../../gameUi/cardKeyboard";
-import { createCardSize } from "../../gameUi/cardSize";
-import { createDeck, createDiscard } from "../../gameUi/deck";
+import { createDeck } from "../../gameUi/deck";
 import { colorName, createColorSign, createUnoCard, unoCardLabel } from "./card";
 import { chooseColor, drawCard, takeBack } from "./moves";
 import { COLORS } from "./rules";
@@ -44,6 +43,9 @@ function createPile({ pile, choosing }: UnoTableSlice): HTMLElement {
 }
 
 function createColorChoice(): HTMLElement {
+  const choice = element("div", "uno-choice");
+  const title = element("div", "uno-choice__title", t("uno.chooseColor"));
+  title.setAttribute("aria-hidden", "true"); // the name of the group
   const group = element("div", "uno-colors");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", t("uno.chooseColor"));
@@ -59,14 +61,16 @@ function createColorChoice(): HTMLElement {
   group.addEventListener("keydown", (e) => {
     if (e.key === "Escape") takeBack();
   });
-  return group;
+  choice.append(title, group);
+  return choice;
 }
 
 function createColorLabel(color: string): HTMLElement {
   const label = element("div", "uno-color");
   if (!color) return label;
-  const sign = createColorSign(color, `uno-color__sign look-uno-${color}`);
-  label.append(sign, element("span", "", t("uno.color", { color: colorName(color) })));
+  const title = element("span", "uno-color__label", t("uno.labelColor"));
+  title.append(element("span", "visually-hidden", ": "));
+  label.append(title, element("span", "uno-color__name", colorName(color)));
   return label;
 }
 
@@ -76,11 +80,13 @@ export function patchUnoTable(slice: UnoTableSlice): void {
   deck.querySelector(".deck-size")!.textContent = String(slice.deckSize);
   deck.classList.toggle("deck--draw", slice.canDraw);
   if (slice.canDraw) deck.addEventListener("click", drawCard); // the same as the button
-  const board = element("div", "uno-board");
-  const about = element("div", "uno-about");
-  if (slice.choosing) about.append(createColorChoice());
-  else about.append(createColorLabel(slice.color), ...slice.notes.map((note) => element("div", "uno-note", note)));
-  board.append(createPile(slice), about, createCardSize());
-  // The empty place of the beaten cards keeps the pile in the middle
-  document.getElementById("tableCards")?.replaceChildren(deck, board, createDiscard(0));
+  // The whole table has the color in play, and its sign for those who mix the colors up
+  const { dataset } = document.getElementById("gameSection")!;
+  dataset.color = slice.choosing ? "choice" : slice.color;
+  const sign = createColorSign(slice.color, "table-sign uno-table-sign");
+  const notes = element("div", "uno-notes");
+  notes.append(...slice.notes.map((note) => element("div", "uno-note", note)));
+  // Under the choice of a color the pile keeps its place: a card that is taken back goes from there
+  const parts = slice.choosing ? [deck, createPile(slice), createColorChoice()] : [sign, createColorLabel(slice.color), deck, createPile(slice), notes];
+  document.getElementById("tableCards")?.replaceChildren(...parts);
 }

@@ -7,6 +7,7 @@ import "./fonts.css";
 import "./styles.css";
 import "./game.css";
 import "./table.css";
+import "./games.css";
 
 import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsproto/messages.gen";

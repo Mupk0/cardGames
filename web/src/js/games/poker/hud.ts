@@ -82,6 +82,7 @@ const slider = () => document.querySelector<HTMLInputElement>("#movePanel input"
 export function patchPokerPanel(slice: PokerPanelSlice | null, current: () => number): void {
   const panel = document.getElementById("movePanel");
   if (!panel) return;
+  document.getElementById("gameSection")?.classList.toggle("choosing-bet", !!slice); // the panel takes some place of the hand
   if (!slice) {
     const focused = panel.contains(document.activeElement);
     panel.replaceChildren();

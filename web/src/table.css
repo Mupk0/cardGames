@@ -1,6 +1,6 @@
 /* The table as a poster: one colour from edge to edge, with the bars of the two players on the ink. The body has the class
-   while such a table is on the screen, see view.ts and `poster` in games/module.ts. It goes over the oval table of
-   game.css, and everything needed for a move still fits on the screen. */
+   while a game is on the screen, see view.ts. This goes over the oval table of game.css, and games.css has what is
+   different in the other games. Everything needed for a move still fits on the screen. */
 body.poster-table {
     /* The height of a bar, and the side of the square with the time */
     --bar: 76px;

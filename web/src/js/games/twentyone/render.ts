@@ -8,6 +8,7 @@ import { shouldApplySlice } from "../../gameUi/sliceCache";
 import { bottomPlayerId, type GameStateShape, state } from "../../state";
 import { patchTwentyOneHud, type TwentyOneHudSlice } from "./hud";
 import { dealerText, dealTitle, describeHand, isTie, stoppedText } from "./news";
+import { isTwoAces } from "./points";
 import { patchTwentyOneTable, type TwentyOneTableSlice } from "./table";
 
 const DECK = 36;
@@ -53,7 +54,7 @@ function hudSlice(gs: GameStateShape, playerId: string): TwentyOneHudSlice {
 }
 
 function tableSlice(gs: GameStateShape, playerId: string, bottomId: string): TwentyOneTableSlice {
-  const { won, deal, dealsToWin, shownDeal, dealLaid } = gs.twentyOne;
+  const { points, won, deal, dealsToWin, shownDeal, dealLaid } = gs.twentyOne;
   const opponentId = gs.players.find((p) => p.id !== bottomId)?.id ?? null;
   // The opponent is at the top of the screen
   const hands = [...(shownDeal?.hands ?? [])].sort((a, b) => Number(a.player_id === bottomId) - Number(b.player_id === bottomId));
@@ -62,6 +63,7 @@ function tableSlice(gs: GameStateShape, playerId: string, bottomId: string): Twe
   const score = { me: me.name, mine: me.won, name: opponent.name, theirs: opponent.won };
   return {
     deckSize: gs.finished ? 0 : deckSize(gs),
+    worth: gs.hand.length > 0 ? { label: t(isTwoAces(gs.hand) ? "twentyOne.twoAces" : "twentyOne.youHave"), total: points } : null,
     me,
     opponent,
     score: t(gs.watching ? "twentyOne.watch.score" : "twentyOne.score", score),
@@ -73,6 +75,7 @@ function tableSlice(gs: GameStateShape, playerId: string, bottomId: string): Twe
         ...describeHand(hand, gs, playerId),
         playerId: hand.player_id,
         won: hand.player_id === shownDeal.winner_id,
+        total: hand.points,
         cards: hand.cards,
       })),
     } : null,

@@ -21,8 +21,6 @@ export const GAME_TIME: InfoRow = { id: "gameTime", label: "game.labelGameTime" 
 export interface GameModule {
   /** The name of the game in the messages. */
   kind: string;
-  /** Its table is a poster, see table.css. The others still have the oval table of game.css. */
-  poster?: true;
   /** The keys of its name and of the text that goes with a link for a friend. */
   name: string;
   shareText: string;

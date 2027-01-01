@@ -147,9 +147,11 @@ const misplaced = (page: Page) =>
   page.evaluate(() => {
     const box = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => el.offsetParent).map((el) => el.getBoundingClientRect());
     const [table] = box("#tableCards");
-    const parts = [...box(".uno-pile"), ...box(".uno-color, .uno-note, .uno-colors__btn")];
+    // The choice of a color takes the whole table, and covers the pile and the deck
+    const choice = box(".uno-colors__btn");
+    const parts = choice.length > 0 ? choice : box(".uno-pile, .uno-color, .uno-note");
     const [bar] = box(".player-bar");
-    const deck = box("#tableCards .deck .card, #tableCards .deck-size");
+    const deck = choice.length > 0 ? [] : box("#tableCards .deck .card, #tableCards .deck-size");
     const cross = (a: DOMRect, b: DOMRect) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
     const problems: string[] = [];
     if (document.documentElement.scrollWidth > innerWidth) problems.push("the page is too wide");

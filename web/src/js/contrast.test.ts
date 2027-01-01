@@ -86,6 +86,11 @@ it("the trump behind the cards of Durak does not hide the texts on it", () => {
   expect(unclear(poster("durak"), 4.5, ["--on-poster"], ["--table-sign-red", "--table-sign-black"])).toEqual([]);
 });
 
+it.each(["R", "Y", "G", "B"])("the table of Uno is clear in the color %s", (color) => {
+  const table = { ...poster("uno"), ...tokens(read("games.css"), `[data-color="${color}"] {`) };
+  expect(unclear(table, 4.5, ["--on-poster"], ["--table", "--table-sign"])).toEqual([]);
+});
+
 it("the cards of Uno are clear", () => {
   expect([
     ...unclear(fixed, 4.5, ["--uno-ink"], ["--uno-red", "--uno-green", "--uno-blue", "--uno-black"]),

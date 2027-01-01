@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
 import { closeClients, giveUp, openClient, openGame, openHistory, openWatchList, register, stats } from "./players";
 import { test } from "./test";
 
@@ -147,6 +147,58 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   await expect(loser.locator("#historyRating")).toHaveText("Rating: 1500");
   await expect(loser.locator("#historyStatus")).toContainText("no finished games");
 });
+
+for (const [width, height] of [[1280, 720], [768, 1024], [390, 844], [360, 640], [320, 568], [844, 390], [568, 320]]) {
+  test(`the table of Twenty-one fits in ${width}x${height}`, async ({ browser }) => {
+    const page = await openClient(browser, { viewport: { width, height }, locale: "ru-RU", reducedMotion: "reduce" }); // the longer texts
+    await register(page);
+    const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+    let socket: WebSocketRoute | undefined;
+    await page.routeWebSocket(/\/ws/, (ws) => {
+      socket = ws;
+      ws.onMessage(() => {});
+    });
+    await page.reload();
+    await expect.poll(() => !!socket).toBe(true);
+    const show = (hand: string[], change: Record<string, unknown> = {}) =>
+      socket!.send(JSON.stringify({
+        type: "twenty_one_state", game_id: "g1", finished: false, current_player: me, winner: "", elapsed_time: 1, turn_elapsed_time: 0,
+        missed_turns: 0, max_missed_turns: 3, dealer_id: me, deal: 2, deals_to_win: 5, won: { [me]: 0, other: 1 }, stopped: [], points: 15, hand,
+        players: [{ id: me, username: "me", hand_size: hand.length }, { id: "other", username: "a_player_with_a_long_name", hand_size: 5 }], ...change,
+      }));
+    /** Parts of the table that are outside of it, or lie on each other. */
+    const misplaced = () => page.evaluate(() => {
+      const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el): [string, DOMRect] => [selector, el.getBoundingClientRect()]);
+      const table = document.querySelector("#tableCards")!.getBoundingClientRect();
+      const parts = [
+        ".deal-score__number", ".deal-score__note", "#tableCards .deck", ".hand-worth", ".deal-end__result", ".deal-end__total", ".deal-end__cards .card",
+      ].flatMap(boxes);
+      const problems: string[] = [];
+      const { scrollWidth, scrollHeight } = document.documentElement;
+      if (scrollWidth > innerWidth || scrollHeight > innerHeight) problems.push(`the page is too large: ${scrollWidth}x${scrollHeight}`);
+      parts.forEach(([name, p], i) => {
+        if (p.left < table.left - 1 || p.right > table.right + 1 || p.top < table.top - 1 || p.bottom > table.bottom + 1) problems.push(`${name} is outside`);
+        for (const [other, q] of [...parts.slice(i + 1), ...boxes("#hand .card")]) {
+          if (name !== other && p.right > q.left + 1 && p.left < q.right - 1 && p.bottom > q.top + 1 && p.top < q.bottom - 1) problems.push(`${name} covers ${other}`);
+        }
+      });
+      return problems;
+    });
+    show(["KH", "JC", "9D"]);
+    await expect(page.locator(".hand-worth")).toHaveText("У вас15");
+    await expect.poll(misplaced, "a turn").toEqual([]);
+    show(["JC", "JH", "QD", "JS", "QS", "6H", "7C"], { points: 23, stopped: [me, "other"] });
+    await expect(page.locator(".hand-worth")).toHaveText("У вас23");
+    await expect.poll(misplaced, "a long hand").toEqual([]);
+    const hands = [
+      { player_id: me, cards: ["KH", "JC", "9D", "6S"], points: 21 },
+      { player_id: "other", cards: ["6C", "JD", "JS", "QH", "QC", "KD"], points: 21 },
+    ];
+    show(["6S"], { deal: 3, won: { [me]: 1, other: 1 }, points: 6, last_deal: { winner_id: me, dealer_id: me, hands } });
+    await expect(page.locator(".deal-end__note")).toBeVisible();
+    await expect.poll(misplaced, "the end of a deal").toEqual([]);
+  });
+}
 
 test("players of different games do not meet, and the bot plays the chosen one", async ({ browser }) => {
   test.setTimeout(120_000);

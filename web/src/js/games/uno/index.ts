@@ -3,7 +3,7 @@ import { t } from "../../../i18n/i18n";
 import { GAME_TIME, type GameModule } from "../module";
 import { createUnoCard, unoCardLabel } from "./card";
 import { applyUnoState } from "./message";
-import { drawCard, dropRules, keepCard, moveRefused } from "./moves";
+import { drawCard, dropRules, keepCard, moveRefused, takeBack } from "./moves";
 import { moveNews } from "./news";
 import { renderUno } from "./render";
 import type { UnoMessage } from "./state";
@@ -29,6 +29,7 @@ export const uno: GameModule = {
   buttons: [
     { id: "drawCardBtn", label: "uno.drawBtn", move: drawCard },
     { id: "keepCardBtn", label: "uno.keepBtn", move: keepCard },
+    { id: "unoCancelBtn", label: "uno.cancelBtn", move: takeBack },
   ],
   info: [{ id: "unoColor", label: "uno.labelColor" }, GAME_TIME, { id: "deckSize", label: "game.labelDeck" }],
   rules: ["goal", "cards", "actions", "black", "draw", "time", "rating"].map((name) => `uno.rules.${name}`),

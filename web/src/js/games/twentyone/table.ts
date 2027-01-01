@@ -1,19 +1,22 @@
 import type { CardCode } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
 import { createCardElement } from "../../cards";
-import { createDeck, createDiscard } from "../../gameUi/deck";
+import { createDeck } from "../../gameUi/deck";
 import { hideFinishedDeal } from "./finishedDeal";
 
 interface LaidHand {
   playerId: string;
   name: string;
   points: string;
+  total: number;
   won: boolean;
   cards: CardCode[];
 }
 
 export interface TwentyOneTableSlice {
   deckSize: number;
+  /** What the own hand is worth; null without one, as for a watcher */
+  worth: { label: string; total: number } | null;
   /** The player at the bottom, who may be watched */
   me: { name: string; won: number };
   opponent: { name: string; won: number };
@@ -44,19 +47,31 @@ function createScore({ me, opponent, score: label, notes }: TwentyOneTableSlice)
   return box;
 }
 
-function createLaidHand({ playerId, name, points, won, cards }: LaidHand): HTMLElement {
+/** Large, next to the cards. In words it is in the line under the name of the player, which is also read out. */
+function createWorth({ label, total }: NonNullable<TwentyOneTableSlice["worth"]>): HTMLElement {
+  const worth = element("div", "hand-worth");
+  worth.setAttribute("aria-hidden", "true");
+  worth.append(element("div", "hand-worth__label", label), element("div", "hand-worth__total", String(total)));
+  return worth;
+}
+
+function createLaidHand({ playerId, name, points, total, won, cards }: LaidHand): HTMLElement {
   const hand = element("div", "deal-end__hand");
   hand.dataset.player = playerId;
   hand.classList.toggle("deal-end__hand--won", won);
   const row = element("div", "deal-end__cards");
   row.append(...cards.map((card) => createCardElement(card)));
   const caption = element("div", "deal-end__caption");
-  caption.append(element("span", "deal-end__name", name), element("span", "deal-end__points", `: ${points}`));
-  hand.append(caption, row);
+  const who = element("div", "deal-end__name", name);
+  who.append(element("span", "visually-hidden", ": "));
+  caption.append(who, element("div", "deal-end__points", points));
+  const large = element("div", "deal-end__total", String(total));
+  large.setAttribute("aria-hidden", "true");
+  hand.append(caption, large, row);
   return hand;
 }
 
-/** Both hands lie open on the felt, the one of the opponent on their side of the table. */
+/** Both hands lie open with their points, the one of the opponent on their side of the table. */
 function createFinishedDeal({ title, tie, hands }: NonNullable<TwentyOneTableSlice["finished"]>): HTMLElement {
   const table = element("div", "deal-end");
   table.style.setProperty("--n", String(Math.max(...hands.map((hand) => hand.cards.length))));
@@ -71,9 +86,8 @@ function createFinishedDeal({ title, tie, hands }: NonNullable<TwentyOneTableSli
 
 export function patchTwentyOneTable(slice: TwentyOneTableSlice): void {
   document.getElementById("tableCardsContainer")?.classList.remove("hidden");
-  // The empty place of the beaten cards keeps the score in the middle
   const parts = slice.finished
     ? [createFinishedDeal(slice.finished)]
-    : [createDeck(null, null, slice.deckSize), createScore(slice), createDiscard(0)];
+    : [createDeck(null, null, slice.deckSize), createScore(slice), ...(slice.worth ? [createWorth(slice.worth)] : [])];
   document.getElementById("tableCards")?.replaceChildren(...parts);
 }

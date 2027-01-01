@@ -26,8 +26,8 @@ export const twentyOne: GameModule = {
   news: moveNews,
   missedMoveText: ({ action }) => t(action === "stand" ? "twentyOne.missed.stand" : "game.missed.other"),
   buttons: [
-    { id: "takeCardBtn", label: "twentyOne.takeBtn", move: takeCard, stays: true },
     { id: "standBtn", label: "twentyOne.standBtn", move: stand },
+    { id: "takeCardBtn", label: "twentyOne.takeBtn", move: takeCard, stays: true },
     { id: "nextDealBtn", label: "twentyOne.nextBtn", move: hideFinishedDeal },
   ],
   info: [
