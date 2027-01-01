@@ -103,19 +103,9 @@ test("the header fits on a phone, also without a connection", async ({ browser }
   expect(await fits()).toBe(true);
 });
 
-test("the title is in the middle, and only the keyboard outlines the menu after a dialog", async ({ browser }) => {
+test("only the keyboard outlines the menu after a dialog", async ({ browser }) => {
   const page = await openClient(browser, { viewport: { width: 375, height: 667 } });
-  const fromMiddle = () =>
-    page.locator("#app-title").evaluate((title) => {
-      const { left, right } = title.getBoundingClientRect();
-      return Math.abs((left + right) / 2 - document.documentElement.clientWidth / 2);
-    });
-  expect(await fromMiddle()).toBeLessThan(1); // with the flags
   await register(page);
-  for (const width of [320, 375, 1280]) {
-    await page.setViewportSize({ width, height: 667 });
-    expect(await fromMiddle()).toBeLessThan(1);
-  }
 
   const button = page.locator("#userInfo summary");
   const outline = () => button.evaluate((el) => getComputedStyle(el).outlineStyle);
@@ -142,21 +132,22 @@ test("the title is in the middle, and only the keyboard outlines the menu after 
 test("the lobby has equal spaces around it, and the cards are dealt on the page of a game", async ({ browser }) => {
   const page = await openClient(browser);
   await register(page);
-  /** From the header to the block, and inside of it from the edges to the content */
+  /** From the edge of the page to the block, and inside of it from the edges to the content and to the menu of the player */
   const spaces = (first: string, last: string) =>
     page.evaluate(([from, to]) => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       const lobby = box("#lobbySection");
       const border = parseFloat(getComputedStyle(document.querySelector("#lobbySection")!).borderTopWidth);
       return {
-        header: Math.round(lobby.top - box(".app-header").bottom),
+        outside: Math.round(lobby.top - document.body.getBoundingClientRect().top - parseFloat(getComputedStyle(document.body).paddingTop)),
+        menu: Math.round(lobby.right - border - box("#userInfo").right),
         top: Math.round(box(from).top - lobby.top - border),
         bottom: Math.round(lobby.bottom - border - box(to).bottom),
       };
     }, [first, last]);
   for (const [width, height, inside] of [[1280, 720, 24], [390, 844, 16]]) {
     await page.setViewportSize({ width, height });
-    const equal = { header: 12, top: inside, bottom: inside };
+    const equal = { outside: 12, menu: inside, top: inside, bottom: inside };
     expect(await spaces("#gameChoice", "#gameChoice")).toEqual(equal);
     await openGame(page);
     expect(await spaces("#gameHead", ".lobby__links")).toEqual(equal);
@@ -164,6 +155,26 @@ test("the lobby has equal spaces around it, and the cards are dealt on the page 
     await page.locator("#closeGamePageBtn").click();
     await expect(page.locator("#gameChoice")).toBeVisible();
   }
+});
+
+test("on a phone on its side the block of the lobby is as wide as its buttons", async ({ browser }) => {
+  const page = await openClient(browser, { viewport: { width: 844, height: 390 }, locale: "ru-RU" });
+  await register(page);
+  const PADDING = 12 + 4; // with the border
+  const sides = (content: string) =>
+    page.evaluate((selector) => {
+      const block = document.querySelector("#lobbySection")!.getBoundingClientRect();
+      const inside = document.querySelector(selector)!.getBoundingClientRect();
+      return [inside.left - block.left, block.right - inside.right].map(Math.round);
+    }, content);
+  expect(await sides("#gameChoiceButtons")).toEqual([PADDING, PADDING]);
+  await openGame(page);
+  expect(await sides(".lobby__actions")).toEqual([PADDING, PADDING]);
+  await page.locator("#searchBtn").click();
+  await expect(page.locator("#searchBtn")).toHaveClass(/search-btn--cancel/);
+  const [cards, menu] = await Promise.all([".lobby-backs .card:last-child", "#userInfo"].map(async (s) => (await page.locator(s).boundingBox())!));
+  expect(cards.x + cards.width).toBeLessThan(menu.x);
+  await page.locator("#searchBtn").click();
 });
 
 test("sign-in, lobby and search fit on a phone on its side", async ({ browser }) => {

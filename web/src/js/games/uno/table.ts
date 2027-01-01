@@ -2,6 +2,7 @@ import type { CardCode } from "../../../gameTypes";
 import { t } from "../../../i18n/i18n";
 import { makeCardDraggable } from "../../dragDrop";
 import { makeCardButton } from "../../gameUi/cardKeyboard";
+import { createCardSize } from "../../gameUi/cardSize";
 import { createDeck, createDiscard } from "../../gameUi/deck";
 import { colorName, createColorSign, createUnoCard, unoCardLabel } from "./card";
 import { chooseColor, drawCard, takeBack } from "./moves";
@@ -79,7 +80,7 @@ export function patchUnoTable(slice: UnoTableSlice): void {
   const about = element("div", "uno-about");
   if (slice.choosing) about.append(createColorChoice());
   else about.append(createColorLabel(slice.color), ...slice.notes.map((note) => element("div", "uno-note", note)));
-  board.append(createPile(slice), about);
+  board.append(createPile(slice), about, createCardSize());
   // The empty place of the beaten cards keeps the pile in the middle
   document.getElementById("tableCards")?.replaceChildren(deck, board, createDiscard(0));
 }

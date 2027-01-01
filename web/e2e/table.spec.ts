@@ -15,11 +15,13 @@ test("the whole game fits on the screen and can be played from the keyboard", as
   for (const [width, height] of [[1920, 1080], [1280, 650], [768, 1024], [375, 667], [568, 320], [667, 331], [844, 390], [1000, 550], [1280, 720]]) {
     await pages[0].setViewportSize({ width, height });
     await expect(pages[0].locator("#gameMenu summary")).toBeInViewport({ ratio: 1 });
-    // The header takes no place: the menu of the player is to the right of the menu of the game, at the same height
-    const [menu, player] = await Promise.all(["#gameMenu", "#userInfo"].map(async (id) => (await pages[0].locator(`${id} summary`).boundingBox())!));
-    expect(player.x, `${width}x${height}`).toBeGreaterThanOrEqual(menu.x + menu.width);
-    expect(player.x + player.width, `${width}x${height}`).toBeLessThanOrEqual(width);
-    expect(Math.abs(player.y - menu.y), `${width}x${height}`).toBeLessThanOrEqual(3);
+    // The only menu has what the player has in the lobby, and fits on the screen
+    await expect(pages[0].locator("#userInfo")).toBeHidden();
+    await pages[0].locator("#gameMenu summary").click();
+    for (const id of ["gameRulesBtn", "settingsBtn", "historyBtn", "logoutBtn", "giveUpBtn"]) {
+      await expect(pages[0].locator(`#gameMenu #${id}`), `${width}x${height}`).toBeInViewport({ ratio: 1 });
+    }
+    await pages[0].keyboard.press("Escape");
     await expect(pages[0].locator("#hand")).toBeInViewport({ ratio: 1 });
     await expect(pages[0].locator("#currentPlayer")).toBeInViewport({ ratio: 1 });
     const size = await pages[0].evaluate(() => ({
@@ -368,12 +370,15 @@ test("the cards on the table keep their size during a round, and all of them can
         })
       );
       await expect(page.locator(".table-card-pair")).toHaveCount(n);
-      const seen = await page.evaluate(() => {
+      const seen = await page.evaluate(async () => {
+        // The hand takes the size of the table just before a frame is drawn, so the second frame shows what players see
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const board = document.querySelector(".board")!.getBoundingClientRect();
         const pairs = [...document.querySelectorAll(".table-card-pair")].map((el) => el.getBoundingClientRect());
         const cards = [...document.querySelectorAll<HTMLElement>(".table-card-pair .card")];
         return {
           size: cards[0].offsetHeight,
+          hand: document.querySelector<HTMLElement>("#hand .card")!.offsetHeight,
           inside: pairs.every((r) => r.left > board.left - 1 && r.right < board.right + 1 && r.top > board.top - 1 && r.bottom < board.bottom + 1),
           // The corner with the index is not under another card
           covered: cards.filter((card) => {
@@ -383,7 +388,7 @@ test("the cards on the table keep their size during a round, and all of them can
         };
       });
       sizes.add(seen.size);
-      expect(seen, `${width}x${height}, ${n} pairs`).toMatchObject({ inside: true, covered: 0 });
+      expect(seen, `${width}x${height}, ${n} pairs`).toMatchObject({ inside: true, covered: 0, hand: seen.size });
     }
     expect(sizes.size, `${width}x${height}: ${[...sizes]}`).toBe(1);
   }

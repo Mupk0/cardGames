@@ -111,7 +111,6 @@
   "game.waiting": "Ожидание...",
   "game.turnOf": "Ход: {{name}}",
   "game.menu": "Меню игры",
-  "game.beatHere": "Отбить",
   "game.hint.attack": "Выберите карту",
   "game.hint.attackMore": "Ещё или «Готово»",
   "game.hint.throwIn": "Подкиньте или «Бито»",

@@ -39,6 +39,22 @@
     }
 }
 
+/* Durak has up to six pairs in two rows on the table. This is about the largest size with which they fit there, and the
+   cards in the hand are as large: everything else takes 194px, and all the rows together are 4.2 cards high */
+@media (min-width: 900px) and (min-height: 641px) {
+    .game-section[data-kind="durak"] {
+        --card-height: clamp(100px, calc((100dvh - 194px) / 4.2), 190px);
+        --card-width: calc(var(--card-height) * 0.7);
+    }
+}
+/* On its side a phone may also have all the pairs in one row, if it is wide enough */
+@media (orientation: landscape) and (max-height: 560px) {
+    .game-section[data-kind="durak"] {
+        --card-height: min(120px, max((100dvh - 78px) / 3.72, min((100dvh - 64px) / 2.36, (100vw - 480px) / 4.15)));
+        --card-width: calc(var(--card-height) * 0.7);
+    }
+}
+
 /* ---- Cards ---- */
 .card {
     position: relative;
@@ -197,6 +213,7 @@
 
 /* ---- Layout: the table takes the whole screen, and the middle of it what is left by the players ---- */
 .container:has(> .game-section:not(.hidden)) {
+    align-items: stretch;
     display: flex;
     flex-direction: column;
     min-height: calc(100dvh - 2 * var(--spacing-sm));
@@ -205,34 +222,18 @@
     --corner-y: calc(8px + var(--spacing-md)); /* the edge of the table and its padding */
     --corner-x: calc(8px + var(--spacing-lg));
 }
-/* During a game the header takes no place: only the menu of the player is left of it, in the corner of the table, to
-   the right of the menu of the game */
+/* During a game the menu of the player is a part of the menu of the game. Only the button to reconnect is left of the
+   header, under that menu */
 .container:has(> .game-section:not(.hidden)) .app-header {
     position: absolute;
     z-index: 2;
-    top: var(--corner-y);
+    top: calc(var(--corner-y) + 46px);
     right: var(--corner-x);
     min-height: 0;
     margin: 0;
 }
-.container:has(> .game-section:not(.hidden)) .app-header::before {
+.container:has(> .game-section:not(.hidden)) .player-menu {
     display: none;
-}
-.container:has(> .game-section:not(.hidden)) :is(.app-header h1, .app-header .player-menu__name) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-}
-.container:has(> .game-section:not(.hidden)) .player-menu summary {
-    padding: 4px;
-    background: var(--panel);
-}
-.container:has(> .game-section:not(.hidden)) .reconnect-btn {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
 }
 .game-section:not(.hidden) {
     display: flex;
@@ -245,6 +246,7 @@
     flex: 1;
 }
 .game-section {
+    --hand-row: var(--card-height);
     position: relative;
     isolation: isolate; /* the picture of the table lies under everything here, but above the background */
     margin-bottom: var(--spacing-sm);
@@ -324,9 +326,6 @@
     display: flex;
     align-items: center;
     gap: var(--spacing-md);
-}
-.game-top {
-    padding-right: 48px; /* the menu of the player, see above */
 }
 .opponents-hands {
     flex: 1;
@@ -429,6 +428,9 @@
 /* ---- Menu ---- */
 .game-menu {
     align-self: flex-start;
+}
+.game-menu[open] {
+    z-index: 27; /* above the result */
 }
 .game-menu summary {
     display: grid;
@@ -534,13 +536,20 @@
     position: relative;
     flex: none;
     width: calc(var(--card-height) * 1.2);
-    height: calc(var(--card-height) + 24px);
+    height: var(--card-height);
     margin-left: var(--table-side);
 }
 /* A little smaller than the cards in play, which need the place */
-.deck,
+.table-cards {
+    --deck-card: calc(var(--full-height) * 0.75);
+    --discard-card: var(--deck-card);
+}
+.deck {
+    --card-height: var(--deck-card);
+    --card-width: calc(var(--card-height) * 0.7);
+}
 .discard {
-    --card-height: calc(var(--full-height) * 0.75);
+    --card-height: var(--discard-card);
     --card-width: calc(var(--card-height) * 0.7);
 }
 .deck .card {
@@ -559,16 +568,19 @@
     left: calc(var(--card-height) * 1.2 - var(--card-width) / 2 - var(--card-height) / 2);
     transform: rotate(90deg);
 }
+/* In the middle of the upper card */
 .deck-size {
     position: absolute;
-    bottom: -4px;
-    left: calc(var(--card-width) / 2);
-    padding: 2px 10px;
+    top: calc(50% - 3px);
+    left: calc(var(--card-width) / 2 - 3px);
+    min-width: 28px;
+    padding: 2px 6px;
     font-size: var(--font-sm);
     font-weight: bold;
+    text-align: center;
     background: var(--felt-dark);
     border-radius: 11px;
-    transform: translateX(-50%);
+    transform: translate(-50%, -50%);
 }
 /* When the deck is over, the trump suit still matters */
 .deck-suit {
@@ -661,39 +673,37 @@
     transform: rotate(-3deg);
 }
 .table-card-pair .defend-card-overlay,
-.droppable-attack-zone::after {
+.drag-over-zone::after {
     top: 21%;
     left: 31%;
     transform: rotate(6deg);
 }
-/* Where to put the card that beats this one */
-.droppable-attack-zone::after {
-    content: attr(data-label);
+/* Where the card that is being dragged will lie */
+.drag-over-zone::after {
+    content: "";
     position: absolute;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
     width: var(--card-width);
     height: var(--card-height);
-    padding-bottom: 6px;
-    font-size: min(var(--font-xs), var(--card-width) * 0.26);
-    border: 2px dashed rgba(255, 255, 255, 0.6);
+    background: rgba(242, 193, 78, 0.35);
+    border: 2px solid var(--accent);
     border-radius: 8px;
     pointer-events: none;
 }
 .droppable-attack-zone .card {
     z-index: 1;
 }
-.drag-over-zone::after {
-    background: rgba(242, 193, 78, 0.35);
-    border: 2px solid var(--accent);
-}
 /* The place is taken, unless this very card is being dragged away */
-.droppable-attack-zone:has(.card--selected:not(.card-drag-source-hidden))::after {
+.drag-over-zone:has(.card--selected:not(.card-drag-source-hidden))::after {
     display: none;
 }
 .drag-over-zone .card--selected {
     outline: 3px solid var(--accent);
+}
+/* See cardSize.ts */
+.card-size {
+    position: absolute;
+    visibility: hidden;
+    height: var(--card-height);
 }
 .card.target-choice {
     cursor: pointer;
@@ -701,6 +711,11 @@
 }
 .card.target-choice:focus-visible {
     outline-color: var(--on-felt);
+}
+
+/* No beaten cards here: the empty place for them is as wide as the deck, so the rest is in the very middle */
+:is([data-kind="twenty_one"], [data-kind="uno"]) :is(.deck, .discard) {
+    width: calc(var(--deck-card) * 0.7 + 4px);
 }
 
 /* ---- Twenty-one: the score is in the middle of the table ---- */
@@ -1424,12 +1439,17 @@
 
 /* ---- Hand: a fan in one row. The cards overlap as much as needed; --gaps, --d etc. come from fan.ts ---- */
 .hand {
+    /* As large as on the table. The row is as high as the place for the cards allows, so its height does not depend on them */
+    --row: var(--hand-row, 0px);
+    --card-height: var(--table-card, var(--row));
+    --card-width: calc(var(--card-height) * 0.7);
     /* The last value: all the cards together are not wider than the row, or one would wrap */
     --step: min(var(--card-width) + 6px, (100% - var(--card-width)) / var(--gaps, 1), 100% / (var(--gaps, 1) + 1));
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    min-height: calc(var(--card-height) + 46px);
+    align-content: center;
+    min-height: calc(var(--row) + 46px);
     padding: 22px var(--spacing-sm) 24px;
 }
 .hand .card {
@@ -1511,7 +1531,7 @@
     .opponent-panel {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-        padding-left: calc(88px + var(--spacing-md)); /* as much as the two menus take on the right */
+        padding-left: calc(40px + var(--spacing-md)); /* as much as the menu takes on the right */
     }
     .opponent-panel .player-plate {
         justify-self: end;
@@ -1549,10 +1569,14 @@
 .game-over .opponent-hand {
     opacity: 0.35;
 }
-.game-over :is(.game-menu, .player-bar) {
+.game-over .player-bar {
     visibility: hidden;
 }
-.game-over .game-info {
+/* The menu has what the player has in the lobby */
+.game-over .game-menu {
+    pointer-events: auto;
+}
+.game-over :is(.game-info, #toggleGameInfoBtn, #giveUpBtn) {
     display: none;
 }
 .game-result {
@@ -1642,6 +1666,14 @@
     background: var(--color-bg-tertiary);
     border-radius: 14px;
 }
+/* No room for a text next to it */
+@media (max-width: 345px) {
+    .rating-change {
+        position: static;
+        margin-left: 6px;
+        vertical-align: middle;
+    }
+}
 .rating-change:empty {
     display: none;
 }
@@ -1709,13 +1741,9 @@
         --inset: 24px;
     }
     /* Leave room for two pairs in a row */
-    .deck {
-        --card-height: 60px;
-        --card-width: 42px;
-    }
-    .discard {
-        --card-height: 44px;
-        --card-width: 31px;
+    .table-cards {
+        --deck-card: 60px;
+        --discard-card: 44px;
     }
     .opponent-text {
         max-width: 8em;
@@ -1754,6 +1782,15 @@
     }
 }
 
+/* A narrow phone: smaller piles leave more room for the cards in play */
+@media (max-width: 380px) {
+    .table-cards {
+        --inset: 18px;
+        --deck-card: 50px;
+        --discard-card: 38px;
+    }
+}
+
 /* ---- A phone on its side: the players are on the left, the buttons on the right, and the cards get the
    whole height ---- */
 @media (orientation: landscape) and (max-height: 560px) {
@@ -1761,7 +1798,7 @@
         /* 64px is everything around the cards; the table and the hand together are 2.36 cards high */
         --card-height: clamp(64px, calc((100dvh - 64px) / 2.36), 120px);
         --card-width: calc(var(--card-height) * 0.7);
-        --side: 116px;
+        --side: 120px;
     }
     body:has(.game-section:not(.hidden)) {
         padding: 4px var(--spacing-sm);
@@ -1786,7 +1823,7 @@
         border-radius: 18px;
     }
     .game-top {
-        padding-right: 0;
+        padding: 6px 0 0 8px;
         grid-area: 1 / 1;
         align-items: flex-start;
         min-width: 0;
@@ -1794,7 +1831,7 @@
     #tableCardsContainer {
         grid-area: 1 / 2;
         min-width: 0;
-        margin-right: 100px; /* the two menus */
+        margin-right: calc(var(--side) + var(--spacing-sm));
     }
     .table-cards {
         min-height: calc(var(--card-height) * 1.36 + 8px);
@@ -1804,22 +1841,15 @@
         --rail: 9px;
         --inset: 36px;
     }
-    .board {
-        --full-height: calc(var(--card-height) * 0.88);
-    }
-    .deck {
-        --card-height: 60px;
-        --card-width: 42px;
-    }
-    .discard {
-        --card-height: 44px;
-        --card-width: 31px;
+    .table-cards {
+        --deck-card: min(60px, var(--full-height) * 0.8);
+        --discard-card: min(44px, var(--full-height) * 0.6);
     }
     .hand {
         grid-area: 2 / 2;
         min-width: 0;
-        min-height: calc(var(--card-height) + 28px);
-        margin-right: var(--side);
+        min-height: calc(var(--row) + 28px);
+        margin-right: calc(var(--side) + var(--spacing-sm)); /* in the middle of the screen, like the table */
         padding: 12px 0 16px;
     }
     .hand .hand-card--playable {
@@ -1854,20 +1884,28 @@
         flex: 0 0 100%;
         justify-content: flex-start;
     }
+    /* Close together, from the edge of the plate */
+    .opponent-hand .card {
+        margin-inline: 0 calc(min(var(--card-width) * 0.4, (100% - var(--card-width)) / var(--gaps)) - var(--card-width));
+    }
     .player-bar {
         display: block;
         grid-area: 1 / 1 / 3; /* both rows: a long text must not stretch the row of the hand */
         align-self: end;
         min-width: 0;
         height: auto;
+        padding: 0 0 6px 8px;
     }
     .player-bar .player-avatar {
         float: left;
-        margin-right: 6px;
+        margin-right: 4px;
     }
     .player-status {
         display: flow-root; /* beside the avatar */
         overflow-wrap: anywhere;
+    }
+    .player-name {
+        font-size: var(--font-sm);
     }
     .player-note,
     .player-rating {
@@ -1895,7 +1933,7 @@
         position: absolute;
         z-index: 1;
         top: 6px;
-        right: 54px;
+        right: 6px;
     }
     .game-menu .menu__items {
         top: 0;
@@ -1904,6 +1942,7 @@
     /* Poker: the choice of a bet needs a wider place on the right */
     .game-section[data-kind="poker"] {
         --right: clamp(200px, 27vw, 240px);
+        --side: 116px; /* every pixel counts for the five cards on the table */
         grid-template-columns: var(--side) minmax(0, 1fr) var(--right);
     }
     [data-kind="poker"] #tableCardsContainer {
@@ -1913,14 +1952,14 @@
         --overlap: 0px;
     }
     [data-kind="poker"] .hand {
-        --card-height: clamp(60px, calc((100dvh - 68px) / 2.45), 116px);
+        --row: clamp(60px, calc((100dvh - 68px) / 2.45), 116px);
         margin-right: 0;
     }
     [data-kind="poker"] .table-note {
         position: absolute;
         top: 118px;
-        left: calc(-1 * var(--side) - var(--spacing-sm));
-        width: var(--side);
+        left: calc(-1 * var(--side));
+        width: calc(var(--side) - var(--spacing-sm));
     }
     .poker-info {
         font-size: var(--font-xs);

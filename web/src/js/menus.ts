@@ -1,9 +1,9 @@
 // Menus: <details class="menu"> elements that close like a menu.
 
-/** Closes the menu and returns the focus to its button. */
-export function closeMenu(id: string): void {
-  const menu = document.querySelector<HTMLDetailsElement>(`#${id}`);
-  if (!menu?.open) return;
+/** Closes the open menu, if there is one, and returns the focus to its button. */
+export function closeMenu(): void {
+  const menu = document.querySelector<HTMLDetailsElement>("details.menu[open]");
+  if (!menu) return;
   menu.open = false;
   menu.querySelector("summary")?.focus();
 }
@@ -25,7 +25,7 @@ export function initMenus(): void {
   });
   for (const menu of menus) {
     menu.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeMenu(menu.id);
+      if (e.key === "Escape") closeMenu();
     });
   }
 }
