@@ -9,6 +9,7 @@ import { closeGuestDialogs, renderGuest, shownName } from "./guest";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
 import { showInvite, showSearching } from "./lobbyView";
+import { closeMenu } from "./menus";
 import { renderPlayerStats } from "./playerStats";
 import { renderRematch } from "./rematch";
 import { renderGame } from "./render";
@@ -45,6 +46,7 @@ function showScreen(): void {
   setVisible("lobbySection", screen !== "auth" && screen !== "otherTab" && screen !== "loading"); // during a game CSS hides it: it has nothing to offer
   setVisible("gameSection", playing);
   setVisible("activeGameNotice", screen === "rejoin");
+  placePlayerMenu(playing);
 
   const searching = state.isSearchingForGame;
   const searchBtn = document.getElementById("searchBtn");
@@ -64,6 +66,15 @@ function showScreen(): void {
   showSearching(searching);
   renderGameChoice(screen === "lobby");
   renderPlayerStats();
+}
+
+/** The table has one menu: what the player has in the lobby is there as well, before the button to give up. */
+function placePlayerMenu(playing: boolean): void {
+  const items = document.getElementById("playerMenuItems");
+  const menu = document.querySelector(playing ? "#gameMenu .menu__items" : "#userInfo .menu__items");
+  if (!items || !menu || items.parentElement === menu) return;
+  closeMenu(); // or an open one would be empty
+  menu.insertBefore(items, playing ? document.getElementById("giveUpBtn") : null);
 }
 
 /** A dialog must not outlive the game it is about, nor cover a new one: its time is running. */

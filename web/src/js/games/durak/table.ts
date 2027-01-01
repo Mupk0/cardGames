@@ -4,6 +4,7 @@ import { t } from "../../../i18n/i18n";
 import { createCardElement, createFaceDownCardElement } from "../../cards";
 import { makeCardDraggable } from "../../dragDrop";
 import { cardLabel, makeCardButton } from "../../gameUi/cardKeyboard";
+import { createCardSize } from "../../gameUi/cardSize";
 import { createDeck, createDiscard } from "../../gameUi/deck";
 import { unselectCard } from "./moves";
 
@@ -69,7 +70,6 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
       } else if (slice.isMyDefendTurn && !slice.finished) {
         pair.classList.add("droppable-attack-zone");
         const chosen = slice.pendingDefence[attackCard];
-        if (!chosen) pair.dataset.label = t("game.beatHere");
         attackCardEl.classList.add("droppable-attack-card");
         attackCardEl.setAttribute("data-attack-card", attackCard);
         pair.dataset.dropTarget = attackCard;
@@ -100,6 +100,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
   const count = cards.querySelectorAll(".table-card-pair, .board-card-area--pending > .card").length || 1;
   cards.style.setProperty("--n", String(count));
   cards.style.setProperty("--half", String(Math.max(2, Math.ceil(count / 2))));
+  cards.appendChild(createCardSize());
   tableCardsEl.appendChild(board);
 
   tableCardsEl.appendChild(createDiscard(slice.discardSize));

@@ -53,7 +53,7 @@ const SHOTS = [
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
   "game-throw-in", "game-table-full", "game-middle", "game-deck-empty", "game-opponent-no-cards",
-  "game-menu", "game-info", "give-up-dialog", "player-menu-in-game", "game-four-colors",
+  "game-menu", "game-info", "give-up-dialog", "game-four-colors",
   "missed-turn", "missed-turn-last-warning", "watch-list", "watch-game", "watch-result",
   "result-won", "result-lost", "result-gave-up", "result-draw",
   "rematch-waiting", "rematch-offered", "lobby-rematch-notice", "rematch-refused",
@@ -176,7 +176,7 @@ async function capture(browser, base, device) {
     await page.click("#registerBtn");
     await connected(page);
   }
-  const openMenu = (page) => page.click("#userInfo summary");
+  const openMenu = (page) => page.click("#userInfo summary:visible, #gameMenu summary:visible"); // one menu at the table
   async function choose(page, item) {
     await openMenu(page);
     await page.click(`#${item}Btn`);
@@ -422,9 +422,6 @@ async function capture(browser, base, device) {
   await watcher.waitForSelector("#stopWatchBtn:visible");
   await shot(watcher, "watch-game", { delay: 3000 });
 
-  await openMenu(attacker);
-  await shot(attacker, "player-menu-in-game", { delay: 400 });
-  await attacker.keyboard.press("Escape");
   await choose(attacker, "settings");
   await attacker.click("#fourColorsBtn");
   await attacker.keyboard.press("Escape");

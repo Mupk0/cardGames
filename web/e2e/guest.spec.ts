@@ -42,7 +42,7 @@ test("two guests play, and one of them makes an account and keeps the game", asy
   await guests[0].reload();
   await expect(cards(guests[0])).toHaveCount(HAND_SIZE);
   await expect(guests[0].locator("#currentUsername")).toHaveText(names[0]);
-  await guests[0].locator("#userInfo summary").click();
+  await guests[0].locator("#gameMenu summary").click();
   await expect(guests[0].locator("#settingsBtn")).toBeVisible();
   for (const id of ["menuUpgradeBtn", "menuLoginBtn", "watchBtn", "historyBtn", "logoutBtn"]) {
     await expect(guests[0].locator(`#${id}`)).toBeHidden();

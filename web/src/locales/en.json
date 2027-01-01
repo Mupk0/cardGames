@@ -111,7 +111,6 @@
   "game.waiting": "Waiting...",
   "game.turnOf": "Turn: {{name}}",
   "game.menu": "Game menu",
-  "game.beatHere": "Beat",
   "game.hint.attack": "Choose a card",
   "game.hint.attackMore": "More or “End turn”",
   "game.hint.throwIn": "Add cards or “Done”",

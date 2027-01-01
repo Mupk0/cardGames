@@ -105,7 +105,7 @@ bindClick("authBackBtn", () => {
 });
 for (const id of ["menuUpgradeBtn", "bannerUpgradeBtn", "resultUpgradeBtn"]) {
   bindClick(id, () => {
-    closeMenu("userInfo"); // first, so that the dialog returns the focus to the menu button
+    closeMenu(); // first, so that the dialog returns the focus to the menu button
     setDialogOpen("upgradeDialog", true);
   });
 }
@@ -117,7 +117,7 @@ bindClick("upgradeCloseBtn", () => {
 });
 for (const id of ["menuLoginBtn", "upgradeLoginBtn"]) {
   bindClick(id, () => {
-    closeMenu("userInfo");
+    closeMenu();
     setDialogOpen("upgradeDialog", false);
     setDialogOpen("leaveGuestDialog", true);
   });
@@ -149,11 +149,11 @@ bindClick("resetBtn", () => {
   void resetPassword();
 });
 bindClick("logoutBtn", () => {
-  closeMenu("userInfo");
+  closeMenu();
   signOut();
 });
 bindClick("historyBtn", () => {
-  closeMenu("userInfo");
+  closeMenu();
   openHistory();
 });
 bindClick("leaderboardBtn", toggleLeaderboard);
@@ -161,7 +161,7 @@ bindClick("cardHintsBtn", toggleCardHints);
 bindClick("speechBtn", toggleSpeech);
 bindClick("fourColorsBtn", toggleFourColors);
 bindClick("settingsBtn", () => {
-  closeMenu("userInfo"); // first, so that the dialog returns the focus to the menu button
+  closeMenu(); // first, so that the dialog returns the focus to the menu button
   setDialogOpen("settingsDialog", true);
 });
 bindClick("settingsCloseBtn", () => {
@@ -198,7 +198,7 @@ bindClick("acceptRematchBtn", offerRematch);
 bindClick("inviteBtn", createInvite);
 bindClick("closeGamePageBtn", closeGamePage);
 bindClick("watchBtn", () => {
-  closeMenu("userInfo");
+  closeMenu();
   openWatchList();
 });
 bindClick("watchCloseBtn", closeWatchList);
@@ -213,18 +213,16 @@ bindClick("shareInviteBtn", () => {
 });
 bindClick("toggleGameInfoBtn", () => {
   toggleGameInfo();
-  closeMenu("gameMenu");
+  closeMenu();
 });
 bindClick("rulesBtn", openRules);
 bindClick("gameRulesBtn", () => {
-  closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
+  closeMenu(); // first, so that the dialog returns the focus to the menu button
   openRules();
 });
-for (const id of ["rulesCloseBtn", "rulesDoneBtn"]) {
-  bindClick(id, () => {
-    setDialogOpen("rulesDialog", false);
-  });
-}
+bindClick("rulesDoneBtn", () => {
+  setDialogOpen("rulesDialog", false);
+});
 bindClick("reconnectBtn", () => {
   reconnectNow();
 });
@@ -236,7 +234,7 @@ bindClick("gameNoticeBtn", () => {
   void toggleGameNotice();
 });
 bindClick("giveUpBtn", () => {
-  closeMenu("gameMenu"); // first, so that the dialog returns the focus to the menu button
+  closeMenu(); // first, so that the dialog returns the focus to the menu button
   setDialogOpen("giveUpDialog", true);
 });
 bindClick("giveUpCancelBtn", () => {

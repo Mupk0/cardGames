@@ -255,6 +255,9 @@ function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: num
   for (const name of ghost.getAttributeNames()) if (name !== "style") ghost.removeAttribute(name);
   ghost.setAttribute("aria-hidden", "true");
   ghost.className = `${[...el.classList].filter((c) => ["card", "red", "black", "trump"].includes(c) || c.startsWith("look-")).join(" ")} card-ghost`;
+  // The size depends on the place
+  ghost.style.setProperty("--card-width", `${from.width}px`);
+  ghost.style.setProperty("--card-height", `${from.width / 0.7}px`);
   ghost.style.left = `${from.x}px`;
   ghost.style.top = `${from.y}px`;
   ghost.style.transform = `translate(-50%, -50%) ${tilt}`;
