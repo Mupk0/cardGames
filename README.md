@@ -104,6 +104,7 @@ Two browsers play real games on temporary servers and databases, which are delet
 | `make screenshots` | All the screens on a desktop and a phone, in `screenshots/`, about 5 minutes; `DEVICES=mobile` for the phone only. Not kept in git: the cards are random, and the pictures become outdated with every change of the interface |
 | `make readme-images` | The same in English, in `screenshots/en/`, with smaller copies of seven pictures in `docs/images/` for this page |
 | `make share-image` | `web/public/share.jpg`, which messengers show next to a link to the game |
+| `make icons` | The icons of the app in all sizes, from `web/src/assets/icon.svg` |
 
 To add a screen, put its name in the list `SHOTS` of `web/scripts/screenshots.mjs` and take it with `shot`. The script names the pictures of states that did not occur in the games: run it again.
 
