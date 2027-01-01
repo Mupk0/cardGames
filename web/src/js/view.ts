@@ -5,6 +5,7 @@ import { t } from "../i18n/i18n";
 import { renderBotOffer } from "./bot";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { renderGameChoice } from "./gameChoice";
+import { currentModule } from "./games";
 import { closeGuestDialogs, renderGuest, shownName } from "./guest";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
@@ -44,6 +45,7 @@ function showScreen(): void {
   setVisible("loadingSection", screen === "loading");
   setText("loadingText", t(state.entering ? "game.loadingDefault" : "lobby.gameStarts"));
   setVisible("lobbySection", screen !== "auth" && screen !== "otherTab" && screen !== "loading"); // during a game CSS hides it: it has nothing to offer
+  document.body.classList.toggle("poster-table", playing && !!currentModule().poster);
   setVisible("gameSection", playing);
   setVisible("activeGameNotice", screen === "rejoin");
   placePlayerMenu(playing);

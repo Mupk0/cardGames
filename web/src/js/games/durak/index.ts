@@ -14,6 +14,7 @@ import type { DurakMessage } from "./state";
 
 export const durak: GameModule = {
   kind: "durak",
+  poster: true,
   name: "durak.name",
   shareText: "invite.shareText",
   fan: ["JS", "QH", "KC", "AD"],

@@ -13,11 +13,7 @@ function tokens(css: string, selector: string): Record<string, string> {
 }
 
 const fixed = tokens(read("game.css"), ":root {");
-const dark = { ...fixed, ...tokens(styles, ":root,") };
-const themes: Record<string, Record<string, string>> = {
-  dark,
-  light: { ...dark, ...tokens(styles, ':root[data-theme="light"]') },
-};
+const dark = { ...fixed, ...tokens(styles, ":root {") };
 const felt = { ...dark, ...tokens(styles, "/* The felt is lighter") };
 
 function luminance(color: string): number {
@@ -42,22 +38,22 @@ function unclear(colors: Record<string, string>, min: number, front: string[], b
   );
 }
 
-describe.each(Object.entries(themes))("the %s theme", (_, theme) => {
+describe("the page", () => {
   it("has clear texts", () => {
     const surfaces = ["--color-bg-primary", "--color-bg-secondary", "--room", "--room-dark", "--panel"];
     const states = ["--color-success", "--color-error", "--color-warning", "--color-info"];
     expect([
-      ...unclear(theme, 4.5, ["--color-text-primary", "--color-text-secondary"], ["--color-bg-tertiary"]),
-      ...unclear(theme, 4.5, ["--color-text-primary"], ["--color-bg-hover"]),
-      ...unclear(theme, 4.5, ["--color-text-primary", "--color-text-secondary", "--on-room", "--on-room-muted", ...states], surfaces),
-      ...unclear(theme, 4.5, ["--color-on-status"], ["--color-success", "--color-error"]),
+      ...unclear(dark, 4.5, ["--color-text-primary", "--color-text-secondary"], ["--color-bg-tertiary"]),
+      ...unclear(dark, 4.5, ["--color-text-primary"], ["--color-bg-hover"]),
+      ...unclear(dark, 4.5, ["--color-text-primary", "--color-text-secondary", "--on-room", "--on-room-muted", ...states], surfaces),
+      ...unclear(dark, 4.5, ["--color-on-status"], ["--color-success", "--color-error"]),
     ]).toEqual([]);
   });
 
   it("has clear signs", () => {
     expect([
-      ...unclear(theme, 3, ["--ring-warn", "--ring-critical", "--suit-red", "--suit-diamonds", "--suit-clubs"], ["--panel"]),
-      ...unclear(theme, 3, ["--color-border-control"], ["--color-bg-primary", "--color-bg-secondary"]),
+      ...unclear(dark, 3, ["--ring-warn", "--ring-critical", "--suit-red", "--suit-diamonds", "--suit-clubs"], ["--panel"]),
+      ...unclear(dark, 3, ["--color-border-control"], ["--color-bg-primary", "--color-bg-secondary"]),
     ]).toEqual([]);
   });
 });
@@ -73,6 +69,21 @@ it("everything on the felt is clear", () => {
     ...unclear(felt, 3, ["--on-felt-muted"], ["--felt", "--felt-dark"]), // the edge of the button "Back"
     ...unclear(felt, 3, ["--card-gold"], ["--card-paper"]),
   ]).toEqual([]);
+});
+
+/** The colours of a table or a poster, with what lies on it. */
+const poster = (kind: string) => ({ ...tokens(styles, "/* The posters"), ...tokens(styles, `[data-kind="${kind}"] {`) });
+
+it.each(["durak", "twenty_one", "uno", "poker"])("the poster and the table of %s are clear", (kind) => {
+  expect([
+    ...unclear(poster(kind), 4.5, ["--on-poster"], ["--poster", "--table"]),
+    ...unclear(poster(kind), 4.5, ["--on-ink", "--on-ink-muted", "--signal"], ["--ink"]),
+    ...unclear(poster(kind), 4.5, ["--on-signal"], ["--signal", "--signal-hover", "--signal-spent"]),
+  ]).toEqual([]);
+});
+
+it("the trump behind the cards of Durak does not hide the texts on it", () => {
+  expect(unclear(poster("durak"), 4.5, ["--on-poster"], ["--table-sign-red", "--table-sign-black"])).toEqual([]);
 });
 
 it("the cards of Uno are clear", () => {

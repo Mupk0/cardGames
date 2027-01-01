@@ -5,7 +5,7 @@ import { createCardElement, createFaceDownCardElement } from "../../cards";
 import { makeCardDraggable } from "../../dragDrop";
 import { cardLabel, makeCardButton } from "../../gameUi/cardKeyboard";
 import { createCardSize } from "../../gameUi/cardSize";
-import { createDeck, createDiscard } from "../../gameUi/deck";
+import { createDeck, createDiscard, createTrump } from "../../gameUi/deck";
 import { unselectCard } from "./moves";
 
 export interface GameTablePatchSlice {
@@ -46,6 +46,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
 
   tableCardsContainer.classList.remove("hidden");
 
+  if (slice.trumpSuit) tableCardsEl.append(...createTrump(slice.trumpSuit));
   tableCardsEl.appendChild(createDeck(slice.trumpCard, slice.trumpSuit, slice.deckSize || 0));
 
   const board = document.createElement("div");
@@ -77,6 +78,12 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
           const chosenEl = createSelectedCard(chosen, slice.trumpSuit);
           chosenEl.classList.add("defend-card-overlay");
           pair.appendChild(chosenEl);
+        } else {
+          const place = document.createElement("div");
+          place.className = "defend-place";
+          place.setAttribute("aria-hidden", "true");
+          place.textContent = t("game.defendPlace");
+          pair.appendChild(place);
         }
       }
       row.appendChild(pair);

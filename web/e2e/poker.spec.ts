@@ -270,12 +270,6 @@ for (const [width, height] of SIZES) {
     for (const close of await page.locator(".toast-close").all()) await close.click();
     flop();
     await expect(page.locator("#pokerCallBtn")).toHaveText("Уравнять 120");
-    if (process.env.POKER_SHOTS) {
-      await page.evaluate(() => (document.documentElement.dataset.theme = "light"));
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: `${process.env.POKER_SHOTS}/${info.project.name}-${width}x${height}-light.png` });
-      await page.evaluate(() => (document.documentElement.dataset.theme = "dark"));
-    }
     await check("turn");
     const before = await place();
     await page.locator("#pokerRaiseBtn").click();

@@ -24,7 +24,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 - Sounds of the cards and vibration, off until the player turns them on
 - Cards that cannot be played are dimmed, which can be turned off
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
-- Light and dark themes with the contrast of WCAG AA
+- Dark screens with the contrast of WCAG AA
 - English and Russian, desktop and phone in both orientations
 - Installation as an app: from the settings, or from the menu of the browser if it does not offer it itself
 

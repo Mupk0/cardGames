@@ -3,8 +3,10 @@
  * Scope: Vite + TypeScript in `web/`; React not used (see plan).
  */
 
+import "./fonts.css";
 import "./styles.css";
 import "./game.css";
+import "./table.css";
 
 import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsproto/messages.gen";
@@ -46,7 +48,6 @@ import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessib
 import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
-import { initTheme } from "./js/theme";
 import { initGameNotice, toggleGameNotice } from "./js/gameNotice";
 import { initSound, toggleCardSounds, toggleTurnSound, toggleVibration } from "./js/sound";
 import { initTurnSignal } from "./js/turnSignal";
@@ -60,7 +61,6 @@ import { playInThisTab, reconnectAfterOffline, reconnectNow, setConnectionHandle
 if (import.meta.env.PROD) document.getElementById("logSection")?.remove();
 
 initI18n();
-initTheme();
 initInstall();
 
 setLocaleChangeHandler(() => {
@@ -302,7 +302,7 @@ window.addEventListener("load", () => {
   });
   subscribe(renderView);
   renderView();
-  delete document.documentElement.dataset.entering; // see public/theme.js
+  delete document.documentElement.dataset.entering; // see public/entering.js
   initFormValidation();
   initDragAndDrop(() => currentModule().dropRules);
   readInviteLink();

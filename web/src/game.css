@@ -2,7 +2,7 @@
 :root {
     --card-width: 70px;
     --card-height: 100px;
-    /* The felt and the cards are the same in both themes; the other colours are in styles.css */
+    /* The felt and the cards; the other colours are in styles.css */
     --felt: #17573f;
     --felt-light: #1f6b4f;
     --felt-middle: #227254;
@@ -39,26 +39,11 @@
     }
 }
 
-/* Durak has up to six pairs in two rows on the table. This is about the largest size with which they fit there, and the
-   cards in the hand are as large: everything else takes 194px, and all the rows together are 4.2 cards high */
-@media (min-width: 900px) and (min-height: 641px) {
-    .game-section[data-kind="durak"] {
-        --card-height: clamp(100px, calc((100dvh - 194px) / 4.2), 190px);
-        --card-width: calc(var(--card-height) * 0.7);
-    }
-}
-/* On its side a phone may also have all the pairs in one row, if it is wide enough */
-@media (orientation: landscape) and (max-height: 560px) {
-    .game-section[data-kind="durak"] {
-        --card-height: min(120px, max((100dvh - 78px) / 3.72, min((100dvh - 64px) / 2.36, (100vw - 480px) / 4.15)));
-        --card-width: calc(var(--card-height) * 0.7);
-    }
-}
-
 /* ---- Cards ---- */
 .card {
     position: relative;
     flex: none;
+    font-family: Arial, sans-serif; /* drawn with it: the size of the index must not depend on a web font */
     width: var(--card-width);
     height: var(--card-height);
     background: var(--card-paper);
@@ -1800,7 +1785,7 @@
         --card-width: calc(var(--card-height) * 0.7);
         --side: 120px;
     }
-    body:has(.game-section:not(.hidden)) {
+    body:not(.poster-table):has(.game-section:not(.hidden)) {
         padding: 4px var(--spacing-sm);
     }
     .container:has(> .game-section:not(.hidden)) {

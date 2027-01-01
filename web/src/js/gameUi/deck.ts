@@ -1,6 +1,21 @@
 import { cardCount, t } from "../../i18n/i18n";
 import { suitIcon } from "../cardArt";
-import { createCardElement, createFaceDownCardElement, getSuitColor } from "../cards";
+import { createCardElement, createFaceDownCardElement, createSuitElement, getSuitColor } from "../cards";
+
+/** The trump as the background of the table, and its name. Screen readers have it next to the deck. */
+export function createTrump(trumpSuit: string): HTMLElement[] {
+  const sign = createSuitElement("div", `table-sign table-sign--${getSuitColor(trumpSuit)}`, trumpSuit);
+  const title = document.createElement("div");
+  title.className = "table-trump";
+  const label = document.createElement("div");
+  label.textContent = t("game.trumpTitle");
+  const name = document.createElement("div");
+  name.className = "table-trump__name";
+  name.textContent = t(`card.suitName.${trumpSuit}`);
+  title.append(label, name);
+  for (const el of [sign, title]) el.setAttribute("aria-hidden", "true");
+  return [sign, title];
+}
 
 /** The deck with the trump card under it; the trump suit alone when the deck is over. */
 export function createDeck(trumpCard: string | null, trumpSuit: string | null, deckSize: number): HTMLDivElement {

@@ -260,30 +260,12 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await page.locator("#cancelInviteBtn").click();
 });
 
-test("the theme is dark until the player chooses another one", async ({ browser }) => {
+test("the game is dark whatever the system prefers or was chosen earlier", async ({ browser }) => {
   const page = await openClient(browser, { colorScheme: "light" });
-  const html = page.locator("html");
-  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await expect(html).toHaveAttribute("data-theme", "dark");
-  expect(await background()).toBe("rgb(12, 42, 32)");
-
-  await register(page);
-  await choose(page, "settings");
-  await expect(page.locator('[data-theme-choice="dark"]')).toHaveAttribute("aria-pressed", "true");
-  await page.locator('[data-theme-choice="system"]').click();
-  await expect(html).toHaveAttribute("data-theme", "light");
-  expect(await background()).toBe("rgb(241, 245, 242)");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(html).toHaveAttribute("data-theme", "dark");
-
-  const light = page.locator('[data-theme-choice="light"]');
-  await light.click();
-  await expect(light).toHaveAttribute("aria-pressed", "true");
-  await expect(html).toHaveAttribute("data-theme", "light");
-  // The choice is remembered, and the page has it before the client starts
-  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.evaluate(() => localStorage.setItem("cardsgo_theme", "light")); // there was such a choice
   await page.reload();
-  await expect(html).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(12, 42, 32)");
 });
 
 test("players do not see the journal, and the choice of sound is remembered", async ({ browser }) => {

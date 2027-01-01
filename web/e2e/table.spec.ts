@@ -27,16 +27,10 @@ test("the whole game fits on the screen and can be played from the keyboard", as
     const size = await pages[0].evaluate(() => ({
       page: document.documentElement.scrollHeight,
       table: document.getElementById("gameSection")!.getBoundingClientRect().bottom,
-      // The picture of the table
-      oval: ["width", "height"].map((side) =>
-        parseFloat(getComputedStyle(document.getElementById("tableCards")!, "::before").getPropertyValue(side))
-      ),
+      width: document.getElementById("gameSection")!.getBoundingClientRect().width,
+      scroll: document.documentElement.scrollWidth,
     }));
-    expect(size.page, `${width}x${height}`).toBeLessThanOrEqual(height);
-    expect(size.table, `${width}x${height}`).toBeGreaterThan(height - 60);
-    // It lies across the screen, also on an upright phone, and is not stretched on a wide one
-    expect(size.oval[0], `${width}x${height}`).toBeGreaterThan(size.oval[1] * 1.3);
-    expect(size.oval[0], `${width}x${height}`).toBeLessThan(size.oval[1] * 3.1);
+    expect(size, `${width}x${height}`).toEqual({ page: height, table: height, width, scroll: width }); // from edge to edge
   }
   // A short hand takes one row, however wide the phone is
   for (let width = 320; width <= 430; width += 5) {
@@ -45,15 +39,11 @@ test("the whole game fits on the screen and can be played from the keyboard", as
     expect(new Set(tops).size, `${width}px`).toBe(1);
   }
   await pages[0].setViewportSize({ width: 1280, height: 720 });
-  // The names and the timers are at the cards, which lie in the middle
+  // The squares with the time are in the corners
   const box = async (selector: string) => (await pages[0].locator(selector).boundingBox())!;
-  const [section, plate, backs, mine] = [
-    await box("#gameSection"), await box(".opponent-panel .player-plate"), await box(".opponent-hand"), await box(".player-bar .player-plate"),
-  ];
-  const middle = section.x + section.width / 2;
-  expect(Math.abs(backs.x + backs.width / 2 - middle)).toBeLessThan(2);
-  expect(Math.abs(mine.x + mine.width / 2 - middle)).toBeLessThan(2);
-  expect(backs.x - plate.x - plate.width).toBeLessThan(20);
+  expect(await box(".opponent-panel .player-avatar")).toMatchObject({ x: 0, y: 0 });
+  const mine = await box("#myAvatar");
+  expect([mine.x, mine.y + mine.height]).toEqual([0, 720]);
 
   const [attacker, defender] = await byRole(pages);
   const cards = attacker.locator("#hand .card");
@@ -391,6 +381,55 @@ test("the cards on the table keep their size during a round, and all of them can
       expect(seen, `${width}x${height}, ${n} pairs`).toMatchObject({ inside: true, covered: 0, hand: seen.size });
     }
     expect(sizes.size, `${width}x${height}: ${[...sizes]}`).toBe(1);
+  }
+});
+
+test("a long hand fits on a phone, and its size settles at once", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    socket = ws;
+    ws.onMessage(() => {});
+  });
+  await page.reload();
+  await expect.poll(() => !!socket).toBe(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const hand = ["S", "C", "D", "H"].flatMap((suit) => ["7", "8", "9", "10", "J"].map((value) => value + suit));
+  for (const [width, height] of [[430, 932], [390, 844], [375, 667], [320, 568], [568, 320], [1280, 720]]) {
+    const size = `${width}x${height}`;
+    await page.setViewportSize({ width, height });
+    for (const n of [6, 13, 20]) {
+      socket?.send(
+        JSON.stringify({
+          type: "game_state", game_id: "g1", finished: false, hand: hand.slice(0, n), round: 0, deck_size: 5, current_player: me,
+          attacker_id: "other", defender_id: me, phase: "defend", trump_card: "AH", table_cards: { "QD": "", "QS": "" }, pending_attacks: [],
+          pending_attacks_count: 0, winner: "", elapsed_time: 1, turn_elapsed_time: 0, missed_turns: 0, max_missed_turns: 3,
+          players: [{ id: me, username: "me", hand_size: n }, { id: "other", username: "other", hand_size: 3 }],
+        })
+      );
+      await expect(page.locator("#hand .card")).toHaveCount(n);
+      const seen = await page.evaluate(async () => {
+        const frames = (count: number) => new Promise<void>((done) => {
+          const next = () => (count-- > 0 ? requestAnimationFrame(next) : done());
+          next();
+        });
+        const card = () => document.querySelector<HTMLElement>("#hand .card")!.offsetHeight;
+        await frames(3);
+        const before = card();
+        await frames(6);
+        const rects = [...document.querySelectorAll("#hand .card")].map((el) => el.getBoundingClientRect());
+        const bar = document.querySelector(".player-status")!.getBoundingClientRect();
+        return {
+          settled: card() === before,
+          inside: rects.every((r) => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom <= bar.top || r.left >= bar.right)),
+          scroll: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight],
+        };
+      });
+      expect(seen, `${size}, ${n} cards`).toEqual({ settled: true, inside: true, scroll: [0, 0] });
+      await expect(page.locator(".toast")).toHaveCount(0); // such as an error of the observer of the sizes
+    }
   }
 });
 
