@@ -29,7 +29,7 @@ export function renderGuest(): void {
   document.getElementById("playerMenuItems")?.classList.toggle("player-menu__items--guest", guest);
   setVisible("menuRatings", !guest);
   setVisible("watchBtn", !guest && free);
-  setVisible("watchKindBtn", !guest);
+  setVisible("watchKindBtn", !guest && screen === "lobby"); // a search would go on unseen behind the watched table
   for (const id of ["historyBtn", "logoutBtn"]) setVisible(id, !guest);
   setVisible("guestBanner", guest && screen === "lobby" && !state.gamePage);
   setVisible("resultGuestOffer", guest);

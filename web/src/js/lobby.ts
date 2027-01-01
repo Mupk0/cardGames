@@ -146,9 +146,8 @@ export function playAgain(): void {
         });
         return;
     }
-    if (!state.isSearchingForGame) {
-        toggleSearch();
-    }
+    if (state.isSearchingForGame) dismissGameResult(); // back to the search, which has gone on
+    else toggleSearch();
     document.getElementById("searchBtn")?.focus(); // the pressed button has disappeared
 }
 

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { closeGamePage, gameNote, initGameChoice, openGame, renderGameChoice } from "./gameChoice";
-import { resetState, setGame, setState, state } from "./state";
+import { currentScreen, resetState, setGame, setState, state } from "./state";
+import { showGameResult } from "./gameUi/gameResult";
+import type { ServerTableState } from "../gameTypes";
 import { playAgain } from "./lobby";
 
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
@@ -46,6 +48,14 @@ it("offers the game that has just been played, but not the one that has been wat
   setGame({ kind: "twenty_one", finished: true, watching: false });
   playAgain();
   expect(state.chosenKind).toBe("twenty_one");
+});
+
+it("returns from a watched game to the search that has gone on", () => {
+  setState({ playerId: "me", isSearchingForGame: true });
+  setGame({ gameId: "1", open: true, finished: true, watching: true });
+  showGameResult({ finished: true, players: [] } as unknown as ServerTableState);
+  playAgain();
+  expect(currentScreen(state)).toBe("searching");
 });
 
 it("begins the next game with the bot at once after a game with it", () => {

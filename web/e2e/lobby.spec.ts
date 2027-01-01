@@ -304,8 +304,10 @@ test("games to watch are chosen by kind, also with the Back button of the browse
   await kind("uno").click();
   await page.locator("#watchSearchBtn").click();
   await expect(page.locator("#searchGame")).toHaveText("Uno");
+  await expect(page.locator("#watchKindBtn")).toBeHidden(); // or the search would go on unseen
   await page.locator("#searchBtn").click();
   await expect(page.locator("#gameTitle")).toHaveText("Uno");
+  await expect(page.locator("#watchKindBtn")).toBeVisible();
   await page.goBack();
   await expect(page.locator("#gameChoice")).toBeVisible();
 });
