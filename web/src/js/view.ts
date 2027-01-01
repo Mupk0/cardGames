@@ -43,7 +43,11 @@ function showScreen(): void {
   setVisible("otherTabSection", screen === "otherTab");
   setVisible("loadingSection", screen === "loading");
   setText("loadingText", t(state.entering ? "game.loadingDefault" : "lobby.gameStarts"));
-  setVisible("lobbySection", screen !== "auth" && screen !== "otherTab" && screen !== "loading"); // during a game CSS hides it: it has nothing to offer
+  const choosing = screen === "lobby" || screen === "rejoin";
+  const inLobby = choosing || screen === "searching" || screen === "inviting";
+  setVisible("lobbySection", inLobby);
+  document.body.classList.toggle("poster-lobby", inLobby);
+  document.body.classList.toggle("poster-lobby--list", choosing && !state.gamePage);
   document.body.classList.toggle("poster-table", playing);
   setVisible("gameSection", playing);
   setVisible("activeGameNotice", screen === "rejoin");
@@ -65,7 +69,7 @@ function showScreen(): void {
   setVisible("inviteNotice", !!state.openedInvite);
   setText("searchBtn", t(searching ? "connection.cancelSearch" : "connection.searchGame"));
   showSearching(searching);
-  renderGameChoice(screen === "lobby");
+  renderGameChoice(choosing, screen === "inviting");
   renderPlayerStats();
 }
 

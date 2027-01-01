@@ -3,7 +3,7 @@
 import { t } from "../i18n/i18n";
 import { setText, setVisible } from "./dom";
 import { chosenModule, type GameModule, modules } from "./games";
-import { dealFan, renderLobbyFan } from "./lobbyView";
+import { dealFan, drawPoster, renderLobbyFan } from "./lobbyView";
 import { setState, state, statsIn } from "./state";
 
 const STORAGE_KEY = "cardsgo_game";
@@ -27,7 +27,7 @@ export function closeGamePage(): void {
   else setState({ gamePage: false });
 }
 
-/** The button of a game in a list, with a note that the list fills in. */
+/** The button of a game in the list of games to watch, with a note that the list fills in. */
 export function gameCard({ kind, name, fan, createCard }: GameModule, onClick: () => void): HTMLButtonElement {
   const card = document.createElement("button");
   card.type = "button";
@@ -41,6 +41,7 @@ export function gameCard({ kind, name, fan, createCard }: GameModule, onClick: (
   title.textContent = t(name);
   const note = document.createElement("span");
   note.className = "game-card__note";
+  note.dataset.note = "";
   text.append(title, note);
   card.append(picture, text);
   card.addEventListener("click", onClick);
@@ -49,18 +50,46 @@ export function gameCard({ kind, name, fan, createCard }: GameModule, onClick: (
 
 /** Changes the note on every button of a list. */
 export function setGameNotes(listId: string, noteOf: (kind: string) => string): void {
-  document.querySelectorAll<HTMLElement>(`#${listId} .game-card`).forEach((card) => {
-    const note = card.querySelector(".game-card__note");
+  document.querySelectorAll<HTMLElement>(`#${listId} [data-kind]`).forEach((card) => {
+    const note = card.querySelector("[data-note]");
     const text = noteOf(card.dataset.kind ?? "");
     if (note && note.textContent !== text) note.textContent = text;
   });
 }
 
+/** The poster of a game in the lobby. */
+function posterButton(module: GameModule, onClick: () => void): HTMLButtonElement {
+  const poster = document.createElement("button");
+  poster.type = "button";
+  poster.className = "poster";
+  poster.dataset.kind = module.kind;
+  const art = document.createElement("span");
+  art.className = "poster-art";
+  art.setAttribute("aria-hidden", "true");
+  drawPoster(art, module);
+  const title = document.createElement("strong");
+  title.className = "poster-title";
+  title.textContent = posterTitle(module);
+  const note = document.createElement("span");
+  note.className = "poster__note";
+  const word = document.createElement("span");
+  word.className = "poster__alias";
+  word.textContent = module.sign ? `${t(module.sign.word)} · ` : "";
+  const text = document.createElement("span");
+  text.dataset.note = "";
+  note.append(word, text);
+  poster.append(art, title, note);
+  poster.addEventListener("click", onClick);
+  return poster;
+}
+
+const posterTitle = ({ sign, name }: GameModule) => t(sign?.title ?? name);
+
 /** Also called when the language changes: the letters on the cards depend on it. */
 export function makeGameCards(): void {
   document.getElementById("gameChoiceButtons")?.replaceChildren(
     ...modules.map((module) =>
-      gameCard(module, () => {
+      posterButton(module, () => {
         openGame(module.kind);
         document.getElementById("gameTitle")?.focus(); // the pressed button has disappeared
       }),
@@ -90,17 +119,28 @@ export function initGameChoice(): void {
 /** Whether the page of the game is on the screen */
 let pageShown = false;
 
-/** `visible`: the player can choose now, and is not searching or waiting for a friend. */
-export function renderGameChoice(visible: boolean): void {
-  const { name } = chosenModule();
+/** `visible`: the player can choose now, and is not searching; `inviting`: the poster stays while a friend is awaited. */
+export function renderGameChoice(visible: boolean, inviting = false): void {
+  const module = (inviting && modules.find((m) => m.kind === state.invite?.kind)) || chosenModule(); // a friend may have chosen another one
+  const { kind, name, slogan } = module;
   setVisible("gameChoice", visible && !state.gamePage);
   setText("searchGame", t(name));
-  setText("gameTitle", t(name));
+  setText("gameTitle", posterTitle(module));
+  setText("gameSlogan", t(slogan));
   const page = visible && state.gamePage;
   setVisible("gameHead", page);
+  setVisible("gameTitle", page || inviting);
+  setVisible("gameAbout", page);
+  setVisible("gameStats", !state.guest);
+  setVisible("gameGuestNote", state.guest);
+  const { rating, wins, losses } = statsIn(kind);
+  setText("pageRating", String(rating));
+  setText("pageWins", String(wins));
+  setText("pageLosses", String(losses));
   if (page && !pageShown) dealFan("lobbyFan");
   pageShown = page;
   const lobby = document.getElementById("lobbySection");
+  if (lobby) lobby.dataset.kind = kind;
   lobby?.classList.toggle("lobby--choosing", visible && !state.gamePage);
   setGameNotes("gameChoiceButtons", gameNote);
   renderLobbyFan();

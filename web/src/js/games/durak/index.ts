@@ -1,3 +1,4 @@
+import { figure } from "../../cardArt";
 import { createCardElement } from "../../cards";
 import { cardLabel } from "../../gameUi/cardKeyboard";
 import { state } from "../../state";
@@ -15,6 +16,8 @@ import type { DurakMessage } from "./state";
 export const durak: GameModule = {
   kind: "durak",
   name: "durak.name",
+  slogan: "durak.slogan",
+  drawing: () => figure("K"),
   shareText: "invite.shareText",
   fan: ["JS", "QH", "KC", "AD"],
   createCard: (card) => createCardElement(card),

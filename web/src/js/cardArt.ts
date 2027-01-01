@@ -47,20 +47,27 @@ const SUITS: Record<string, string> = {
 };
 
 /** The suit in a golden circle with rays, around the point 0, 0. */
-function ace(suit: string): string {
+function ace(suit: string, middle = true): string {
   const pip = (size: number, paint: string) =>
     `<path transform="scale(${size / 24}) translate(-12 -12)" d="${SUITS[suit]}" ${paint}/>`;
   const rays = Array.from(
     { length: 24 },
     (_, i) => `<path transform="rotate(${i * 15})" d="M29 0H${i % 2 ? 32.5 : 36}" class="card-art__ray"/>`
   );
-  return `<circle r="26" class="card-art__ray"/>${rays.join("")}${pip(36, INK)}${pip(11, GOLD)}`;
+  return `<circle r="26" class="card-art__ray"/>${rays.join("")}${pip(36, INK)}${middle ? pip(11, GOLD) : ""}`;
 }
 
 /** SVG markup of the suit. The characters ♠♥♦♣ look different on every device, and are tiny in Safari. */
 export function suitIcon(suit: string): string {
   return suit in SUITS ? `<svg class="suit-icon" viewBox="0 0 24 24"><path d="${SUITS[suit]}" ${INK}/></svg>` : "";
 }
+
+/** SVG markup of a figure without its card, for a poster. The lower edge is cut off: it stands on something. */
+export const figure = (value: "J" | "Q" | "K") =>
+  `<svg viewBox="0 2 70 84" preserveAspectRatio="xMidYMax meet">${FIGURES[value]}</svg>`;
+
+/** SVG markup of the large sign of an ace, for a poster. */
+export const aceSign = (suit: string) => `<svg viewBox="-38 -38 76 76">${ace(suit, false)}</svg>`;
 
 /** SVG markup of the picture, or "" for the cards from 2 to 10. */
 export function cardArt(value: string, suit: string): string {

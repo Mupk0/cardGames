@@ -24,7 +24,13 @@ export interface GameModule {
   /** The keys of its name and of the text that goes with a link for a friend. */
   name: string;
   shareText: string;
-  /** The cards on its page in the lobby; the last one is its picture in the list of games. */
+  /** The keys of the title of its poster, if it is not the name, and of the word that is then next to the rating. */
+  sign?: { title: string; word: string };
+  /** The key of the aim of the game in one line. */
+  slogan: string;
+  /** SVG markup for its poster, our own, instead of the cards. */
+  drawing?(): string;
+  /** The cards on its poster; the last one is its picture in the list of games to watch. */
   fan: readonly CardCode[];
   /** Draws a card of this game, face up. */
   createCard(card: CardCode): HTMLElement;

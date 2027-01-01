@@ -177,6 +177,11 @@ async function capture(browser, base, device) {
     await page.click(`#userStatsRows [data-kind="${kind}"]`);
   }
   const openGamePage = (page) => page.click('#gameChoiceButtons [data-kind="durak"]');
+  /** The menu of the player is there. */
+  async function showList(page) {
+    if (await page.isVisible("#closeGamePageBtn")) await page.click("#closeGamePageBtn");
+    await page.waitForSelector("#gameChoice:not(.hidden)");
+  }
   async function setLanguage(page, locale) {
     await choose(page, "settings");
     await page.click(`#settingsDialog [data-locale="${locale}"]`);
@@ -324,6 +329,7 @@ async function capture(browser, base, device) {
   await first.click("#rulesBtn");
   await shot(first, "rules");
   await first.keyboard.press("Escape");
+  await showList(first);
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");
@@ -339,7 +345,7 @@ async function capture(browser, base, device) {
   await openHistory(first, "durak");
   await shot(first, "history-empty");
   await first.keyboard.press("Escape");
-  await openGamePage(second);
+  for (const page of [first, second]) await openGamePage(page);
   await first.click("#inviteBtn");
   await first.waitForFunction(() => document.querySelector("#inviteLink").value);
   await shot(first, "invite-host");
@@ -442,13 +448,15 @@ async function capture(browser, base, device) {
 
   // ---- After the games
   await defender.click("#closeResultBtn");
+  await showList(defender);
   await openHistory(defender, "durak");
   await shot(defender, "history");
   await defender.keyboard.press("Escape");
-  if (await defender.isVisible("#gameChoice")) await openGamePage(defender);
+  await openGamePage(defender);
   await defender.click("#leaderboardBtn");
   await shot(defender, "leaderboard");
   await defender.keyboard.press("Escape");
+  await showList(defender);
   await setLanguage(defender, "en");
   await shot(defender, "lobby-english");
   await setLanguage(defender, FOR_README ? "en" : "ru");

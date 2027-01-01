@@ -225,11 +225,8 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   const inLobby = winner.locator("#acceptRematchBtn");
   await expect(inLobby).toBeVisible();
   expect(await inLobby.evaluate((e) => parseFloat(getComputedStyle(e).backgroundSize))).toBeLessThan(70);
-  // On a small phone on its side the button is below the text
   await winner.setViewportSize({ width: 568, height: 270 });
-  const top = (selector: string) => winner.locator(selector).evaluate((e) => e.getBoundingClientRect().top);
-  const below = async () => (await top("#acceptRematchBtn")) - (await top("#rematchNotice strong"));
-  await expect.poll(below).toBeGreaterThan(10);
+  await expect(inLobby).toBeInViewport({ ratio: 1 });
   await expect(winner.locator("#rematchNotice")).toBeHidden({ timeout: 16_000 });
   // There the result takes the whole height
   await loser.setViewportSize({ width: 568, height: 270 });
@@ -237,7 +234,7 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   await expect.poll(height).toBe(270);
   await expect(loser.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
 
-  await expect(winner.locator("#searchBtn")).toHaveText("New game");
+  await expect(winner.locator("#searchBtn")).toHaveText("Find an opponent");
   await expect(winner.locator("#inviteBtn")).toBeInViewport({ ratio: 1 });
   // The rest is in the menu
   await expect(stats(winner)).toBeHidden();

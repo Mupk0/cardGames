@@ -6,6 +6,7 @@
 import "./fonts.css";
 import "./styles.css";
 import "./game.css";
+import "./lobby.css";
 import "./table.css";
 import "./games.css";
 

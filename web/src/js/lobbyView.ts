@@ -1,8 +1,8 @@
-// The picture of the lobby: a fan of cards, or cards face down and the waiting time during the search.
+// The picture of the lobby: the poster of a game, or cards face down and the waiting time during the search.
 
 import { createCardElement, createFaceDownCardElement } from "./cards";
 import { t } from "../i18n/i18n";
-import { chosenModule, gameNameKey } from "./games";
+import { chosenModule, type GameModule, gameNameKey } from "./games";
 import { setText, setVisible } from "./dom";
 import { canShare, inviteLink } from "./invite";
 
@@ -26,15 +26,23 @@ export function renderLobbyCards(): void {
   fan?.replaceChildren(...FAN.map((card) => createCardElement(card)));
   fanKind = "";
   renderLobbyFan();
-  document.getElementById("lobbyBacks")?.replaceChildren(...[0, 1, 2].map(createFaceDownCardElement));
+  document.getElementById("lobbyBacks")?.replaceChildren(...[0, 1].map(createFaceDownCardElement));
 }
 
-/** The cards of the chosen game. */
+/** The picture of a poster: the drawing of the game, or its cards. */
+export function drawPoster(box: HTMLElement, { drawing, fan, createCard }: GameModule): void {
+  box.classList.toggle("poster-art--cards", !drawing);
+  if (drawing) box.innerHTML = drawing(); // our own, nothing from the server gets into it
+  else box.replaceChildren(...fan.map(createCard));
+}
+
+/** The poster of the chosen game. */
 export function renderLobbyFan(): void {
-  const { kind, fan, createCard } = chosenModule();
-  if (kind === fanKind) return;
-  fanKind = kind;
-  document.getElementById("lobbyFan")?.replaceChildren(...fan.map(createCard));
+  const module = chosenModule();
+  if (module.kind === fanKind) return;
+  fanKind = module.kind;
+  const box = document.getElementById("lobbyFan");
+  if (box) drawPoster(box, module);
 }
 
 /** Lays out the cards one by one. Call it when they appear, and not when the language changes. */

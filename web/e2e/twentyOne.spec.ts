@@ -135,7 +135,7 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   await expect(winner.locator(".leaderboard-me")).toHaveCount(0);
   await winner.keyboard.press("Escape");
   await loser.locator("#closeResultBtn").click();
-  await expect(loser.locator("#gameTitle")).toHaveText("Twenty-one");
+  await expect(loser.locator("#gameTitle")).toHaveText("21");
   await openHistory(loser, "twenty_one");
   await expect(loser.locator("#history-heading")).toHaveText("Twenty-one");
   await expect(loser.locator("#historyRating")).toHaveText("Rating: 1488");
@@ -209,7 +209,7 @@ test("players of different games do not meet, and the bot plays the chosen one",
   await register(page);
   await openGame(page, "twenty_one");
   await page.reload(); // the choice is remembered
-  await expect(page.locator("#gameTitle")).toHaveText("Twenty-one");
+  await expect(page.locator("#gameTitle")).toHaveText("21");
   await page.locator("#searchBtn").click();
   await expect(page.locator("#searchGame")).toHaveText("Twenty-one");
   await expect(page.locator("#gameChoice")).toBeHidden();

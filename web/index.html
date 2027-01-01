@@ -27,7 +27,7 @@
     <div id="announcer" class="visually-hidden" role="status"></div>
     <main class="container" id="main" aria-labelledby="app-title">
         <header class="app-header">
-            <h1 id="app-title" class="visually-hidden" data-i18n="app.name">Cards for Two</h1>
+            <h1 id="app-title" class="app-title" data-i18n="app.name">Cards for Two</h1>
             <button type="button" id="reconnectBtn" class="btn btn--icon reconnect-btn" data-i18n-aria-label="connection.reconnect" data-i18n-title="connection.reconnect">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>
             </button>
@@ -269,80 +269,86 @@
             <div class="loading-spinner" aria-hidden="true"></div>
             <div id="loadingText" data-i18n="game.loadingDefault">Loading...</div>
         </section>
-        <section class="section lobby hidden" id="lobbySection" aria-labelledby="lobby-heading">
+        <section class="section lobby-screen hidden" id="lobbySection" aria-labelledby="lobby-heading">
             <h2 id="lobby-heading" class="visually-hidden" data-i18n="connection.heading">New game</h2>
-            <!-- The games are in js/games/index.ts, and the buttons are made by js/gameChoice.ts -->
-            <div id="gameChoice" class="hidden">
-                <h3 id="gameChoiceTitle" class="lobby__title" data-i18n="lobby.gameChoice">Choose your game</h3>
-                <div id="gameChoiceButtons" class="game-list" role="group" aria-labelledby="gameChoiceTitle"></div>
-                <div id="guestBanner" class="guest-banner hidden">
-                    <span data-i18n="guest.banner">You play as a guest, without a rating</span>
-                    <button type="button" id="bannerUpgradeBtn" class="link-btn" data-i18n="guest.upgrade">Create an account</button>
-                </div>
+            <!-- The page of the chosen game, see gamePage in js/state.ts: a poster and a panel. The looks are in lobby.css -->
+            <div id="gameHead" class="lobby__head hidden">
+                <button type="button" id="closeGamePageBtn" class="btn btn--back" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                </button>
             </div>
-            <!-- The page of the chosen game, see gamePage in js/state.ts. The notices are also shown above the list -->
-            <div class="lobby__main">
-                <div id="gameHead" class="lobby__head hidden">
-                    <button type="button" id="closeGamePageBtn" class="btn btn--back" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-                    </button>
-                    <h3 id="gameTitle" class="lobby__title" tabindex="-1"></h3>
-                </div>
-                <div id="lobbyFan" class="lobby-fan" aria-hidden="true"></div>
-                <div id="lobbyBacks" class="lobby-backs" aria-hidden="true"></div>
-                <div class="lobby__waiting">
-                    <div class="lobby__title" data-i18n="lobby.searchTitle">Looking for an opponent</div>
+            <h3 id="gameTitle" class="poster-title hidden" tabindex="-1"></h3>
+            <div class="lobby__waiting">
+                <div class="lobby__searching">
+                    <div class="poster-title" data-i18n="lobby.searchTitle">Looking for an opponent</div>
                     <div id="searchGame" class="lobby__game"></div>
-                    <div id="searchTime" class="lobby__time"></div>
                 </div>
-                <div id="activeGameNotice" class="hidden active-game-notice mb-lg p-lg">
-                    <div class="active-game-notice__row">
-                        <div>
-                            <strong data-i18n="connection.activeGameTitle">Active Game Found!</strong>
-                            <div class="text-sm mt-sm active-game-notice__desc" data-i18n="connection.activeGameDesc">
-                                You have an active game. Click "Rejoin Game" to continue playing.
-                            </div>
-                        </div>
-                        <button type="button" id="rejoinGameBtn" class="btn btn--primary" data-i18n="connection.rejoinBtn">Rejoin Game</button>
+                <div id="searchTime" class="lobby__time"></div>
+            </div>
+            <div id="lobbyFan" class="poster-art" aria-hidden="true"></div>
+            <div id="lobbyBacks" class="poster-art poster-art--cards lobby-backs" aria-hidden="true"></div>
+            <!-- On the list of games only its notices are shown, above the posters -->
+            <div class="lobby__panel">
+                <div id="activeGameNotice" class="lobby__notice hidden">
+                    <div>
+                        <strong data-i18n="connection.activeGameTitle">Your game is waiting</strong>
+                        <div class="lobby__notice-text" data-i18n="connection.activeGameDesc">Return to go on playing</div>
                     </div>
+                    <button type="button" id="rejoinGameBtn" class="btn btn--primary" data-i18n="connection.rejoinBtn">Rejoin Game</button>
+                </div>
+                <div id="rematchNotice" class="lobby__notice hidden">
+                    <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
+                    <button type="button" id="acceptRematchBtn" class="btn btn--primary btn--countdown" data-i18n="rematch.accept">Accept the rematch</button>
                 </div>
                 <div id="invitePanel" class="invite hidden">
                     <div role="status" aria-live="polite" aria-atomic="true">
-                        <div id="inviteTitle" class="lobby__title"></div>
-                        <div id="inviteGame" class="lobby__game"></div>
+                        <strong id="inviteTitle" class="invite__title"></strong>
+                        <span id="inviteGame" class="visually-hidden"></span>
                         <p id="inviteText" class="invite__text"></p>
                     </div>
                     <div id="inviteLinkRow" class="invite__row">
                         <input id="inviteLink" type="text" readonly data-i18n-aria-label="invite.linkLabel">
                         <button type="button" id="copyInviteBtn" class="btn btn--primary" data-i18n="invite.copy">Copy</button>
-                        <button type="button" id="shareInviteBtn" class="btn btn--outline hidden" data-i18n="invite.share">Share</button>
+                        <button type="button" id="shareInviteBtn" class="btn btn--plain hidden" data-i18n="invite.share">Share</button>
                     </div>
-                    <button type="button" id="cancelInviteBtn" class="btn btn--outline" data-i18n="invite.cancel">Cancel</button>
+                    <button type="button" id="cancelInviteBtn" class="btn btn--plain" data-i18n="invite.cancel">Cancel</button>
                 </div>
-                <div id="rematchNotice" class="rematch-notice hidden">
-                    <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
-                    <button type="button" id="acceptRematchBtn" class="btn btn--primary btn--countdown" data-i18n="rematch.accept">Accept the rematch</button>
+                <div id="gameAbout" class="lobby__about hidden">
+                    <p id="gameSlogan" class="lobby__slogan"></p>
+                    <div id="gameStats" class="lobby__stats">
+                        <span><span data-i18n="lobby.rating">Rating</span> <b id="pageRating"></b></span>
+                        <span><span data-i18n="lobby.wins">Wins</span> <b id="pageWins"></b></span>
+                        <span><span data-i18n="lobby.losses">Losses</span> <b id="pageLosses"></b></span>
+                    </div>
+                    <div id="gameGuestNote" class="lobby__stats hidden" data-i18n="guest.gameNote">With a guest or the bot</div>
                 </div>
                 <div id="botOffer" class="bot-offer hidden">
                     <div role="status">
                         <strong data-i18n="bot.offer">Nobody has been found yet. Play with the bot?</strong>
                         <p class="invite__text" data-i18n="bot.note">The game will not change your rating.</p>
                     </div>
-                    <div class="bot-offer__buttons">
-                        <button type="button" id="acceptBotBtn" class="btn btn--primary" data-i18n="bot.accept">Play with the bot</button>
-                        <button type="button" id="declineBotBtn" class="btn btn--outline" data-i18n="bot.decline">Keep searching</button>
-                    </div>
+                    <button type="button" id="acceptBotBtn" class="btn btn--primary" data-i18n="bot.accept">Play with the bot</button>
+                    <button type="button" id="declineBotBtn" class="btn btn--plain" data-i18n="bot.decline">Keep searching</button>
                 </div>
                 <div class="lobby__actions">
-                    <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">New game</button>
-                    <button type="button" id="playBotBtn" class="btn btn--outline" data-i18n="bot.accept">Play with the bot</button>
-                    <button type="button" id="inviteBtn" class="btn btn--outline" data-i18n="invite.create">Play with a friend</button>
+                    <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">Find an opponent</button>
+                    <button type="button" id="inviteBtn" class="btn btn--plain" data-i18n="lobby.friend">With a friend</button>
+                    <button type="button" id="playBotBtn" class="btn btn--plain" data-i18n="lobby.bot">With the bot</button>
                 </div>
                 <!-- About the chosen game -->
                 <div class="lobby__links">
                     <button type="button" id="leaderboardBtn" class="link-btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.open">Best players</button>
-                    <button type="button" id="rulesBtn" class="link-btn" data-i18n="rules.open">Rules</button>
                     <button type="button" id="watchKindBtn" class="link-btn" data-i18n="watch.open">Watch games</button>
+                    <button type="button" id="rulesBtn" class="link-btn" data-i18n="rules.open">Rules</button>
+                </div>
+            </div>
+            <!-- The games are in js/games/index.ts, and the posters are made by js/gameChoice.ts -->
+            <div id="gameChoice" class="hidden">
+                <h3 id="gameChoiceTitle" class="visually-hidden" data-i18n="lobby.gameChoice">Choose your game</h3>
+                <div id="gameChoiceButtons" class="posters" role="group" aria-labelledby="gameChoiceTitle"></div>
+                <div id="guestBanner" class="guest-banner hidden">
+                    <span data-i18n="guest.banner">You play as a guest, without a rating</span>
+                    <button type="button" id="bannerUpgradeBtn" class="btn btn--primary" data-i18n="guest.upgrade">Create an account</button>
                 </div>
             </div>
         </section>

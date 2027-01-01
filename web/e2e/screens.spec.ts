@@ -129,52 +129,41 @@ test("only the keyboard outlines the menu after a dialog", async ({ browser }) =
   expect(await outline()).toBe("solid");
 });
 
-test("the lobby has equal spaces around it, and the cards are dealt on the page of a game", async ({ browser }) => {
-  const page = await openClient(browser);
+test("the posters fill the page, and a page of a game has its poster and its panel", async ({ browser }) => {
+  const page = await openClient(browser, { locale: "ru-RU" }); // the longer texts
   await register(page);
-  /** From the edge of the page to the block, and inside of it from the edges to the content and to the menu of the player */
-  const spaces = (first: string, last: string) =>
-    page.evaluate(([from, to]) => {
-      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      const lobby = box("#lobbySection");
-      const border = parseFloat(getComputedStyle(document.querySelector("#lobbySection")!).borderTopWidth);
-      return {
-        outside: Math.round(lobby.top - document.body.getBoundingClientRect().top - parseFloat(getComputedStyle(document.body).paddingTop)),
-        menu: Math.round(lobby.right - border - box("#userInfo").right),
-        top: Math.round(box(from).top - lobby.top - border),
-        bottom: Math.round(lobby.bottom - border - box(to).bottom),
-      };
-    }, [first, last]);
-  for (const [width, height, inside] of [[1280, 720, 24], [390, 844, 16]]) {
-    await page.setViewportSize({ width, height });
-    const equal = { outside: 12, menu: inside, top: inside, bottom: inside };
-    expect(await spaces("#gameChoice", "#gameChoice")).toEqual(equal);
-    await openGame(page);
-    expect(await spaces("#gameHead", ".lobby__links")).toEqual(equal);
-    await expect(page.locator("#lobbyFan .card").first()).toHaveCSS("animation-name", "deal-fan");
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+  const sizes = [[1280, 720], [1000, 800], [768, 1024], [390, 844], [360, 640], [320, 568], [844, 390], [568, 320]];
+  const check = async (screen: string, parts: string[]) => {
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const problems = () =>
+        page.evaluate((selectors) => {
+          const { scrollWidth, scrollHeight } = document.documentElement;
+          const found = scrollWidth > innerWidth || scrollHeight > innerHeight ? [`the page is too large: ${scrollWidth}x${scrollHeight}`] : [];
+          for (const el of selectors.flatMap((selector) => [...document.querySelectorAll(selector)])) {
+            const { left, top, right, bottom } = el.getBoundingClientRect();
+            if (left < 0 || top < 0 || right > innerWidth + 1 || bottom > innerHeight + 1) found.push(`${el.id || el.className} is outside`);
+          }
+          return found;
+        }, parts);
+      await expect.poll(problems, `${screen} ${width}x${height}`).toEqual([]);
+    }
+  };
+  await check("the list", [".poster", ".poster > :not(.poster-art)", "#userInfo"]);
+  for (const kind of ["durak", "twenty_one", "uno", "poker"] as const) {
+    await openGame(page, kind);
+    await check(kind, ["#gameTitle", ".lobby__panel > *:not(.hidden, .lobby__actions)", ".lobby__panel button:not(.hidden)", "#closeGamePageBtn"]);
     await page.locator("#closeGamePageBtn").click();
-    await expect(page.locator("#gameChoice")).toBeVisible();
   }
-});
-
-test("on a phone on its side the block of the lobby is as wide as its buttons", async ({ browser }) => {
-  const page = await openClient(browser, { viewport: { width: 844, height: 390 }, locale: "ru-RU" });
-  await register(page);
-  const PADDING = 12 + 4; // with the border
-  const sides = (content: string) =>
-    page.evaluate((selector) => {
-      const block = document.querySelector("#lobbySection")!.getBoundingClientRect();
-      const inside = document.querySelector(selector)!.getBoundingClientRect();
-      return [inside.left - block.left, block.right - inside.right].map(Math.round);
-    }, content);
-  expect(await sides("#gameChoiceButtons")).toEqual([PADDING, PADDING]);
-  await openGame(page);
-  expect(await sides(".lobby__actions")).toEqual([PADDING, PADDING]);
-  await page.locator("#searchBtn").click();
-  await expect(page.locator("#searchBtn")).toHaveClass(/search-btn--cancel/);
-  const [cards, menu] = await Promise.all([".lobby-backs .card:last-child", "#userInfo"].map(async (s) => (await page.locator(s).boundingBox())!));
-  expect(cards.x + cards.width).toBeLessThan(menu.x);
-  await page.locator("#searchBtn").click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openGame(page, "uno");
+  await expect(page.locator("#lobbyFan .card").first()).toHaveCSS("animation-name", "deal-fan");
+  expect((await box("#gameTitle")).x).toBeGreaterThan(640); // next to the poster
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [title, panel] = [await box("#gameTitle"), await box(".lobby__panel")];
+  expect(title.y + title.height).toBeLessThan(panel.y);
+  expect(panel.y + panel.height).toBeCloseTo(844, 0);
 });
 
 test("sign-in, lobby and search fit on a phone on its side", async ({ browser }) => {
@@ -227,8 +216,6 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await page.reload();
   await register(page, "a_long_");
   await fits("lobby");
-  await openGame(page);
-  await fits("the page of the game");
   await page.locator("#userInfo summary").click();
   await fits("menu");
   await page.setViewportSize({ width: 568, height: 270 });
@@ -249,6 +236,8 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await setFont("", "");
   await page.keyboard.press("Escape");
   await expect(page.locator("#settingsDialog")).toBeHidden();
+  await openGame(page);
+  await fits("the page of the game");
   const search = page.locator("#searchBtn");
   await search.click();
   await expect(search).toHaveClass(/search-btn--cancel/);

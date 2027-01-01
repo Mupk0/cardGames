@@ -11,6 +11,8 @@ import type { TwentyOneMessage } from "./state";
 export const twentyOne: GameModule = {
   kind: "twenty_one",
   name: "twentyOne.name",
+  sign: { title: "twentyOne.sign", word: "twentyOne.word" },
+  slogan: "twentyOne.slogan",
   shareText: "twentyOne.shareText",
   fan: ["7S", "7C", "7H"], // make 21
   createCard: (card) => createCardElement(card),

@@ -77,7 +77,7 @@ it("keeps the page of the game after a reload, and goes back in the history to c
 
 it("deals the cards every time the page of the game appears, but not while it stays", () => {
   const add = vi.fn();
-  const fan = { classList: { add }, replaceChildren: () => {} };
+  const fan = { classList: { add, toggle: () => {} }, replaceChildren: () => {} };
   vi.stubGlobal("document", { getElementById: (id: string) => (id === "lobbyFan" ? fan : null), querySelectorAll: () => [] });
   renderGameChoice(true); // the list of games
   expect(add).not.toHaveBeenCalled();

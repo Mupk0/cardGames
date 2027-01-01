@@ -11,8 +11,9 @@ import type { UnoMessage } from "./state";
 export const uno: GameModule = {
   kind: "uno",
   name: "uno.name",
+  slogan: "uno.slogan",
   shareText: "uno.shareText",
-  fan: ["R7a", "YSa", "G2a", "Wa"],
+  fan: ["R7a", "Y2a", "Wa"],
   createCard: createUnoCard,
   watchNote: "watch.about",
   messages: ["uno_state", "uno_watch_state"],
