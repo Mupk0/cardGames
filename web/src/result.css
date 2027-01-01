@@ -1,10 +1,6 @@
 /* The result of a game: a poster over the whole page with a panel, which is below it or, on a wide screen, next to it.
    A victory is yellow, a defeat blue, and a draw has both halves. */
 .game-result:not(.hidden) {
-    --won: #f0b41c;
-    --on-won: #15181f;
-    --lost: #1f5fc4;
-    --on-lost: #ffffff;
     position: fixed;
     z-index: 25;
     inset: 0;
@@ -68,7 +64,7 @@
     }
 }
 [data-outcome="won"] .game-result__art > svg {
-    color: #c8242f;
+    color: var(--poster-red);
 }
 /* The jack of the one who has lost hangs from the top */
 [data-outcome="lost"] .game-result__art > svg {
@@ -130,7 +126,7 @@
     line-height: 1;
 }
 .salute__piece--red {
-    color: #c8242f;
+    color: var(--poster-red);
 }
 
 /* ---- Panel ---- */
@@ -173,7 +169,7 @@
     color: var(--signal);
 }
 [data-outcome="lost"] .rating-change {
-    color: #a5cdff;
+    color: var(--loss);
 }
 [data-outcome="draw"] .rating-change {
     color: var(--on-ink-muted);

@@ -1,6 +1,6 @@
 # Plan: posters instead of the green felt
 
-**Status: release 1 is written. Of release 2, steps 2 to 6 are written in the branch `posters`: the foundation, the tables of all four games, the lobby and the result. Nobody has looked at them on a real phone yet.** Every game gets a colour of its own, and all the screens, also the table, look like its poster. The games to watch are grouped by game.
+**Status: release 1 is written. Of release 2, steps 2 to 7 are written in the branch `posters`: the foundation, the tables of all four games, the lobby, the result, sign-in and the game with a friend. Nobody has looked at them on a real phone yet.** Every game gets a colour of its own, and all the screens, also the table, look like its poster. The games to watch are grouped by game.
 
 The mockups are on the page «Афиши» of the design canvas, which the owner of the project has. This plan names its screens by their titles there.
 

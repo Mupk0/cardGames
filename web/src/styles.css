@@ -53,6 +53,16 @@
     --signal-hover: #ffd166;
     --signal-spent: #a67c18;
     --on-signal: #15181f;
+    /* The queen, and the hearts and diamonds on a yellow poster */
+    --poster-red: #c8242f;
+    /* The result of a game */
+    --won: #f0b41c;
+    --on-won: #15181f;
+    --lost: #1f5fc4;
+    --on-lost: #ffffff;
+    /* Mistakes and losses on the ink */
+    --bad: #ffb8b0;
+    --loss: #a5cdff;
 }
 [data-kind="durak"] {
     --poster: #c8242f;
@@ -79,7 +89,6 @@
 
 /* The felt is lighter than the page: the usual colours of the states are hard to read on it */
 .lobby,
-.auth-card,
 .table-cards,
 .trump-call {
     --color-success: #7fe3b5;
@@ -1192,29 +1201,7 @@ button:disabled {
     display: flex;
     gap: var(--spacing-xs);
 }
-.flag-btn {
-    display: flex;
-    margin: 0;
-    padding: 4px;
-    background: none;
-    border: 2px solid transparent;
-    opacity: 0.55;
-}
-.flag-btn:hover {
-    background: none;
-    opacity: 1;
-}
-.flag-btn[aria-pressed="true"] {
-    border-color: var(--accent);
-    opacity: 1;
-}
-.flag-btn svg {
-    width: 27px;
-    height: 18px;
-    border-radius: 2px;
-    outline: 1px solid var(--ring-track); /* the white stripe of a flag on a white page */
-}
-.app-header :is(.reconnect-btn, .flag-btn, summary):focus-visible {
+.app-header :is(.reconnect-btn, .locale-btn, summary):focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 2px;
     opacity: 1;
@@ -1436,147 +1423,12 @@ button:disabled {
     font-size: var(--font-sm);
 }
 
-/* ---- Login and lobby ---- */
-.auth-card {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
-    gap: var(--spacing-2xl);
-    align-items: start; /* the cards stay in place when the form changes */
-    margin: var(--block-margin) 0 var(--spacing-xl);
-    padding: 52px var(--spacing-2xl) 36px; /* the languages are in the corner */
-    background: var(--felt);
-    border: var(--block-border) solid var(--felt-dark);
-    border-radius: var(--block-radius);
-}
-.container:has(> .auth-card:not(.hidden)) .app-header {
-    --from-edge: calc(var(--block-border) + 10px);
-    min-height: 0;
-}
-/* The size of the fan follows from the width of its own column, so it can never reach the form */
-.auth-intro {
-    container-type: inline-size;
-    text-align: center;
-}
-.auth-intro .lobby-fan {
-    --card-width: min(26cqw, 110px);
-    --card-height: calc(min(26cqw, 110px) / 0.7);
-    align-items: center;
-    /* The tilted outer cards are a little higher than an upright one */
-    min-height: calc(var(--card-height) * 1.3);
-}
-.auth-intro__title {
-    margin: var(--spacing-sm) 0 0;
-    font-size: var(--font-2xl);
-}
-.auth-intro__text {
-    margin: var(--spacing-xs) 0 0;
-    color: var(--on-felt-muted);
-}
-.lobby-fan--deal .card {
-    animation: deal-fan 0.5s ease-out backwards;
-}
-.lobby-fan--deal .card:nth-child(2) { animation-delay: 0.1s; }
-.lobby-fan--deal .card:nth-child(3) { animation-delay: 0.2s; }
-.lobby-fan--deal .card:nth-child(4) { animation-delay: 0.3s; }
+/* ---- Lobby ---- */
 @keyframes deal-fan {
     from {
         opacity: 0;
         transform: translateY(-40px) rotate(0deg);
     }
-}
-@media (prefers-reduced-motion: reduce) {
-    .lobby-fan--deal .card {
-        animation: none;
-    }
-}
-/* The first choice of a visitor */
-.auth-start {
-    display: grid;
-    gap: 10px;
-}
-.auth-start .btn {
-    margin: 0;
-}
-.auth-start #guestBtn {
-    padding-block: 17px;
-    font-size: var(--font-lg);
-    font-weight: bold;
-}
-.auth-start__note {
-    margin: 0;
-    color: var(--on-felt-muted);
-    font-size: var(--font-sm);
-    text-align: center;
-}
-.auth-start__or {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    margin-block: 6px;
-    color: var(--on-felt-muted);
-    font-size: var(--font-sm);
-}
-.auth-start__or::before,
-.auth-start__or::after {
-    flex: 1;
-    height: 1px;
-    background: currentColor;
-    opacity: 0.45;
-    content: "";
-}
-.auth-start__pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-}
-.auth-start__pair .btn {
-    padding: 12px 6px;
-    font-size: var(--font-md);
-}
-.auth-card:has(#startPanel:not(.hidden)) {
-    align-items: center;
-}
-.auth-nav {
-    display: flex;
-    gap: var(--spacing-sm);
-    align-items: center;
-    margin-bottom: var(--spacing-lg);
-}
-.auth-tabs {
-    display: grid;
-    flex: 1;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    padding: 4px;
-    background: var(--felt-dark);
-    border-radius: 10px;
-}
-.auth-tabs button {
-    margin: 0;
-    padding: 8px 4px;
-    color: var(--on-felt-muted);
-    background: none;
-    border-radius: 7px;
-}
-.auth-tabs button[aria-pressed="true"] {
-    color: #3a2a05;
-    background: var(--accent);
-    font-weight: bold;
-}
-.auth-card :is(input, .btn--primary) {
-    width: 100%;
-    margin: 0;
-    padding: 12px var(--spacing-md);
-    font-size: var(--font-md); /* iPhones zoom in on a smaller input */
-}
-.auth-text {
-    margin: 0 0 var(--spacing-md);
-    color: var(--on-felt-muted);
-    font-size: var(--font-sm);
-}
-.auth-text--done {
-    margin: var(--spacing-md) 0 0;
-    color: var(--on-felt);
 }
 .link-btn {
     display: block;
@@ -1590,9 +1442,6 @@ button:disabled {
 .link-btn:hover {
     color: var(--on-felt);
     background: none;
-}
-.auth-card input::placeholder {
-    color: #a9c4b8;
 }
 .field-hint {
     margin-top: var(--spacing-xs);
@@ -1625,25 +1474,6 @@ button:disabled {
 .password-field__eye[aria-pressed="false"] .icon__off {
     display: none;
 }
-/* One line under the password is kept for its strength or an error, so that the button does not move */
-.auth-card .password-strength {
-    display: flex;
-    gap: var(--spacing-sm);
-    align-items: center;
-    height: 17px;
-    margin-bottom: 0;
-}
-.auth-card .password-strength.hidden:has(+ .field-error.hidden) {
-    display: flex !important;
-    visibility: hidden;
-}
-.auth-card .strength-bar {
-    flex: 1;
-    margin: 0;
-}
-.auth-card .field-error {
-    line-height: 17px; /* as high as the strength of the password, which it replaces */
-}
 .lobby {
     --lobby-gap: var(--spacing-md);
     display: grid;
@@ -1656,27 +1486,6 @@ button:disabled {
     border: var(--block-border) solid var(--felt-dark);
     border-radius: var(--block-radius);
 }
-.lobby-fan {
-    display: flex;
-    justify-content: center;
-    min-height: calc(var(--card-height) + 24px);
-}
-.lobby-fan .card {
-    margin-inline: calc(var(--card-width) * -0.13);
-}
-.lobby-fan .card:nth-child(1) { transform: translateY(12px) rotate(-15deg); }
-.lobby-fan .card:nth-child(2) { transform: rotate(-5deg); }
-.lobby-fan .card:nth-child(3) { transform: rotate(5deg); }
-.lobby-fan .card:nth-child(4) { transform: translateY(12px) rotate(15deg); }
-.lobby-fan .card:nth-child(1):nth-last-child(3) { transform: translateY(8px) rotate(-10deg); }
-.lobby-fan .card:nth-child(2):nth-last-child(2) { transform: none; }
-.lobby-fan .card:nth-child(3):nth-last-child(1) { transform: translateY(8px) rotate(10deg); }
-/* Five cards */
-.lobby-fan .card:nth-child(1):nth-last-child(5) { transform: translateY(12px) rotate(-16deg); }
-.lobby-fan .card:nth-child(2):nth-last-child(4) { transform: translateY(3px) rotate(-8deg); }
-.lobby-fan .card:nth-child(3):nth-last-child(3) { transform: none; }
-.lobby-fan .card:nth-child(4):nth-last-child(2) { transform: translateY(3px) rotate(8deg); }
-.lobby-fan .card:nth-child(5) { transform: translateY(12px) rotate(16deg); }
 .lobby__title {
     font-size: var(--font-2xl);
     font-weight: bold;
@@ -1725,12 +1534,6 @@ button:disabled {
 .btn--back:hover {
     color: var(--felt-dark);
     background: var(--on-felt);
-}
-.auth-nav .btn--back {
-    position: static;
-    flex: none;
-    width: 40px;
-    height: 40px;
 }
 .game-list {
     display: grid;
@@ -1783,11 +1586,6 @@ button:disabled {
 .btn.btn--countdown:hover {
     background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 100% 100% #b89552;
 }
-.invite-notice {
-    margin: 0 0 var(--spacing-md);
-    font-weight: bold;
-    text-align: center;
-}
 .lobby #playHereBtn {
     margin: var(--spacing-sm) 0 0;
 }
@@ -1824,36 +1622,7 @@ button:disabled {
     }
 }
 
-/* The cards above the form */
-@media (max-width: 559px), (max-width: 720px) and (min-height: 561px) {
-    .container {
-        --block-padding: 16px;
-    }
-    .container:has(> .auth-card:not(.hidden)) {
-        --block-border: 5px;
-        --block-radius: 20px;
-        grid-template-columns: minmax(0, 420px);
-    }
-    .auth-card {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--spacing-md);
-        padding: 46px var(--spacing-lg) var(--spacing-lg);
-    }
-    .auth-intro .lobby-fan {
-        --card-width: min(26cqw, 63px);
-        --card-height: calc(min(26cqw, 63px) / 0.7);
-    }
-    /* The form for a new player is longer: smaller cards leave it the room */
-    .auth-card:has(#registerForm:not(.hidden)) .lobby-fan {
-        --card-width: min(26cqw, 36px);
-        --card-height: calc(min(26cqw, 36px) / 0.7);
-    }
-    .auth-card:has(#registerForm:not(.hidden)) .auth-intro__text {
-        display: none;
-    }
-}
-
-/* A phone on its side: sign-in and lobby without scrolling. With the address bar about 270px are left */
+/* A phone on its side: the lobby without scrolling. With the address bar about 270px are left */
 @media (orientation: landscape) and (max-height: 560px) {
     body {
         padding-block: 4px;
@@ -1867,95 +1636,12 @@ button:disabled {
         --title-row: 38px;
         grid-template-columns: fit-content(100%);
     }
-    .container:has(> .auth-card:not(.hidden)) {
-        grid-template-columns: minmax(0, 780px);
-    }
-    .container:has(> .auth-card:not(.hidden)) .app-header {
-        --from-edge: calc(var(--block-border) + 4px);
-    }
-    .auth-card,
     .lobby,
     .loading-section {
         margin-bottom: 0;
     }
     .loading-section {
         min-width: min(400px, 100vw - 2 * var(--spacing-xl));
-    }
-    .auth-card {
-        gap: var(--spacing-lg);
-        align-items: center;
-        padding: clamp(36px, 14dvh, 48px) var(--spacing-lg) clamp(4px, calc((100dvh - 255px) / 6), 20px);
-    }
-    /* Next to the label: there is no room below the field */
-    #loginForm .form-field {
-        position: relative;
-    }
-    #loginForm .field-error {
-        position: absolute;
-        top: 0;
-        right: 0;
-        margin: 0;
-    }
-    /* The link is next to the button for the same reason */
-    #loginForm:not(.hidden) {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        gap: 0 var(--spacing-sm);
-        align-items: center;
-    }
-    #loginForm .form-field {
-        grid-column: 1 / -1;
-    }
-    #openForgotBtn {
-        margin: 0;
-    }
-    .auth-text {
-        margin-bottom: 6px;
-        font-size: var(--font-xs);
-    }
-    .auth-text--done {
-        margin: 6px 0 0;
-    }
-    .auth-text:has(~ .auth-text--done:not(.hidden)) {
-        display: none;
-    }
-    .auth-start {
-        gap: clamp(6px, 3dvh, 12px);
-    }
-    .auth-start #guestBtn {
-        padding-block: 10px;
-    }
-    .auth-start__or {
-        margin-block: 0;
-    }
-    .auth-start__pair .btn {
-        padding-block: 8px;
-    }
-    .auth-nav {
-        margin-bottom: 4px;
-    }
-    .auth-tabs {
-        padding: 3px;
-    }
-    .auth-tabs button {
-        padding-block: 6px;
-    }
-    .auth-card .form-field {
-        margin-bottom: 6px;
-    }
-    .auth-card label {
-        margin-bottom: 2px;
-        font-size: var(--font-sm);
-    }
-    .auth-card :is(input, .btn--primary) {
-        padding-block: 7px;
-    }
-    .auth-card .password-field input {
-        padding-right: 48px;
-    }
-    .field-hint,
-    .auth-card :is(.field-error, .password-strength) {
-        margin-top: 2px;
     }
     .lobby {
         --card-height: clamp(40px, calc(100dvh - 200px), 110px);
@@ -2003,10 +1689,6 @@ button:disabled {
         width: 36px;
         height: 36px;
     }
-    .auth-nav .btn--back {
-        width: 32px;
-        height: 32px;
-    }
     .game-list {
         grid-template-columns: 1fr 1fr;
         gap: var(--spacing-sm);
@@ -2023,18 +1705,11 @@ button:disabled {
     .invite__text {
         line-height: 1.1;
     }
-    .invite-notice {
-        margin-bottom: 4px;
-        font-size: var(--font-sm);
-    }
     .lobby__title {
         font-size: var(--font-lg);
     }
 }
 @media (orientation: landscape) and (max-height: 330px) {
-    .invite-notice {
-        display: none;
-    }
     /* The whole menu without scrolling, also in a wide font */
     .menu .menu__items .btn {
         padding: 6px 10px;
@@ -2050,34 +1725,6 @@ button:disabled {
         font-size: var(--font-xs);
     }
 }
-/* The longer form of a new player takes two columns, and the cards become smaller */
-@media (orientation: landscape) and (max-height: 560px) and (min-width: 560px) {
-    .auth-card:has(#registerForm:not(.hidden)) {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
-        gap: var(--spacing-md);
-    }
-    /* On the smallest phones the hint takes two lines */
-    #registerForm .field-hint {
-        line-height: 1.05;
-    }
-    .auth-card:has(#registerForm:not(.hidden)) :is(.auth-intro__title, .auth-intro__text) {
-        display: none;
-    }
-    #registerForm:not(.hidden) {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0 var(--spacing-md);
-        align-items: start;
-    }
-    #registerForm .form-field:last-of-type {
-        margin-bottom: 0;
-    }
-    /* In line with the password field, below the height of a label */
-    #registerBtn {
-        margin-top: calc(var(--font-sm) * 1.2 + 2px);
-    }
-}
-
 /* ---- Journal: for debugging, so it does not draw attention ---- */
 .log-section {
     color: var(--color-text-secondary);

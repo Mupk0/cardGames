@@ -69,6 +69,12 @@ export const figure = (value: "J" | "Q" | "K") =>
 /** SVG markup of the large sign of an ace, for a poster. */
 export const aceSign = (suit: string) => `<svg viewBox="-38 -38 76 76">${ace(suit, false)}</svg>`;
 
+/** SVG markup of a closed letter with a heart on its seal. */
+export const envelope = () =>
+  `<svg viewBox="-60 -46 120 92"><g transform="rotate(-5)"><path d="M-50 -33H50V33H-50Z" ${PAPER}/>` +
+  `<path d="M-50 -33L0 6L50 -33" fill="none" ${LINE}/><circle cy="4" r="11" class="card-art__seal"/>` +
+  `<path transform="translate(0 4.5) scale(0.5) translate(-12 -12)" d="${SUITS.H}" ${PAPER}/></g></svg>`;
+
 /** SVG markup of the picture, or "" for the cards from 2 to 10. */
 export function cardArt(value: string, suit: string): string {
   if (!(suit in SUITS)) return "";

@@ -67,6 +67,8 @@ test("a player who forgot the password sets a new one by the link from a letter"
     await visitor.locator("#forgotEmail").fill(email.toUpperCase());
     await visitor.keyboard.press("Enter");
     await expect(visitor.locator("#forgotSent")).toBeVisible();
+    await expect(visitor.locator("#forgotForm input")).toBeHidden();
+    await expect(visitor.locator("#forgotDoneBtn")).toBeFocused();
     await expect.poll(() => mailbox.textTo(email)).toContain(username);
     const link = /http\S+/.exec(mailbox.textTo(email))?.[0] ?? "";
 
@@ -155,28 +157,43 @@ test("a player learns that the recovery of a password does not work now", async 
   }
 });
 
-test("the sign-in screen: the cards stay clear of the form, and the password can be shown", async ({ browser }) => {
-  const page = await openClient(browser);
-  const fan = page.locator("#authFan .card");
-  for (const [width, height] of [[1280, 720], [1024, 768], [760, 900], [721, 900], [720, 900], [375, 667], [320, 568]]) {
-    await page.setViewportSize({ width, height });
-    await expect(fan).toHaveCount(4);
-    const gaps = await page.evaluate(async () => {
-      const cards = [...document.querySelectorAll<HTMLElement>("#authFan .card")];
-      await Promise.all(cards.flatMap((card) => card.getAnimations().map((a) => a.finished)));
-      const boxes = cards.map((card) => card.getBoundingClientRect());
-      const own = document.querySelector(".auth-intro")!.getBoundingClientRect();
-      const title = document.querySelector(".auth-intro__title")!.getBoundingClientRect();
-      const left = Math.min(...boxes.map((b) => b.left)) - own.left;
-      const right = own.right - Math.max(...boxes.map((b) => b.right));
-      const above = Math.min(...boxes.map((b) => b.top)) - own.top;
-      const below = title.top - Math.max(...boxes.map((b) => b.bottom));
-      return { left, right, above, below, overflow: document.documentElement.scrollWidth - innerWidth };
+/** What is outside of the page or of its poster, and by how much the page is too large. */
+const misplaced = (page: Page) =>
+  page.evaluate(() => {
+    const outside = [...document.querySelectorAll<HTMLElement>("#authSection :is(button, input, h2, #authArt), .locale-btn")].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && (r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1);
     });
-    expect(Math.min(gaps.left, gaps.right, gaps.above, gaps.below), `${width}: ${JSON.stringify(gaps)}`).toBeGreaterThanOrEqual(0);
-    expect(Math.abs(gaps.left - gaps.right), `centered at ${width}`).toBeLessThan(2);
-    expect(gaps.overflow).toBeLessThanOrEqual(0);
+    const page = document.documentElement;
+    return [...outside.map((e) => e.id || e.className), ...[page.scrollWidth - innerWidth, page.scrollHeight - innerHeight].filter((n) => n > 0)];
+  });
+
+test("the sign-in screen: every form fits with its poster, and the password can be shown", async ({ browser }) => {
+  const page = await openClient(browser, { locale: "ru-RU" }); // the longer texts
+  const sizes = [[1280, 720], [1024, 768], [768, 1024], [390, 844], [375, 667], [320, 568], [667, 331], [568, 320], [568, 270]];
+  const forms = [["start", "#guestBtn"], ["login", "#loginBtn"], ["register", "#registerBtn"], ["forgot", "#forgotBtn"]];
+  for (const [form, button] of forms) {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    if (form === "login") await page.locator("#startLoginBtn").click();
+    if (form === "register") await page.locator("#openRegisterBtn").click();
+    if (form === "forgot") {
+      await page.locator("#openLoginBtn").click();
+      await page.locator("#openForgotBtn").click();
+    }
+    await expect(page.locator("#authSection")).toHaveAttribute("data-form", form);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      expect(await misplaced(page), `${form} in ${width}x${height}`).toEqual([]);
+      await expect(page.locator(button)).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("#authArt svg").first()).toBeVisible();
+    }
   }
+
+  // Back leads to the form, and from there to the first page
+  await page.locator("#authBackBtn").click();
+  await expect(page.locator("#loginForm")).toBeVisible();
+  await page.locator("#authBackBtn").click();
+  await expect(page.locator("#guestBtn")).toBeFocused();
 
   // Everything a new player needs fits on a phone
   await page.setViewportSize({ width: 375, height: 667 });
@@ -184,11 +201,6 @@ test("the sign-in screen: the cards stay clear of the form, and the password can
   await openAuthForm(page, "register");
   await expect(page.locator("#openRegisterBtn")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#registerBtn")).toBeInViewport({ ratio: 1 });
-  for (const [width, height] of [[667, 331], [1280, 720], [375, 667]]) {
-    await page.setViewportSize({ width, height });
-    await expect(fan.first()).toBeInViewport({ ratio: 1 }); // the cards stay for a new player too
-  }
-
   const password = page.locator("#regPassword");
   const eye = page.locator('[data-reveals="regPassword"]');
   await password.fill("secret-password");

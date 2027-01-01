@@ -193,6 +193,7 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await expect(page.locator("#forgotEmailError")).toBeVisible();
   await fits("forgotten password with an error");
 
+  await page.locator("#authBackBtn").click();
   await page.locator("#openRegisterBtn").click();
   await fits("registration");
   // What appears under the password does not move the button
@@ -254,7 +255,7 @@ test("the game is dark whatever the system prefers or was chosen earlier", async
   await page.evaluate(() => localStorage.setItem("cardsgo_theme", "light")); // there was such a choice
   await page.reload();
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(12, 42, 32)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(21, 24, 31)");
 });
 
 test("players do not see the journal, and the choice of sound is remembered", async ({ browser }) => {

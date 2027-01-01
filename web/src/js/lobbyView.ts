@@ -1,13 +1,12 @@
 // The picture of the lobby: the poster of a game, or cards face down and the waiting time during the search.
 
-import { createCardElement, createFaceDownCardElement } from "./cards";
+import { createFaceDownCardElement } from "./cards";
 import { t } from "../i18n/i18n";
 import { chosenModule, type GameModule, gameNameKey } from "./games";
 import { setText, setVisible } from "./dom";
 import { canShare, inviteLink } from "./invite";
 import { drawPicture } from "./posterArt";
 
-const FAN = ["JS", "QH", "KC", "AD"];
 
 /** The game whose cards are shown */
 let fanKind = "";
@@ -21,10 +20,7 @@ export function formatWait(ms: number): string {
 
 /** Also called when the language changes: the letters on the cards depend on it. */
 export function renderLobbyCards(): void {
-  const fan = document.getElementById("authFan");
-  fan?.classList.remove("lobby-fan--deal");
   document.getElementById("lobbyFan")?.classList.remove("lobby-fan--deal");
-  fan?.replaceChildren(...FAN.map((card) => createCardElement(card)));
   fanKind = "";
   renderLobbyFan();
   document.getElementById("lobbyBacks")?.replaceChildren(...[0, 1].map(createFaceDownCardElement));
@@ -45,7 +41,7 @@ export function renderLobbyFan(): void {
 }
 
 /** Lays out the cards one by one. Call it when they appear, and not when the language changes. */
-export function dealFan(id: "authFan" | "lobbyFan"): void {
+export function dealFan(id: "lobbyFan"): void {
   document.getElementById(id)?.classList.add("lobby-fan--deal");
 }
 

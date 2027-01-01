@@ -7,6 +7,7 @@ import "./fonts.css";
 import "./styles.css";
 import "./game.css";
 import "./lobby.css";
+import "./auth.css";
 import "./table.css";
 import "./result.css";
 import "./games.css";
@@ -43,7 +44,7 @@ import { initInstall, install, registerServiceWorker } from "./js/install";
 import { closeHistory, loadMoreHistory, openHistory, renderHistory, showGameList } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
 import { playAgain, rejoinGame, searchFromWatchList, stopSearch, toggleSearch } from "./js/lobby";
-import { dealFan, renderLobbyCards } from "./js/lobbyView";
+import { renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { handleMessage } from "./js/messages";
 import { initCardHints, toggleCardHints } from "./js/cardHints";
@@ -103,8 +104,14 @@ bindClick("startRegisterBtn", () => {
   document.getElementById("regUsername")?.focus();
 });
 bindClick("authBackBtn", () => {
-  chooseAuthForm("start");
-  document.getElementById("guestBtn")?.focus(); // the pressed button has disappeared
+  const { form } = document.getElementById("authSection")?.dataset ?? {};
+  const back = form === "login" || form === "register" ? "start" : "login";
+  chooseAuthForm(back);
+  document.getElementById(back === "start" ? "guestBtn" : "loginUsername")?.focus(); // the pressed button may have disappeared
+});
+bindClick("forgotDoneBtn", () => {
+  chooseAuthForm("login");
+  document.getElementById("loginUsername")?.focus();
 });
 for (const id of ["menuUpgradeBtn", "bannerUpgradeBtn", "resultUpgradeBtn"]) {
   bindClick(id, () => {
@@ -294,7 +301,6 @@ window.addEventListener("load", () => {
   initGameChoice();
   initWatchList();
   renderLobbyCards();
-  dealFan("authFan");
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
   bindDialog("watchDialog", closeWatchList);

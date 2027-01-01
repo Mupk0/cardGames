@@ -43,7 +43,7 @@ body.poster-lobby {
     font-weight: normal;
     white-space: nowrap;
 }
-body:not(.poster-lobby--list) .app-title {
+body:not(.poster-lobby--list, .poster-auth) .app-title {
     position: absolute;
     width: 1px;
     height: 1px;

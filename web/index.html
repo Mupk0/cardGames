@@ -22,7 +22,7 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/src/assets/icon-64.png">
     <link rel="apple-touch-icon" href="/src/assets/icon-180.png">
 </head>
-<body>
+<body class="poster-auth">
     <a class="skip-link" href="#main" data-i18n="app.skipLink">Skip to main content</a>
     <div id="announcer" class="visually-hidden" role="status"></div>
     <main class="container" id="main" aria-labelledby="app-title">
@@ -31,14 +31,10 @@
             <button type="button" id="reconnectBtn" class="btn btn--icon reconnect-btn" data-i18n-aria-label="connection.reconnect" data-i18n-title="connection.reconnect">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>
             </button>
-            <!-- For visitors: players have the language in the settings. The flags are drawn: Windows has no emoji for them -->
+            <!-- For visitors: players have the language in the settings -->
             <div id="localeSwitcher" class="locale-switcher" role="group" data-i18n-aria-label="locale.label">
-                <button type="button" class="flag-btn" data-locale="ru" lang="ru" aria-label="Русский" title="Русский">
-                    <svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#fff" d="M0 0h60v14H0z"/><path fill="#0039a6" d="M0 13.3h60v13.4H0z"/><path fill="#d52b1e" d="M0 26.7h60V40H0z"/></svg>
-                </button>
-                <button type="button" class="flag-btn" data-locale="en" lang="en" aria-label="English" title="English">
-                    <svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="M0 0l60 40M60 0L0 40"/><path stroke="#c8102e" stroke-width="3" d="M0 0l60 40M60 0L0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/></svg>
-                </button>
+                <button type="button" class="locale-btn" data-locale="ru" lang="ru" aria-label="RU, Русский" title="Русский">RU</button>
+                <button type="button" class="locale-btn" data-locale="en" lang="en" aria-label="EN, English" title="English">EN</button>
             </div>
             <details id="userInfo" class="menu player-menu hidden">
                 <summary data-i18n-title="auth.menu">
@@ -151,31 +147,29 @@
             </div>
         </dialog>
 
-        <section class="section auth-card" id="authSection" data-i18n-aria-label="auth.heading">
-            <div class="auth-intro">
-                <div id="authFan" class="lobby-fan" aria-hidden="true"></div>
-                <h2 class="auth-intro__title" data-i18n="app.name">Cards for Two</h2>
-                <p class="auth-intro__text" data-i18n="auth.introText">One-on-one games against a live opponent</p>
+        <!-- A visitor sees four posters, and then one with a form. The looks are in auth.css -->
+        <section class="section auth-screen" id="authSection" data-i18n-aria-label="auth.heading">
+            <div id="authPoster" class="auth-poster">
+                <button type="button" id="authBackBtn" class="btn btn--back">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                </button>
+                <h2 id="authTitle" class="poster-title auth-title"></h2>
+                <div id="authArt" class="poster-art auth-art" aria-hidden="true"></div>
             </div>
-            <div>
-                <p id="inviteNotice" class="invite-notice hidden" role="status" data-i18n="invite.notice">A friend invites you to play. Go on without registration or sign in, and the game will begin.</p>
+            <div class="auth-panel">
+                <p id="inviteNotice" class="auth-text hidden" role="status" data-i18n="invite.notice">Play without registration or sign in, and the game with your friend will begin.</p>
                 <div id="startPanel" class="auth-start">
+                    <h2 id="startTitle" class="poster-title auth-start__title" data-i18n="auth.introText">One-on-one games against a live opponent</h2>
                     <button type="button" id="guestBtn" class="btn btn--primary" aria-describedby="guestNote" data-i18n="guest.start">Play without registration</button>
                     <p id="guestNote" class="auth-start__note" data-i18n="guest.startNote">With the bot and other guests, without a rating</p>
-                    <div class="auth-start__or" data-i18n="guest.or">or with an account</div>
                     <div class="auth-start__pair">
-                        <button type="button" id="startLoginBtn" class="btn btn--outline" data-i18n="auth.loginBtn">Login</button>
-                        <button type="button" id="startRegisterBtn" class="btn btn--outline" data-i18n="auth.registerHeading">Register</button>
+                        <button type="button" id="startLoginBtn" class="btn" data-i18n="auth.loginBtn">Login</button>
+                        <button type="button" id="startRegisterBtn" class="btn" data-i18n="auth.registerHeading">Register</button>
                     </div>
                 </div>
-                <div id="authNav" class="auth-nav hidden">
-                    <button type="button" id="authBackBtn" class="btn btn--back" data-i18n-aria-label="guest.start" data-i18n-title="guest.start">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-                    </button>
-                    <div class="auth-tabs" role="group" data-i18n-aria-label="auth.heading">
-                        <button type="button" id="openLoginBtn" aria-pressed="true" data-i18n="auth.loginHeading">Sign in</button>
-                        <button type="button" id="openRegisterBtn" aria-pressed="false" data-i18n="auth.registerHeading">Register</button>
-                    </div>
+                <div id="authTabs" class="auth-tabs hidden" role="group" data-i18n-aria-label="auth.heading">
+                    <button type="button" id="openLoginBtn" aria-pressed="true" data-i18n="auth.loginHeading">Sign in</button>
+                    <button type="button" id="openRegisterBtn" aria-pressed="false" data-i18n="auth.registerHeading">Register</button>
                 </div>
                 <div id="loginForm" class="hidden">
                     <div class="form-field">
@@ -226,16 +220,17 @@
                     </div>
                     <button type="button" id="registerBtn" class="btn btn--primary" data-i18n="auth.registerBtn">Create player</button>
                 </div>
-                <!-- The tabs above lead back from the next two forms -->
+                <!-- The button on the poster leads back from the next two forms -->
                 <div id="forgotForm" class="hidden">
                     <p id="forgotText" class="auth-text" data-i18n="auth.forgotText">Enter the email of your account, and we will send a link for a new password.</p>
-                    <div class="form-field">
+                    <div id="forgotField" class="form-field">
                         <label for="forgotEmail" data-i18n="auth.emailLabel">Email</label>
                         <input id="forgotEmail" type="email" data-i18n-placeholder="auth.emailPlaceholder" placeholder="name@example.com" autocomplete="email" autocapitalize="none" spellcheck="false" required>
                         <div id="forgotEmailError" class="field-error hidden"></div>
                     </div>
                     <button type="button" id="forgotBtn" class="btn btn--primary" data-i18n="auth.forgotBtn">Send the link</button>
-                    <p id="forgotSent" class="auth-text auth-text--done hidden" role="status" data-i18n="auth.forgotSent">If there is an account with this email, the letter is on its way. The link works for an hour. No letter? Look in the spam folder.</p>
+                    <p id="forgotSent" class="auth-text hidden" role="status" data-i18n="auth.forgotSent">If there is an account with this email, the letter is on its way. The link works for an hour. No letter? Look in the spam folder.</p>
+                    <button type="button" id="forgotDoneBtn" class="btn btn--primary hidden" data-i18n="auth.backToLogin">Back to sign-in</button>
                 </div>
                 <div id="resetForm" class="hidden">
                     <p class="auth-text" data-i18n="auth.resetText">Choose a new password for your account.</p>

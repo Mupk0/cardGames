@@ -2,6 +2,7 @@
 // every part may be repeated with the same state.
 
 import { t } from "../i18n/i18n";
+import { renderAuthPoster } from "./authPoster";
 import { renderBotOffer } from "./bot";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { renderGameChoice } from "./gameChoice";
@@ -40,6 +41,8 @@ function showScreen(): void {
   const screen = currentScreen(state);
   const playing = screen === "game" || screen === "result";
   setVisible("authSection", screen === "auth");
+  document.body.classList.toggle("poster-auth", screen === "auth");
+  renderAuthPoster();
   setVisible("otherTabSection", screen === "otherTab");
   setVisible("loadingSection", screen === "loading");
   setText("loadingText", t(state.entering ? "game.loadingDefault" : "lobby.gameStarts"));
