@@ -3,6 +3,7 @@
 import { t } from "../i18n/i18n";
 import { aceSign, envelope, figure } from "./cardArt";
 import { setText } from "./dom";
+import { fourPosters } from "./posterArt";
 import { state } from "./state";
 import type { AuthForm } from "./ui";
 
@@ -14,13 +15,8 @@ interface Poster {
   art: () => string;
 }
 
-const four = () =>
-  [["durak", figure("K")], ["twenty_one", figure("Q")], ["uno", figure("J")], ["poker", aceSign("S")]]
-    .map(([kind, art]) => `<div data-kind="${kind}">${art}</div>`)
-    .join("");
-
 const POSTERS: Record<AuthForm | "invited" | "sent", Poster> = {
-  start: { kind: "", art: four },
+  start: { kind: "", art: fourPosters },
   invited: { kind: "durak", title: "invite.title", art: () => figure("J") + figure("Q") },
   login: { kind: "durak", title: "auth.loginHeading", art: () => figure("K") },
   register: { kind: "twenty_one", title: "auth.registerHeading", art: () => figure("Q") },

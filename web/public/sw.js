@@ -6,9 +6,9 @@
 const BASE = new URL("./", self.location).pathname;
 // The caches are shared by all pages of the site: ours are only those with this name
 const CACHES = `cardsgo-offline ${BASE} `;
-const CACHE = `${CACHES}4`; // change the number together with the files
+const CACHE = `${CACHES}5`; // change the number together with the files
 const PAGE = `${BASE}offline.html`;
-const FILES = [PAGE, `${BASE}offline.css`, `${BASE}icons/icon-192.png`];
+const FILES = [PAGE, `${BASE}offline.css`];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));

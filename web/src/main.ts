@@ -11,6 +11,7 @@ import "./auth.css";
 import "./table.css";
 import "./result.css";
 import "./games.css";
+import "./pages.css";
 
 import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsproto/messages.gen";
@@ -41,11 +42,12 @@ import { renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
 import { initInstall, install, registerServiceWorker } from "./js/install";
-import { closeHistory, loadMoreHistory, openHistory, renderHistory, showGameList } from "./js/history";
+import { closeHistory, fillHistory, loadMoreHistory, openHistory, renderHistory, showGameList } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
-import { playAgain, rejoinGame, searchFromWatchList, stopSearch, toggleSearch } from "./js/lobby";
+import { playAgain, rejoinGame, searchFromHistory, searchFromWatchList, stopSearch, toggleSearch } from "./js/lobby";
 import { renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
+import { drawFixedPictures } from "./js/posterArt";
 import { handleMessage } from "./js/messages";
 import { initCardHints, toggleCardHints } from "./js/cardHints";
 import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessibility";
@@ -191,6 +193,7 @@ bindClick("leaderboardCloseBtn", () => {
 bindClick("leaderboardRetryBtn", () => {
   refreshLeaderboard();
 });
+bindClick("historySearchBtn", searchFromHistory);
 bindClick("historyMoreBtn", () => {
   loadMoreHistory();
 });
@@ -233,7 +236,7 @@ bindClick("gameRulesBtn", () => {
   closeMenu(); // first, so that the dialog returns the focus to the menu button
   openRules();
 });
-bindClick("rulesDoneBtn", () => {
+bindClick("rulesCloseBtn", () => {
   setDialogOpen("rulesDialog", false);
 });
 bindClick("reconnectBtn", () => {
@@ -301,6 +304,7 @@ window.addEventListener("load", () => {
   initGameChoice();
   initWatchList();
   renderLobbyCards();
+  drawFixedPictures();
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
   bindDialog("watchDialog", closeWatchList);
@@ -308,6 +312,7 @@ window.addEventListener("load", () => {
   bindDialog("settingsDialog", () => {});
   bindDialog("upgradeDialog", clearAuthForms); // the next person at this computer must not find the password
   bindDialog("leaveGuestDialog", () => {});
+  bindDialog("giveUpDialog", () => {});
   setConnectionHandlers({
     onMessage: handleMessage,
     onReconnectFailed: () => {
@@ -335,6 +340,7 @@ window.addEventListener("hashchange", () => {
 });
 
 window.addEventListener("resize", endCardMotion);
+window.addEventListener("resize", fillHistory);
 
 // Safari keeps the styles of the old size, e.g. after a phone is turned, because of the container with the cards
 window.addEventListener("resize", () => {

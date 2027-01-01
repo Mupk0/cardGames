@@ -3,9 +3,10 @@
 import { t } from "../i18n/i18n";
 import { getWithToken } from "./api";
 import { setDialogOpen, setText } from "./dom";
-import { gameNameKey, shownModule } from "./games";
+import { figure } from "./cardArt";
+import { posterTitle } from "./gameChoice";
+import { modules, shownModule } from "./games";
 import { state } from "./state";
-import { initials } from "./timers";
 
 export interface Leader {
   place: number;
@@ -72,16 +73,39 @@ export function refreshLeaderboard(): void {
   if (isOpen) void load();
 }
 
+const nameOf = (player: Leader) => (player.me ? t("leaderboard.you", { name: player.username }) : player.username);
+
+/** The first three stand on a podium, as the king, the queen and the jack. */
+function podiumStep(player: Leader, index: number): HTMLLIElement {
+  const step = document.createElement("li");
+  if (player.me) step.className = "podium__me";
+  const art = document.createElement("div");
+  art.className = "poster-art";
+  art.setAttribute("aria-hidden", "true");
+  art.innerHTML = figure((["K", "Q", "J"] as const)[index]); // our own, nothing from the server gets into it
+  const block = document.createElement("div");
+  block.className = "podium__step";
+  const { place, rating, wins, losses } = player;
+  const parts = { place, name: nameOf(player), rating, score: `${wins} / ${losses}`, record: t("auth.statRecord", { wins, losses }) };
+  for (const [part, text] of Object.entries(parts)) {
+    const line = document.createElement("span");
+    line.className = part === "record" ? "visually-hidden" : `podium__${part}`;
+    if (part === "score") line.setAttribute("aria-hidden", "true"); // the next one says it in words
+    line.textContent = String(text);
+    block.append(line);
+  }
+  step.append(art, block);
+  return step;
+}
+
 function playerRow(player: Leader, index: number): HTMLTableRowElement {
   const row = document.createElement("tr");
   if (player.me) row.className = "leaderboard-me";
   if (hasGapBefore(players, index)) row.classList.add("leaderboard-gap");
-  if (player.place <= 3) row.classList.add(`leaderboard-top${player.place}`);
-  const name = player.me ? t("leaderboard.you", { name: player.username }) : player.username;
-  for (const text of [player.place, name, player.rating, player.wins, player.losses]) {
+  if (index < 3) row.classList.add("leaderboard-top"); // a phone has them only on the podium
+  for (const text of [player.place, nameOf(player), player.rating, player.wins, player.losses]) {
     const cell = document.createElement("td");
     cell.textContent = String(text);
-    if (text === name) cell.dataset.initials = initials(player.username);
     row.append(cell);
   }
   return row;
@@ -90,8 +114,13 @@ function playerRow(player: Leader, index: number): HTMLTableRowElement {
 /** Also called when the language changes. */
 export function renderLeaderboard(): void {
   setDialogOpen("leaderboardSection", isOpen);
-  const name = gameNameKey(kind);
-  if (name) setText("leaderboard-heading", t("leaderboard.heading", { game: t(name) }));
+  const module = modules.find((m) => m.kind === kind);
+  setText("leaderboardGame", module ? posterTitle(module) : "");
+  const poster = document.getElementById("leaderboardPoster");
+  if (poster) poster.dataset.kind = kind;
+  const page = document.getElementById("leaderboardPage");
+  if (page) page.dataset.status = status;
+  document.getElementById("podium")?.replaceChildren(...players.slice(0, 3).map(podiumStep));
   document.getElementById("leaderboardBtn")?.setAttribute("aria-expanded", String(isOpen));
   document.getElementById("leaderboardTable")?.classList.toggle("hidden", players.length === 0);
   document.getElementById("leaderboardRows")?.replaceChildren(...players.map(playerRow));

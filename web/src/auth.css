@@ -454,16 +454,17 @@
         align-items: center;
     }
     /* The longer form of a new player takes two columns */
-    .auth-screen[data-form="register"]:not(.hidden) {
+    .auth-screen:is([data-form="register"], [data-form="upgrade"]):not(.hidden) {
         grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
     }
-    #authSection #registerForm:not(.hidden) {
+    #authSection #registerForm:not(.hidden),
+    #upgradeForm#upgradeForm {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 4px 12px;
         align-items: start;
     }
     /* In line with the password field, below the height of a label */
-    .auth-screen #registerBtn {
+    .auth-screen :is(#registerBtn, #upgradeBtn) {
         margin-top: 20px;
     }
 }

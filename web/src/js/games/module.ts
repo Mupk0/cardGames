@@ -33,7 +33,7 @@ export interface GameModule {
   slogan: string;
   /** SVG markup for its poster, our own, instead of the cards. */
   drawing?(): string;
-  /** The cards on its poster; the last one is its picture in the list of games to watch. */
+  /** The cards on its poster. */
   fan: readonly CardCode[];
   /** Draws a card of this game, face up. */
   createCard(card: CardCode): HTMLElement;
@@ -66,6 +66,8 @@ export interface GameModule {
   info: readonly InfoRow[];
   /** The sections of the rules: the texts are `<section>.title` and `<section>.text`. */
   rules: readonly string[];
+  /** The cards under a section of the rules, and what each of them counts, if it is not obvious. */
+  rulePictures: Readonly<Record<string, { cards: readonly CardCode[]; notes?: readonly string[] }>>;
   /**
    * How a game can end by its rules: the texts of the result by `finish_reason`. `name` is the loser, and `watched`
    * is for those who are not in the game, about the `winner`; without it they get the text for one. The others are

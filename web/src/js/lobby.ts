@@ -2,6 +2,7 @@
 // Handles lobby management and game search
 
 import type { Incoming } from "../gameTypes";
+import { openPlayedKind } from "./history";
 import { t } from "../i18n/i18n";
 import type { ActiveGameMessage } from "../wsproto/messages.gen";
 import { hasBot, playBot } from "./bot";
@@ -156,6 +157,13 @@ export function searchFromWatchList(): void {
     openWatchedKind();
     if (!state.isSearchingForGame) toggleSearch();
     document.getElementById("searchBtn")?.focus(); // the pressed button has disappeared
+}
+
+/** The same from the list of the finished games, if there are none. */
+export function searchFromHistory(): void {
+    openPlayedKind();
+    if (!state.isSearchingForGame) toggleSearch();
+    document.getElementById("searchBtn")?.focus();
 }
 
 export function stopSearch() {

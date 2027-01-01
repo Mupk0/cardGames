@@ -443,11 +443,6 @@ body.poster-table {
         right: auto;
         left: 4px;
     }
-    .poster-table .game-menu .menu__items {
-        top: calc(-1 * var(--bar) + 2px);
-        right: auto;
-        left: calc(100% + 4px);
-    }
     .poster-table .game-info {
         top: 4px;
         left: calc(var(--side) + 4px);

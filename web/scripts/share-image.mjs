@@ -3,37 +3,46 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { aceSign, figure } from "../src/js/cardArt.ts";
 
 const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
-const icon = readFileSync(file("src/assets/icon.svg"), "utf8");
-
-const cards = [
-  ["6", "♣", "#14261e"],
-  ["J", "♦", "#c22f2f"],
-  ["Q", "♠", "#14261e"],
-  ["A", "♥", "#c22f2f"],
-];
-const fan = cards.map(([rank, suit, color], i) => {
-  const turn = (i - (cards.length - 1) / 2) * 13;
-  return `<div class="card" style="color:${color};transform:rotate(${turn}deg)"><b>${rank}<br>${suit}</b><i>${suit}</i></div>`;
+const fonts = ["cyrillic", "latin"].map((letters) => {
+  const font = readFileSync(file(`src/fonts/dela-gothic-one-${letters}-400-normal.woff2`)).toString("base64");
+  const range = letters === "latin" ? "U+20-7E" : "U+400-45F";
+  return `@font-face { font-family: Dela; src: url(data:font/woff2;base64,${font}); unicode-range: ${range}; }`;
 });
+
+// The four games in the colours of their posters
+const posters = [
+  ["Дурак", "Durak", "#c8242f", "#fff", "#15181f", figure("K")],
+  ["21", "Twenty-one", "#f0b41c", "#15181f", "#c8242f", figure("Q")],
+  ["Уно", "Uno", "#1f5fc4", "#fff", "#15181f", figure("J")],
+  ["Покер", "Poker", "#1b7a3d", "#fff", "#15181f", aceSign("S")],
+].map(([ru, en, back, text, ink, art]) =>
+  `<section style="background:${back};color:${text}"><h2>${ru}</h2><p>${en}</p><div style="color:${ink}">${art}</div></section>`);
 
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await page.setContent(`<style>
-    body { position: relative; box-sizing: border-box; height: 630px; margin: 0; padding: 0 0 0 80px; overflow: hidden;
-      display: flex; flex-direction: column; justify-content: center; color: #fff;
-      font-family: "Helvetica Neue", Arial, sans-serif; background: radial-gradient(circle at 75% 45%, #1f6b4f, #0c2a20 75%); }
-    svg { width: 96px; margin-bottom: 28px; }
-    h1 { margin: 0; font-size: 76px; line-height: 1.1; letter-spacing: -1px; }
-    h2 { margin: 6px 0 34px; color: #cfe0d8; font-size: 46px; font-weight: 500; }
-    p { margin: 0; color: #f2c14e; font-size: 34px; line-height: 1.4; }
-    .card { position: absolute; left: 810px; top: 165px; box-sizing: border-box; width: 220px; height: 310px; padding: 14px 18px;
-      background: #fffdf6; border: 2px solid #b9b5a8; border-radius: 20px; box-shadow: 0 8px 26px rgb(0 0 0 / 40%); transform-origin: 50% 135%; }
-    .card b { display: inline-block; font-size: 44px; line-height: 1; text-align: center; }
-    .card i { position: absolute; right: 22px; bottom: 14px; font-size: 130px; font-style: normal; line-height: 1; }
-  </style>${icon}<h1>Карты на двоих</h1><h2>Cards for Two</h2><p>Дурак · 21 · Уно · Покер<br>Durak · 21 · Uno · Poker</p>${fan.join("")}`);
+    ${fonts.join("\n")}
+    body { display: grid; grid-template: 430px 200px / repeat(4, 1fr); height: 630px; margin: 0; overflow: hidden;
+      color: #fff; font-family: Dela, sans-serif; background: #15181f; }
+    section { position: relative; overflow: hidden; padding-top: 22px; text-align: center; }
+    h2 { margin: 0; font-size: 52px; font-weight: 400; line-height: 1.1; }
+    p { margin: 2px 0 0; font-size: 20px; }
+    section div { position: absolute; inset: 128px 20px 0; }
+    section svg { width: 100%; height: 100%; }
+    section:last-of-type div { bottom: 24px; }
+    .card-art__gold { fill: #e0a92b; }
+    .card-art__paper { fill: #fffdf6; }
+    .card-art__band, .card-art__ray, .card-art__mouth { fill: none; stroke: #e0a92b; stroke-width: 1.6; }
+    .card-art__mouth { stroke: #fffdf6; stroke-width: 2; }
+    header { grid-column: 1 / -1; align-self: center; padding: 0 48px; }
+    h1 { margin: 0; font-size: 72px; font-weight: 400; line-height: 1.1; }
+    header p { color: #f0b41c; font-size: 36px; }
+  </style>${posters.join("")}<header><h1>Карты на двоих</h1><p>Cards for Two</p></header>`);
+  await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: file("public/share.jpg"), type: "jpeg", quality: 88 });
 } finally {
   await browser.close();

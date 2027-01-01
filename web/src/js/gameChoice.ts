@@ -27,25 +27,25 @@ export function closeGamePage(): void {
   else setState({ gamePage: false });
 }
 
-/** The button of a game in the list of games to watch, with a note that the list fills in. */
-export function gameCard({ kind, name, fan, createCard }: GameModule, onClick: () => void): HTMLButtonElement {
-  const card = document.createElement("button");
-  card.type = "button";
-  card.className = "game-card";
-  card.dataset.kind = kind;
-  const picture = createCard(fan[fan.length - 1]);
-  picture.setAttribute("aria-hidden", "true");
-  const text = document.createElement("span");
-  text.className = "game-card__text";
-  const title = document.createElement("strong");
-  title.textContent = t(name);
-  const note = document.createElement("span");
-  note.className = "game-card__note";
+/** The button of a game in a list, as a strip of its colour, with a note and a large number. */
+export function gameBand(module: GameModule, onClick: () => void, number = "", text = ""): HTMLButtonElement {
+  const band = document.createElement("button");
+  band.type = "button";
+  band.className = "band";
+  band.dataset.kind = module.kind;
+  const [title, figure, note] = [posterTitle(module), number, text].map((content, i) => {
+    const part = document.createElement(i === 2 ? "span" : "strong");
+    part.textContent = content;
+    return part;
+  });
+  title.className = "poster-title band__title";
+  figure.className = "poster-title band__figure";
+  figure.dataset.figure = "";
+  note.className = "band__note";
   note.dataset.note = "";
-  text.append(title, note);
-  card.append(picture, text);
-  card.addEventListener("click", onClick);
-  return card;
+  band.append(title, figure, note);
+  band.addEventListener("click", onClick);
+  return band;
 }
 
 /** Changes the note on every button of a list. */
@@ -83,7 +83,8 @@ function posterButton(module: GameModule, onClick: () => void): HTMLButtonElemen
   return poster;
 }
 
-const posterTitle = ({ sign, name }: GameModule) => t(sign?.title ?? name);
+/** The short name of a game, as on its poster. */
+export const posterTitle = ({ sign, name }: GameModule) => t(sign?.title ?? name);
 
 /** Also called when the language changes: the letters on the cards depend on it. */
 export function makeGameCards(): void {

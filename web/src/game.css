@@ -406,10 +406,6 @@
     background: var(--panel);
     border-radius: 50%;
 }
-.game-menu .menu__items {
-    background: var(--panel);
-    border-color: var(--panel-edge);
-}
 .game-section :is(summary, button):focus-visible {
     outline: 3px solid var(--color-info);
     outline-offset: 2px;
@@ -1107,10 +1103,6 @@
         z-index: 1;
         top: 6px;
         right: 6px;
-    }
-    .game-menu .menu__items {
-        top: 0;
-        right: calc(100% + 4px);
     }
     .game-info {
         inset: 4px 4px auto;

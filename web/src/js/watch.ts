@@ -4,9 +4,9 @@
 import type { Incoming, ServerTableState } from "../gameTypes";
 import { t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES, type GamesMessage, type ListedGame } from "../wsproto/messages.gen";
-import { focusLobby, setDialogOpen, setText, setVisible } from "./dom";
+import { focusLobby, isWide, setDialogOpen, setText, setVisible } from "./dom";
 import { applyGameState } from "./gameMessage";
-import { gameCard, openGame, setGameNotes } from "./gameChoice";
+import { gameBand, openGame, posterTitle, setGameNotes } from "./gameChoice";
 import { chosenModule, gameChanged, modules } from "./games";
 import { dismissGameResult, showGameResult } from "./gameUi/gameResult";
 import { reportNews } from "./gameUi/moveNews";
@@ -29,13 +29,10 @@ let inHistory = false;
 /** The game that the player has chosen; messages about others are late */
 let chosen = "";
 
-/** The same width as in styles.css */
-const isWide = () => window.matchMedia("(min-width: 800px)").matches;
-
 /** `kind`: open the list of this game at once. */
 export function openWatchList(kind?: string): void {
   isOpen = true;
-  makeKindCards();
+  makeBands();
   if (kind) pickKind(kind);
   fromGamePage = !!kind;
   refreshWatchList();
@@ -52,16 +49,16 @@ export function closeWatchList(): void {
   renderWatchList();
 }
 
-/** The cards are made every time: the letters on them depend on the language. */
-function makeKindCards(): void {
-  const cards = modules.map((module) =>
-    gameCard(module, () => {
+/** They are made every time: the names depend on the language. */
+function makeBands(): void {
+  const bands = modules.map((module) =>
+    gameBand(module, () => {
       pickKind(module.kind);
       renderWatchList();
       if (!isWide()) document.getElementById("watchGame")?.focus(); // the pressed button has disappeared
     }),
   );
-  document.getElementById("watchKinds")?.replaceChildren(...cards);
+  document.getElementById("watchKinds")?.replaceChildren(...bands);
 }
 
 function pickKind(kind: string): void {
@@ -134,42 +131,58 @@ function countGames(list: ListedGame[]): Record<string, number> {
   return result;
 }
 
+/** The whole row is the button. */
 function gameRow(game: ListedGame): HTMLLIElement[] {
   const module = modules.find((m) => m.kind === game.kind);
   if (!module) return []; // the server is newer than this page
   const row = document.createElement("li");
   row.className = "watch-row";
-  const text = document.createElement("div");
-  text.className = "watch-row__text";
-  const names = document.createElement("strong");
-  names.textContent = game.players.map((p) => `${p.username} (${p.rating})`).join(" — ");
+  const button = document.createElement("button");
+  button.type = "button";
+  const action = document.createElement("span");
+  action.className = "visually-hidden";
+  action.textContent = t("watch.start");
+  button.append(action);
+  button.addEventListener("click", () => watchGame(game.game_id));
+  for (const { username, rating } of game.players) {
+    const name = document.createElement("strong");
+    name.textContent = username;
+    const points = document.createElement("span");
+    points.className = "watch-row__rating";
+    points.textContent = String(rating);
+    button.append(name, points);
+  }
   const note = document.createElement("span");
   note.className = "watch-row__note";
   note.textContent = t(module.watchNote, { time: formatGameTime(game.elapsed_time), n: game.deck_size });
-  text.append(names, note);
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "btn btn--primary";
-  button.textContent = t("watch.start");
-  button.setAttribute("aria-label", `${t("watch.start")}: ${names.textContent}`);
-  button.addEventListener("click", () => watchGame(game.game_id));
-  row.append(text, button);
+  button.append(note);
+  row.append(button);
   return [row];
 }
 
 /** Also called when the language changes. */
 export function renderWatchList(): void {
   const kind = shownKind();
+  const module = modules.find((m) => m.kind === kind);
   const rows = (games ?? []).filter((game) => game.kind === kind).flatMap(gameRow);
   document.getElementById("watchRows")?.replaceChildren(...rows);
-  setText("watchGame", t(modules.find((m) => m.kind === kind)?.name ?? ""));
+  setText("watchGame", module ? posterTitle(module) : "");
+  setText("watchCount", games && rows.length ? String(counts[kind] ?? 0) : "");
   setText("watchStatus", isOpen ? listStatus(rows.length, counts[kind] ?? 0) : "");
   setVisible("watchSearchBtn", !!games && !rows.length && ["lobby", "result"].includes(currentScreen(state)));
-  setGameNotes("watchKinds", (k) => (games ? t("watch.count", { n: counts[k] ?? 0 }) : t("watch.loading")));
-  document.querySelectorAll<HTMLElement>("#watchKinds .game-card").forEach((card) => {
-    card.setAttribute("aria-current", String(card.dataset.kind === kind));
+  const played = (k: string) => (counts[k] ? t("watch.count", { n: counts[k] }) : t("watch.nobody"));
+  setGameNotes("watchKinds", (k) => (games ? played(k) : t("watch.loading")));
+  document.querySelectorAll<HTMLElement>("#watchKinds .band").forEach((band) => {
+    band.setAttribute("aria-current", String(band.dataset.kind === kind));
+    const figure = band.querySelector("[data-figure]");
+    figure?.setAttribute("aria-hidden", "true"); // the note says it in words
+    if (figure) figure.textContent = games ? String(counts[band.dataset.kind ?? ""] ?? 0) : "";
   });
-  document.getElementById("watchColumns")?.classList.toggle("watch--picked", picked !== null);
+  const head = document.getElementById("watchHead");
+  if (head) head.dataset.kind = kind;
+  const columns = document.getElementById("watchColumns");
+  columns?.classList.toggle("split--picked", picked !== null);
+  if (columns) columns.dataset.status = !games ? "loading" : rows.length ? "ready" : "empty";
   setDialogOpen("watchDialog", isOpen);
 }
 

@@ -927,9 +927,6 @@
     .poster-table [data-kind="poker"] .game-menu summary {
         width: 40px;
     }
-    .poster-table [data-kind="poker"] .game-menu .menu__items {
-        top: 0;
-    }
     .poster-table [data-kind="poker"] .opponent-hand {
         --card-height: 52px;
         margin-left: 8px;

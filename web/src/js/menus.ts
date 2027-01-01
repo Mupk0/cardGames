@@ -1,5 +1,7 @@
 // Menus: <details class="menu"> elements that close like a menu.
 
+import { measureBar } from "./dom";
+
 /** Closes the open menu, if there is one, and returns the focus to its button. */
 export function closeMenu(): void {
   const menu = document.querySelector<HTMLDetailsElement>("details.menu[open]");
@@ -20,10 +22,14 @@ export function initMenus(): void {
   const menus = [...document.querySelectorAll<HTMLDetailsElement>("details.menu")];
   document.addEventListener("pointerdown", (e) => {
     for (const menu of menus) {
-      if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+      // What is dimmed around an open menu belongs to the element itself
+      if (menu.open && (e.target === menu || !menu.contains(e.target as Node))) menu.open = false;
     }
   });
+  window.addEventListener("resize", measureBar);
+  document.querySelectorAll(".menu__close").forEach((button) => button.addEventListener("click", closeMenu));
   for (const menu of menus) {
+    menu.addEventListener("toggle", measureBar);
     menu.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeMenu();
     });

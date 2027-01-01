@@ -42,6 +42,7 @@ export const poker: GameModule = {
     GAME_TIME,
   ],
   rules: ["goal", "hand", "moves", "raise", "combinations", "blinds", "time", "rating"].map((name) => `poker.rules.${name}`),
+  rulePictures: { "poker.rules.hand": { cards: ["KD", "8C", "3S", "JH", "AS"] } },
   finishReasons: {
     chips: { won: "poker.result.won", lost: "poker.result.lost", watched: "poker.watch.result" },
   },

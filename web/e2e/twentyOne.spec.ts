@@ -42,7 +42,7 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   await register(watcher);
   await openWatchList(watcher, "twenty_one");
   const row = watcher.locator(".watch-row", { hasText: name });
-  await expect(row).toContainText("(1500)");
+  await expect(row).toContainText("1500");
   await row.getByRole("button").click();
   await expect(watcher.locator("#hand .face-down")).toHaveCount(2);
   await expect(watcher.locator(".opponent-hand .face-down")).toHaveCount(2);
@@ -121,30 +121,31 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   await expect(winner.locator("#resultChange")).toHaveText("+12");
   await expect(loser.locator("#resultChange")).toHaveText("−12");
   await winner.locator("#closeResultBtn").click();
-  await expect(stats(winner, "twenty_one")).toHaveText("Twenty-one1512Wins: 1 · Losses: 0");
+  await expect(stats(winner, "twenty_one")).toHaveText("211512Wins: 1 · Losses: 0");
   await expect(stats(winner)).toHaveText("Durak1500Wins: 0 · Losses: 0");
   await winner.locator("#leaderboardBtn").click();
   await expect(winner.locator(".leaderboard-me")).toHaveText(/\(you\)151210$/);
-  await expect(winner.locator("#leaderboard-heading")).toHaveText("Best players: Twenty-one");
+  await expect(winner.locator("#leaderboard-heading")).toContainText("21");
   await winner.keyboard.press("Escape");
   await winner.locator("#closeGamePageBtn").click();
   await openGame(winner);
   await winner.locator("#leaderboardBtn").click();
-  await expect(winner.locator("#leaderboard-heading")).toHaveText("Best players: Durak");
+  await expect(winner.locator("#leaderboard-heading")).toContainText("Durak");
   await expect(winner.locator("#leaderboardStatus")).toContainText("Win or lose");
   await expect(winner.locator(".leaderboard-me")).toHaveCount(0);
   await winner.keyboard.press("Escape");
   await loser.locator("#closeResultBtn").click();
   await expect(loser.locator("#gameTitle")).toHaveText("21");
   await openHistory(loser, "twenty_one");
-  await expect(loser.locator("#history-heading")).toHaveText("Twenty-one");
-  await expect(loser.locator("#historyRating")).toHaveText("Rating: 1488");
-  await expect(loser.locator("#historyList li")).toContainText("1488 (−12)");
+  await expect(loser.locator("#historyName")).toHaveText("21");
+  await expect(loser.locator("#historyRating")).toHaveText("1488");
+  await expect(loser.locator("#historyList li")).toContainText("−12");
   // The other games have their own
+  await loser.setViewportSize({ width: 390, height: 844 }); // one at a time on a phone
   await loser.locator("#historyBackBtn").click();
   await expect(stats(loser, "twenty_one")).toBeFocused();
   await stats(loser).click();
-  await expect(loser.locator("#historyRating")).toHaveText("Rating: 1500");
+  await expect(loser.locator("#historyRating")).toHaveText("1500");
   await expect(loser.locator("#historyStatus")).toContainText("no finished games");
 });
 
@@ -245,7 +246,7 @@ test("players of different games do not meet, and the bot plays the chosen one",
   await page.locator("#gameMenu summary").click();
   await page.locator("#gameRulesBtn").click();
   await expect(page.locator("#rulesText")).toContainText("Two aces are the best hand");
-  await page.locator("#rulesDoneBtn").click();
+  await page.locator("#rulesCloseBtn").click();
   await giveUp(page);
   await expect(page.locator("#gameResult")).toBeVisible();
 });

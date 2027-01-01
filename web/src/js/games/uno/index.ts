@@ -34,6 +34,7 @@ export const uno: GameModule = {
   ],
   info: [{ id: "unoColor", label: "uno.labelColor" }, GAME_TIME, { id: "deckSize", label: "game.labelDeck" }],
   rules: ["goal", "cards", "actions", "black", "draw", "time", "rating"].map((name) => `uno.rules.${name}`),
+  rulePictures: { "uno.rules.cards": { cards: ["B3a", "B8a", "G8a"] } },
   finishReasons: {
     cards: { won: "uno.result.won", lost: "uno.result.lost", draw: "uno.result.draw", watched: "uno.watch.result" },
   },

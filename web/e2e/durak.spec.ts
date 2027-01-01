@@ -59,7 +59,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   await expect(stats(winner)).toContainText("Wins: 1");
 
   // Both see the game in the history
-  for (const [page, row] of [[loser, /Lost.*vs \S+ · gave up.*1476 \(−24\)/], [winner, /Won.*vs \S+ · gave up.*1524 \(\+24\)/]] as const) {
+  for (const [page, row] of [[loser, /Lost · \S+−24.* · gave upRating: 1476/], [winner, /Won · \S+\+24.* · gave upRating: 1524/]] as const) {
     await openHistory(page);
     await expect(page.locator("#historyList li")).toHaveText([row]);
     await expect(page.locator("#historyMoreBtn")).toBeHidden();
@@ -100,7 +100,7 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
     await page.locator("#closeResultBtn").click();
     await page.locator("#leaderboardBtn").click();
     await expect(page.locator(".leaderboard-me")).toHaveText(/\(you\)\d+11$/); // one win, one loss
-    await page.mouse.click(5, 300); // outside of the list
+    await page.keyboard.press("Escape");
     await expect(page.locator("#leaderboardSection")).toBeHidden();
   }
   await setLanguage(loser, "ru");

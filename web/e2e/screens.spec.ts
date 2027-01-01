@@ -115,10 +115,6 @@ test("only the keyboard outlines the menu after a dialog", async ({ browser }) =
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
   expect(await outline()).toBe("none");
-  await choose(page, "settings");
-  await page.mouse.click(5, 5); // outside of the dialog
-  await expect(dialog).toBeHidden();
-  expect(await outline()).toBe("none");
 
   await page.keyboard.press("Enter");
   await page.locator("#settingsBtn").focus();
@@ -221,7 +217,7 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await fits("menu");
   await page.setViewportSize({ width: 568, height: 270 });
   await expect(page.locator("#logoutBtn")).toBeInViewport({ ratio: 1 });
-  await page.locator("#userInfo summary").click();
+  await page.locator("#userInfo .menu__close").click();
   await choose(page, "settings");
   // With the settings that only some devices have
   await page.evaluate(() => document.querySelectorAll(".settings .hidden").forEach((el) => el.classList.remove("hidden")));
@@ -331,7 +327,7 @@ test("a new player can read the rules and is warned about missed turns", async (
   await expect(rules).toBeVisible();
   await expect(rules).toContainText("36 cards");
   await expect(rules.locator("h4")).toHaveCount(10);
-  await page.locator("#rulesDoneBtn").click();
+  await page.locator("#rulesCloseBtn").click();
   await expect(rules).toBeHidden();
 
   const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");

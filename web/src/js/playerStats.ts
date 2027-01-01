@@ -4,6 +4,7 @@ import type { Incoming } from "../gameTypes";
 import { getLocale, t } from "../i18n/i18n";
 import type { UserInfoMessage } from "../wsproto/messages.gen";
 import { type GameModule, modules, shownModule } from "./games";
+import { gameBand, posterTitle } from "./gameChoice";
 import { noteRating } from "./gameUi/gameResult";
 import { openGameHistory, renderHistory } from "./history";
 import { setState, state, statsIn } from "./state";
@@ -20,31 +21,33 @@ export function handleUserInfo({ data }: Incoming<UserInfoMessage>): void {
 
 let shown = "";
 
-function statsRow({ kind, name }: GameModule): HTMLElement {
-  const { wins, losses, rating } = statsIn(kind);
+function statsRow(module: GameModule): HTMLElement {
+  const { wins, losses, rating } = statsIn(module.kind);
   const row = document.createElement("li");
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "user-stats__row";
-  button.dataset.kind = kind;
-  button.addEventListener("click", () => openGameHistory(kind));
-  const [game, points, record] = [t(name), String(rating), t("auth.statRecord", { wins, losses })].map((text, i) => {
-    const part = document.createElement(i === 2 ? "span" : "strong");
-    part.textContent = text;
-    return part;
-  });
-  points.className = "user-stats__rating";
-  record.className = "user-stats__record";
-  button.append(game, points, record);
-  row.append(button);
+  row.append(gameBand(module, () => openGameHistory(module.kind), String(rating), t("auth.statRecord", { wins, losses })));
   return row;
 }
 
-/** The results in every game, for the dialog "My games". */
+/** A rating in the menu of the player. */
+function menuRating(module: GameModule): HTMLElement {
+  const cell = document.createElement("span");
+  cell.dataset.kind = module.kind;
+  const [name, rating] = [posterTitle(module), String(statsIn(module.kind).rating)].map((text, i) => {
+    const part = document.createElement(i ? "strong" : "span");
+    part.textContent = text;
+    return part;
+  });
+  rating.className = "poster-title";
+  cell.append(name, " ", rating);
+  return cell;
+}
+
+/** The results in every game, for the page "My games" and for the menu. */
 export function renderPlayerStats(): void {
   const next = JSON.stringify([getLocale(), state.ratings]);
   if (next === shown) return;
   shown = next;
   document.getElementById("userStatsRows")?.replaceChildren(...modules.map(statsRow));
+  document.getElementById("menuRatings")?.replaceChildren(...modules.map(menuRating));
   renderHistory(); // the rating of the chosen game
 }

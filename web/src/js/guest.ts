@@ -26,6 +26,8 @@ export function renderGuest(): void {
   const free = screen === "lobby" || screen === "result";
   document.getElementById("userAvatar")?.classList.toggle("player-menu__avatar--guest", guest);
   for (const id of ["menuGuestText", "menuUpgradeBtn", "menuLoginBtn"]) setVisible(id, guest && free);
+  document.getElementById("playerMenuItems")?.classList.toggle("player-menu__items--guest", guest);
+  setVisible("menuRatings", !guest);
   setVisible("watchBtn", !guest && free);
   setVisible("watchKindBtn", !guest);
   for (const id of ["historyBtn", "logoutBtn"]) setVisible(id, !guest);

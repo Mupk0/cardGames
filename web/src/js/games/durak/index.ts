@@ -54,6 +54,10 @@ export const durak: GameModule = {
     { id: "defender", label: "game.labelDefender" },
   ],
   rules: ["goal", "cards", "attack", "defend", "throwIn", "beaten", "draw", "time", "rating", "controls"].map((name) => `rules.${name}`),
+  rulePictures: {
+    "rules.cards": { cards: ["6H", "10H", "QH", "AH"] },
+    "rules.attack": { cards: ["7S", "7D"] },
+  },
   finishReasons: {
     cards: { won: "game.result.wonCards", lost: "game.result.lostCards", draw: "game.result.drawCards" },
   },

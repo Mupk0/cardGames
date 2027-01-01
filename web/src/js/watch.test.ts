@@ -120,7 +120,7 @@ describe("the list of games to watch", () => {
     const element = () => ({ dataset: {}, addEventListener: () => {}, append: () => {}, setAttribute: () => {} });
     const known: Record<string, object> = {
       watchRows: { replaceChildren: (...list: unknown[]) => (rows = list) },
-      watchColumns: { classList: { toggle: (_: string, on: boolean) => (picked = on) } },
+      watchColumns: { dataset: {}, classList: { toggle: (_: string, on: boolean) => (picked = on) } },
       watchSearchBtn: { classList: { toggle: (_: string, on: boolean) => (searchHidden = on) } },
       watchGame: { set textContent(text: string) { texts.game = text; } },
       watchStatus: { set textContent(text: string) { texts.status = text; } },

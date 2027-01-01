@@ -267,7 +267,7 @@ test("games to watch are chosen by kind, also with the Back button of the browse
   const rows = page.locator(".watch-row");
   await choose(page, "watch");
   await expect(kind("durak")).toContainText("Games: 12");
-  await expect(kind("uno")).toContainText("Games: 0");
+  await expect(kind("uno")).toContainText("Nobody");
   await expect(page.locator("#watchRows")).toBeHidden();
   await kind("durak").click();
   await expect(rows).toHaveCount(10);

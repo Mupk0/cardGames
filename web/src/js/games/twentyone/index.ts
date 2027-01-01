@@ -38,6 +38,7 @@ export const twentyOne: GameModule = {
     GAME_TIME,
   ],
   rules: ["goal", "cards", "course", "end", "game", "time", "rating"].map((name) => `twentyOne.rules.${name}`),
+  rulePictures: { "twentyOne.rules.cards": { cards: ["JS", "QH", "KC", "AD"], notes: ["2", "3", "4", "11"] } },
   finishReasons: {
     deals: { won: "twentyOne.result.won", lost: "twentyOne.result.lost", watched: "twentyOne.watch.result" },
   },

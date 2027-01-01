@@ -77,8 +77,8 @@ test("a whole game of Uno", async ({ browser }) => {
   await winner.locator("#closeResultBtn").click();
   await expect(stats(winner, "uno")).toHaveText("Uno1512Wins: 1 · Losses: 0");
   await openHistory(winner, "uno");
-  await expect(winner.locator("#history-heading")).toHaveText("Uno");
-  await expect(winner.locator("#historyList li")).toContainText("1512 (+12)");
+  await expect(winner.locator("#historyName")).toHaveText("Uno");
+  await expect(winner.locator("#historyList li")).toContainText("+12");
 });
 
 test("a game of Uno with the bot goes on after a reload", async ({ browser }) => {
@@ -103,7 +103,7 @@ test("a game of Uno with the bot goes on after a reload", async ({ browser }) =>
   await page.locator("#gameMenu summary").click();
   await page.locator("#gameRulesBtn").click();
   await expect(page.locator("#rulesText")).toContainText("Be the first to play all your cards");
-  await page.locator("#rulesDoneBtn").click();
+  await page.locator("#rulesCloseBtn").click();
   await giveUp(page);
   await expect(page.locator("#gameResult")).toBeVisible();
 });

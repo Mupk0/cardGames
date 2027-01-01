@@ -103,14 +103,6 @@ body:not(.poster-lobby--list, .poster-auth) .app-title {
     background: var(--on-ink);
     border: none;
 }
-.poster-lobby .player-menu .menu__items {
-    --color-bg-tertiary: #2a303c;
-    --color-bg-hover: var(--ink-line);
-    --color-text-secondary: var(--on-ink-muted);
-    color: var(--on-ink);
-    background: var(--ink);
-    border-color: var(--ink-line);
-}
 
 /* ---- Pictures ---- */
 .poster-art {

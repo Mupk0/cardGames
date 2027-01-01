@@ -24,6 +24,7 @@ export function renderLobbyCards(): void {
   fanKind = "";
   renderLobbyFan();
   document.getElementById("lobbyBacks")?.replaceChildren(...[0, 1].map(createFaceDownCardElement));
+  document.getElementById("loadingBacks")?.replaceChildren(...Array.from({ length: 6 }, createFaceDownCardElement));
 }
 
 /** The picture of a poster: the drawing of the game, or its cards. */

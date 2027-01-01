@@ -3,7 +3,7 @@ import { closeHistory, describeGame, type HistoryGame, loadMoreHistory, openGame
 import { setState } from "./state";
 
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock("./tokens", () => ({ tryRefreshSession: refresh }));
+vi.mock("./tokens", async (original) => ({ ...(await original<object>()), tryRefreshSession: refresh }));
 
 const game = (change: Partial<HistoryGame> = {}): HistoryGame => ({
   game_id: "g1", finished_at: "2026-12-25T12:00:00Z", outcome: "won", finish_reason: "give_up",
@@ -14,21 +14,23 @@ const page = (games: HistoryGame[], has_more = false) => ({ ok: true, status: 20
 
 describe("a row of the history", () => {
   it.each([
-    [{}, "Won", "vs Bob · gave up", "Rating: 1524 (+24)"],
-    [{ outcome: "lost", finish_reason: "cards", rating_after: 1476 }, "Lost", "vs Bob · out of cards", "Rating: 1476 (−24)"],
-    [{ outcome: "draw", finish_reason: "missed_turns", rating_after: 1500 }, "Draw", "vs Bob · missed turns", "Rating: 1500 (no change)"],
-    [{ finish_reason: undefined, opponent: undefined, rating_before: undefined, rating_after: undefined }, "Won", "vs Unknown", ""],
-    [{ finish_reason: "deals" }, "Won", "vs Bob · by deals", "Rating: 1524 (+24)"],
-    [{ finish_reason: "something_new" }, "Won", "vs Bob", "Rating: 1524 (+24)"],
-  ] as [Partial<HistoryGame>, string, string, string][])("%j", (change, outcome, details, rating) => {
-    expect(describeGame(game(change))).toMatchObject({ outcome, details, rating });
-    expect(describeGame(game(change)).date).toContain("2026");
+    [{}, "Won · Bob", " · gave up", "+24", "Rating: 1524"],
+    [{ outcome: "lost", finish_reason: "cards", rating_after: 1476 }, "Lost · Bob", " · out of cards", "−24", "Rating: 1476"],
+    [{ outcome: "draw", finish_reason: "missed_turns", rating_after: 1500 }, "Draw · Bob", " · missed turns", "0", "Rating: 1500"],
+    [{ finish_reason: undefined, opponent: undefined, rating_before: undefined, rating_after: undefined }, "Won · Unknown", "", "", "no rating"],
+    [{ finish_reason: "deals" }, "Won · Bob", " · by deals", "+24", "Rating: 1524"],
+    [{ finish_reason: "something_new" }, "Won · Bob", "", "+24", "Rating: 1524"],
+  ] as [Partial<HistoryGame>, string, string, string, string][])("%j", (row, outcome, reason, change, rating) => {
+    const texts = describeGame(game(row));
+    expect(texts).toMatchObject({ outcome, change, rating });
+    expect(texts.details).toMatch(new RegExp(`2026[^·]*${reason}$`));
   });
 });
 
 describe("loading the history", () => {
   interface FakeElement { classes: Set<string>; textContent: string; children: unknown[] }
   let elements: Record<string, FakeElement>;
+  let wide: boolean;
   const fetchMock = vi.fn();
   const rows = () => elements.historyList.children.length;
   const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -45,7 +47,9 @@ describe("loading the history", () => {
       };
       return el;
     };
-    vi.stubGlobal("document", { getElementById: (id: string) => (elements[id] ??= create()), querySelector: () => null, createElement: create });
+    vi.stubGlobal("document", { getElementById: (id: string) => (elements[id] ??= create()), querySelector: () => null, querySelectorAll: () => [], createElement: create });
+    vi.stubGlobal("matchMedia", () => ({ matches: wide }));
+    wide = false;
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
     refresh.mockReset();
@@ -78,25 +82,33 @@ describe("loading the history", () => {
 
   it("begins with the list of games and leads back to it", async () => {
     setState({ ratings: [{ kind: "uno", rating: 1512, wins: 1, losses: 0 }] });
-    const hidden = (id: string) => elements[id].classes.has("hidden");
+    const picked = () => elements.historyColumns.classes.has("split--picked");
     openHistory();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect([hidden("userStatsRows"), hidden("historyGame"), hidden("historyBackBtn")]).toEqual([false, true, true]);
-    expect(elements["history-heading"].textContent).toBe("My games");
+    expect(picked()).toBe(false);
 
     fetchMock.mockResolvedValueOnce(page([game()]));
     openGameHistory("uno");
     await settled();
-    expect([hidden("userStatsRows"), hidden("historyGame"), hidden("historyBackBtn")]).toEqual([true, false, false]);
-    expect(elements["history-heading"].textContent).toBe("Uno");
-    expect(elements.historyRating.textContent).toContain("1512");
+    expect(picked()).toBe(true);
+    expect(elements.historyName.textContent).toBe("Uno");
+    expect(elements.historyRating.textContent).toBe("1512");
     expect(elements.historyRecord.textContent).toBe("Wins: 1 · Losses: 0");
 
     showGameList();
     expect(rows()).toBe(0);
-    expect([hidden("userStatsRows"), hidden("historyGame")]).toEqual([false, true]);
+    expect(picked()).toBe(false);
     refreshHistory(); // no game is open: nothing to refresh
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the chosen game at once on a wide window", async () => {
+    wide = true;
+    fetchMock.mockResolvedValueOnce(page([game()]));
+    openHistory();
+    await settled();
+    expect(elements.historyName.textContent).toBe("Durak");
+    expect(rows()).toBe(1);
   });
 
   it("says that there are no games", async () => {

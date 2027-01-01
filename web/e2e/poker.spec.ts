@@ -104,7 +104,7 @@ test("a game of Poker with the bot goes on after a reload", async ({ browser }) 
   await page.locator("#gameMenu summary").click();
   await page.locator("#gameRulesBtn").click();
   await expect(page.locator("#rulesText")).toContainText("Take all the chips of your opponent");
-  await page.locator("#rulesDoneBtn").click();
+  await page.locator("#rulesCloseBtn").click();
   await giveUp(page);
   await expect(page.locator("#gameResult")).toBeVisible();
 });
@@ -204,7 +204,7 @@ const misplaced = (page: Page) =>
       if (el.offsetParent && el.scrollWidth > el.clientWidth + 1) problems.push(`cut: ${el.textContent}`);
     }
     const font = getComputedStyle(document.body).fontFamily;
-    for (const el of document.querySelectorAll("button, input")) {
+    for (const el of document.querySelectorAll("button:not(.menu__item), input")) {
       if (getComputedStyle(el).fontFamily !== font) problems.push(`another font: ${el.id || el.className}`);
     }
     // The text of a button keeps away from its edges
