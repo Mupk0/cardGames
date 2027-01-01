@@ -37,4 +37,5 @@ export const uno: GameModule = {
   finishReasons: {
     cards: { won: "uno.result.won", lost: "uno.result.lost", draw: "uno.result.draw", watched: "uno.watch.result" },
   },
+  result: { won: ["Wa"], lost: ["R4a", "G8a", "B1a", "Y6a", "R9a"], lostTitle: "uno.lostTitle" },
 };

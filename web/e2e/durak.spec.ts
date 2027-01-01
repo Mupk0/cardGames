@@ -50,11 +50,11 @@ test("attack, defend by dragging and give up", async ({ browser }) => {
   const [loser, winner] = pages;
   await giveUp(loser);
   await expect(loser.locator("#gameResultTitle")).toHaveText("You Lost");
-  await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1476 −24");
+  await expect(loser.locator("#gameResultRating")).toContainText("1476 −24 rating");
   await expect(winner.locator("#gameResultTitle")).toContainText("You Won");
   await expect(winner.locator("#gameResultReason")).toHaveText(/^\S+ gave up\.$/);
   await expect(loser.locator("#gameResultReason")).toHaveText("You gave up.");
-  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 +24");
+  await expect(winner.locator("#gameResultRating")).toContainText("1524 +24 rating");
   await expect(stats(loser)).toContainText("Losses: 1");
   await expect(stats(winner)).toContainText("Wins: 1");
 

@@ -489,6 +489,7 @@ test("a game can be watched without seeing the cards in the hands", async ({ bro
   await expect(watcher.locator("#gameResultReason")).toHaveText(`${names[0]} gave up.`);
   await expect(watcher.locator("#gameResultRating")).toBeHidden();
   await expect(watcher.locator("#rematchBtn")).toBeHidden();
+  await expect(watcher.locator("#otherGamesBtn")).toBeVisible();
   await watcher.locator("#closeResultBtn").click();
   await expect(watcher.locator("#gameChoice")).toBeVisible();
 });

@@ -1,0 +1,321 @@
+/* The result of a game: a poster over the whole page with a panel, which is below it or, on a wide screen, next to it.
+   A victory is yellow, a defeat blue, and a draw has both halves. */
+.game-result:not(.hidden) {
+    --won: #f0b41c;
+    --on-won: #15181f;
+    --lost: #1f5fc4;
+    --on-lost: #ffffff;
+    position: fixed;
+    z-index: 25;
+    inset: 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    color: var(--on-ink);
+    background: var(--ink);
+}
+
+/* ---- Poster ---- */
+.game-result__poster {
+    container-type: size;
+    position: relative;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    overflow: hidden;
+    color: var(--on-won);
+    background: var(--won);
+}
+[data-outcome="lost"] .game-result__poster {
+    grid-template-rows: minmax(0, 1fr) auto;
+    color: var(--on-lost);
+    background: var(--lost);
+}
+[data-outcome="draw"] .game-result__poster {
+    background: linear-gradient(90deg, var(--won) 50%, var(--lost) 0);
+}
+.game-result .game-result__title {
+    position: relative;
+    margin: 0;
+    padding: 8cqh 16px 2cqh;
+    font-size: min(13.5cqw, 17cqh);
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+    outline: none;
+}
+.game-result[data-outcome="lost"] .game-result__title {
+    grid-row: 2;
+    padding-block: 3cqh 6cqh;
+    font-size: min(11.5cqw, 11cqh);
+    text-wrap: balance;
+}
+/* The name of the winner may be long */
+.game-result--watched .game-result__title {
+    font-size: min(9cqw, 11cqh);
+}
+/* The letters in the middle change their colour with the halves */
+.game-result[data-outcome="draw"] .game-result__title {
+    color: transparent;
+    background: linear-gradient(90deg, var(--on-won) 50%, var(--on-lost) 0);
+    background-clip: text;
+}
+.game-result__art {
+    --card-height: min(56cqh, 64cqw);
+    animation: result-pop 0.4s ease-out;
+}
+@keyframes result-pop {
+    from {
+        transform: scale(0.7);
+    }
+}
+[data-outcome="won"] .game-result__art > svg {
+    color: #c8242f;
+}
+/* The jack of the one who has lost hangs from the top */
+[data-outcome="lost"] .game-result__art > svg {
+    transform: rotate(180deg);
+}
+[data-outcome="draw"] .game-result__art > svg {
+    left: 0;
+    width: 50%;
+}
+[data-outcome="draw"] .game-result__art > svg + svg {
+    left: 50%;
+    transform: scaleX(-1);
+}
+.game-result__suit {
+    position: absolute;
+    color: var(--on-won);
+    font-size: min(9cqw, 9cqh);
+    line-height: 1;
+}
+.game-result__suit:nth-last-child(4) { top: 26%; left: 5%; transform: rotate(-14deg); }
+.game-result__suit:nth-last-child(3) { top: 30%; right: 5%; transform: rotate(12deg); }
+.game-result__suit:nth-last-child(2) { bottom: 32%; left: 4%; transform: rotate(8deg); }
+.game-result__suit:last-child { right: 4%; bottom: 28%; transform: rotate(-10deg); }
+/* A long name takes their place */
+.game-result--watched .game-result__suit:nth-last-child(n + 3) { display: none; }
+/* Not on the cards */
+.poster-art--cards ~ .game-result__suit:nth-last-child(-n + 2) { bottom: 4%; }
+.poster-art--cards ~ .game-result__suit:nth-last-child(n + 3) { top: 21%; }
+
+/* One card, two, or five; three lie as in the lobby */
+.game-result__art .card:only-child {
+    transform: rotate(-7deg);
+}
+.game-result__art:has(.card:nth-child(5)) {
+    --card-height: min(46cqh, 42cqw);
+}
+.game-result__art:has(.card:nth-child(3):last-child) {
+    --card-height: min(52cqh, 51cqw);
+}
+.game-result__art .card:first-child:nth-last-child(5) ~ .card {
+    margin-left: calc(var(--card-width) * -0.58);
+}
+.game-result__art .card:nth-child(2):nth-last-child(4) { transform: rotate(-6deg); }
+.game-result__art .card:nth-child(4):nth-last-child(2) { transform: rotate(6deg); }
+
+/* Behind the picture */
+.salute {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.salute__piece {
+    position: absolute;
+    top: calc(50% - 20px);
+    left: calc(50% - 16px);
+    color: var(--on-won);
+    font-size: 36px;
+    line-height: 1;
+}
+.salute__piece--red {
+    color: #c8242f;
+}
+
+/* ---- Panel ---- */
+.game-result__panel {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: safe center;
+    width: min(100%, 520px);
+    margin: 0 auto;
+    padding: 18px 20px max(22px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+}
+.game-result__panel p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.game-result__reason {
+    min-height: 1.35em;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.game-result__rating {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    min-height: 56px;
+    font-family: var(--font-poster);
+    font-size: 24px;
+    line-height: 56px;
+    white-space: nowrap;
+}
+.game-result__rating strong {
+    font-size: 48px;
+    font-weight: normal;
+}
+.rating-change {
+    color: var(--signal);
+}
+[data-outcome="lost"] .rating-change {
+    color: #a5cdff;
+}
+[data-outcome="draw"] .rating-change {
+    color: var(--on-ink-muted);
+    font: 15px var(--font-text);
+}
+.game-result__label {
+    margin-left: auto;
+    font: 15px var(--font-text);
+}
+.game-result__label,
+.game-result__text {
+    color: var(--on-ink-muted);
+}
+.game-result__text {
+    font-size: 15px;
+    line-height: 1.35;
+}
+.game-result__text:empty {
+    display: none;
+}
+.game-result__guest {
+    display: grid;
+    gap: 8px;
+}
+.game-result__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+.game-result .btn {
+    min-height: 52px;
+    margin: 0;
+    padding: 6px 12px;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 700;
+    background: var(--on-ink);
+    border: none;
+    border-radius: 4px;
+}
+.game-result .btn:hover {
+    background: var(--on-ink-muted);
+}
+/* The main button; against the bot, who plays no rematch, it is the one for a new game */
+.game-result .btn--primary,
+.game-result .btn--primary.hidden + .btn--primary.hidden + .btn {
+    grid-column: 1 / -1;
+    min-height: 62px;
+    color: var(--on-signal);
+    font-size: 20px;
+    background: var(--signal);
+}
+.game-result .btn--primary.hidden + .btn--primary.hidden + .btn + .btn {
+    grid-column: 1 / -1;
+}
+.game-result .btn--primary:hover,
+.game-result .btn--primary.hidden + .btn--primary.hidden + .btn:hover {
+    background: var(--signal-hover);
+}
+.game-result .btn.btn--countdown {
+    background: linear-gradient(var(--signal), var(--signal)) no-repeat 0 0 / 100% 100% var(--signal-spent);
+}
+.game-result .btn--outline,
+.game-result .btn:disabled {
+    color: var(--on-ink);
+    background: none;
+    border: 2px solid var(--on-ink);
+    opacity: 1;
+}
+.game-result .btn:disabled {
+    border-color: var(--signal);
+    cursor: default;
+}
+.game-result .btn:focus-visible {
+    outline: 3px solid var(--on-ink);
+    outline-offset: 2px;
+}
+
+/* The menu has what the player has in the lobby */
+.poster-table .game-section.game-over .game-menu {
+    position: fixed;
+    z-index: 27;
+    inset: 16px 12px auto auto;
+}
+/* The button to reconnect is next to it */
+.poster-table .container:has(.game-over) .app-header {
+    z-index: 26;
+}
+.poster-table .game-section.game-over .game-menu summary {
+    color: var(--on-ink);
+    background: var(--ink);
+    border-radius: 50%;
+}
+
+@media (orientation: landscape) {
+    .game-result:not(.hidden) {
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
+/* The menu is next to the text */
+@media (orientation: landscape) and (max-height: 480px) {
+    .game-result__reason {
+        padding-right: 40px;
+    }
+    .game-result__rating {
+        gap: 8px;
+    }
+}
+@media (orientation: landscape) and (max-height: 300px) {
+    #resultOpponentRating {
+        display: none;
+    }
+}
+/* Small phones, and phones on their side */
+@media (max-height: 600px) {
+    .game-result__panel {
+        gap: 7px;
+        padding-block: 8px;
+    }
+    .game-result__reason {
+        font-size: 16px;
+    }
+    .game-result__rating {
+        min-height: 40px;
+        line-height: 40px;
+    }
+    .game-result__rating strong {
+        font-size: 34px;
+    }
+    .game-result .btn {
+        min-height: 44px;
+        padding-inline: 4px;
+        font-size: 15px;
+    }
+    .game-result .btn--primary,
+    .game-result .btn--primary.hidden + .btn--primary.hidden + .btn {
+        min-height: 50px;
+        font-size: 18px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .game-result__art {
+        animation: none;
+    }
+}

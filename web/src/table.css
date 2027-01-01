@@ -150,19 +150,6 @@ body.poster-table {
     visibility: hidden;
 }
 
-/* Under the result the table is darker, not paler: pale cards on a bright colour cannot be read */
-.poster-table .game-over > :not(.game-result, .salute),
-.poster-table .game-over .opponent-hand {
-    opacity: 1;
-}
-.poster-table .game-over::before {
-    content: "";
-    position: absolute;
-    z-index: 23;
-    inset: var(--bar) 0;
-    background: rgba(21, 24, 31, 0.6);
-}
-
 /* ---- Menu ---- */
 .poster-table .game-menu {
     align-self: center;
@@ -413,9 +400,6 @@ body.poster-table {
         grid-template: minmax(0, 1fr) auto / var(--side) minmax(0, 1fr);
         gap: 0;
         background: linear-gradient(90deg, var(--ink) var(--side), var(--table) 0);
-    }
-    .poster-table .game-over::before {
-        inset: 0 0 0 var(--side);
     }
     .poster-table .game-top {
         position: relative;

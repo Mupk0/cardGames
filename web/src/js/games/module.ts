@@ -14,6 +14,9 @@ export interface InfoRow {
 /** The row that every game has. Its value is shown by the common code. */
 export const GAME_TIME: InfoRow = { id: "gameTime", label: "game.labelGameTime" };
 
+/** A drawing of our own, as SVG markup, or cards. */
+export type Picture = (() => string) | readonly CardCode[];
+
 /**
  * What the rest of the client needs from one kind of game. Everything else about its rules and its table stays
  * in its directory.
@@ -69,6 +72,8 @@ export interface GameModule {
    * common to all games.
    */
   finishReasons: Readonly<Record<string, { won: string; lost: string; draw?: string; watched?: string }>>;
+  /** The posters of the result. `lostTitle` is the key of the title for a player who has lost by the rules. */
+  result: { won: Picture; lost: Picture; lostTitle: string };
   /** How long the end by the rules can be looked at before the result covers it, if longer than usual. */
   lastLookMs?(): number;
 }

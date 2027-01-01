@@ -45,5 +45,6 @@ export const poker: GameModule = {
   finishReasons: {
     chips: { won: "poker.result.won", lost: "poker.result.lost", watched: "poker.watch.result" },
   },
+  result: { won: ["10S", "JS", "QS", "KS", "AS"], lost: ["7D", "2C"], lostTitle: "poker.lostTitle" },
   lastLookMs: () => showdownMs(state.gameState.poker, true),
 };

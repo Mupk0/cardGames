@@ -33,15 +33,15 @@ export function hideTrumpCall(): void {
   document.querySelector(".trump-call")?.remove();
 }
 
-/** Suits fly out from behind the window with the result and fall down. */
+/** Suits fly out from behind the picture on the poster of the result and fall down. */
 export function salute(): void {
-  const section = document.getElementById("gameSection");
-  if (!section || !motionAllowed()) return;
+  const poster = document.querySelector(".game-result__poster");
+  if (!poster || !motionAllowed()) return;
   endSalute();
   const box = document.createElement("div");
   box.className = "salute";
   box.setAttribute("aria-hidden", "true");
-  section.append(box);
+  poster.prepend(box); // behind the title and the picture
   const { width, height } = box.getBoundingClientRect();
 
   const flights = Array.from({ length: SALUTE_PIECES }, (_, i) => {

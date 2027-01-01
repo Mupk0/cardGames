@@ -41,5 +41,6 @@ export const twentyOne: GameModule = {
   finishReasons: {
     deals: { won: "twentyOne.result.won", lost: "twentyOne.result.lost", watched: "twentyOne.watch.result" },
   },
+  result: { won: ["7S", "7C", "7H"], lost: ["10S", "6D"], lostTitle: "twentyOne.lostTitle" },
   lastLookMs: () => 6500,
 };

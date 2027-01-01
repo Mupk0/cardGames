@@ -171,9 +171,11 @@ test("a guest waits for a host who is away, and sees that the invite is cancelle
 test("a rematch starts when both want it, and the second win brings less", async ({ browser }) => {
   const [loser, winner] = await startGame(browser);
   await giveUp(loser);
-  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 +24");
+  await expect(winner.locator("#gameResultRating")).toContainText("1524 +24 rating");
   await expect(winner.locator("#resultOpponentRating")).toHaveText("Your opponent's rating: 1476");
   await expect(loser.locator("#resultOpponentRating")).toHaveText("Your opponent's rating: 1524");
+  await expect(winner.locator("#rematchBtn")).toHaveText("Rematch");
+  await expect(loser.locator("#rematchBtn")).toHaveText("Win it back");
   await loser.locator("#rematchBtn").click();
   await expect(loser.locator("#rematchStatus")).toHaveText("Waiting for your opponent…");
   await expect(loser.locator("#rematchBtn")).toBeDisabled();
@@ -188,8 +190,8 @@ test("a rematch starts when both want it, and the second win brings less", async
     await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
   }
   await giveUp(loser);
-  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1534 +10");
-  await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1466 −10");
+  await expect(winner.locator("#gameResultRating")).toContainText("1534 +10 rating");
+  await expect(loser.locator("#gameResultRating")).toContainText("1466 −10 rating");
 
   // The opponent chooses somebody else
   await winner.locator("#rematchBtn").click();

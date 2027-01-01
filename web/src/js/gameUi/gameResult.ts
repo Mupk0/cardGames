@@ -1,12 +1,13 @@
 // The result of a finished game: stays on the screen until the player closes it or searches again.
 
 import type { ServerTableState } from "../../gameTypes";
-import { t } from "../../i18n/i18n";
+import { getLocale, t } from "../../i18n/i18n";
+import { figure } from "../cardArt";
+import { createSuitElement } from "../cards";
 import { setText } from "../dom";
 import { currentModule } from "../games";
-import { shownName } from "../guest";
+import { drawPicture } from "../posterArt";
 import { emptyGameState, setState, state, statsIn } from "../state";
-import { initials } from "../timers";
 import { log } from "../utils";
 import { lastMoveMs } from "./cardMotion";
 import { countUp, endSalute, salute } from "./effects";
@@ -72,8 +73,26 @@ export function describeWatched(data: Pick<ServerTableState, "winner" | "players
   return { ...result, ratingBefore: null, ratingAfter: null, watchedWinner: winner?.username || t("unknownPlayer") };
 }
 
-function title({ outcome, watchedWinner }: GameResult): string {
-  return watchedWinner !== undefined && outcome !== "draw" ? t("watch.won", { name: watchedWinner }) : t(TITLES[outcome]);
+function title({ outcome, reason, watchedWinner }: GameResult): string {
+  if (watchedWinner !== undefined && outcome !== "draw") return t("watch.won", { name: watchedWinner });
+  const { finishReasons, result } = currentModule();
+  // Who has given up has not run out of chips
+  return t(outcome === "lost" && Object.hasOwn(finishReasons, reason) ? result.lostTitle : TITLES[outcome]);
+}
+
+let drawn = "";
+
+/** The picture of the game for this outcome; for a draw, two jacks who look at each other. */
+function drawResult({ outcome }: GameResult): void {
+  const box = document.getElementById("resultArt");
+  const { kind, result, createCard } = currentModule();
+  const key = [kind, outcome, getLocale()].join(); // the letters on the cards depend on the language
+  if (!box || key === drawn) return;
+  drawn = key;
+  drawPicture(box, outcome === "draw" ? () => figure("J") + figure("J") : result[outcome], createCard);
+  const poster = box.parentElement;
+  for (const old of poster?.querySelectorAll(".game-result__suit") ?? []) old.remove();
+  if (outcome === "won") poster?.append(...["H", "S", "C", "D"].map((suit) => createSuitElement("span", "game-result__suit", suit)));
 }
 
 export function resultReason({ outcome, reason, loserName, watchedWinner, whileAway }: Pick<GameResult, "outcome" | "reason" | "loserName" | "watchedWinner" | "whileAway">): string {
@@ -141,15 +160,16 @@ export function renderGameResult(): void {
   if (!shown) return;
   setText("gameResultTitle", title(shown));
   setText("gameResultReason", resultReason(shown));
-  setText("resultMe", initials(shown.watchedWinner ?? shownName(state.username)));
-  setText("resultOpponent", initials(shown.opponentName));
+  drawResult(shown);
   const { ratingBefore: before, ratingAfter: after } = shown;
   setText("resultRating", after === null ? "" : String(after));
   setText("resultChange", before === null || after === null ? "" : ratingChange(before, after));
   const { opponentRating, watchedWinner } = shown;
   setText("resultOpponentRating", opponentRating === null || watchedWinner !== undefined ? "" : t("game.result.opponentRating", { rating: opponentRating }));
   const panel = document.getElementById("gameResult");
-  if (panel) panel.dataset.outcome = shown.outcome;
+  if (!panel) return;
+  panel.dataset.outcome = shown.outcome;
+  panel.classList.toggle("game-result--watched", watchedWinner !== undefined);
 }
 
 /** Call when the server has told the ratings, to show how the game has changed the one in this kind of game. */

@@ -57,4 +57,5 @@ export const durak: GameModule = {
   finishReasons: {
     cards: { won: "game.result.wonCards", lost: "game.result.lostCards", draw: "game.result.drawCards" },
   },
+  result: { won: () => figure("Q"), lost: () => figure("J"), lostTitle: "durak.lostTitle" },
 };

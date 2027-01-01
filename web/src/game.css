@@ -284,27 +284,6 @@
     color: var(--suit-red);
 }
 
-/* Behind the window with the result */
-.salute {
-    position: absolute;
-    inset: 0;
-    z-index: 24;
-    overflow: hidden;
-    border-radius: 20px;
-    pointer-events: none;
-}
-.salute__piece {
-    position: absolute;
-    top: calc(50% - 20px);
-    left: calc(50% - 16px);
-    color: var(--color-info);
-    font-size: 36px;
-    line-height: 1;
-}
-.salute__piece--red {
-    color: var(--suit-red);
-}
-
 /* ---- Players ---- */
 .game-top,
 .player-bar {
@@ -901,160 +880,13 @@
 .game-ending :is(.game-menu, .player-bar) {
     visibility: hidden;
 }
-/* ---- Result: over the table, which stays in sight ---- */
-.game-over > :not(.game-result, .salute) {
-    pointer-events: none;
-}
-/* Not the name of the opponent: a pale text cannot be read */
-.game-over > :not(.game-result, .salute, .game-top),
-.game-over .opponent-hand {
-    opacity: 0.35;
-}
-.game-over .player-bar {
+/* Under the result, which covers the page, see result.css */
+.game-over > :not(.game-result, .game-top),
+.game-over .opponents-hands {
     visibility: hidden;
-}
-/* The menu has what the player has in the lobby */
-.game-over .game-menu {
-    pointer-events: auto;
 }
 .game-over :is(.game-info, #toggleGameInfoBtn, #giveUpBtn) {
     display: none;
-}
-.game-result {
-    position: absolute;
-    z-index: 25;
-    inset: 0;
-    width: min(420px, 100% - 24px);
-    height: fit-content;
-    margin: auto;
-    padding: var(--spacing-2xl) var(--spacing-lg);
-    text-align: center;
-    background: var(--panel);
-    border: 2px solid var(--on-room-muted);
-    border-radius: 16px;
-}
-.game-result[data-outcome="won"] {
-    border-color: var(--color-info);
-}
-.game-result[data-outcome="lost"] {
-    border-color: var(--color-error);
-}
-.game-result__players {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-lg);
-    color: var(--on-room-muted);
-}
-.game-result__avatar {
-    display: grid;
-    place-items: center;
-    width: 56px;
-    height: 56px;
-    color: var(--on-felt);
-    font-size: var(--font-lg);
-    font-weight: bold;
-    background: var(--felt);
-    border: 3px solid var(--felt-light);
-    border-radius: 50%;
-}
-/* The winner */
-[data-outcome="won"] #resultMe,
-[data-outcome="lost"] #resultOpponent {
-    border-color: var(--color-info);
-}
-.game-section .game-result__title {
-    margin: var(--spacing-md) 0 var(--spacing-xs);
-    color: var(--on-room);
-    font-size: var(--font-2xl);
-    outline: none;
-}
-.game-result__text {
-    min-height: 1.3em;
-    margin: 0;
-    color: var(--on-room-muted);
-    overflow-wrap: anywhere;
-}
-.game-result__opponent {
-    margin: 0 0 var(--spacing-sm);
-    color: var(--on-room-muted);
-    font-size: var(--font-sm);
-}
-.game-result__opponent:empty {
-    display: none;
-}
-.game-result__rating {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-md);
-    min-height: 34px;
-    margin: var(--spacing-md) 0 var(--spacing-lg);
-    font-size: 28px;
-}
-.game-result__score {
-    position: relative;
-}
-/* At the upper right corner of the rating, which stays in the middle */
-.rating-change {
-    position: absolute;
-    bottom: calc(100% - 13px);
-    left: calc(100% - 4px);
-    padding: 1px 7px;
-    font-size: var(--font-xs);
-    white-space: nowrap;
-    font-weight: bold;
-    background: var(--color-bg-tertiary);
-    border-radius: 14px;
-}
-/* No room for a text next to it */
-@media (max-width: 345px) {
-    .rating-change {
-        position: static;
-        margin-left: 6px;
-        vertical-align: middle;
-    }
-}
-.rating-change:empty {
-    display: none;
-}
-[data-outcome="won"] .rating-change {
-    color: var(--color-on-status);
-    background: var(--color-success);
-}
-[data-outcome="lost"] .rating-change {
-    color: var(--color-on-status);
-    background: var(--color-error);
-}
-.game-result__actions {
-    display: flex;
-    flex-wrap: wrap;
-    margin-top: var(--spacing-sm);
-    justify-content: center;
-    gap: var(--spacing-sm);
-}
-.game-result__guest {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacing-sm);
-    align-items: center;
-    justify-content: center;
-    margin-top: var(--spacing-md);
-    padding-top: var(--spacing-md);
-    font-size: var(--font-sm);
-    border-top: 1px solid var(--plate-edge);
-}
-.game-result__guest .btn {
-    margin: 0;
-}
-.game-result__actions .btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-}
-.game-result__actions .btn {
-    margin: 0;
-    padding: 12px 22px;
-    font-size: var(--font-md);
 }
 
 @media (max-width: 600px) {
@@ -1289,31 +1121,5 @@
     }
     .info-item {
         justify-content: flex-start;
-    }
-    .game-result {
-        width: min(520px, 100% - 16px);
-        padding: var(--spacing-sm) var(--spacing-md);
-    }
-    .game-result__players {
-        display: none;
-    }
-    .game-section .game-result__title {
-        margin: 0;
-        font-size: var(--font-xl);
-    }
-    .game-result__rating {
-        margin: var(--spacing-sm) 0;
-        font-size: var(--font-xl);
-    }
-}
-/* The smallest phones: the result takes the whole screen */
-@media (orientation: landscape) and (max-height: 330px) {
-    .game-result {
-        position: fixed;
-        display: grid;
-        align-content: center;
-        width: 100%;
-        height: 100%;
-        border-radius: 0;
     }
 }

@@ -82,6 +82,7 @@ test("a whole game of Poker", async ({ browser }) => {
 
   const winner = pages[outcomes.indexOf("won")];
   await expect(winner.locator("#resultChange")).toHaveText("+12");
+  await expect(pages[outcomes.indexOf("lost")].locator("#gameResultTitle")).toHaveText("Out of chips");
   await winner.locator("#closeResultBtn").click();
   await expect(stats(winner, "poker")).toHaveText("Poker1512Wins: 1 · Losses: 0");
   await openHistory(winner, "poker");

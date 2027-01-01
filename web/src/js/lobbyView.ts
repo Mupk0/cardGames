@@ -5,6 +5,7 @@ import { t } from "../i18n/i18n";
 import { chosenModule, type GameModule, gameNameKey } from "./games";
 import { setText, setVisible } from "./dom";
 import { canShare, inviteLink } from "./invite";
+import { drawPicture } from "./posterArt";
 
 const FAN = ["JS", "QH", "KC", "AD"];
 
@@ -31,9 +32,7 @@ export function renderLobbyCards(): void {
 
 /** The picture of a poster: the drawing of the game, or its cards. */
 export function drawPoster(box: HTMLElement, { drawing, fan, createCard }: GameModule): void {
-  box.classList.toggle("poster-art--cards", !drawing);
-  if (drawing) box.innerHTML = drawing(); // our own, nothing from the server gets into it
-  else box.replaceChildren(...fan.map(createCard));
+  drawPicture(box, drawing ?? fan, createCard);
 }
 
 /** The poster of the chosen game. */

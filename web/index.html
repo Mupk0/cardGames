@@ -68,30 +68,31 @@
             <h2 id="game-heading" class="visually-hidden" data-i18n="game.heading">Game</h2>
 
             <div id="gameResult" class="game-result hidden">
-                <div class="game-result__players" aria-hidden="true">
-                    <span id="resultMe" class="game-result__avatar"></span>
-                    <span data-i18n="game.result.versus">vs</span>
-                    <span id="resultOpponent" class="game-result__avatar"></span>
+                <div class="game-result__poster">
+                    <h3 id="gameResultTitle" class="poster-title game-result__title" tabindex="-1"></h3>
+                    <div id="resultArt" class="poster-art game-result__art" aria-hidden="true"></div>
                 </div>
-                <h3 id="gameResultTitle" class="game-result__title" tabindex="-1"></h3>
-                <p id="gameResultReason" class="game-result__text"></p>
-                <p id="gameResultRating" class="game-result__rating" role="status">
-                    <span class="visually-hidden" data-i18n="auth.statRating">Rating:</span>
-                    <span class="game-result__score">
-                        <strong id="resultRating"></strong>
-                        <span id="resultChange" class="rating-change"></span>
-                    </span>
-                </p>
-                <p id="resultOpponentRating" class="game-result__opponent"></p>
-                <p id="rematchStatus" class="game-result__text" role="status"></p>
-                <div class="game-result__actions">
-                    <button type="button" id="rematchBtn" class="btn btn--primary">Rematch</button>
-                    <button type="button" id="playAgainBtn" class="btn btn--outline" data-i18n="game.result.playAgain">New game</button>
-                    <button type="button" id="closeResultBtn" class="btn btn--outline" data-i18n="game.result.close">Main menu</button>
-                </div>
-                <div id="resultGuestOffer" class="game-result__guest hidden">
-                    <span data-i18n="guest.resultText">Create an account to play for the rating</span>
-                    <button type="button" id="resultUpgradeBtn" class="btn btn--outline" data-i18n="guest.upgrade">Create an account</button>
+                <div class="game-result__panel">
+                    <p id="gameResultReason" class="game-result__reason"></p>
+                    <div id="gameResultRating">
+                        <p class="game-result__rating" role="status">
+                            <strong id="resultRating"></strong>
+                            <span id="resultChange" class="rating-change"></span>
+                            <span class="game-result__label" data-i18n="game.result.ratingLabel">rating</span>
+                        </p>
+                        <p id="resultOpponentRating" class="game-result__text"></p>
+                    </div>
+                    <div id="resultGuestOffer" class="game-result__guest hidden">
+                        <p class="game-result__text" data-i18n="guest.resultText">Create an account to play for the rating</p>
+                        <button type="button" id="resultUpgradeBtn" class="btn btn--outline" data-i18n="guest.upgrade">Create an account</button>
+                    </div>
+                    <p id="rematchStatus" class="game-result__text" role="status"></p>
+                    <div class="game-result__actions">
+                        <button type="button" id="rematchBtn" class="btn btn--primary">Rematch</button>
+                        <button type="button" id="otherGamesBtn" class="btn btn--primary" data-i18n="watch.others">Other games</button>
+                        <button type="button" id="playAgainBtn" class="btn" data-i18n="game.result.playAgain">New game</button>
+                        <button type="button" id="closeResultBtn" class="btn" data-i18n="game.result.close">Main menu</button>
+                    </div>
                 </div>
             </div>
 

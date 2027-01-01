@@ -8,6 +8,7 @@ import "./styles.css";
 import "./game.css";
 import "./lobby.css";
 import "./table.css";
+import "./result.css";
 import "./games.css";
 
 import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
@@ -251,6 +252,11 @@ bindClick("giveUpConfirmBtn", () => {
 });
 bindClick("playAgainBtn", () => {
   playAgain();
+});
+bindClick("otherGamesBtn", () => {
+  const { kind } = currentModule();
+  closeResult();
+  openWatchList(kind);
 });
 bindClick("closeResultBtn", () => {
   closeResult();
