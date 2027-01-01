@@ -1,4 +1,4 @@
-.PHONY: hooks release alerts-check game-log messages screenshots readme-images share-image test-e2e load-test vuln swagger-check help setup build run test test-random test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
+.PHONY: hooks release alerts-check game-log messages screenshots readme-images share-image icons test-e2e load-test vuln swagger-check help setup build run test test-random test-integration clean clean-db migrate migrate-down migrate-version migrate-status dev lint fmt fmt-check vet mod-verify go-build-check go-verify swagger web-build web-lint web-test web-verify
 
 # Same default as internal/util/config.go
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/cardgame?sslmode=disable
@@ -110,6 +110,9 @@ DEVICES ?=
 
 share-image: ## The picture that messengers show next to a link, web/public/share.jpg (needs Chromium)
 	@cd web && node scripts/share-image.mjs
+
+icons: ## The icons of the app in all sizes, from web/src/assets/icon.svg (needs Chromium)
+	@cd web && node scripts/icons.mjs
 
 screenshots: web-build ## Pictures of all screens in screenshots/ (DATABASE_URL: any database, it is not changed; DEVICES=mobile for one kind)
 	@cd web && DATABASE_URL="$(DATABASE_URL)" node scripts/screenshots.mjs $(DEVICES)

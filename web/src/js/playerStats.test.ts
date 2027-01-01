@@ -13,7 +13,7 @@ beforeEach(() => {
     return el;
   };
   const list = { replaceChildren: (...children: FakeElement[]) => (rows = children) };
-  vi.stubGlobal("document", { createElement, getElementById: (id: string) => (id === "userStatsRows" ? { ...list, classList: { toggle: () => {} } } : null) });
+  vi.stubGlobal("document", { querySelectorAll: () => [], createElement, getElementById: (id: string) => (id === "userStatsRows" ? { ...list, classList: { toggle: () => {} } } : null) });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -22,7 +22,7 @@ it("shows the results in every game, also in one that the player has not played"
   renderPlayerStats();
   expect(rows.map((row) => row.children[0].children.map((part) => part.textContent))).toEqual([
     ["Durak", "1500", "Wins: 0 · Losses: 0"],
-    ["Twenty-one", "1512", "Wins: 1 · Losses: 0"],
+    ["21", "1512", "Wins: 1 · Losses: 0"],
     ["Uno", "1500", "Wins: 0 · Losses: 0"],
     ["Poker", "1500", "Wins: 0 · Losses: 0"],
   ]);

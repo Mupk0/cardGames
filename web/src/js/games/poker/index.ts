@@ -1,4 +1,5 @@
 import { t } from "../../../i18n/i18n";
+import { aceSign } from "../../cardArt";
 import { createCardElement } from "../../cards";
 import { state } from "../../state";
 import { GAME_TIME, type GameModule } from "../module";
@@ -12,6 +13,8 @@ import type { PokerMessage } from "./state";
 export const poker: GameModule = {
   kind: "poker",
   name: "poker.name",
+  slogan: "poker.slogan",
+  drawing: () => aceSign("S"),
   shareText: "poker.shareText",
   fan: ["10S", "JS", "QS", "KS", "AS"],
   createCard: (card) => createCardElement(card),
@@ -39,8 +42,10 @@ export const poker: GameModule = {
     GAME_TIME,
   ],
   rules: ["goal", "hand", "moves", "raise", "combinations", "blinds", "time", "rating"].map((name) => `poker.rules.${name}`),
+  rulePictures: { "poker.rules.hand": { cards: ["KD", "8C", "3S", "JH", "AS"] } },
   finishReasons: {
     chips: { won: "poker.result.won", lost: "poker.result.lost", watched: "poker.watch.result" },
   },
+  result: { won: ["10S", "JS", "QS", "KS", "AS"], lost: ["7D", "2C"], lostTitle: "poker.lostTitle" },
   lastLookMs: () => showdownMs(state.gameState.poker, true),
 };

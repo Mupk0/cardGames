@@ -2,14 +2,7 @@
 :root {
     --card-width: 70px;
     --card-height: 100px;
-    /* The felt and the cards are the same in both themes; the other colours are in styles.css */
-    --felt: #17573f;
-    --felt-light: #1f6b4f;
-    --felt-middle: #227254;
-    --felt-dark: #0f3f2d;
-    --on-felt: #ffffff;
-    --on-felt-muted: #cfe0d8;
-    --accent: #f2c14e;
+    /* The cards; the other colours are in styles.css */
     --card-paper: #fdfcf8;
     --card-gold: #a87a10;
     --back: #8f2433;
@@ -39,26 +32,11 @@
     }
 }
 
-/* Durak has up to six pairs in two rows on the table. This is about the largest size with which they fit there, and the
-   cards in the hand are as large: everything else takes 194px, and all the rows together are 4.2 cards high */
-@media (min-width: 900px) and (min-height: 641px) {
-    .game-section[data-kind="durak"] {
-        --card-height: clamp(100px, calc((100dvh - 194px) / 4.2), 190px);
-        --card-width: calc(var(--card-height) * 0.7);
-    }
-}
-/* On its side a phone may also have all the pairs in one row, if it is wide enough */
-@media (orientation: landscape) and (max-height: 560px) {
-    .game-section[data-kind="durak"] {
-        --card-height: min(120px, max((100dvh - 78px) / 3.72, min((100dvh - 64px) / 2.36, (100vw - 480px) / 4.15)));
-        --card-width: calc(var(--card-height) * 0.7);
-    }
-}
-
 /* ---- Cards ---- */
 .card {
     position: relative;
     flex: none;
+    font-family: Arial, sans-serif; /* drawn with it: the size of the index must not depend on a web font */
     width: var(--card-width);
     height: var(--card-height);
     background: var(--card-paper);
@@ -162,7 +140,7 @@
     outline-offset: -3px;
 }
 .card:focus-visible {
-    outline: 3px solid var(--color-info);
+    outline: 3px solid var(--signal);
     outline-offset: 2px;
     z-index: 21;
 }
@@ -248,35 +226,8 @@
 .game-section {
     --hand-row: var(--card-height);
     position: relative;
-    isolation: isolate; /* the picture of the table lies under everything here, but above the background */
-    margin-bottom: var(--spacing-sm);
-    padding: var(--spacing-md) var(--spacing-lg);
-    color: var(--on-room);
-    background: radial-gradient(farthest-side, var(--room) 45%, var(--room-dark) 135%);
-    border: 8px solid var(--room-edge);
-    border-radius: 28px;
+    isolation: isolate; /* the sign of the table lies under everything here, but above the background */
     touch-action: manipulation; /* no zoom after two quick taps */
-}
-
-/* My turn: the edge of the table glows, and flares up when the turn begins */
-.game-section::after {
-    content: "";
-    position: absolute;
-    inset: -8px;
-    border-radius: 28px;
-    box-shadow: 0 0 0 2px var(--color-info), 0 0 14px rgba(242, 193, 78, 0.35), inset 0 0 36px rgba(242, 193, 78, 0.22);
-    opacity: 0;
-    transition: opacity 0.3s;
-    pointer-events: none;
-}
-.game-section.my-turn::after {
-    opacity: 1;
-    animation: turn-begins 1.1s ease-out;
-}
-@keyframes turn-begins {
-    30% {
-        box-shadow: 0 0 0 4px var(--color-info), 0 0 26px rgba(242, 193, 78, 0.6), inset 0 0 80px rgba(242, 193, 78, 0.45);
-    }
 }
 
 /* The trump suit after the deal */
@@ -296,27 +247,6 @@
     line-height: 1;
 }
 .trump-call__suit--red {
-    color: var(--suit-red);
-}
-
-/* Behind the window with the result */
-.salute {
-    position: absolute;
-    inset: 0;
-    z-index: 24;
-    overflow: hidden;
-    border-radius: 20px;
-    pointer-events: none;
-}
-.salute__piece {
-    position: absolute;
-    top: calc(50% - 20px);
-    left: calc(50% - 16px);
-    color: var(--color-info);
-    font-size: 36px;
-    line-height: 1;
-}
-.salute__piece--red {
     color: var(--suit-red);
 }
 
@@ -362,7 +292,7 @@
 }
 .player-rating {
     flex: none;
-    color: var(--on-room-muted);
+    color: var(--on-ink-muted);
     font-size: var(--font-sm);
     font-variant-numeric: tabular-nums;
 }
@@ -370,18 +300,17 @@
     display: none;
 }
 .player-note {
-    color: var(--on-room-muted);
+    color: var(--on-ink-muted);
     font-size: var(--font-sm);
 }
 .player-note--warning {
-    color: var(--color-info);
+    color: var(--signal);
     font-weight: bold;
 }
 .opponent-text {
     min-width: 0;
     max-width: 14em;
 }
-/* The ring around the avatar is the time left for the turn */
 .player-avatar {
     --left: 0;
     display: grid;
@@ -391,13 +320,6 @@
     height: 48px;
     font-weight: bold;
     font-variant-numeric: tabular-nums;
-    border-radius: 50%;
-    background:
-        radial-gradient(closest-side, var(--panel) 81%, transparent 83%),
-        conic-gradient(var(--ring, var(--on-room)) calc(var(--left) * 1turn), var(--ring-track) 0);
-}
-.player-avatar--mine {
-    --ring: var(--color-info);
 }
 .player-avatar--warn {
     --ring: var(--ring-warn);
@@ -439,15 +361,11 @@
     height: 40px;
     font-size: var(--font-xl);
     line-height: 1;
-    background: var(--panel);
+    background: var(--ink);
     border-radius: 50%;
 }
-.game-menu .menu__items {
-    background: var(--panel);
-    border-color: var(--panel-edge);
-}
 .game-section :is(summary, button):focus-visible {
-    outline: 3px solid var(--color-info);
+    outline: 3px solid var(--signal);
     outline-offset: 2px;
 }
 /* Over the table, in the place of the menu */
@@ -461,8 +379,8 @@
     min-width: 230px;
     max-width: calc(100% - 2 * var(--spacing-lg));
     padding: var(--spacing-sm) var(--spacing-md);
-    background: var(--panel);
-    border: 1px solid var(--panel-edge);
+    background: var(--ink);
+    border: 1px solid var(--ink-line);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
 }
@@ -474,10 +392,10 @@
 }
 .info-item .info-label {
     margin: 0;
-    color: var(--on-room-muted);
+    color: var(--on-ink-muted);
 }
 .info-item .info-value {
-    color: var(--on-room);
+    color: var(--on-ink);
     font-size: var(--font-sm);
 }
 .info-item .trump-suit--red {
@@ -486,15 +404,7 @@
 
 /* ---- Table ---- */
 .table-cards {
-    /* An oval of about the same shape on every screen: not stretched on a wide one, and lying across on an
-       upright phone. The cards of the players lie on its rail, so it goes a little under them */
-    --overlap: calc(var(--card-height) * 0.3);
-    --table-height: min(100cqh + 2 * var(--overlap), 70cqw);
-    --table-width: min(var(--widest, 100cqw), var(--table-height) * var(--stretch, 2.3));
-    --rail: 18px;
-    --inset: 56px; /* keeps the deck and the beaten cards clear of the rail */
     --full-height: var(--card-height);
-    --table-side: calc((100cqw - var(--table-width)) / 2 + var(--inset));
     container-type: size;
     position: relative;
     display: flex;
@@ -503,41 +413,12 @@
     align-items: center;
     /* Covers a beaten pair, so that the hand stays in place */
     min-height: calc(var(--card-height) * 1.35 + 24px);
-    margin: var(--spacing-sm) 0;
-    color: var(--on-felt);
-}
-@media (min-width: 900px) and (min-height: 561px) {
-    .table-cards {
-        --widest: 88cqw;
-    }
-}
-/* The table itself: the felt inside a dark rail with a light edge */
-.table-cards::before {
-    content: "";
-    position: absolute;
-    z-index: -1; /* under the cards of the players as well */
-    top: calc(50% - var(--table-height) / 2);
-    left: calc(50% - var(--table-width) / 2);
-    box-sizing: border-box;
-    width: var(--table-width);
-    height: var(--table-height);
-    background:
-        radial-gradient(closest-side, var(--felt-middle), var(--felt-light) 55%, var(--felt)) padding-box,
-        linear-gradient(#47504c, #1d2321 30%, #0d1110) border-box;
-    border: var(--rail) solid transparent;
-    border-radius: 50%;
-    box-shadow:
-        inset 0 0 0 2px rgba(0, 0, 0, 0.55),
-        inset 0 6px 22px rgba(0, 0, 0, 0.45),
-        0 0 0 1px #59635e,
-        0 16px 32px rgba(0, 0, 0, 0.65);
 }
 .deck {
     position: relative;
     flex: none;
     width: calc(var(--card-height) * 1.2);
     height: var(--card-height);
-    margin-left: var(--table-side);
 }
 /* A little smaller than the cards in play, which need the place */
 .table-cards {
@@ -578,7 +459,7 @@
     font-size: var(--font-sm);
     font-weight: bold;
     text-align: center;
-    background: var(--felt-dark);
+    background: var(--ink);
     border-radius: 11px;
     transform: translate(-50%, -50%);
 }
@@ -601,7 +482,6 @@
     flex: none;
     width: calc(var(--card-height) * 1.2);
     height: calc(var(--card-height) * 1.1);
-    margin: 0 var(--table-side) 0 auto;
 }
 .discard .card {
     position: absolute;
@@ -617,7 +497,7 @@
 .discard .card:nth-child(6) { --x: -2%; --y: -3%; --turn: -8deg; }
 .board {
     flex: 1;
-    height: min(100%, var(--table-height) - 2 * var(--rail));
+    height: 100%;
     min-width: 0;
     container-type: size;
 }
@@ -646,7 +526,7 @@
     align-items: center;
     justify-content: center;
     height: 100%;
-    /* Cards that do not fit in one row make two equal ones: 3 + 3 and not 5 + 1, whose ends would lie on the rail */
+    /* Cards that do not fit in one row make two equal ones: 3 + 3 and not 5 + 1 */
     max-width: max(var(--half) * var(--step) + 0.5px, var(--fits), var(--low));
     margin-inline: auto;
 }
@@ -685,7 +565,7 @@
     width: var(--card-width);
     height: var(--card-height);
     background: rgba(242, 193, 78, 0.35);
-    border: 2px solid var(--accent);
+    border: 2px solid var(--signal);
     border-radius: 8px;
     pointer-events: none;
 }
@@ -697,7 +577,7 @@
     display: none;
 }
 .drag-over-zone .card--selected {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--signal);
 }
 /* See cardSize.ts */
 .card-size {
@@ -707,121 +587,13 @@
 }
 .card.target-choice {
     cursor: pointer;
-    outline: 3px solid var(--color-info);
+    outline: 3px solid var(--signal);
 }
 .card.target-choice:focus-visible {
-    outline-color: var(--on-felt);
+    outline-color: var(--on-ink);
 }
 
-/* No beaten cards here: the empty place for them is as wide as the deck, so the rest is in the very middle */
-:is([data-kind="twenty_one"], [data-kind="uno"]) :is(.deck, .discard) {
-    width: calc(var(--deck-card) * 0.7 + 4px);
-}
-
-/* ---- Twenty-one: the score is in the middle of the table ---- */
-.deal-score {
-    flex: 1;
-    min-width: 0;
-    text-align: center;
-}
-.deal-score__players {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    max-width: 260px;
-    margin: 0 auto var(--spacing-sm);
-}
-.deal-score__player {
-    min-width: 0;
-    padding-inline: var(--spacing-sm);
-}
-.deal-score__player + .deal-score__player {
-    border-left: 1px solid rgba(255, 255, 255, 0.3);
-}
-.deal-score__number {
-    font-size: clamp(28px, 14cqh, 56px);
-    font-weight: bold;
-    line-height: 1.1;
-}
-.deal-score__name,
-.deal-end__title,
-.deal-end__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.deal-score__note {
-    color: var(--on-felt-muted);
-    font-size: var(--font-sm);
-}
-/* A finished deal: both hands lie open on the felt instead of the score and the deck. The largest cards that fit:
-   the texts take 100px, and 5 cards of a hand cover each other by half. The size is the same in every deal: more
-   cards lie closer together */
-.deal-end {
-    --row: calc(min(100cqw, 640px) - 40px);
-    --card-height: min(
-        var(--full-height),
-        max(52px, (100cqh - 100px) / 2),
-        var(--row) / (0.7 * 3)
-    );
-    --card-width: calc(var(--card-height) * 0.7);
-    display: grid;
-    flex: 1;
-    gap: 6px;
-    justify-items: center;
-    min-width: 0;
-    text-align: center;
-    cursor: pointer;
-}
-.deal-end__title {
-    font-weight: bold;
-}
-.deal-end__result,
-.deal-end__hand {
-    min-width: 0;
-    max-width: 100%;
-}
-/* A long name is cut, but not the points */
-.deal-end__caption {
-    display: flex;
-    justify-content: center;
-}
-.deal-end__points {
-    flex: none;
-    white-space: pre;
-}
-.deal-end__caption,
-.deal-end__note {
-    color: var(--on-felt-muted);
-    font-size: var(--font-sm);
-}
-.deal-end__hand--won .deal-end__caption {
-    color: var(--on-felt);
-    font-weight: bold;
-}
-.deal-end__cards {
-    display: flex;
-    justify-content: center;
-}
-.deal-end__cards .card + .card {
-    margin-left: calc(min(var(--card-width) * 0.5, (var(--row) - var(--card-width)) / (var(--n) - 1)) - var(--card-width));
-}
-/* A phone on its side: the hands are next to each other */
-@container (max-height: 230px) and (min-width: 420px) {
-    .deal-end {
-        --row: calc(50cqw - 40px);
-        --card-height: min(
-            var(--full-height),
-            100cqh - 72px,
-            var(--row) / (0.7 * 3)
-        );
-        grid-template-columns: 1fr 1fr;
-    }
-    .deal-end__result {
-        grid-area: 1 / 1 / 2 / 3;
-    }
-}
-
-/* ---- Uno: the pile is in the middle, with the color in play or the choice of a color next to it ---- */
+/* ---- Uno: the cards. The table is in games.css ---- */
 .card.look-uno {
     border: 2px solid var(--card-paper);
     box-shadow: 0 0 0 1px var(--card-edge);
@@ -845,126 +617,10 @@
 .deck--draw {
     cursor: pointer;
 }
-.uno-board {
-    --card-height: min(var(--full-height), 100cqh - 64px);
-    --card-width: calc(var(--card-height) * 0.7);
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 10px;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
-}
-.uno-pile {
-    position: relative;
-    width: var(--card-width);
-    height: var(--card-height);
-}
-.uno-pile .card {
-    position: absolute;
-    inset: 0;
-    transform: rotate(var(--turn));
-}
-.uno-about {
-    min-height: 44px;
-    text-align: center;
-}
-.uno-color {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    justify-content: center;
-    font-weight: bold;
-    white-space: nowrap;
-}
-.uno-color__sign {
-    padding: 4px;
-    font-size: 14px;
-    border: 2px solid var(--card-paper);
-    border-radius: 6px;
-}
-.uno-note {
-    color: var(--accent);
-    font-size: var(--font-sm);
-    font-weight: bold;
-}
-.uno-colors {
-    display: flex;
-    gap: 6px;
-    justify-content: center;
-}
-.uno-colors__btn {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    height: 44px;
-    margin: 0;
-    padding: 0;
-    font-weight: bold;
-    border: 2px solid var(--card-paper);
-    border-radius: 8px;
-}
-.uno-sign {
-    font-size: 18px;
-}
-/* On a small table only the signs fit next to the deck; the buttons keep their names for screen readers */
-.uno-colors__btn span {
-    display: none;
-}
-@container (min-width: 800px) and (min-height: 280px) {
-    .uno-colors__btn {
-        padding: 0 12px;
-    }
-    .uno-colors__btn span {
-        display: inline;
-    }
-}
-@media (max-width: 340px) {
-    .game-top,
-    .opponent-panel {
-        gap: var(--spacing-sm);
-    }
-    [data-kind="poker"] .opponent-hand {
-        --card-height: 40px;
-    }
-    [data-kind="poker"] .opponent-panel .player-plate {
-        gap: 6px;
-    }
-    [data-kind="poker"] .opponent-panel .player-avatar {
-        width: 34px;
-        height: 34px;
-    }
-    .uno-colors {
-        gap: 4px;
-    }
-    .uno-colors__btn {
-        min-width: 38px;
-    }
-}
-
-/* ---- Poker: the board is in the very middle of the oval, where it is the widest ---- */
+/* ---- Poker: the chips, the dealer and the marks of the cards. The table is in games.css ---- */
 .table-note:empty,
 .move-panel:empty {
     display: none;
-}
-/* Not a flexbox: in a column of it Chrome counts cqh inside from a height of 0 */
-[data-kind="poker"] #tableCardsContainer:not(.hidden) {
-    display: grid;
-    grid-template: auto minmax(130px, 1fr) / minmax(0, 1fr);
-}
-[data-kind="poker"] .table-cards {
-    --overlap: 6px;
-    /* The half-axes of the felt inside the rail */
-    --a: calc(var(--table-width) / 2 - var(--rail));
-    --b: calc(var(--table-height) / 2 - var(--rail));
-    grid-row: 2;
-    min-height: 0;
-}
-.move-panel {
-    grid-template-columns: minmax(0, 1fr); /* the slider may be narrower than usual */
 }
 /* A picture of a chip before the number */
 .chips::before,
@@ -977,18 +633,9 @@
     height: 1em;
     margin-right: 0.35em;
     vertical-align: -0.12em;
-    background: radial-gradient(circle, var(--card-paper) 34%, transparent 37%), repeating-conic-gradient(#3a2a05 0 30deg, var(--accent) 0 60deg);
+    background: radial-gradient(circle, var(--card-paper) 34%, transparent 37%), repeating-conic-gradient(#3a2a05 0 30deg, var(--signal) 0 60deg);
     border: 1px solid #3a2a05;
     border-radius: 50%;
-}
-[data-kind="poker"] :is(#turnHint, .opponent-text .player-note) {
-    color: var(--on-room);
-    font-weight: bold;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-[data-kind="poker"] .opponent-text .player-note--warning {
-    color: var(--color-info);
 }
 .player-avatar {
     position: relative;
@@ -1009,140 +656,8 @@
     border-radius: 50%;
     box-shadow: 0 0 0 2px #061510;
 }
-.poker-info {
-    overflow: hidden;
-    color: var(--on-room-muted);
-    font-size: var(--font-sm);
-    text-align: center;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.poker-info strong {
-    color: var(--on-room);
-}
-.poker-share {
-    width: 200px;
-    height: 6px;
-    margin: 6px auto 0;
-    background: linear-gradient(90deg, var(--color-info) calc(var(--share) * 100% - 1px), transparent 0 calc(var(--share) * 100% + 1px), var(--color-border-control) 0);
-    border-radius: 3px;
-}
-.poker-deck {
-    position: absolute;
-    top: calc(50% - var(--card-height) / 2);
-    left: calc(50% - var(--card-width) / 2);
-    width: var(--card-width);
-    height: var(--card-height);
-    margin: 0;
-    visibility: hidden;
-}
-.poker-felt {
-    /* The largest cards whose corners stay on the felt: a row of 5 is 3.5 heights wide and 4 gaps long. A point with
-       0.9 of the half-width and 0.42 of the half-height is inside of the oval, with a place for the outline, and so is
-       one with 0.77 and 0.6: this is for a low table */
-    --gap: 4px;
-    --card-height: min(
-        var(--full-height),
-        max(
-            min((0.9 * var(--a) - 2 * var(--gap) - 4px) / 1.75, (0.42 * var(--b) - 4px) * 2),
-            min((0.77 * var(--a) - 2 * var(--gap) - 4px) / 1.75, (0.6 * var(--b) - 4px) * 2)
-        ),
-        (var(--b) - var(--over)) * 2
-    );
-    --card-width: calc(var(--card-height) * 0.7);
-    --over: 62px; /* the bet and the pot */
-    position: absolute;
-    top: calc(50% - var(--b));
-    left: calc(50% - var(--a));
-    display: grid;
-    grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr);
-    justify-items: center;
-    width: calc(2 * var(--a));
-    height: calc(2 * var(--b));
-}
-.poker-board {
-    grid-area: 2 / 1;
-    display: flex;
-    gap: var(--gap);
-}
-.poker-board .card,
-.opponent-hand .card,
-.hand .card {
-    transition: filter 0.3s;
-}
-.poker-place {
-    box-sizing: border-box;
-    width: var(--card-width);
-    height: var(--card-height);
-    border: 2px dashed rgba(255, 255, 255, 0.3);
-    border-radius: 8px;
-}
-.poker-over {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    align-items: center;
-    justify-content: flex-end;
-    max-width: 78%;
-    padding-bottom: 5px;
-}
-.poker-under {
-    grid-row: 3;
-    max-width: 78%;
-    padding-top: 7px;
-}
-.poker-bet {
-    height: 26px;
-}
-.poker-bet__text {
-    display: inline-block;
-    padding: 0 11px 0 7px;
-    font-size: 15px;
-    font-weight: bold;
-    font-variant-numeric: tabular-nums;
-    line-height: 26px;
-    white-space: nowrap;
-    background: var(--felt-dark);
-    border-radius: 13px;
-}
-.poker-bet__text:not(.chips) {
-    padding-inline: 11px;
-}
-.poker-title {
-    max-width: 100%;
-    height: 24px;
-    overflow: hidden;
-    font-size: var(--font-lg);
-    font-variant-numeric: tabular-nums;
-    line-height: 24px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.poker-title__label {
-    color: var(--on-felt-muted);
-    font-size: var(--font-sm);
-}
-.poker-note {
-    font-size: var(--font-sm);
-    font-weight: bold;
-    line-height: 1.2;
-    text-align: center;
-    text-wrap: balance;
-}
-.poker-message {
-    grid-area: 2 / 1;
-    align-self: center;
-    max-width: 74%;
-    padding: 6px 14px;
-    font-weight: bold;
-    line-height: 1.25;
-    text-align: center;
-    overflow-wrap: anywhere;
-    background: var(--felt-dark);
-    border-radius: 12px;
-}
 .card.poker-card--best {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--signal);
     outline-offset: -1px;
 }
 .card.poker-card--other {
@@ -1155,285 +670,6 @@
     from {
         opacity: 0;
         transform: rotateY(90deg);
-    }
-}
-:is(#pokerFoldBtn, #pokerBackBtn) {
-    color: var(--on-room);
-    background: transparent;
-    box-shadow: inset 0 0 0 2px var(--color-border-control);
-}
-:is(#pokerFoldBtn, #pokerBackBtn):hover {
-    background: var(--hover);
-}
-[data-kind="poker"] .btn--action {
-    flex: 1 1 auto; /* a longer text gets a wider button */
-    min-width: min-content;
-    height: 52px;
-    padding: 0 12px;
-    font-size: var(--font-md);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.15;
-}
-[data-kind="poker"] #pokerBackBtn {
-    flex: 0 0 92px;
-}
-.poker-presets {
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    gap: 6px;
-}
-.poker-slider {
-    display: flex;
-    gap: var(--spacing-sm);
-    align-items: center;
-}
-.poker-slider input {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
-    margin: 0;
-    padding: 0;
-    accent-color: var(--color-info);
-    cursor: pointer;
-}
-.btn.poker-panel__btn {
-    height: 44px;
-    margin: 0;
-    padding: 0 4px;
-    color: var(--color-text-primary);
-    font-size: var(--font-sm);
-    background: var(--color-bg-tertiary);
-}
-.btn.poker-panel__btn:hover {
-    background: var(--color-bg-hover);
-}
-.btn.poker-panel__step {
-    flex: none;
-    width: 44px;
-    font-size: 22px;
-}
-/* An upright screen: the players, the bets and the buttons are in rows. The player with the
-   time is right under the cards, over all the buttons. The place for the choice of a bet is always kept, so that
-   nothing moves when it begins */
-@media (max-width: 899px) and (min-height: 561px), (max-width: 899px) and (orientation: portrait) {
-    [data-kind="poker"] {
-        --hand-height: clamp(72px, 13dvh, 116px);
-    }
-    [data-kind="poker"] .hand {
-        --card-height: var(--hand-height);
-        --card-width: calc(var(--card-height) * 0.7);
-        min-height: calc(var(--card-height) + 22px);
-        padding-top: 14px;
-    }
-    [data-kind="poker"] .table-cards {
-        --overlap: 0px; /* the line with the blinds is right over the table */
-        --full-height: 116px;
-        margin-top: 10px;
-        --table-width: min(100cqw, 560px, var(--table-height) * 2.3);
-    }
-    [data-kind="poker"] .opponent-panel {
-        display: flex;
-        padding-left: 0;
-    }
-    [data-kind="poker"] .opponent-hand {
-        --card-height: clamp(52px, min(9dvh, 15.5vw), 76px); /* leaves room for the name and the two menus */
-        width: auto;
-    }
-    [data-kind="poker"] .opponent-hand .card {
-        margin-inline: 2px;
-    }
-    [data-kind="poker"] .table-note {
-        padding-top: 6px;
-    }
-    [data-kind="poker"] .player-bar {
-        display: grid;
-        grid-template: 48px 96px 52px / minmax(0, 1fr);
-        gap: 10px;
-        width: 100%;
-        max-width: 560px;
-        height: auto;
-        margin-inline: auto;
-    }
-    [data-kind="poker"] .move-panel {
-        display: grid;
-        gap: var(--spacing-sm);
-        grid-area: 2 / 1;
-    }
-    /* On the left, right over the buttons; over the choice of a bet while it is open. The height of the bar is always
-       the same, so that nothing else moves */
-    [data-kind="poker"] .player-bar .player-plate {
-        grid-area: 1 / 1 / 3;
-        align-self: end;
-        justify-self: start;
-        width: auto;
-        padding: 0;
-        background: none;
-        border: none;
-    }
-    [data-kind="poker"] .move-panel:not(:empty) ~ .player-plate {
-        grid-area: 1 / 1;
-    }
-    [data-kind="poker"] .game-actions {
-        position: static;
-        grid-area: 3 / 1;
-    }
-}
-@media (max-width: 899px) and (max-height: 719px) and (orientation: portrait) {
-    [data-kind="poker"] .player-bar {
-        grid-template-rows: 42px 86px 48px;
-        gap: 6px;
-    }
-    [data-kind="poker"] .player-bar .player-avatar {
-        width: 42px;
-        height: 42px;
-    }
-    /* Small, to be neither on the button below nor on the seconds */
-    [data-kind="poker"] .player-bar .player-avatar[data-dealer]::after {
-        right: -5px;
-        bottom: -1px;
-        width: 16px;
-        height: 16px;
-        font-size: 10px;
-    }
-    [data-kind="poker"] .hand {
-        min-height: calc(var(--card-height) + 12px);
-        padding-top: 6px;
-    }
-    [data-kind="poker"] .table-cards {
-        margin-block: 8px 0;
-    }
-    [data-kind="poker"] .move-panel {
-        gap: 6px;
-    }
-    .btn.poker-panel__btn,
-    .poker-slider input {
-        height: 40px;
-    }
-    [data-kind="poker"] .btn--action {
-        height: 48px;
-    }
-    [data-kind="poker"] .poker-share {
-        display: none;
-    }
-}
-@media (max-width: 899px) and (max-height: 600px) and (orientation: portrait) {
-    [data-kind="poker"] {
-        --hand-height: 60px;
-    }
-    [data-kind="poker"] .hand {
-        min-height: calc(var(--card-height) + 8px);
-        padding-top: 4px;
-    }
-    [data-kind="poker"] .player-bar {
-        grid-template-rows: 42px 82px 44px;
-        gap: 4px;
-    }
-    [data-kind="poker"] .btn--action {
-        height: 44px;
-    }
-    .btn.poker-panel__btn,
-    .poker-slider input {
-        height: 38px;
-    }
-    [data-kind="poker"] .opponent-hand {
-        --card-height: 46px;
-    }
-}
-@media (max-width: 359px) {
-    [data-kind="poker"] .btn--action {
-        padding: 0 10px;
-        font-size: var(--font-sm);
-    }
-}
-/* A wide screen: the buttons are in the corner, and the blinds in another one */
-@media (min-width: 900px) and (min-height: 561px) {
-    [data-kind="poker"] .table-cards {
-        --overlap: calc(var(--card-height) * 0.2);
-    }
-    [data-kind="poker"] .poker-felt {
-        --gap: 10px;
-    }
-    [data-kind="poker"] .table-note {
-        position: absolute;
-        z-index: 1;
-        left: 0;
-        top: 0;
-    }
-    /* In two lines, to be far from the table */
-    .poker-info {
-        text-align: left;
-    }
-    .poker-info__dot {
-        display: none;
-    }
-    .poker-info__next {
-        display: block;
-    }
-    .poker-share {
-        width: 140px;
-        margin-inline: 0;
-    }
-    [data-kind="poker"] .opponent-hand {
-        width: auto;
-    }
-    [data-kind="poker"] .opponent-hand .card {
-        margin-inline: 3px;
-    }
-    [data-kind="poker"] .player-bar .player-plate {
-        width: 260px;
-    }
-    [data-kind="poker"] .game-actions {
-        width: min(380px, 50% - 142px);
-        bottom: 0;
-    }
-    [data-kind="poker"] .move-panel {
-        position: absolute;
-        z-index: 2;
-        right: 0;
-        bottom: 60px;
-        display: grid;
-        gap: var(--spacing-sm);
-        width: min(380px, 50% - 142px);
-    }
-}
-/* The board takes the place between the bet and the pot, which are in one line, if the table is low */
-@container (max-height: 215px) {
-    .poker-felt {
-        --over: 32px;
-    }
-    .poker-over {
-        flex-direction: row;
-        gap: 10px;
-        align-items: flex-end;
-        justify-content: center;
-        max-width: 90%;
-    }
-    .poker-over .poker-bet,
-    .poker-title {
-        height: 22px;
-    }
-    .poker-over .poker-bet__text,
-    .poker-title {
-        line-height: 22px;
-    }
-    .poker-over .poker-bet:empty {
-        display: none;
-    }
-    .poker-under {
-        padding-top: 4px;
-    }
-    .poker-note {
-        font-size: 12px;
-    }
-}
-@container (max-width: 290px) {
-    .poker-note {
-        font-size: 11px;
-    }
-}
-@container (max-width: 270px) {
-    .poker-title {
-        font-size: 15px;
     }
 }
 
@@ -1483,7 +719,7 @@
 }
 .hand-empty {
     align-self: center;
-    color: var(--on-room-muted);
+    color: var(--on-ink-muted);
 }
 @media (max-width: 600px) and (min-height: 561px) {
     /* A long hand takes two rows, otherwise the indexes would be covered */
@@ -1513,20 +749,17 @@
     padding: 12px 22px;
     font-size: var(--font-md);
     font-weight: bold;
-    color: #3a2a05;
-    background: var(--accent);
+    color: var(--on-signal);
+    background: var(--signal);
 }
 .btn--action:hover {
-    background: #ffd166;
+    background: var(--signal-hover);
 }
 
 /* ---- A wide screen: the plates of the players are at their cards, and the cards are in the middle ---- */
 @media (min-width: 700px) and (min-height: 561px) {
     .player-plate {
         padding: 2px 20px 2px 2px;
-        background: var(--plate);
-        border: 1px solid var(--plate-edge);
-        border-radius: 28px;
     }
     .opponent-panel {
         display: grid;
@@ -1560,160 +793,13 @@
 .game-ending :is(.game-menu, .player-bar) {
     visibility: hidden;
 }
-/* ---- Result: over the table, which stays in sight ---- */
-.game-over > :not(.game-result, .salute) {
-    pointer-events: none;
-}
-/* Not the name of the opponent: a pale text cannot be read */
-.game-over > :not(.game-result, .salute, .game-top),
-.game-over .opponent-hand {
-    opacity: 0.35;
-}
-.game-over .player-bar {
+/* Under the result, which covers the page, see result.css */
+.game-over > :not(.game-result, .game-top),
+.game-over .opponents-hands {
     visibility: hidden;
-}
-/* The menu has what the player has in the lobby */
-.game-over .game-menu {
-    pointer-events: auto;
 }
 .game-over :is(.game-info, #toggleGameInfoBtn, #giveUpBtn) {
     display: none;
-}
-.game-result {
-    position: absolute;
-    z-index: 25;
-    inset: 0;
-    width: min(420px, 100% - 24px);
-    height: fit-content;
-    margin: auto;
-    padding: var(--spacing-2xl) var(--spacing-lg);
-    text-align: center;
-    background: var(--panel);
-    border: 2px solid var(--on-room-muted);
-    border-radius: 16px;
-}
-.game-result[data-outcome="won"] {
-    border-color: var(--color-info);
-}
-.game-result[data-outcome="lost"] {
-    border-color: var(--color-error);
-}
-.game-result__players {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-lg);
-    color: var(--on-room-muted);
-}
-.game-result__avatar {
-    display: grid;
-    place-items: center;
-    width: 56px;
-    height: 56px;
-    color: var(--on-felt);
-    font-size: var(--font-lg);
-    font-weight: bold;
-    background: var(--felt);
-    border: 3px solid var(--felt-light);
-    border-radius: 50%;
-}
-/* The winner */
-[data-outcome="won"] #resultMe,
-[data-outcome="lost"] #resultOpponent {
-    border-color: var(--color-info);
-}
-.game-section .game-result__title {
-    margin: var(--spacing-md) 0 var(--spacing-xs);
-    color: var(--on-room);
-    font-size: var(--font-2xl);
-    outline: none;
-}
-.game-result__text {
-    min-height: 1.3em;
-    margin: 0;
-    color: var(--on-room-muted);
-    overflow-wrap: anywhere;
-}
-.game-result__opponent {
-    margin: 0 0 var(--spacing-sm);
-    color: var(--on-room-muted);
-    font-size: var(--font-sm);
-}
-.game-result__opponent:empty {
-    display: none;
-}
-.game-result__rating {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-md);
-    min-height: 34px;
-    margin: var(--spacing-md) 0 var(--spacing-lg);
-    font-size: 28px;
-}
-.game-result__score {
-    position: relative;
-}
-/* At the upper right corner of the rating, which stays in the middle */
-.rating-change {
-    position: absolute;
-    bottom: calc(100% - 13px);
-    left: calc(100% - 4px);
-    padding: 1px 7px;
-    font-size: var(--font-xs);
-    white-space: nowrap;
-    font-weight: bold;
-    background: var(--color-bg-tertiary);
-    border-radius: 14px;
-}
-/* No room for a text next to it */
-@media (max-width: 345px) {
-    .rating-change {
-        position: static;
-        margin-left: 6px;
-        vertical-align: middle;
-    }
-}
-.rating-change:empty {
-    display: none;
-}
-[data-outcome="won"] .rating-change {
-    color: var(--color-on-status);
-    background: var(--color-success);
-}
-[data-outcome="lost"] .rating-change {
-    color: var(--color-on-status);
-    background: var(--color-error);
-}
-.game-result__actions {
-    display: flex;
-    flex-wrap: wrap;
-    margin-top: var(--spacing-sm);
-    justify-content: center;
-    gap: var(--spacing-sm);
-}
-.game-result__guest {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacing-sm);
-    align-items: center;
-    justify-content: center;
-    margin-top: var(--spacing-md);
-    padding-top: var(--spacing-md);
-    font-size: var(--font-sm);
-    border-top: 1px solid var(--plate-edge);
-}
-.game-result__guest .btn {
-    margin: 0;
-}
-.game-result__actions .btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-}
-.game-result__actions .btn {
-    margin: 0;
-    padding: 12px 22px;
-    font-size: var(--font-md);
 }
 
 @media (max-width: 600px) {
@@ -1724,21 +810,8 @@
         --corner-y: calc(5px + var(--spacing-sm));
         --corner-x: calc(5px + var(--spacing-sm));
     }
-    .game-section {
-        padding: var(--spacing-sm);
-        border-width: 5px;
-        border-radius: 20px;
-    }
-    .game-section::after {
-        inset: -5px;
-        border-radius: 20px;
-    }
     .opponent-hand {
         --card-height: 44px;
-    }
-    .table-cards {
-        --rail: 11px;
-        --inset: 24px;
     }
     /* Leave room for two pairs in a row */
     .table-cards {
@@ -1769,8 +842,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .hand .card,
-    .game-section::after,
-    .game-section.my-turn::after,
     .player-avatar--critical {
         transition: none;
         animation: none;
@@ -1785,7 +856,6 @@
 /* A narrow phone: smaller piles leave more room for the cards in play */
 @media (max-width: 380px) {
     .table-cards {
-        --inset: 18px;
         --deck-card: 50px;
         --discard-card: 38px;
     }
@@ -1800,9 +870,6 @@
         --card-width: calc(var(--card-height) * 0.7);
         --side: 120px;
     }
-    body:has(.game-section:not(.hidden)) {
-        padding: 4px var(--spacing-sm);
-    }
     .container:has(> .game-section:not(.hidden)) {
         min-height: calc(100dvh - 8px);
         margin-bottom: 0;
@@ -1815,12 +882,6 @@
         gap: 0 var(--spacing-sm);
         margin-bottom: 0;
         padding: 4px;
-        border-width: 4px;
-        border-radius: 18px;
-    }
-    .game-section::after {
-        inset: -4px;
-        border-radius: 18px;
     }
     .game-top {
         padding: 6px 0 0 8px;
@@ -1836,10 +897,6 @@
     .table-cards {
         min-height: calc(var(--card-height) * 1.36 + 8px);
         margin: 0 0 -16px; /* under the hand; there are no cards above */
-        --overlap: 0px;
-        --stretch: 3;
-        --rail: 9px;
-        --inset: 36px;
     }
     .table-cards {
         --deck-card: min(60px, var(--full-height) * 0.8);
@@ -1935,86 +992,6 @@
         top: 6px;
         right: 6px;
     }
-    .game-menu .menu__items {
-        top: 0;
-        right: calc(100% + 4px);
-    }
-    /* Poker: the choice of a bet needs a wider place on the right */
-    .game-section[data-kind="poker"] {
-        --right: clamp(200px, 27vw, 240px);
-        --side: 116px; /* every pixel counts for the five cards on the table */
-        grid-template-columns: var(--side) minmax(0, 1fr) var(--right);
-    }
-    [data-kind="poker"] #tableCardsContainer {
-        margin-right: 0;
-    }
-    [data-kind="poker"] .table-cards {
-        --overlap: 0px;
-    }
-    [data-kind="poker"] .hand {
-        --row: clamp(60px, calc((100dvh - 68px) / 2.45), 116px);
-        margin-right: 0;
-    }
-    [data-kind="poker"] .table-note {
-        position: absolute;
-        top: 118px;
-        left: calc(-1 * var(--side));
-        width: calc(var(--side) - var(--spacing-sm));
-    }
-    .poker-info {
-        font-size: var(--font-xs);
-        text-align: left;
-        white-space: normal;
-    }
-    .poker-info strong,
-    .poker-info__next {
-        display: block;
-    }
-    .poker-info__dot,
-    .poker-share {
-        display: none;
-    }
-    [data-kind="poker"] .opponent-hand {
-        --card-height: 56px;
-    }
-    [data-kind="poker"] .opponent-hand .card {
-        margin-inline: 0 4px;
-    }
-    [data-kind="poker"] .game-actions {
-        flex-flow: row wrap;
-        width: calc(var(--right) - 2px);
-        max-width: none;
-        gap: 6px;
-    }
-    [data-kind="poker"] .btn--action {
-        height: 46px;
-        padding: 0 9px;
-        font-size: clamp(13px, 1.75vw, 14px); /* two of them are in a row */
-    }
-    [data-kind="poker"] #pokerBackBtn {
-        flex: 0 0 70px;
-    }
-    [data-kind="poker"] .move-panel {
-        position: absolute;
-        right: 6px;
-        bottom: 58px;
-        display: grid;
-        gap: 6px;
-        width: calc(var(--right) - 2px);
-    }
-    [data-kind="poker"] .poker-presets {
-        grid-template-columns: 1fr 1fr;
-    }
-    .btn.poker-panel__btn {
-        height: 40px;
-    }
-    [data-kind="poker"] .player-avatar[data-dealer]::after {
-        right: -3px;
-        bottom: -3px;
-        width: 16px;
-        height: 16px;
-        font-size: 10px;
-    }
     .game-info {
         inset: 4px 4px auto;
         display: flex;
@@ -2024,31 +1001,5 @@
     }
     .info-item {
         justify-content: flex-start;
-    }
-    .game-result {
-        width: min(520px, 100% - 16px);
-        padding: var(--spacing-sm) var(--spacing-md);
-    }
-    .game-result__players {
-        display: none;
-    }
-    .game-section .game-result__title {
-        margin: 0;
-        font-size: var(--font-xl);
-    }
-    .game-result__rating {
-        margin: var(--spacing-sm) 0;
-        font-size: var(--font-xl);
-    }
-}
-/* The smallest phones: the result takes the whole screen */
-@media (orientation: landscape) and (max-height: 330px) {
-    .game-result {
-        position: fixed;
-        display: grid;
-        align-content: center;
-        width: 100%;
-        height: 100%;
-        border-radius: 0;
     }
 }

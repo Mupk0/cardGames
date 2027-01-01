@@ -29,12 +29,12 @@ describe("the leaderboard", () => {
         classes, className: "", textContent: "", children: [] as FakeElement[],
         classList: { add: (c: string) => classes.add(c), toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)) },
         setAttribute: () => {}, showModal: () => {}, close: () => {}, dataset: {},
-        append: (c: FakeElement) => el.children.push(c),
+        append: (...c: FakeElement[]) => el.children.push(...c),
         replaceChildren: (...c: FakeElement[]) => { el.children = c; },
       };
       return el;
     };
-    vi.stubGlobal("document", { querySelectorAll: () => [], getElementById: (id: string) => (elements[id] ??= create()), createElement: create });
+    vi.stubGlobal("document", { querySelector: () => null, querySelectorAll: () => [], getElementById: (id: string) => (elements[id] ??= create()), createElement: create });
     get.mockReset();
   });
   afterEach(() => {
@@ -49,6 +49,8 @@ describe("the leaderboard", () => {
     expect(get).toHaveBeenCalledWith("/api/leaderboard?kind=durak");
     expect(texts()).toEqual(["1|p1|1500|1|0", "42|p42 (you)|1500|1|0"]);
     expect(rows().map((r) => r.className)).toEqual(["", "leaderboard-me"]);
+    expect(elements.podium.children).toHaveLength(2);
+    expect(elements.podium.children[0].children[1].children.map((c) => c.textContent)).toEqual(["1", "p1", "1500", "1 / 0", "Wins: 1 · Losses: 0"]);
     expect(rows()[1].classes.has("leaderboard-gap")).toBe(true);
     expect(elements.leaderboardStatus.textContent).toBe("");
   });

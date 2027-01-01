@@ -2,9 +2,11 @@
 // every part may be repeated with the same state.
 
 import { t } from "../i18n/i18n";
+import { renderAuthPoster } from "./authPoster";
 import { renderBotOffer } from "./bot";
 import { setDialogOpen, setText, setVisible } from "./dom";
 import { renderGameChoice } from "./gameChoice";
+import { shownModule } from "./games";
 import { closeGuestDialogs, renderGuest, shownName } from "./guest";
 import { closeHistory } from "./history";
 import { closeLeaderboard } from "./leaderboard";
@@ -40,10 +42,18 @@ function showScreen(): void {
   const screen = currentScreen(state);
   const playing = screen === "game" || screen === "result";
   setVisible("authSection", screen === "auth");
+  document.body.classList.toggle("poster-auth", screen === "auth");
+  renderAuthPoster();
   setVisible("otherTabSection", screen === "otherTab");
   setVisible("loadingSection", screen === "loading");
-  setText("loadingText", t(state.entering ? "game.loadingDefault" : "lobby.gameStarts"));
-  setVisible("lobbySection", screen !== "auth" && screen !== "otherTab" && screen !== "loading"); // during a game CSS hides it: it has nothing to offer
+  showLoading(screen === "loading" && !state.entering);
+  document.body.classList.toggle("poster-notice", screen === "loading" || screen === "otherTab");
+  const choosing = screen === "lobby" || screen === "rejoin";
+  const inLobby = choosing || screen === "searching" || screen === "inviting";
+  setVisible("lobbySection", inLobby);
+  document.body.classList.toggle("poster-lobby", inLobby);
+  document.body.classList.toggle("poster-lobby--list", choosing && !state.gamePage);
+  document.body.classList.toggle("poster-table", playing);
   setVisible("gameSection", playing);
   setVisible("activeGameNotice", screen === "rejoin");
   placePlayerMenu(playing);
@@ -64,8 +74,16 @@ function showScreen(): void {
   setVisible("inviteNotice", !!state.openedInvite);
   setText("searchBtn", t(searching ? "connection.cancelSearch" : "connection.searchGame"));
   showSearching(searching);
-  renderGameChoice(screen === "lobby");
+  renderGameChoice(choosing, screen === "inviting");
   renderPlayerStats();
+}
+
+/** The page is loading, or the cards of a game are being dealt. */
+function showLoading(dealing: boolean): void {
+  setText("loadingText", t(dealing ? "lobby.gameStarts" : "game.loadingDefault"));
+  const section = document.getElementById("loadingSection");
+  section?.classList.toggle("loading-section--dealing", dealing);
+  if (dealing && section) section.dataset.kind = shownModule().kind;
 }
 
 /** The table has one menu: what the player has in the lobby is there as well, before the button to give up. */

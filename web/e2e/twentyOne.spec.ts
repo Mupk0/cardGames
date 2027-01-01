@@ -1,5 +1,5 @@
-import { expect, type Browser, type Page } from "@playwright/test";
-import { choose, closeClients, giveUp, openClient, openGame, openHistory, register, stats } from "./players";
+import { expect, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
+import { closeClients, giveUp, openClient, openGame, openHistory, openWatchList, register, stats } from "./players";
 import { test } from "./test";
 
 test.afterEach(closeClients);
@@ -40,10 +40,9 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   const received: { type: string; hand?: string[]; points?: number }[] = [];
   watcher.on("websocket", (ws) => ws.on("framereceived", (f) => received.push(JSON.parse(String(f.payload)))));
   await register(watcher);
-  await choose(watcher, "watch");
+  await openWatchList(watcher, "twenty_one");
   const row = watcher.locator(".watch-row", { hasText: name });
-  await expect(row).toContainText("(1500)");
-  await expect(row).toContainText("Twenty-one");
+  await expect(row).toContainText("1500");
   await row.getByRole("button").click();
   await expect(watcher.locator("#hand .face-down")).toHaveCount(2);
   await expect(watcher.locator(".opponent-hand .face-down")).toHaveCount(2);
@@ -122,32 +121,85 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   await expect(winner.locator("#resultChange")).toHaveText("+12");
   await expect(loser.locator("#resultChange")).toHaveText("−12");
   await winner.locator("#closeResultBtn").click();
-  await expect(stats(winner, "twenty_one")).toHaveText("Twenty-one1512Wins: 1 · Losses: 0");
+  await expect(stats(winner, "twenty_one")).toHaveText("211512Wins: 1 · Losses: 0");
   await expect(stats(winner)).toHaveText("Durak1500Wins: 0 · Losses: 0");
   await winner.locator("#leaderboardBtn").click();
   await expect(winner.locator(".leaderboard-me")).toHaveText(/\(you\)151210$/);
-  await expect(winner.locator("#leaderboard-heading")).toHaveText("Best players: Twenty-one");
+  await expect(winner.locator("#leaderboard-heading")).toContainText("21");
   await winner.keyboard.press("Escape");
   await winner.locator("#closeGamePageBtn").click();
   await openGame(winner);
   await winner.locator("#leaderboardBtn").click();
-  await expect(winner.locator("#leaderboard-heading")).toHaveText("Best players: Durak");
+  await expect(winner.locator("#leaderboard-heading")).toContainText("Durak");
   await expect(winner.locator("#leaderboardStatus")).toContainText("Win or lose");
   await expect(winner.locator(".leaderboard-me")).toHaveCount(0);
   await winner.keyboard.press("Escape");
   await loser.locator("#closeResultBtn").click();
-  await expect(loser.locator("#gameTitle")).toHaveText("Twenty-one");
+  await expect(loser.locator("#gameTitle")).toHaveText("21");
   await openHistory(loser, "twenty_one");
-  await expect(loser.locator("#history-heading")).toHaveText("Twenty-one");
-  await expect(loser.locator("#historyRating")).toHaveText("Rating: 1488");
-  await expect(loser.locator("#historyList li")).toContainText("1488 (−12)");
+  await expect(loser.locator("#historyName")).toHaveText("21");
+  await expect(loser.locator("#historyRating")).toHaveText("1488");
+  await expect(loser.locator("#historyList li")).toContainText("−12");
   // The other games have their own
+  await loser.setViewportSize({ width: 390, height: 844 }); // one at a time on a phone
   await loser.locator("#historyBackBtn").click();
   await expect(stats(loser, "twenty_one")).toBeFocused();
   await stats(loser).click();
-  await expect(loser.locator("#historyRating")).toHaveText("Rating: 1500");
+  await expect(loser.locator("#historyRating")).toHaveText("1500");
   await expect(loser.locator("#historyStatus")).toContainText("no finished games");
 });
+
+for (const [width, height] of [[1280, 720], [768, 1024], [390, 844], [360, 640], [320, 568], [844, 390], [568, 320]]) {
+  test(`the table of Twenty-one fits in ${width}x${height}`, async ({ browser }) => {
+    const page = await openClient(browser, { viewport: { width, height }, locale: "ru-RU", reducedMotion: "reduce" }); // the longer texts
+    await register(page);
+    const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");
+    let socket: WebSocketRoute | undefined;
+    await page.routeWebSocket(/\/ws/, (ws) => {
+      socket = ws;
+      ws.onMessage(() => {});
+    });
+    await page.reload();
+    await expect.poll(() => !!socket).toBe(true);
+    const show = (hand: string[], change: Record<string, unknown> = {}) =>
+      socket!.send(JSON.stringify({
+        type: "twenty_one_state", game_id: "g1", finished: false, current_player: me, winner: "", elapsed_time: 1, turn_elapsed_time: 0,
+        missed_turns: 0, max_missed_turns: 3, dealer_id: me, deal: 2, deals_to_win: 5, won: { [me]: 0, other: 1 }, stopped: [], points: 15, hand,
+        players: [{ id: me, username: "me", hand_size: hand.length }, { id: "other", username: "a_player_with_a_long_name", hand_size: 5 }], ...change,
+      }));
+    /** Parts of the table that are outside of it, or lie on each other. */
+    const misplaced = () => page.evaluate(() => {
+      const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el): [string, DOMRect] => [selector, el.getBoundingClientRect()]);
+      const table = document.querySelector("#tableCards")!.getBoundingClientRect();
+      const parts = [
+        ".deal-score__number", ".deal-score__note", "#tableCards .deck", ".hand-worth", ".deal-end__result", ".deal-end__total", ".deal-end__cards .card",
+      ].flatMap(boxes);
+      const problems: string[] = [];
+      const { scrollWidth, scrollHeight } = document.documentElement;
+      if (scrollWidth > innerWidth || scrollHeight > innerHeight) problems.push(`the page is too large: ${scrollWidth}x${scrollHeight}`);
+      parts.forEach(([name, p], i) => {
+        if (p.left < table.left - 1 || p.right > table.right + 1 || p.top < table.top - 1 || p.bottom > table.bottom + 1) problems.push(`${name} is outside`);
+        for (const [other, q] of [...parts.slice(i + 1), ...boxes("#hand .card")]) {
+          if (name !== other && p.right > q.left + 1 && p.left < q.right - 1 && p.bottom > q.top + 1 && p.top < q.bottom - 1) problems.push(`${name} covers ${other}`);
+        }
+      });
+      return problems;
+    });
+    show(["KH", "JC", "9D"]);
+    await expect(page.locator(".hand-worth")).toHaveText("У вас15");
+    await expect.poll(misplaced, "a turn").toEqual([]);
+    show(["JC", "JH", "QD", "JS", "QS", "6H", "7C"], { points: 23, stopped: [me, "other"] });
+    await expect(page.locator(".hand-worth")).toHaveText("У вас23");
+    await expect.poll(misplaced, "a long hand").toEqual([]);
+    const hands = [
+      { player_id: me, cards: ["KH", "JC", "9D", "6S"], points: 21 },
+      { player_id: "other", cards: ["6C", "JD", "JS", "QH", "QC", "KD"], points: 21 },
+    ];
+    show(["6S"], { deal: 3, won: { [me]: 1, other: 1 }, points: 6, last_deal: { winner_id: me, dealer_id: me, hands } });
+    await expect(page.locator(".deal-end__note")).toBeVisible();
+    await expect.poll(misplaced, "the end of a deal").toEqual([]);
+  });
+}
 
 test("players of different games do not meet, and the bot plays the chosen one", async ({ browser }) => {
   test.setTimeout(120_000);
@@ -158,7 +210,7 @@ test("players of different games do not meet, and the bot plays the chosen one",
   await register(page);
   await openGame(page, "twenty_one");
   await page.reload(); // the choice is remembered
-  await expect(page.locator("#gameTitle")).toHaveText("Twenty-one");
+  await expect(page.locator("#gameTitle")).toHaveText("21");
   await page.locator("#searchBtn").click();
   await expect(page.locator("#searchGame")).toHaveText("Twenty-one");
   await expect(page.locator("#gameChoice")).toBeHidden();
@@ -194,7 +246,7 @@ test("players of different games do not meet, and the bot plays the chosen one",
   await page.locator("#gameMenu summary").click();
   await page.locator("#gameRulesBtn").click();
   await expect(page.locator("#rulesText")).toContainText("Two aces are the best hand");
-  await page.locator("#rulesDoneBtn").click();
+  await page.locator("#rulesCloseBtn").click();
   await giveUp(page);
   await expect(page.locator("#gameResult")).toBeVisible();
 });

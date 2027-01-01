@@ -6,7 +6,7 @@ const BOARD = 5;
 /** What lies at the place for the bet of a player. */
 export interface BetSlice {
   text: string;
-  /** Said by a screen reader: whose it is */
+  /** Whose it is */
   label: string;
   /** With a picture of a chip */
   chips: boolean;
@@ -36,9 +36,10 @@ function element(tag: string, className: string, text = ""): HTMLElement {
 function createBet(bet: BetSlice | null, side: string): HTMLElement {
   const el = element("div", `poker-bet poker-bet--${side}`);
   if (!bet) return el;
-  const spoken = element("span", "visually-hidden", `${bet.label}: `);
+  const name = element("span", "poker-bet__name", bet.label);
+  name.append(element("span", "visually-hidden", ": "));
   const text = element("span", bet.chips ? "poker-bet__text chips" : "poker-bet__text", bet.text);
-  el.append(spoken, text);
+  el.append(name, text);
   return el;
 }
 
@@ -69,21 +70,23 @@ export function patchPokerTable(slice: PokerTableSlice): void {
   document.getElementById("tableCardsContainer")?.classList.remove("hidden");
   const over = element("div", "poker-over");
   const title = element("div", "poker-title");
+  title.classList.toggle("poker-title--pot", !!slice.title?.label);
   if (slice.title) {
     const { label, text } = slice.title;
     if (label) title.append(element("span", "poker-title__label", `${label} `));
     title.append(element("strong", "", text));
+    title.style.setProperty("--digits", String(text.length)); // a long number is smaller
   }
-  over.append(createBet(slice.theirs, "theirs"), title);
+  over.append(title, createBet(slice.theirs, "theirs"));
   const under = element("div", "poker-under");
   under.append(slice.note ? element("div", "poker-note", slice.note) : createBet(slice.mine, "mine"));
-  const felt = element("div", "poker-felt");
-  felt.append(over, createBoard(slice), under);
-  if (slice.message) felt.append(element("div", "poker-message", slice.message));
-  // The cards are dealt from the middle: it has no deck to look at
+  const table = element("div", "poker-table");
+  table.append(over, createBoard(slice), under);
+  if (slice.message) table.append(element("div", "poker-message", slice.message));
+  // The cards are dealt from the middle: there is no deck to look at
   const deck = element("div", "deck poker-deck");
   deck.setAttribute("aria-hidden", "true");
-  document.getElementById("tableCards")?.replaceChildren(deck, felt);
+  document.getElementById("tableCards")?.replaceChildren(deck, table);
 }
 
 export interface PokerInfoSlice {

@@ -171,9 +171,11 @@ test("a guest waits for a host who is away, and sees that the invite is cancelle
 test("a rematch starts when both want it, and the second win brings less", async ({ browser }) => {
   const [loser, winner] = await startGame(browser);
   await giveUp(loser);
-  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1524 +24");
+  await expect(winner.locator("#gameResultRating")).toContainText("1524 +24 rating");
   await expect(winner.locator("#resultOpponentRating")).toHaveText("Your opponent's rating: 1476");
   await expect(loser.locator("#resultOpponentRating")).toHaveText("Your opponent's rating: 1524");
+  await expect(winner.locator("#rematchBtn")).toHaveText("Rematch");
+  await expect(loser.locator("#rematchBtn")).toHaveText("Win it back");
   await loser.locator("#rematchBtn").click();
   await expect(loser.locator("#rematchStatus")).toHaveText("Waiting for your opponent…");
   await expect(loser.locator("#rematchBtn")).toBeDisabled();
@@ -188,8 +190,8 @@ test("a rematch starts when both want it, and the second win brings less", async
     await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
   }
   await giveUp(loser);
-  await expect(winner.locator("#gameResultRating")).toHaveText("Rating: 1534 +10");
-  await expect(loser.locator("#gameResultRating")).toHaveText("Rating: 1466 −10");
+  await expect(winner.locator("#gameResultRating")).toContainText("1534 +10 rating");
+  await expect(loser.locator("#gameResultRating")).toContainText("1466 −10 rating");
 
   // The opponent chooses somebody else
   await winner.locator("#rematchBtn").click();
@@ -225,11 +227,8 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   const inLobby = winner.locator("#acceptRematchBtn");
   await expect(inLobby).toBeVisible();
   expect(await inLobby.evaluate((e) => parseFloat(getComputedStyle(e).backgroundSize))).toBeLessThan(70);
-  // On a small phone on its side the button is below the text
   await winner.setViewportSize({ width: 568, height: 270 });
-  const top = (selector: string) => winner.locator(selector).evaluate((e) => e.getBoundingClientRect().top);
-  const below = async () => (await top("#acceptRematchBtn")) - (await top("#rematchNotice strong"));
-  await expect.poll(below).toBeGreaterThan(10);
+  await expect(inLobby).toBeInViewport({ ratio: 1 });
   await expect(winner.locator("#rematchNotice")).toBeHidden({ timeout: 16_000 });
   // There the result takes the whole height
   await loser.setViewportSize({ width: 568, height: 270 });
@@ -237,7 +236,7 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   await expect.poll(height).toBe(270);
   await expect(loser.locator("#rematchStatus")).toHaveText("Your opponent cannot play a rematch now");
 
-  await expect(winner.locator("#searchBtn")).toHaveText("New game");
+  await expect(winner.locator("#searchBtn")).toHaveText("Find an opponent");
   await expect(winner.locator("#inviteBtn")).toBeInViewport({ ratio: 1 });
   // The rest is in the menu
   await expect(stats(winner)).toBeHidden();
@@ -246,4 +245,69 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   await expect(stats(winner)).toContainText("1524");
   await winner.locator("#historyCloseBtn").click();
   await expect(stats(winner)).toBeHidden();
+});
+
+test("games to watch are chosen by kind, also with the Back button of the browser", async ({ browser }) => {
+  const page = await openClient(browser, { viewport: { width: 375, height: 667 } });
+  const listed = (kind: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      game_id: `${kind}-${i}`, kind, deck_size: 20, elapsed_time: 65, players: [{ username: `${kind}_a${i}`, rating: 1600 }, { username: `${kind}_b${i}`, rating: 1500 }],
+    }));
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      if (JSON.parse(String(message)).type !== "list_games") return server.send(message);
+      ws.send(JSON.stringify({ type: "games", games: [...listed("durak", 10), ...listed("poker", 1)], count_by_kind: { durak: 12, poker: 1 } }));
+    });
+  });
+  await page.reload(); // the route works only for a page loaded after it
+  await register(page);
+
+  const kind = (name: string) => page.locator(`#watchKinds [data-kind="${name}"]`);
+  const rows = page.locator(".watch-row");
+  await choose(page, "watch");
+  await expect(kind("durak")).toContainText("Games: 12");
+  await expect(kind("uno")).toContainText("Nobody");
+  await expect(page.locator("#watchRows")).toBeHidden();
+  await kind("durak").click();
+  await expect(rows).toHaveCount(10);
+  await expect(page.locator("#watchStatus")).toHaveText("10 of 12 games, the strongest players first");
+  await page.goBack();
+  await expect(kind("durak")).toBeFocused();
+  await kind("poker").click();
+  await expect(rows).toHaveCount(1);
+  await page.locator("#watchBackBtn").click();
+  await expect(kind("poker")).toBeVisible();
+
+  // Next to each other on a wide window
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await kind("poker").click();
+  await expect(rows).toHaveCount(1);
+  await kind("durak").click();
+  await expect(rows).toHaveCount(10);
+  await expect(kind("durak")).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#watchDialog")).toBeHidden();
+
+  // From the page of a game its own list opens at once, and the Back button leads to the page again
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openGame(page, "uno");
+  await page.locator("#watchKindBtn").click();
+  await expect(page.locator("#watchGame")).toHaveText("Uno");
+  await page.goBack();
+  await expect(page.locator("#watchDialog")).toBeHidden();
+  await expect(page.locator("#gameTitle")).toHaveText("Uno");
+
+  // Nobody plays it: the search begins on its page
+  await page.goBack();
+  await choose(page, "watch");
+  await kind("uno").click();
+  await page.locator("#watchSearchBtn").click();
+  await expect(page.locator("#searchGame")).toHaveText("Uno");
+  await expect(page.locator("#watchKindBtn")).toBeHidden(); // or the search would go on unseen
+  await page.locator("#searchBtn").click();
+  await expect(page.locator("#gameTitle")).toHaveText("Uno");
+  await expect(page.locator("#watchKindBtn")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#gameChoice")).toBeVisible();
 });

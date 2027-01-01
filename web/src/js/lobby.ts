@@ -2,6 +2,7 @@
 // Handles lobby management and game search
 
 import type { Incoming } from "../gameTypes";
+import { openPlayedKind } from "./history";
 import { t } from "../i18n/i18n";
 import type { ActiveGameMessage } from "../wsproto/messages.gen";
 import { hasBot, playBot } from "./bot";
@@ -20,7 +21,7 @@ import { batch, emptyGameState, setGame, setState, state } from "./state";
 import { startGameTimer, stopGameTimer } from "./timers";
 import { signalNewGame } from "./turnSignal";
 import { log } from "./utils";
-import { resumeWatching, watchFailed } from "./watch";
+import { openWatchedKind, resumeWatching, watchFailed } from "./watch";
 import { connectWebSocket } from "./websocket";
 
 export function handleNewGame(gameId: string) {
@@ -145,10 +146,23 @@ export function playAgain(): void {
         });
         return;
     }
-    if (!state.isSearchingForGame) {
-        toggleSearch();
-    }
+    if (state.isSearchingForGame) dismissGameResult(); // back to the search, which has gone on
+    else toggleSearch();
     document.getElementById("searchBtn")?.focus(); // the pressed button has disappeared
+}
+
+/** Nobody plays the game whose list is open: the player can begin. */
+export function searchFromWatchList(): void {
+    openWatchedKind();
+    if (!state.isSearchingForGame) toggleSearch();
+    document.getElementById("searchBtn")?.focus(); // the pressed button has disappeared
+}
+
+/** The same from the list of the finished games, if there are none. */
+export function searchFromHistory(): void {
+    openPlayedKind();
+    if (!state.isSearchingForGame) toggleSearch();
+    document.getElementById("searchBtn")?.focus();
 }
 
 export function stopSearch() {

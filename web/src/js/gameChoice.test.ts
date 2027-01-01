@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { closeGamePage, gameNote, initGameChoice, openGame, renderGameChoice } from "./gameChoice";
-import { resetState, setGame, setState, state } from "./state";
+import { currentScreen, resetState, setGame, setState, state } from "./state";
+import { showGameResult } from "./gameUi/gameResult";
+import type { ServerTableState } from "../gameTypes";
 import { playAgain } from "./lobby";
 
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }));
@@ -48,6 +50,14 @@ it("offers the game that has just been played, but not the one that has been wat
   expect(state.chosenKind).toBe("twenty_one");
 });
 
+it("returns from a watched game to the search that has gone on", () => {
+  setState({ playerId: "me", isSearchingForGame: true });
+  setGame({ gameId: "1", open: true, finished: true, watching: true });
+  showGameResult({ finished: true, players: [] } as unknown as ServerTableState);
+  playAgain();
+  expect(currentScreen(state)).toBe("searching");
+});
+
 it("begins the next game with the bot at once after a game with it", () => {
   const send = vi.fn();
   vi.stubGlobal("WebSocket", { OPEN: 1 });
@@ -77,7 +87,7 @@ it("keeps the page of the game after a reload, and goes back in the history to c
 
 it("deals the cards every time the page of the game appears, but not while it stays", () => {
   const add = vi.fn();
-  const fan = { classList: { add }, replaceChildren: () => {} };
+  const fan = { classList: { add, toggle: () => {} }, replaceChildren: () => {} };
   vi.stubGlobal("document", { getElementById: (id: string) => (id === "lobbyFan" ? fan : null), querySelectorAll: () => [] });
   renderGameChoice(true); // the list of games
   expect(add).not.toHaveBeenCalled();

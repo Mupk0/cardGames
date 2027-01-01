@@ -1,6 +1,7 @@
 // UI update functions module
 // Handles UI state updates and DOM manipulation
 
+import { chooseAuthPoster } from "./authPoster";
 import { t } from "../i18n/i18n";
 import { announce } from "./accessibility";
 import { setText, setVisible } from "./dom";
@@ -12,7 +13,8 @@ import { clearValidationErrors } from "./validation";
 export type AuthForm = "start" | "login" | "register" | "forgot" | "reset";
 
 export function showAuthForm(form: AuthForm): void {
-    setVisible("authNav", form !== "start");
+    setVisible("authTabs", form === "login" || form === "register");
+    setVisible("authBackBtn", form !== "start");
     for (const [name, formId, tabId] of [
         ["start", "startPanel", ""],
         ["login", "loginForm", "openLoginBtn"],
@@ -23,7 +25,16 @@ export function showAuthForm(form: AuthForm): void {
         document.getElementById(formId)?.classList.toggle("hidden", name !== form);
         document.getElementById(tabId)?.setAttribute("aria-pressed", String(name === form));
     }
+    showLetterSent(false);
+    chooseAuthPoster(form);
     document.querySelectorAll<HTMLElement>("[data-reveals]").forEach((button) => revealPassword(button, false));
+}
+
+/** After the letter for a new password has been sent, its text takes the place of the form. */
+export function showLetterSent(sent: boolean): void {
+    for (const id of ["forgotSent", "forgotDoneBtn"]) setVisible(id, sent);
+    for (const id of ["forgotText", "forgotField", "forgotBtn"]) setVisible(id, !sent);
+    chooseAuthPoster("forgot", sent);
 }
 
 /** Shows or hides what is typed in the password field that the button belongs to. */

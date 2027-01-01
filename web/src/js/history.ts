@@ -3,11 +3,11 @@
 
 import { getLocale, hasMessage, t } from "../i18n/i18n";
 import { getWithToken } from "./api";
-import { gameNameKey } from "./games";
+import { openGame, posterTitle } from "./gameChoice";
+import { chosenModule, modules } from "./games";
 import { shownName } from "./guest";
-import { setDialogOpen, setText, setVisible } from "./dom";
-import { ratingText } from "./gameUi/gameResult";
-import { statsIn } from "./state";
+import { isWide, setDialogOpen, setText, setVisible } from "./dom";
+import { currentScreen, state, statsIn } from "./state";
 
 export interface HistoryGame {
   game_id: string;
@@ -36,15 +36,19 @@ let kind = "";
 let request = 0;
 
 /** Texts of one row, in the current language. */
-export function describeGame(game: HistoryGame): { outcome: string; details: string; rating: string; date: string } {
+export function describeGame(game: HistoryGame): Record<"outcome" | "details" | "change" | "rating", string> {
+  const { rating_before: before, rating_after: after } = game;
+  const opponent = game.opponent ? shownName(game.opponent) : t("unknownPlayer");
+  const details = [new Date(game.finished_at).toLocaleString(getLocale(), { dateStyle: "medium", timeStyle: "short" })];
   const reasonKey = `history.reason.${game.finish_reason}`;
-  const details = [t("history.opponent", { name: game.opponent ? shownName(game.opponent) : t("unknownPlayer") })];
   if (hasMessage(reasonKey)) details.push(t(reasonKey));
+  const rated = before !== undefined && after !== undefined;
+  const diff = rated ? after - before : 0;
   return {
-    outcome: t(`history.outcome.${game.outcome}`),
+    outcome: `${t(`history.outcome.${game.outcome}`)} · ${opponent}`,
     details: details.join(" · "),
-    rating: ratingText(game.rating_before ?? null, game.rating_after ?? null),
-    date: new Date(game.finished_at).toLocaleString(getLocale(), { dateStyle: "medium", timeStyle: "short" }),
+    change: rated ? `${diff > 0 ? "+" : diff < 0 ? "−" : ""}${Math.abs(diff)}` : "",
+    rating: rated ? t("game.result.rating", { rating: after }) : t("history.unrated"),
   };
 }
 
@@ -71,10 +75,18 @@ async function load(more: boolean): Promise<void> {
   renderHistory();
 }
 
-/** Opens the list of games. */
+/** Opens the list of games; on a wide window also the last chosen one. */
 export function openHistory(): void {
   isOpen = true;
   forgetGame();
+  fillHistory();
+}
+
+/** There is always a game next to the list, also after a phone has been turned on its side. */
+export function fillHistory(): void {
+  const dialog = document.getElementById("historySection") as HTMLDialogElement | null;
+  if (dialog?.open === false) return; // it is being closed: "close" comes a moment later, and it must not open again
+  if (isOpen && !kind && isWide()) openGameHistory(chosenModule().kind);
 }
 
 /** Opens the rating and the finished games of one kind of game. */
@@ -82,7 +94,7 @@ export function openGameHistory(chosen: string): void {
   forgetGame();
   kind = chosen;
   void load(false);
-  document.getElementById("historyBackBtn")?.focus(); // the pressed button has disappeared
+  if (!isWide()) document.getElementById("historyBackBtn")?.focus(); // the pressed button has disappeared
 }
 
 /** Back from a game to the list. */
@@ -120,7 +132,7 @@ function gameRow(game: HistoryGame): HTMLLIElement {
   const row = document.createElement("li");
   row.className = `history-row history-row--${game.outcome}`;
   const texts = describeGame(game);
-  for (const part of ["outcome", "details", "rating", "date"] as const) {
+  for (const part of ["outcome", "change", "details", "rating"] as const) {
     const cell = document.createElement("span");
     cell.className = `history-row__${part}`;
     cell.textContent = texts[part];
@@ -133,26 +145,42 @@ function gameRow(game: HistoryGame): HTMLLIElement {
 export function renderHistory(): void {
   setDialogOpen("historySection", isOpen);
   document.getElementById("historyBtn")?.setAttribute("aria-expanded", String(isOpen));
-  const name = gameNameKey(kind);
-  setText("history-heading", t(name ?? "history.toggle"));
-  setVisible("historyBackBtn", !!kind);
-  setVisible("userStatsRows", !kind);
-  setVisible("historyGame", !!kind);
+  const module = modules.find((m) => m.kind === kind);
+  const empty = status === "ready" && games.length === 0;
+  const columns = document.getElementById("historyColumns");
+  columns?.classList.toggle("split--picked", !!kind);
+  if (columns) columns.dataset.status = empty ? "empty" : games.length ? "ready" : status; // more games may be on their way
+  const head = document.getElementById("historyHead");
+  if (head) head.dataset.kind = kind;
+  setText("historyName", module ? posterTitle(module) : "");
   const { rating, wins, losses } = statsIn(kind);
-  setText("historyRating", kind ? t("game.result.rating", { rating }) : "");
+  setText("historyRating", kind ? String(rating) : "");
   setText("historyRecord", kind ? t("auth.statRecord", { wins, losses }) : "");
+  setVisible("historyShare", wins + losses > 0);
+  document.getElementById("historyShare")?.style?.setProperty("--share", String(wins / (wins + losses || 1)));
+  document.querySelectorAll<HTMLElement>("#userStatsRows [data-kind]").forEach((band) => {
+    band.setAttribute("aria-current", String(band.dataset.kind === kind));
+  });
   document.getElementById("historyList")?.replaceChildren(...games.map(gameRow));
 
   const messages: Record<Status, string> = {
     loading: t("history.loading"),
     failed: t("history.failed"),
-    ready: games.length === 0 ? t("history.empty") : "",
+    ready: empty ? t("history.empty") : "",
   };
   setText("historyStatus", isOpen && kind ? messages[status] : "");
+  setVisible("historySearchBtn", empty && currentScreen(state) === "lobby");
   const more = document.getElementById("historyMoreBtn");
   if (more) {
     more.classList.toggle("hidden", status !== "failed" && !hasMore);
     more.toggleAttribute("disabled", status === "loading");
     more.textContent = status === "failed" ? t("history.retry") : t("history.more");
   }
+}
+
+/** The player has no games of this kind yet: closes the list and opens the page of the game. */
+export function openPlayedKind(): void {
+  const chosen = kind;
+  closeHistory();
+  openGame(chosen);
 }

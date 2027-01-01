@@ -3,7 +3,7 @@
 import { t } from "../i18n/i18n";
 import { setText, setVisible } from "./dom";
 import { chosenModule, type GameModule, modules } from "./games";
-import { dealFan, renderLobbyFan } from "./lobbyView";
+import { dealFan, drawPoster, renderLobbyFan } from "./lobbyView";
 import { setState, state, statsIn } from "./state";
 
 const STORAGE_KEY = "cardsgo_game";
@@ -27,31 +27,75 @@ export function closeGamePage(): void {
   else setState({ gamePage: false });
 }
 
-function gameCard({ kind, name, fan, createCard }: GameModule): HTMLButtonElement {
-  const card = document.createElement("button");
-  card.type = "button";
-  card.className = "game-card";
-  card.dataset.kind = kind;
-  const picture = createCard(fan[fan.length - 1]);
-  picture.setAttribute("aria-hidden", "true");
-  const text = document.createElement("span");
-  text.className = "game-card__text";
-  const title = document.createElement("strong");
-  title.textContent = t(name);
-  const note = document.createElement("span");
-  note.className = "game-card__note";
-  text.append(title, note);
-  card.append(picture, text);
-  card.addEventListener("click", () => {
-    openGame(kind);
-    document.getElementById("gameTitle")?.focus(); // the pressed button has disappeared
+/** The button of a game in a list, as a strip of its colour, with a note and a large number. */
+export function gameBand(module: GameModule, onClick: () => void, number = "", text = ""): HTMLButtonElement {
+  const band = document.createElement("button");
+  band.type = "button";
+  band.className = "band";
+  band.dataset.kind = module.kind;
+  const [title, figure, note] = [posterTitle(module), number, text].map((content, i) => {
+    const part = document.createElement(i === 2 ? "span" : "strong");
+    part.textContent = content;
+    return part;
   });
-  return card;
+  title.className = "poster-title band__title";
+  figure.className = "poster-title band__figure";
+  figure.dataset.figure = "";
+  note.className = "band__note";
+  note.dataset.note = "";
+  band.append(title, figure, note);
+  band.addEventListener("click", onClick);
+  return band;
 }
+
+/** Changes the note on every button of a list. */
+export function setGameNotes(listId: string, noteOf: (kind: string) => string): void {
+  document.querySelectorAll<HTMLElement>(`#${listId} [data-kind]`).forEach((card) => {
+    const note = card.querySelector("[data-note]");
+    const text = noteOf(card.dataset.kind ?? "");
+    if (note && note.textContent !== text) note.textContent = text;
+  });
+}
+
+/** The poster of a game in the lobby. */
+function posterButton(module: GameModule, onClick: () => void): HTMLButtonElement {
+  const poster = document.createElement("button");
+  poster.type = "button";
+  poster.className = "poster";
+  poster.dataset.kind = module.kind;
+  const art = document.createElement("span");
+  art.className = "poster-art";
+  art.setAttribute("aria-hidden", "true");
+  drawPoster(art, module);
+  const title = document.createElement("strong");
+  title.className = "poster-title";
+  title.textContent = posterTitle(module);
+  const note = document.createElement("span");
+  note.className = "poster__note";
+  const word = document.createElement("span");
+  word.className = "poster__alias";
+  word.textContent = module.sign ? `${t(module.sign.word)} · ` : "";
+  const text = document.createElement("span");
+  text.dataset.note = "";
+  note.append(word, text);
+  poster.append(art, title, note);
+  poster.addEventListener("click", onClick);
+  return poster;
+}
+
+/** The short name of a game, as on its poster. */
+export const posterTitle = ({ sign, name }: GameModule) => t(sign?.title ?? name);
 
 /** Also called when the language changes: the letters on the cards depend on it. */
 export function makeGameCards(): void {
-  document.getElementById("gameChoiceButtons")?.replaceChildren(...modules.map(gameCard));
+  document.getElementById("gameChoiceButtons")?.replaceChildren(
+    ...modules.map((module) =>
+      posterButton(module, () => {
+        openGame(module.kind);
+        document.getElementById("gameTitle")?.focus(); // the pressed button has disappeared
+      }),
+    ),
+  );
 }
 
 /** The rating of the player, which guests do not have. */
@@ -76,22 +120,29 @@ export function initGameChoice(): void {
 /** Whether the page of the game is on the screen */
 let pageShown = false;
 
-/** `visible`: the player can choose now, and is not searching or waiting for a friend. */
-export function renderGameChoice(visible: boolean): void {
-  const { name } = chosenModule();
+/** `visible`: the player can choose now, and is not searching; `inviting`: the poster stays while a friend is awaited. */
+export function renderGameChoice(visible: boolean, inviting = false): void {
+  const module = (inviting && modules.find((m) => m.kind === state.invite?.kind)) || chosenModule(); // a friend may have chosen another one
+  const { kind, name, slogan } = module;
   setVisible("gameChoice", visible && !state.gamePage);
   setText("searchGame", t(name));
-  setText("gameTitle", t(name));
+  setText("gameTitle", posterTitle(module));
+  setText("gameSlogan", t(slogan));
   const page = visible && state.gamePage;
   setVisible("gameHead", page);
+  setVisible("gameTitle", page || inviting);
+  setVisible("gameAbout", page);
+  setVisible("gameStats", !state.guest);
+  setVisible("gameGuestNote", state.guest);
+  const { rating, wins, losses } = statsIn(kind);
+  setText("pageRating", String(rating));
+  setText("pageWins", String(wins));
+  setText("pageLosses", String(losses));
   if (page && !pageShown) dealFan("lobbyFan");
   pageShown = page;
   const lobby = document.getElementById("lobbySection");
+  if (lobby) lobby.dataset.kind = kind;
   lobby?.classList.toggle("lobby--choosing", visible && !state.gamePage);
-  document.querySelectorAll<HTMLElement>("#gameChoiceButtons .game-card").forEach((card) => {
-    const note = card.querySelector(".game-card__note");
-    const text = gameNote(card.dataset.kind ?? "");
-    if (note && note.textContent !== text) note.textContent = text;
-  });
+  setGameNotes("gameChoiceButtons", gameNote);
   renderLobbyFan();
 }

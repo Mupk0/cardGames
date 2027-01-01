@@ -1,3 +1,4 @@
+import { figure } from "../../cardArt";
 import { createCardElement } from "../../cards";
 import { cardLabel } from "../../gameUi/cardKeyboard";
 import { state } from "../../state";
@@ -15,6 +16,8 @@ import type { DurakMessage } from "./state";
 export const durak: GameModule = {
   kind: "durak",
   name: "durak.name",
+  slogan: "durak.slogan",
+  drawing: () => figure("K"),
   shareText: "invite.shareText",
   fan: ["JS", "QH", "KC", "AD"],
   createCard: (card) => createCardElement(card),
@@ -51,7 +54,12 @@ export const durak: GameModule = {
     { id: "defender", label: "game.labelDefender" },
   ],
   rules: ["goal", "cards", "attack", "defend", "throwIn", "beaten", "draw", "time", "rating", "controls"].map((name) => `rules.${name}`),
+  rulePictures: {
+    "rules.cards": { cards: ["6H", "10H", "QH", "AH"] },
+    "rules.attack": { cards: ["7S", "7D"] },
+  },
   finishReasons: {
     cards: { won: "game.result.wonCards", lost: "game.result.lostCards", draw: "game.result.drawCards" },
   },
+  result: { won: () => figure("Q"), lost: () => figure("J"), lostTitle: "durak.lostTitle" },
 };

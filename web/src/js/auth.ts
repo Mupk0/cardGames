@@ -6,7 +6,7 @@ import { request } from "./request";
 import { getLocale, t } from "../i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "../wsproto/messages.gen";
 import { closeGuestDialogs } from "./guest";
-import { inputValue, setVisible } from "./dom";
+import { inputValue } from "./dom";
 import { preventDoubleSubmission, withLoading } from "./loading";
 import { logout } from "./logout";
 import { showError, showSuccess, showWarning } from "./notifications";
@@ -14,7 +14,7 @@ import { serverErrorText } from "./serverError";
 import { sendMessage } from "./socket";
 import { session, setState, state } from "./state";
 import { scheduleAccessTokenRefresh, tryRefreshSession } from "./tokens";
-import { clearAuthForms, showAuthForm, type AuthForm } from "./ui";
+import { clearAuthForms, showAuthForm, showLetterSent, type AuthForm } from "./ui";
 import { log } from "./utils";
 import {
     clearValidationErrors,
@@ -196,7 +196,6 @@ export function signOut(): void {
 export function chooseAuthForm(form: AuthForm): void {
     if (form !== "reset") forgetResetLink();
     showAuthForm(form);
-    setVisible("forgotSent", false);
     clearValidationErrors();
 }
 
@@ -220,13 +219,13 @@ export async function requestPasswordReset() {
         const email = inputValue("forgotEmail").trim();
         const validation = validateEmail(email);
         showFieldError('forgotEmail', validation.message);
-        setVisible("forgotSent", false);
         if (!validation.isValid) return;
 
         return withLoading('forgotBtn', async () => {
             const data = await askForResetLink(email);
             if (data?.status === "ok") {
-                setVisible("forgotSent", true); // the server does not tell whether there is such an account
+                showLetterSent(true); // the server does not tell whether there is such an account
+                document.getElementById("forgotDoneBtn")?.focus(); // the pressed button has disappeared
             } else if (data?.code) {
                 showError(t("auth.forgotFailed", { message: serverErrorText(data) }));
             } else {

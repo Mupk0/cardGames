@@ -1,36 +1,72 @@
-/* The colours are those of the dark theme in src/styles.css */
+/* A poster without the game. The colours are those of src/styles.css */
 :root {
     color-scheme: dark;
-    --page: #0c2a20;
-    --text: #f1f6f3;
+    --ink: #15181f;
+    --paper: #fffdf6;
 }
 body {
     display: grid;
-    place-content: center;
-    justify-items: center;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    min-height: 100vh;
     min-height: 100dvh;
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-    text-align: center;
-    color: var(--text);
-    background: var(--page);
+    color: #fff;
+    background: var(--ink);
+}
+svg {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 120px;
+    padding-top: 8vh;
+    contain: size;
+    color: var(--ink);
+    background: #1f5fc4;
+}
+.card-art__gold { fill: #e0a92b; }
+.card-art__paper { fill: var(--paper); }
+.card-art__band { fill: none; stroke: #e0a92b; stroke-width: 1.6; }
+main {
+    display: grid;
+    align-content: center;
+    padding: 20px 20px max(24px, env(safe-area-inset-bottom));
 }
 h1 {
-    margin: 32px 0 0;
-    font-size: 24px;
+    margin: 0;
+    font-size: 26px;
+    font-weight: 900;
 }
 p {
-    margin: 8px 0 16px;
+    margin: 4px 0 12px;
 }
 a {
-    padding: 12px 22px;
+    padding: 15px 22px;
+    font-size: 17px;
     font-weight: bold;
+    text-align: center;
     text-decoration: none;
-    color: #3a2a05;
-    background: #f2c14e;
-    border-radius: 6px;
+    color: var(--ink);
+    background: #f0b41c;
+    border-radius: 4px;
+}
+a + h1 {
+    margin-top: 24px;
 }
 a:focus-visible {
-    outline: 3px solid var(--text);
+    outline: 3px solid #fff;
     outline-offset: 2px;
+}
+@media (orientation: landscape) {
+    body {
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    }
+    main {
+        padding-inline: 8%;
+    }
+}
+@media (max-height: 400px) {
+    h1 { font-size: 20px; }
+    a { padding-block: 9px; }
+    a + h1 { margin-top: 14px; }
 }

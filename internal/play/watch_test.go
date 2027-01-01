@@ -126,6 +126,9 @@ func TestWatchRefused(t *testing.T) {
 	if !found && len(list.Games) < maxListedGames {
 		t.Error("the game is not listed")
 	}
+	if list.CountByKind["durak"] < 1 {
+		t.Errorf("numbers = %v", list.CountByKind)
+	}
 }
 
 // The players' own game takes them away from the one they watch.

@@ -1,0 +1,762 @@
+/* The lobby as posters: the list of games, the page of a game, the search and waiting for a friend. The body has the class
+   while one of them is on the screen, see view.ts. Upright the posters lie under each other and a page has its panel below;
+   on a wide screen both are next to each other. Everything fits without scrolling. */
+body.poster-lobby {
+    --bar: 60px;
+    padding: 0;
+    background: var(--ink);
+}
+.poster-lobby .container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+    margin: 0;
+}
+.lobby-screen:not(.hidden) {
+    display: grid;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    color: var(--on-poster);
+    background: var(--poster);
+    border-radius: 0;
+}
+.section .poster-title,
+.poster-title {
+    margin: 0;
+    color: inherit;
+    font-family: var(--font-poster);
+    font-weight: normal;
+    line-height: 1.1;
+}
+.lobby-screen .poster-title:focus {
+    outline: none;
+}
+
+/* ---- The bar with the name of the game and the menu ---- */
+.app-title {
+    margin: 0;
+    font-family: var(--font-poster);
+    font-size: 17px;
+    font-weight: normal;
+    white-space: nowrap;
+}
+body:not(.poster-lobby--list, .poster-auth) .app-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.poster-lobby .app-header {
+    align-self: start;
+    min-height: 0;
+    margin: 0;
+}
+.poster-lobby--list .app-header {
+    justify-self: stretch;
+    height: var(--bar);
+    padding: 0 16px 0 20px;
+    color: var(--on-ink);
+}
+.poster-lobby--list .app-title {
+    margin-right: auto;
+}
+.poster-lobby .app-header :is(.reconnect-btn, summary):focus-visible {
+    outline-color: var(--signal);
+}
+.poster-lobby .reconnect-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--on-signal);
+    background: var(--signal);
+    border-radius: 50%;
+}
+.poster-lobby .app-header:not(.app-header--offline) .reconnect-btn {
+    display: none;
+}
+/* A page has its own buttons in the corners; the menu is on the list. The one to reconnect is next to Back */
+.poster-lobby:not(.poster-lobby--list) .app-header {
+    justify-self: start;
+    margin: 14px 0 0 70px;
+}
+.poster-lobby:not(.poster-lobby--list) .player-menu {
+    display: none;
+}
+.poster-lobby .player-menu summary {
+    gap: 12px;
+    padding: 0;
+    color: var(--on-ink);
+    background: none;
+    border-radius: 22px;
+}
+.poster-lobby .player-menu__avatar {
+    width: 44px;
+    height: 44px;
+    color: var(--ink);
+    font-size: var(--font-sm);
+    background: var(--on-ink);
+    border: none;
+}
+
+/* ---- Pictures ---- */
+.poster-art {
+    --card-width: calc(var(--card-height) * 0.7);
+    position: relative;
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    contain: size; /* it takes the place that is left and never makes the page longer */
+    color: var(--ink);
+    --card-gold: #e0a92b; /* brighter than on a card: it lies on a colour */
+    pointer-events: none;
+}
+.poster-art > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.poster-art :is(.card-art__band, .card-art__ray, .card-art__mouth) {
+    fill: none;
+    stroke: var(--card-gold);
+    stroke-width: 1.6;
+}
+.poster-art > svg .card-art__mouth {
+    stroke: var(--card-paper);
+    stroke-width: 2;
+}
+.poster-art--cards {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.poster-art--cards .card {
+    --card-gold: #a87a10;
+    margin: 0;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+.poster-art--cards .card + .card {
+    margin-left: calc(var(--card-width) * -0.42);
+}
+.poster-art--cards .card:first-child { transform: translateY(5%) rotate(-12deg); }
+.poster-art--cards .card:last-child { transform: translateY(5%) rotate(12deg); }
+.poster-art--cards .card:nth-child(2):nth-last-child(3) { transform: rotate(-4deg); }
+.poster-art--cards .card:nth-child(3):nth-last-child(2) { transform: rotate(4deg); }
+.poster-art.lobby-fan--deal > * {
+    animation: deal-fan 0.5s ease-out backwards;
+}
+.poster-art.lobby-fan--deal > :nth-child(2) { animation-delay: 0.1s; }
+.poster-art.lobby-fan--deal > :nth-child(3) { animation-delay: 0.2s; }
+.poster-art.lobby-fan--deal > :nth-child(4) { animation-delay: 0.3s; }
+@keyframes sway {
+    50% {
+        transform: translateY(-3%) rotate(-2deg);
+    }
+}
+.lobby-backs .card {
+    animation: sway 2.4s ease-in-out infinite;
+}
+.lobby-backs .card:last-child {
+    animation-direction: reverse;
+}
+@media (prefers-reduced-motion: reduce) {
+    .poster-art.lobby-fan--deal > *,
+    .lobby-backs .card {
+        animation: none;
+    }
+}
+
+/* ---- The list of games ---- */
+.lobby--choosing.lobby-screen {
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-top: var(--bar);
+    color: var(--on-ink);
+    background: var(--ink);
+}
+.lobby--choosing > .poster-art {
+    display: none;
+}
+#gameChoice {
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+}
+.posters {
+    display: grid;
+    flex: 1;
+    grid-auto-rows: minmax(0, 1fr);
+}
+.poster {
+    --title: min(46px, 11.8vw, 6.4dvh);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 0;
+    min-height: 74px;
+    margin: 0;
+    padding: 0 20px;
+    overflow: hidden;
+    color: var(--on-poster);
+    text-align: left;
+    background: var(--poster);
+    border-radius: 0;
+}
+.poster:hover {
+    background: var(--poster);
+}
+.poster:focus-visible {
+    outline: 4px solid var(--on-poster);
+    outline-offset: -8px;
+}
+.poster > :not(.poster-art) {
+    position: relative;
+}
+.poster .poster-title {
+    font-size: var(--title);
+}
+.poster[data-kind="twenty_one"] .poster-title {
+    font-size: calc(var(--title) * 1.7);
+    line-height: 1;
+}
+.poster__note {
+    margin-top: 4px;
+    max-width: 54%;
+    font-size: clamp(13px, 2dvh, 16px);
+    font-weight: 600;
+    line-height: 1.25;
+}
+/* The fan of cards begins further to the left than the other pictures */
+@media (orientation: portrait) {
+    .poster:has(> .poster-art--cards) .poster__note {
+        max-width: 46%;
+    }
+}
+.poster .poster-art {
+    --card-height: min(17dvh, 38vw);
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 46%;
+    transition: transform var(--transition-fast);
+}
+.poster .poster-art > svg {
+    top: 8%;
+    height: 130%;
+}
+.poster[data-kind="poker"] .poster-art > svg {
+    top: -6%;
+    height: 112%;
+}
+.poster .poster-art--cards {
+    top: 12%;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .poster:hover .poster-art {
+        transform: scale(1.05);
+    }
+}
+.guest-banner {
+    display: flex;
+    flex: none;
+    gap: 14px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+}
+.guest-banner .btn {
+    flex: none;
+    margin: 0;
+}
+
+/* ---- The page of a game ---- */
+.lobby-screen:not(.lobby--choosing) {
+    grid-template: "title" auto "art" minmax(0, 1fr) "panel" auto / minmax(0, 1fr);
+    position: relative;
+}
+.lobby__head {
+    position: absolute;
+    z-index: 2;
+    top: 14px;
+    left: 16px;
+}
+.lobby-screen .btn--back {
+    position: static;
+    width: 44px;
+    height: 44px;
+    color: var(--on-ink);
+    background: var(--ink);
+    border: none;
+}
+.lobby-screen .btn--back:hover {
+    color: var(--ink);
+    background: var(--on-ink);
+}
+#gameTitle,
+.lobby__searching {
+    grid-area: title;
+    padding: 64px 12px 0;
+    text-align: center;
+}
+#gameTitle {
+    font-size: min(21vw, 11dvh, 130px);
+}
+[data-kind="twenty_one"] > #gameTitle {
+    font-size: min(30vw, 15dvh, 180px);
+    line-height: 1;
+}
+.lobby__searching .poster-title {
+    font-size: min(11.3vw, 6dvh, 64px);
+}
+.lobby__game {
+    margin-top: 4px;
+    font-weight: 600;
+}
+.lobby-screen > .poster-art {
+    --card-height: min(62vw, 100dvh - 470px, 420px);
+    grid-area: art;
+    margin-top: 8px;
+}
+.lobby-screen[data-kind="poker"] > #lobbyFan {
+    margin-bottom: 8px;
+}
+.lobby__waiting {
+    display: contents;
+}
+.lobby__time {
+    z-index: 1;
+    grid-area: art;
+    place-self: center;
+    padding: 6px 20px;
+    color: var(--on-ink);
+    font-family: var(--font-poster);
+    font-size: min(44px, 7dvh);
+    line-height: 1.25;
+    background: var(--ink);
+}
+.lobby-screen:not(.lobby--searching, .lobby--inviting) :is(.lobby-backs, .lobby__waiting),
+:is(.lobby--searching, .lobby--inviting) > #lobbyFan,
+.lobby--inviting > .lobby__waiting {
+    display: none;
+}
+
+/* ---- The panel of a page ---- */
+.lobby__panel {
+    z-index: 1;
+    grid-area: panel;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px 10px;
+    align-content: center;
+    padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
+    color: var(--on-ink);
+    background: var(--ink);
+}
+.lobby__panel > *,
+.bot-offer > *,
+.lobby__actions > * {
+    grid-column: 1 / -1;
+}
+.bot-offer,
+.lobby__actions {
+    display: contents;
+}
+.lobby__slogan,
+.bot-offer strong,
+.invite__title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 25px;
+}
+.lobby__stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    justify-content: space-between;
+    margin-top: 10px;
+    color: var(--on-ink-muted);
+    font-size: 15px;
+}
+.lobby__stats b {
+    color: var(--on-ink);
+}
+.lobby-screen .invite__text {
+    margin: 4px 0 0;
+    color: var(--on-ink-muted);
+    font-size: 15px;
+    line-height: 21px;
+}
+.lobby-screen :is(.btn:not(.btn--back), #searchBtn) {
+    min-height: 52px;
+    margin: 0;
+    padding: 6px 12px;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 700;
+    background: var(--on-ink);
+    border: none;
+    border-radius: 4px;
+}
+.lobby-screen :is(.btn:not(.btn--back), #searchBtn):hover {
+    background: var(--on-ink-muted);
+}
+.lobby-screen :is(.btn--primary, #searchBtn.search-btn--default) {
+    color: var(--on-signal);
+    background: var(--signal);
+}
+.lobby-screen :is(.btn--primary, #searchBtn.search-btn--default):hover {
+    background: var(--signal-hover);
+}
+.lobby-screen :is(#searchBtn.search-btn--default, #acceptBotBtn) {
+    min-height: 62px;
+    font-size: 20px;
+}
+.lobby-screen .btn.btn--countdown {
+    background: linear-gradient(var(--signal), var(--signal)) no-repeat 0 0 / 100% 100% var(--signal-spent);
+}
+.lobby-screen :is(.btn, .link-btn, #searchBtn):focus-visible {
+    outline: 3px solid var(--on-ink);
+    outline-offset: 2px;
+}
+.lobby-screen :is(#inviteBtn, #playBotBtn, #declineBotBtn) {
+    grid-column: auto;
+}
+#botOffer:not(.hidden) + .lobby__actions #searchBtn {
+    grid-column: 2;
+}
+.lobby__links {
+    display: flex;
+    justify-content: space-between;
+}
+.lobby--inviting .lobby__links {
+    display: none;
+}
+.lobby__links .link-btn {
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    color: var(--on-ink);
+    font-size: 16px;
+    font-weight: 600;
+    text-underline-offset: 4px;
+}
+.lobby__links #rulesBtn {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    padding: 0 16px;
+    text-decoration: none;
+    background: var(--ink);
+    border-radius: 22px;
+}
+
+/* ---- Notices: in the panel of a page, and a white strip above the list ---- */
+.lobby__notice {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+}
+.lobby__notice .btn {
+    flex: none;
+}
+.lobby__notice-text {
+    margin-top: 2px;
+    color: var(--on-ink-muted);
+    font-size: 15px;
+}
+.lobby--choosing .lobby__panel {
+    grid-row: 1;
+    grid-column: 1;
+    display: block;
+    padding: 0;
+    color: var(--ink);
+    background: var(--on-ink);
+}
+.lobby--choosing .lobby__panel > :not(.lobby__notice) {
+    display: none;
+}
+.lobby--choosing .lobby__notice {
+    padding: 12px 20px;
+}
+.lobby--choosing .lobby__notice-text {
+    color: #4a5162;
+}
+
+/* ---- Waiting for a friend ---- */
+.invite {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+}
+.invite__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.invite__row input {
+    flex: 1 1 100%;
+    min-width: 0;
+    min-height: 52px;
+    margin: 0;
+    color: var(--on-ink);
+    font-size: 16px;
+    text-overflow: ellipsis;
+    background: var(--ink-raised);
+    border-color: var(--on-ink-muted);
+    border-radius: 4px;
+}
+
+.invite__row .btn {
+    flex: 1;
+}
+
+@media (max-width: 340px) {
+    .lobby__stats {
+        gap: 2px 6px;
+        font-size: 13px;
+    }
+}
+
+/* ---- Wide: the posters next to each other, and the panel of a page next to its poster ---- */
+@media (orientation: landscape) {
+    .posters {
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-rows: auto;
+    }
+    .poster {
+        --title: min(72px, 5vw, 12dvh);
+        align-items: stretch;
+        justify-content: flex-start;
+        padding: clamp(10px, 6dvh, 56px) 0 0;
+        text-align: center;
+    }
+    .poster[data-kind="twenty_one"] {
+        padding-top: clamp(4px, 4dvh, 36px);
+    }
+    .poster .poster-art {
+        --card-height: min(15.5vw, 48dvh);
+        position: relative;
+        flex: 1;
+        order: 1;
+        width: 100%;
+        margin-top: 8px;
+    }
+    .poster .poster-art > svg,
+    .poster[data-kind="poker"] .poster-art > svg {
+        top: 0;
+        height: 100%;
+    }
+    .poster[data-kind="durak"] .poster-art > svg {
+        left: -15%;
+        width: 130%;
+    }
+    .poster .poster-art--cards {
+        top: 0;
+    }
+    .poster__note {
+        order: 2;
+        max-width: none;
+        margin: 0;
+        padding: 12px 8px;
+        color: var(--on-ink);
+        font-size: clamp(13px, 1.4vw, 18px);
+        background: var(--ink);
+    }
+    .guest-banner {
+        justify-content: center;
+    }
+    .lobby--choosing .lobby__notice {
+        justify-content: center;
+    }
+
+    .lobby-screen:not(.lobby--choosing) {
+        grid-template:
+            "art ." minmax(64px, 1fr)
+            "art title" auto
+            "art panel" auto
+            "art ." minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+        background: linear-gradient(90deg, var(--poster) 50%, var(--ink) 50%);
+    }
+    #gameTitle,
+    .lobby__searching,
+    .lobby-screen:not(.lobby--choosing) .lobby__panel {
+        width: min(480px, 100% - 48px);
+        margin: 0 auto;
+        padding: 0;
+        color: var(--on-ink);
+        text-align: left;
+    }
+    #gameTitle {
+        font-size: min(7.4vw, 104px);
+    }
+    [data-kind="twenty_one"] > #gameTitle {
+        font-size: min(10vw, 140px);
+    }
+    .lobby__searching .poster-title {
+        font-size: min(4.6vw, 60px);
+    }
+    .lobby-screen:not(.lobby--choosing) .lobby__panel {
+        padding-top: 18px;
+    }
+    .lobby-screen > .poster-art {
+        --card-height: min(27vw, 62dvh);
+        margin: 9dvh 0 0;
+    }
+    .lobby-screen > .poster-art--cards,
+    .lobby-screen[data-kind="poker"] > #lobbyFan {
+        margin: 0;
+    }
+    .lobby-screen[data-kind="poker"] > #lobbyFan > svg {
+        inset: 10%;
+        width: 80%;
+        height: 80%;
+    }
+    .lobby__links #rulesBtn {
+        top: 20px;
+        right: 24px;
+        border: 2px solid var(--on-ink);
+    }
+}
+
+/* ---- A phone on its side: the title stays on the poster ---- */
+@media (orientation: landscape) and (max-height: 560px) {
+    body.poster-lobby {
+        --bar: 52px;
+    }
+    .poster__note {
+        padding: 7px 4px;
+    }
+    .guest-banner,
+    .lobby--choosing .lobby__notice {
+        padding-block: 6px;
+    }
+    .lobby-screen :is(.guest-banner, .lobby--choosing .lobby__notice) .btn {
+        min-height: 40px;
+        font-size: 15px;
+    }
+    .lobby-screen:not(.lobby--choosing) {
+        grid-template: "title panel" auto "art panel" minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr);
+        background: var(--poster);
+    }
+    .lobby-screen #gameTitle,
+    .lobby__searching {
+        width: 100%;
+        padding: 54px 8px 0;
+        color: var(--on-poster);
+        text-align: center;
+    }
+    .lobby-screen #gameTitle {
+        font-size: min(8.2vw, 15dvh);
+    }
+    .lobby-screen[data-kind="twenty_one"] #gameTitle {
+        font-size: min(11vw, 19dvh);
+    }
+    .lobby__searching .poster-title {
+        font-size: min(3.7vw, 9dvh);
+    }
+    .lobby__game {
+        font-size: 14px;
+    }
+    .lobby-screen > .poster-art,
+    .lobby-screen > .poster-art--cards {
+        --card-height: min(22vw, 100dvh - 150px);
+        margin: 4px 0 0;
+    }
+    .lobby-screen:not(.lobby--choosing) .lobby__panel {
+        gap: 8px;
+        width: auto;
+        margin: 0;
+        padding: 8px 16px;
+    }
+    .lobby__slogan,
+    .bot-offer strong,
+    .invite__title {
+        font-size: 16px;
+        line-height: 20px;
+    }
+    .lobby__stats {
+        margin-top: 4px;
+        font-size: 14px;
+    }
+    .lobby-screen .invite__text {
+        margin: 2px 0 0;
+        font-size: 14px;
+        line-height: 18px;
+    }
+    .lobby-screen .lobby__panel :is(.btn:not(.btn--back), #searchBtn, input) {
+        min-height: 44px;
+        padding-block: 4px;
+        font-size: 16px;
+    }
+    .lobby-screen :is(#searchBtn.search-btn--default, #acceptBotBtn) {
+        min-height: 50px;
+        font-size: 18px;
+    }
+    .invite {
+        gap: 8px;
+    }
+    .invite__row {
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+    .invite__row input {
+        flex: 1 1 90px;
+    }
+    .invite__row .btn {
+        flex: none;
+    }
+    .lobby--searching .lobby__links {
+        display: none;
+    }
+    .lobby__links .link-btn {
+        font-size: clamp(13px, 1.9vw, 16px);
+        white-space: nowrap;
+    }
+    .lobby__links #rulesBtn {
+        position: static;
+        padding: 0;
+        text-decoration: underline;
+        background: none;
+        border: none;
+        border-radius: 0;
+    }
+}
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 700px) {
+    .poster__alias {
+        display: none;
+    }
+    .invite__row {
+        flex-wrap: wrap;
+    }
+    .invite__row input {
+        flex-basis: 100%;
+    }
+    .invite__row .btn {
+        flex: 1;
+    }
+}
+/* With a notice or the banner of a guest little is left for the cards: their upper edge with the ranks stays */
+@media (orientation: landscape) and (max-height: 330px) {
+    .poster .poster-art--cards {
+        align-items: flex-start;
+    }
+    .lobby__panel .invite__row input {
+        min-height: 36px;
+    }
+}

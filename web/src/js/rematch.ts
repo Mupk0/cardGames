@@ -70,7 +70,10 @@ export function renderRematch(lobby: boolean): void {
   const possible = !state.gameState.watching && !hasBot(state.gameState.players);
   const status = rematch && STATUS[rematch];
   setText("rematchStatus", status && possible ? t(status) : "");
-  setText("rematchBtn", t(rematch === "received" ? "rematch.accept" : "rematch.offer"));
+  // The button says it too, so only screen readers need the text
+  document.getElementById("rematchStatus")?.classList.toggle("visually-hidden", rematch === "offered");
+  const hasLost = state.gameState.winner === state.playerId; // the field has the id of the loser
+  setText("rematchBtn", t(rematch === "received" ? "rematch.accept" : rematch === "offered" ? "rematch.offered" : hasLost ? "rematch.revenge" : "rematch.offer"));
   const button = document.getElementById("rematchBtn") as HTMLButtonElement | null;
   // After a refusal it can be offered again, also to an opponent who has left for the lobby or is searching
   if (button) button.disabled = rematch === "offered";

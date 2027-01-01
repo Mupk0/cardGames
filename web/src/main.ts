@@ -3,8 +3,15 @@
  * Scope: Vite + TypeScript in `web/`; React not used (see plan).
  */
 
+import "./fonts.css";
 import "./styles.css";
 import "./game.css";
+import "./lobby.css";
+import "./auth.css";
+import "./table.css";
+import "./result.css";
+import "./games.css";
+import "./pages.css";
 
 import { initI18n, setLocale, setLocaleChangeHandler, type LocaleCode } from "./i18n/i18n";
 import { CLIENT_MESSAGE_TYPES } from "./wsproto/messages.gen";
@@ -35,23 +42,23 @@ import { renderGameResult } from "./js/gameUi/gameResult";
 import { resetSliceCache } from "./js/gameUi/sliceCache";
 import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } from "./js/invite";
 import { initInstall, install, registerServiceWorker } from "./js/install";
-import { closeHistory, loadMoreHistory, openHistory, renderHistory, showGameList } from "./js/history";
+import { closeHistory, fillHistory, loadMoreHistory, openHistory, renderHistory, showGameList } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
-import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
-import { dealFan, renderLobbyCards } from "./js/lobbyView";
+import { playAgain, rejoinGame, searchFromHistory, searchFromWatchList, stopSearch, toggleSearch } from "./js/lobby";
+import { renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
+import { drawFixedPictures } from "./js/posterArt";
 import { handleMessage } from "./js/messages";
 import { initCardHints, toggleCardHints } from "./js/cardHints";
 import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessibility";
 import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
 import { state, subscribe } from "./js/state";
-import { initTheme } from "./js/theme";
 import { initGameNotice, toggleGameNotice } from "./js/gameNotice";
 import { initSound, toggleCardSounds, toggleTurnSound, toggleVibration } from "./js/sound";
 import { initTurnSignal } from "./js/turnSignal";
 import { clearAuthForms, initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
-import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
+import { closeWatchList, initWatchList, openWatchList, refreshWatchList, renderWatchList, showWatchKinds, stopWatching } from "./js/watch";
 import { renderView } from "./js/view";
 import { initWakeLock } from "./js/wakeLock";
 import { playInThisTab, reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
@@ -60,7 +67,6 @@ import { playInThisTab, reconnectAfterOffline, reconnectNow, setConnectionHandle
 if (import.meta.env.PROD) document.getElementById("logSection")?.remove();
 
 initI18n();
-initTheme();
 initInstall();
 
 setLocaleChangeHandler(() => {
@@ -100,8 +106,14 @@ bindClick("startRegisterBtn", () => {
   document.getElementById("regUsername")?.focus();
 });
 bindClick("authBackBtn", () => {
-  chooseAuthForm("start");
-  document.getElementById("guestBtn")?.focus(); // the pressed button has disappeared
+  const { form } = document.getElementById("authSection")?.dataset ?? {};
+  const back = form === "login" || form === "register" ? "start" : "login";
+  chooseAuthForm(back);
+  document.getElementById(back === "start" ? "guestBtn" : "loginUsername")?.focus(); // the pressed button may have disappeared
+});
+bindClick("forgotDoneBtn", () => {
+  chooseAuthForm("login");
+  document.getElementById("loginUsername")?.focus();
 });
 for (const id of ["menuUpgradeBtn", "bannerUpgradeBtn", "resultUpgradeBtn"]) {
   bindClick(id, () => {
@@ -181,6 +193,7 @@ bindClick("leaderboardCloseBtn", () => {
 bindClick("leaderboardRetryBtn", () => {
   refreshLeaderboard();
 });
+bindClick("historySearchBtn", searchFromHistory);
 bindClick("historyMoreBtn", () => {
   loadMoreHistory();
 });
@@ -201,7 +214,10 @@ bindClick("watchBtn", () => {
   closeMenu();
   openWatchList();
 });
+bindClick("watchKindBtn", () => openWatchList(state.chosenKind));
 bindClick("watchCloseBtn", closeWatchList);
+bindClick("watchBackBtn", showWatchKinds);
+bindClick("watchSearchBtn", searchFromWatchList);
 bindClick("watchRefreshBtn", refreshWatchList);
 bindClick("stopWatchBtn", stopWatching);
 bindClick("cancelInviteBtn", cancelInvite);
@@ -220,7 +236,7 @@ bindClick("gameRulesBtn", () => {
   closeMenu(); // first, so that the dialog returns the focus to the menu button
   openRules();
 });
-bindClick("rulesDoneBtn", () => {
+bindClick("rulesCloseBtn", () => {
   setDialogOpen("rulesDialog", false);
 });
 bindClick("reconnectBtn", () => {
@@ -246,6 +262,11 @@ bindClick("giveUpConfirmBtn", () => {
 });
 bindClick("playAgainBtn", () => {
   playAgain();
+});
+bindClick("otherGamesBtn", () => {
+  const { kind } = currentModule();
+  closeResult();
+  openWatchList(kind);
 });
 bindClick("closeResultBtn", () => {
   closeResult();
@@ -281,8 +302,9 @@ window.addEventListener("load", () => {
   initMenus();
   initGameInfo();
   initGameChoice();
+  initWatchList();
   renderLobbyCards();
-  dealFan("authFan");
+  drawFixedPictures();
   bindDialog("historySection", closeHistory);
   bindDialog("leaderboardSection", closeLeaderboard);
   bindDialog("watchDialog", closeWatchList);
@@ -290,6 +312,7 @@ window.addEventListener("load", () => {
   bindDialog("settingsDialog", () => {});
   bindDialog("upgradeDialog", clearAuthForms); // the next person at this computer must not find the password
   bindDialog("leaveGuestDialog", () => {});
+  bindDialog("giveUpDialog", () => {});
   setConnectionHandlers({
     onMessage: handleMessage,
     onReconnectFailed: () => {
@@ -298,7 +321,7 @@ window.addEventListener("load", () => {
   });
   subscribe(renderView);
   renderView();
-  delete document.documentElement.dataset.entering; // see public/theme.js
+  delete document.documentElement.dataset.entering; // see public/entering.js
   initFormValidation();
   initDragAndDrop(() => currentModule().dropRules);
   readInviteLink();
@@ -317,6 +340,7 @@ window.addEventListener("hashchange", () => {
 });
 
 window.addEventListener("resize", endCardMotion);
+window.addEventListener("resize", fillHistory);
 
 // Safari keeps the styles of the old size, e.g. after a phone is turned, because of the container with the cards
 window.addEventListener("resize", () => {

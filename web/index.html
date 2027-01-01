@@ -15,30 +15,26 @@
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Карты на двоих · Cards for Two">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="theme-color" content="#0c2a20">
-    <script src="/theme.js"></script>
+    <meta name="theme-color" content="#15181f">
+    <script src="/entering.js"></script>
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/svg+xml" href="/src/assets/icon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="/src/assets/icon-64.png">
     <link rel="apple-touch-icon" href="/src/assets/icon-180.png">
 </head>
-<body>
+<body class="poster-auth">
     <a class="skip-link" href="#main" data-i18n="app.skipLink">Skip to main content</a>
     <div id="announcer" class="visually-hidden" role="status"></div>
     <main class="container" id="main" aria-labelledby="app-title">
         <header class="app-header">
-            <h1 id="app-title" class="visually-hidden" data-i18n="app.name">Cards for Two</h1>
+            <h1 id="app-title" class="app-title" data-i18n="app.name">Cards for Two</h1>
             <button type="button" id="reconnectBtn" class="btn btn--icon reconnect-btn" data-i18n-aria-label="connection.reconnect" data-i18n-title="connection.reconnect">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>
             </button>
-            <!-- For visitors: players have the language in the settings. The flags are drawn: Windows has no emoji for them -->
+            <!-- For visitors: players have the language in the settings -->
             <div id="localeSwitcher" class="locale-switcher" role="group" data-i18n-aria-label="locale.label">
-                <button type="button" class="flag-btn" data-locale="ru" lang="ru" aria-label="Русский" title="Русский">
-                    <svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#fff" d="M0 0h60v14H0z"/><path fill="#0039a6" d="M0 13.3h60v13.4H0z"/><path fill="#d52b1e" d="M0 26.7h60V40H0z"/></svg>
-                </button>
-                <button type="button" class="flag-btn" data-locale="en" lang="en" aria-label="English" title="English">
-                    <svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="M0 0l60 40M60 0L0 40"/><path stroke="#c8102e" stroke-width="3" d="M0 0l60 40M60 0L0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/></svg>
-                </button>
+                <button type="button" class="locale-btn" data-locale="ru" lang="ru" aria-label="RU, Русский" title="Русский">RU</button>
+                <button type="button" class="locale-btn" data-locale="en" lang="en" aria-label="EN, English" title="English">EN</button>
             </div>
             <details id="userInfo" class="menu player-menu hidden">
                 <summary data-i18n-title="auth.menu">
@@ -48,15 +44,18 @@
                 <div class="menu__items">
                     <!-- During a game they are in its menu, see showScreen in js/view.ts -->
                     <div id="playerMenuItems" class="player-menu__items">
-                        <div class="player-menu__title">
-                            <strong id="menuUsername"></strong>
-                            <span id="menuGuestText" class="player-menu__note hidden" data-i18n="guest.menuText">Create an account to keep your games and get a rating</span>
+                        <div class="menu__head">
+                            <strong id="menuUsername" class="poster-title"></strong>
+                            <span id="menuArt" class="poster-art" aria-hidden="true"></span>
+                            <button type="button" class="btn menu__close" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
                         </div>
-                        <button type="button" id="menuUpgradeBtn" class="btn btn--upgrade hidden" data-i18n="guest.upgrade">Create an account</button>
+                        <div id="menuRatings" class="menu__ratings"></div>
+                        <p id="menuGuestText" class="menu__text hidden" data-i18n="guest.menuText">Create an account to keep your games and get a rating</p>
+                        <button type="button" id="menuUpgradeBtn" class="btn btn--primary hidden" data-i18n="guest.upgrade">Create an account</button>
                         <button type="button" id="menuLoginBtn" class="btn hidden" data-i18n="auth.loginBtn">Login</button>
-                        <button type="button" id="watchBtn" class="btn" data-i18n="watch.open">Watch games</button>
-                        <button type="button" id="historyBtn" class="btn" aria-expanded="false" aria-controls="historySection" data-i18n="history.toggle">My games</button>
-                        <button type="button" id="settingsBtn" class="btn" data-i18n="settings.open">Settings</button>
+                        <button type="button" id="watchBtn" class="btn menu__item"><strong data-i18n="watch.open">Watch games</strong><span data-i18n="menu.watchNote">What is played right now</span></button>
+                        <button type="button" id="historyBtn" class="btn menu__item" aria-expanded="false" aria-controls="historySection"><strong data-i18n="history.toggle">My games</strong><span data-i18n="menu.historyNote">Ratings and finished games</span></button>
+                        <button type="button" id="settingsBtn" class="btn menu__item"><strong data-i18n="settings.open">Settings</strong><span data-i18n="menu.settingsNote">Language, cards, sound</span></button>
                         <button type="button" id="logoutBtn" class="btn" data-i18n="auth.logoutBtn">Logout</button>
                     </div>
                 </div>
@@ -68,30 +67,31 @@
             <h2 id="game-heading" class="visually-hidden" data-i18n="game.heading">Game</h2>
 
             <div id="gameResult" class="game-result hidden">
-                <div class="game-result__players" aria-hidden="true">
-                    <span id="resultMe" class="game-result__avatar"></span>
-                    <span data-i18n="game.result.versus">vs</span>
-                    <span id="resultOpponent" class="game-result__avatar"></span>
+                <div class="game-result__poster">
+                    <h3 id="gameResultTitle" class="poster-title game-result__title" tabindex="-1"></h3>
+                    <div id="resultArt" class="poster-art game-result__art" aria-hidden="true"></div>
                 </div>
-                <h3 id="gameResultTitle" class="game-result__title" tabindex="-1"></h3>
-                <p id="gameResultReason" class="game-result__text"></p>
-                <p id="gameResultRating" class="game-result__rating" role="status">
-                    <span class="visually-hidden" data-i18n="auth.statRating">Rating:</span>
-                    <span class="game-result__score">
-                        <strong id="resultRating"></strong>
-                        <span id="resultChange" class="rating-change"></span>
-                    </span>
-                </p>
-                <p id="resultOpponentRating" class="game-result__opponent"></p>
-                <p id="rematchStatus" class="game-result__text" role="status"></p>
-                <div class="game-result__actions">
-                    <button type="button" id="rematchBtn" class="btn btn--primary">Rematch</button>
-                    <button type="button" id="playAgainBtn" class="btn btn--outline" data-i18n="game.result.playAgain">New game</button>
-                    <button type="button" id="closeResultBtn" class="btn btn--outline" data-i18n="game.result.close">Main menu</button>
-                </div>
-                <div id="resultGuestOffer" class="game-result__guest hidden">
-                    <span data-i18n="guest.resultText">Create an account to play for the rating</span>
-                    <button type="button" id="resultUpgradeBtn" class="btn btn--outline" data-i18n="guest.upgrade">Create an account</button>
+                <div class="game-result__panel">
+                    <p id="gameResultReason" class="game-result__reason"></p>
+                    <div id="gameResultRating">
+                        <p class="game-result__rating" role="status">
+                            <strong id="resultRating"></strong>
+                            <span id="resultChange" class="rating-change"></span>
+                            <span class="game-result__label" data-i18n="game.result.ratingLabel">rating</span>
+                        </p>
+                        <p id="resultOpponentRating" class="game-result__text"></p>
+                    </div>
+                    <div id="resultGuestOffer" class="game-result__guest hidden">
+                        <p class="game-result__text" data-i18n="guest.resultText">Create an account to play for the rating</p>
+                        <button type="button" id="resultUpgradeBtn" class="btn btn--outline" data-i18n="guest.upgrade">Create an account</button>
+                    </div>
+                    <p id="rematchStatus" class="game-result__text" role="status"></p>
+                    <div class="game-result__actions">
+                        <button type="button" id="rematchBtn" class="btn btn--primary">Rematch</button>
+                        <button type="button" id="otherGamesBtn" class="btn btn--primary" data-i18n="watch.others">Other games</button>
+                        <button type="button" id="playAgainBtn" class="btn" data-i18n="game.result.playAgain">New game</button>
+                        <button type="button" id="closeResultBtn" class="btn" data-i18n="game.result.close">Main menu</button>
+                    </div>
                 </div>
             </div>
 
@@ -103,8 +103,12 @@
                 <details id="gameMenu" class="menu game-menu">
                     <summary data-i18n-aria-label="game.menu" aria-label="Menu">⋯</summary>
                     <div class="menu__items">
-                        <button type="button" id="gameRulesBtn" class="btn" data-i18n="rules.open">Rules</button>
-                        <button type="button" id="toggleGameInfoBtn" class="btn" aria-controls="gameInfoContainer" aria-expanded="false" data-i18n="game.showInfo">Show Info</button>
+                        <div class="menu__head">
+                            <strong data-i18n="game.menu">Menu of the game</strong>
+                            <button type="button" class="btn menu__close" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+                        </div>
+                        <button type="button" id="gameRulesBtn" class="btn menu__item" data-i18n="rules.open">Rules</button>
+                        <button type="button" id="toggleGameInfoBtn" class="btn menu__item" aria-controls="gameInfoContainer" aria-expanded="false" data-i18n="game.showInfo">Show Info</button>
                         <button type="button" id="giveUpBtn" class="btn btn--danger" data-i18n="game.giveUpBtn" data-i18n-title="game.giveUpHint">Give Up</button>
                     </div>
                 </details>
@@ -139,42 +143,40 @@
             </div>
         </section>
 
-        <dialog id="giveUpDialog" class="dialog" aria-labelledby="giveUpDialogTitle" aria-describedby="giveUpDialogText">
+        <dialog id="giveUpDialog" class="dialog dialog--ask" aria-labelledby="giveUpDialogTitle" aria-describedby="giveUpDialogText">
             <div class="dialog__body">
-                <h3 id="giveUpDialogTitle" data-i18n="game.giveUpConfirm.title">Give up?</h3>
+                <h3 id="giveUpDialogTitle" class="poster-title" data-i18n="game.giveUpConfirm.title">Give up?</h3>
                 <p id="giveUpDialogText"></p>
                 <div class="dialog__actions">
-                    <button type="button" id="giveUpCancelBtn" class="btn btn--muted" autofocus data-i18n="game.giveUpConfirm.cancel">Keep playing</button>
+                    <button type="button" id="giveUpCancelBtn" class="btn btn--primary" autofocus data-i18n="game.giveUpConfirm.cancel">Keep playing</button>
                     <button type="button" id="giveUpConfirmBtn" class="btn btn--danger" data-i18n="game.giveUpBtn">Give Up</button>
                 </div>
             </div>
         </dialog>
 
-        <section class="section auth-card" id="authSection" data-i18n-aria-label="auth.heading">
-            <div class="auth-intro">
-                <div id="authFan" class="lobby-fan" aria-hidden="true"></div>
-                <h2 class="auth-intro__title" data-i18n="app.name">Cards for Two</h2>
-                <p class="auth-intro__text" data-i18n="auth.introText">One-on-one games against a live opponent</p>
+        <!-- A visitor sees four posters, and then one with a form. The looks are in auth.css -->
+        <section class="section auth-screen" id="authSection" data-i18n-aria-label="auth.heading">
+            <div id="authPoster" class="auth-poster">
+                <button type="button" id="authBackBtn" class="btn btn--back">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                </button>
+                <h2 id="authTitle" class="poster-title auth-title"></h2>
+                <div id="authArt" class="poster-art auth-art" aria-hidden="true"></div>
             </div>
-            <div>
-                <p id="inviteNotice" class="invite-notice hidden" role="status" data-i18n="invite.notice">A friend invites you to play. Go on without registration or sign in, and the game will begin.</p>
+            <div class="auth-panel">
+                <p id="inviteNotice" class="auth-text hidden" role="status" data-i18n="invite.notice">Play without registration or sign in, and the game with your friend will begin.</p>
                 <div id="startPanel" class="auth-start">
+                    <h2 id="startTitle" class="poster-title auth-start__title" data-i18n="auth.introText">One-on-one games against a live opponent</h2>
                     <button type="button" id="guestBtn" class="btn btn--primary" aria-describedby="guestNote" data-i18n="guest.start">Play without registration</button>
                     <p id="guestNote" class="auth-start__note" data-i18n="guest.startNote">With the bot and other guests, without a rating</p>
-                    <div class="auth-start__or" data-i18n="guest.or">or with an account</div>
                     <div class="auth-start__pair">
-                        <button type="button" id="startLoginBtn" class="btn btn--outline" data-i18n="auth.loginBtn">Login</button>
-                        <button type="button" id="startRegisterBtn" class="btn btn--outline" data-i18n="auth.registerHeading">Register</button>
+                        <button type="button" id="startLoginBtn" class="btn" data-i18n="auth.loginBtn">Login</button>
+                        <button type="button" id="startRegisterBtn" class="btn" data-i18n="auth.registerHeading">Register</button>
                     </div>
                 </div>
-                <div id="authNav" class="auth-nav hidden">
-                    <button type="button" id="authBackBtn" class="btn btn--back" data-i18n-aria-label="guest.start" data-i18n-title="guest.start">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-                    </button>
-                    <div class="auth-tabs" role="group" data-i18n-aria-label="auth.heading">
-                        <button type="button" id="openLoginBtn" aria-pressed="true" data-i18n="auth.loginHeading">Sign in</button>
-                        <button type="button" id="openRegisterBtn" aria-pressed="false" data-i18n="auth.registerHeading">Register</button>
-                    </div>
+                <div id="authTabs" class="auth-tabs hidden" role="group" data-i18n-aria-label="auth.heading">
+                    <button type="button" id="openLoginBtn" aria-pressed="true" data-i18n="auth.loginHeading">Sign in</button>
+                    <button type="button" id="openRegisterBtn" aria-pressed="false" data-i18n="auth.registerHeading">Register</button>
                 </div>
                 <div id="loginForm" class="hidden">
                     <div class="form-field">
@@ -225,16 +227,17 @@
                     </div>
                     <button type="button" id="registerBtn" class="btn btn--primary" data-i18n="auth.registerBtn">Create player</button>
                 </div>
-                <!-- The tabs above lead back from the next two forms -->
+                <!-- The button on the poster leads back from the next two forms -->
                 <div id="forgotForm" class="hidden">
                     <p id="forgotText" class="auth-text" data-i18n="auth.forgotText">Enter the email of your account, and we will send a link for a new password.</p>
-                    <div class="form-field">
+                    <div id="forgotField" class="form-field">
                         <label for="forgotEmail" data-i18n="auth.emailLabel">Email</label>
                         <input id="forgotEmail" type="email" data-i18n-placeholder="auth.emailPlaceholder" placeholder="name@example.com" autocomplete="email" autocapitalize="none" spellcheck="false" required>
                         <div id="forgotEmailError" class="field-error hidden"></div>
                     </div>
                     <button type="button" id="forgotBtn" class="btn btn--primary" data-i18n="auth.forgotBtn">Send the link</button>
-                    <p id="forgotSent" class="auth-text auth-text--done hidden" role="status" data-i18n="auth.forgotSent">If there is an account with this email, the letter is on its way. The link works for an hour. No letter? Look in the spam folder.</p>
+                    <p id="forgotSent" class="auth-text hidden" role="status" data-i18n="auth.forgotSent">If there is an account with this email, the letter is on its way. The link works for an hour. No letter? Look in the spam folder.</p>
+                    <button type="button" id="forgotDoneBtn" class="btn btn--primary hidden" data-i18n="auth.backToLogin">Back to sign-in</button>
                 </div>
                 <div id="resetForm" class="hidden">
                     <p class="auth-text" data-i18n="auth.resetText">Choose a new password for your account.</p>
@@ -259,100 +262,123 @@
             </div>
         </section>
 
-        <section class="section lobby hidden" id="otherTabSection" aria-labelledby="other-tab-heading">
-            <h2 id="other-tab-heading" class="lobby__title" data-i18n="otherTab.title">The game is open in another tab</h2>
-            <p class="invite__text" data-i18n="otherTab.text">Only one tab can play. If you go on here, the other one will be disconnected.</p>
-            <button type="button" id="playHereBtn" class="btn btn--primary" data-i18n="otherTab.playHere">Play here</button>
+        <section class="section notice-page hidden" id="otherTabSection" data-kind="poker" aria-labelledby="other-tab-heading">
+            <div class="notice-page__poster">
+                <h2 id="other-tab-heading" class="poster-title" data-i18n="otherTab.title">The game is open in another tab</h2>
+                <div id="otherTabArt" class="poster-art" aria-hidden="true"></div>
+            </div>
+            <div class="notice-page__panel">
+                <p data-i18n="otherTab.text">Only one tab can play. If you go on here, the other one will be disconnected.</p>
+                <button type="button" id="playHereBtn" class="btn btn--primary" data-i18n="otherTab.playHere">Play here</button>
+            </div>
         </section>
 
+        <!-- On ink with the cards of the four colours, or in the colour of a game whose cards are dealt -->
         <section class="section loading-section hidden" id="loadingSection" role="status">
-            <div class="loading-spinner" aria-hidden="true"></div>
+            <div id="loadingBacks" class="loading-section__backs" aria-hidden="true"></div>
+            <div class="poster-title loading-section__name" aria-hidden="true" data-i18n="app.name">Cards for Two</div>
+            <div class="loader" aria-hidden="true">
+                <i data-kind="durak"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.5C5 15.5 2 12 2 8a5 5 0 0 1 10-1.5A5 5 0 0 1 22 8c0 4-3 7.5-10 13.5z"/></svg></i>
+                <i data-kind="twenty_one"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a4.6 4.6 0 0 0-3.8 7.2A4.6 4.6 0 1 0 11 16.2c0 2.8-1 4.3-2.5 5.8h7c-1.5-1.5-2.5-3-2.5-5.8a4.6 4.6 0 1 0 2.8-7A4.6 4.6 0 0 0 12 2z"/></svg></i>
+                <i data-kind="uno"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5l8 10.5-8 10.5-8-10.5z"/></svg></i>
+                <i data-kind="poker"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C9 7 3 10 3 15a4.5 4.5 0 0 0 8 3c0 2-1 3-2.5 4h7c-1.5-1-2.5-2-2.5-4a4.5 4.5 0 0 0 8-3c0-5-6-8-9-13z"/></svg></i>
+            </div>
             <div id="loadingText" data-i18n="game.loadingDefault">Loading...</div>
         </section>
-        <section class="section lobby hidden" id="lobbySection" aria-labelledby="lobby-heading">
+        <section class="section lobby-screen hidden" id="lobbySection" aria-labelledby="lobby-heading">
             <h2 id="lobby-heading" class="visually-hidden" data-i18n="connection.heading">New game</h2>
-            <!-- The games are in js/games/index.ts, and the buttons are made by js/gameChoice.ts -->
-            <div id="gameChoice" class="hidden">
-                <h3 id="gameChoiceTitle" class="lobby__title" data-i18n="lobby.gameChoice">Choose your game</h3>
-                <div id="gameChoiceButtons" class="game-list" role="group" aria-labelledby="gameChoiceTitle"></div>
-                <div id="guestBanner" class="guest-banner hidden">
-                    <span data-i18n="guest.banner">You play as a guest, without a rating</span>
-                    <button type="button" id="bannerUpgradeBtn" class="link-btn" data-i18n="guest.upgrade">Create an account</button>
-                </div>
+            <!-- The page of the chosen game, see gamePage in js/state.ts: a poster and a panel. The looks are in lobby.css -->
+            <div id="gameHead" class="lobby__head hidden">
+                <button type="button" id="closeGamePageBtn" class="btn btn--back" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                </button>
             </div>
-            <!-- The page of the chosen game, see gamePage in js/state.ts. The notices are also shown above the list -->
-            <div class="lobby__main">
-                <div id="gameHead" class="lobby__head hidden">
-                    <button type="button" id="closeGamePageBtn" class="btn btn--back" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-                    </button>
-                    <h3 id="gameTitle" class="lobby__title" tabindex="-1"></h3>
-                </div>
-                <div id="lobbyFan" class="lobby-fan" aria-hidden="true"></div>
-                <div id="lobbyBacks" class="lobby-backs" aria-hidden="true"></div>
-                <div class="lobby__waiting">
-                    <div class="lobby__title" data-i18n="lobby.searchTitle">Looking for an opponent</div>
+            <h3 id="gameTitle" class="poster-title hidden" tabindex="-1"></h3>
+            <div class="lobby__waiting">
+                <div class="lobby__searching">
+                    <div class="poster-title" data-i18n="lobby.searchTitle">Looking for an opponent</div>
                     <div id="searchGame" class="lobby__game"></div>
-                    <div id="searchTime" class="lobby__time"></div>
                 </div>
-                <div id="activeGameNotice" class="hidden active-game-notice mb-lg p-lg">
-                    <div class="active-game-notice__row">
-                        <div>
-                            <strong data-i18n="connection.activeGameTitle">Active Game Found!</strong>
-                            <div class="text-sm mt-sm active-game-notice__desc" data-i18n="connection.activeGameDesc">
-                                You have an active game. Click "Rejoin Game" to continue playing.
-                            </div>
-                        </div>
-                        <button type="button" id="rejoinGameBtn" class="btn btn--primary" data-i18n="connection.rejoinBtn">Rejoin Game</button>
+                <div id="searchTime" class="lobby__time"></div>
+            </div>
+            <div id="lobbyFan" class="poster-art" aria-hidden="true"></div>
+            <div id="lobbyBacks" class="poster-art poster-art--cards lobby-backs" aria-hidden="true"></div>
+            <!-- On the list of games only its notices are shown, above the posters -->
+            <div class="lobby__panel">
+                <div id="activeGameNotice" class="lobby__notice hidden">
+                    <div>
+                        <strong data-i18n="connection.activeGameTitle">Your game is waiting</strong>
+                        <div class="lobby__notice-text" data-i18n="connection.activeGameDesc">Return to go on playing</div>
                     </div>
+                    <button type="button" id="rejoinGameBtn" class="btn btn--primary" data-i18n="connection.rejoinBtn">Rejoin Game</button>
+                </div>
+                <div id="rematchNotice" class="lobby__notice hidden">
+                    <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
+                    <button type="button" id="acceptRematchBtn" class="btn btn--primary btn--countdown" data-i18n="rematch.accept">Accept the rematch</button>
                 </div>
                 <div id="invitePanel" class="invite hidden">
                     <div role="status" aria-live="polite" aria-atomic="true">
-                        <div id="inviteTitle" class="lobby__title"></div>
-                        <div id="inviteGame" class="lobby__game"></div>
+                        <strong id="inviteTitle" class="invite__title"></strong>
+                        <span id="inviteGame" class="visually-hidden"></span>
                         <p id="inviteText" class="invite__text"></p>
                     </div>
                     <div id="inviteLinkRow" class="invite__row">
                         <input id="inviteLink" type="text" readonly data-i18n-aria-label="invite.linkLabel">
                         <button type="button" id="copyInviteBtn" class="btn btn--primary" data-i18n="invite.copy">Copy</button>
-                        <button type="button" id="shareInviteBtn" class="btn btn--outline hidden" data-i18n="invite.share">Share</button>
+                        <button type="button" id="shareInviteBtn" class="btn btn--plain hidden" data-i18n="invite.share">Share</button>
                     </div>
-                    <button type="button" id="cancelInviteBtn" class="btn btn--outline" data-i18n="invite.cancel">Cancel</button>
+                    <button type="button" id="cancelInviteBtn" class="btn btn--plain" data-i18n="invite.cancel">Cancel</button>
                 </div>
-                <div id="rematchNotice" class="rematch-notice hidden">
-                    <strong role="status" data-i18n="rematch.received">Your last opponent offers a rematch</strong>
-                    <button type="button" id="acceptRematchBtn" class="btn btn--primary btn--countdown" data-i18n="rematch.accept">Accept the rematch</button>
+                <div id="gameAbout" class="lobby__about hidden">
+                    <p id="gameSlogan" class="lobby__slogan"></p>
+                    <div id="gameStats" class="lobby__stats">
+                        <span><span data-i18n="lobby.rating">Rating</span> <b id="pageRating"></b></span>
+                        <span><span data-i18n="lobby.wins">Wins</span> <b id="pageWins"></b></span>
+                        <span><span data-i18n="lobby.losses">Losses</span> <b id="pageLosses"></b></span>
+                    </div>
+                    <div id="gameGuestNote" class="lobby__stats hidden" data-i18n="guest.gameNote">With a guest or the bot</div>
                 </div>
                 <div id="botOffer" class="bot-offer hidden">
                     <div role="status">
                         <strong data-i18n="bot.offer">Nobody has been found yet. Play with the bot?</strong>
                         <p class="invite__text" data-i18n="bot.note">The game will not change your rating.</p>
                     </div>
-                    <div class="bot-offer__buttons">
-                        <button type="button" id="acceptBotBtn" class="btn btn--primary" data-i18n="bot.accept">Play with the bot</button>
-                        <button type="button" id="declineBotBtn" class="btn btn--outline" data-i18n="bot.decline">Keep searching</button>
-                    </div>
+                    <button type="button" id="acceptBotBtn" class="btn btn--primary" data-i18n="bot.accept">Play with the bot</button>
+                    <button type="button" id="declineBotBtn" class="btn btn--plain" data-i18n="bot.decline">Keep searching</button>
                 </div>
                 <div class="lobby__actions">
-                    <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">New game</button>
-                    <button type="button" id="playBotBtn" class="btn btn--outline" data-i18n="bot.accept">Play with the bot</button>
-                    <button type="button" id="inviteBtn" class="btn btn--outline" data-i18n="invite.create">Play with a friend</button>
+                    <button type="button" id="searchBtn" class="search-btn--default" data-i18n="connection.searchGame">Find an opponent</button>
+                    <button type="button" id="inviteBtn" class="btn btn--plain" data-i18n="lobby.friend">With a friend</button>
+                    <button type="button" id="playBotBtn" class="btn btn--plain" data-i18n="lobby.bot">With the bot</button>
                 </div>
                 <!-- About the chosen game -->
                 <div class="lobby__links">
                     <button type="button" id="leaderboardBtn" class="link-btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.open">Best players</button>
+                    <button type="button" id="watchKindBtn" class="link-btn" data-i18n="watch.open">Watch games</button>
                     <button type="button" id="rulesBtn" class="link-btn" data-i18n="rules.open">Rules</button>
+                </div>
+            </div>
+            <!-- The games are in js/games/index.ts, and the posters are made by js/gameChoice.ts -->
+            <div id="gameChoice" class="hidden">
+                <h3 id="gameChoiceTitle" class="visually-hidden" data-i18n="lobby.gameChoice">Choose your game</h3>
+                <div id="gameChoiceButtons" class="posters" role="group" aria-labelledby="gameChoiceTitle"></div>
+                <div id="guestBanner" class="guest-banner hidden">
+                    <span data-i18n="guest.banner">You play as a guest, without a rating</span>
+                    <button type="button" id="bannerUpgradeBtn" class="btn btn--primary" data-i18n="guest.upgrade">Create an account</button>
                 </div>
             </div>
         </section>
 
-        <dialog class="dialog" id="upgradeDialog" aria-labelledby="upgrade-heading" aria-describedby="upgradeText">
-            <div class="dialog__body">
-                <div class="section-head">
-                    <h3 id="upgrade-heading" data-i18n="guest.upgrade">Create an account</h3>
-                    <button type="button" id="upgradeCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
+        <dialog class="dialog dialog--page" id="upgradeDialog" aria-labelledby="upgrade-heading" aria-describedby="upgradeText">
+            <div class="dialog__body auth-screen" data-form="upgrade">
+                <div class="auth-poster" data-kind="twenty_one">
+                    <button type="button" id="upgradeCloseBtn" class="btn btn--page btn--back" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                    <h3 id="upgrade-heading" class="poster-title auth-title" data-i18n="guest.upgrade">Create an account</h3>
+                    <div id="upgradeArt" class="poster-art auth-art" aria-hidden="true"></div>
                 </div>
-                <p id="upgradeText" class="upgrade__text" data-i18n="guest.upgradeText">Your games with other players stay with you. The rating begins with 1500.</p>
+                <div class="auth-panel">
+                <div id="upgradeForm">
+                <p id="upgradeText" class="auth-text" data-i18n="guest.upgradeText">Your games with other players stay with you. The rating begins with 1500.</p>
                 <div class="form-field">
                     <label for="upgradeUsername" data-i18n="auth.usernameLabel">Name</label>
                     <input id="upgradeUsername" type="text" data-i18n-placeholder="auth.regUsernamePlaceholder" placeholder="Choose a name" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="upgradeUsernameHint" required>
@@ -376,122 +402,162 @@
                 </div>
                 <button type="button" id="upgradeBtn" class="btn btn--primary" data-i18n="guest.upgrade">Create an account</button>
                 <button type="button" id="upgradeLoginBtn" class="link-btn" data-i18n="guest.haveAccount">Already have an account? Sign in</button>
+                </div>
+                </div>
             </div>
         </dialog>
 
-        <dialog class="dialog" id="leaveGuestDialog" aria-labelledby="leaveGuestTitle" aria-describedby="leaveGuestText">
+        <dialog class="dialog dialog--ask" id="leaveGuestDialog" aria-labelledby="leaveGuestTitle" aria-describedby="leaveGuestText">
             <div class="dialog__body">
-                <h3 id="leaveGuestTitle" data-i18n="guest.leaveTitle">Sign in to an account?</h3>
+                <h3 id="leaveGuestTitle" class="poster-title" data-i18n="guest.leaveTitle">Sign in to an account?</h3>
                 <p id="leaveGuestText" data-i18n="guest.leaveText">The games that you have played as a guest will not move to it.</p>
                 <div class="dialog__actions">
-                    <button type="button" id="leaveGuestCancelBtn" class="btn btn--muted" autofocus data-i18n="guest.leaveCancel">Stay a guest</button>
-                    <button type="button" id="leaveGuestBtn" class="btn btn--primary" data-i18n="auth.loginBtn">Login</button>
+                    <button type="button" id="leaveGuestCancelBtn" class="btn btn--primary" autofocus data-i18n="guest.leaveCancel">Stay a guest</button>
+                    <button type="button" id="leaveGuestBtn" class="btn" data-i18n="auth.loginBtn">Login</button>
                 </div>
             </div>
         </dialog>
 
-        <dialog class="dialog" id="settingsDialog" aria-labelledby="settings-heading">
-            <div class="dialog__body">
-                <div class="section-head">
-                    <h3 id="settings-heading" data-i18n="settings.open">Settings</h3>
-                    <button type="button" id="settingsCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
-                </div>
-                <div class="settings">
-                    <div class="settings__choice" role="group" aria-labelledby="localeLabel">
-                        <span id="localeLabel" data-i18n="locale.label">Language</span>
-                        <button type="button" class="btn" data-locale="ru" lang="ru">Русский</button>
-                        <button type="button" class="btn" data-locale="en" lang="en">English</button>
+        <dialog class="dialog dialog--page" id="settingsDialog" aria-labelledby="settings-heading">
+            <div class="dialog__body settings-page">
+                <div id="settingsArt" class="four-posters" aria-hidden="true"></div>
+                <div class="settings-page__main">
+                    <div class="page-bar">
+                        <button type="button" id="settingsCloseBtn" class="btn btn--page" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                        <h3 id="settings-heading" class="poster-title" data-i18n="settings.open">Settings</h3>
                     </div>
-                    <div class="settings__choice" role="group" aria-labelledby="themeLabel">
-                        <span id="themeLabel" data-i18n="theme.label">Theme</span>
-                        <button type="button" class="btn" data-theme-choice="system" aria-pressed="false" data-i18n="theme.system">Auto</button>
-                        <button type="button" class="btn" data-theme-choice="light" aria-pressed="false" data-i18n="theme.light">Light</button>
-                        <button type="button" class="btn" data-theme-choice="dark" aria-pressed="true" data-i18n="theme.dark">Dark</button>
+                    <div class="stripe" aria-hidden="true"><i data-kind="durak"></i><i data-kind="twenty_one"></i><i data-kind="uno"></i><i data-kind="poker"></i></div>
+                    <div class="settings">
+                        <section aria-labelledby="settingsLook">
+                            <h4 id="settingsLook" class="poster-title" data-i18n="settings.look">Look</h4>
+                            <div class="settings__choice" role="group" aria-labelledby="localeLabel">
+                                <span id="localeLabel" data-i18n="locale.label">Language</span>
+                                <button type="button" class="btn" data-locale="ru" lang="ru">Русский</button>
+                                <button type="button" class="btn" data-locale="en" lang="en">English</button>
+                            </div>
+                            <button type="button" id="cardHintsBtn" class="btn btn--switch" aria-pressed="true" data-i18n="cardHints.label">Highlight suitable cards</button>
+                            <button type="button" id="fourColorsBtn" class="btn btn--switch" aria-pressed="false"><span data-i18n="access.fourColors">Four suit colours</span><span class="suits-sample" aria-hidden="true"><i data-suit="S"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C9 7 3 10 3 15a4.5 4.5 0 0 0 8 3c0 2-1 3-2.5 4h7c-1.5-1-2.5-2-2.5-4a4.5 4.5 0 0 0 8-3c0-5-6-8-9-13z"/></svg></i><i data-suit="H"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.5C5 15.5 2 12 2 8a5 5 0 0 1 10-1.5A5 5 0 0 1 22 8c0 4-3 7.5-10 13.5z"/></svg></i><i data-suit="D"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5l8 10.5-8 10.5-8-10.5z"/></svg></i><i data-suit="C"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a4.6 4.6 0 0 0-3.8 7.2A4.6 4.6 0 1 0 11 16.2c0 2.8-1 4.3-2.5 5.8h7c-1.5-1.5-2.5-3-2.5-5.8a4.6 4.6 0 1 0 2.8-7A4.6 4.6 0 0 0 12 2z"/></svg></i></span></button>
+                        </section>
+                        <section aria-labelledby="settingsSound">
+                            <h4 id="settingsSound" class="poster-title" data-i18n="settings.sound">Sound and notifications</h4>
+                            <button type="button" id="turnSoundBtn" class="btn btn--switch" aria-pressed="false" data-i18n="turnSound.label">Sound: new game, your turn</button>
+                            <button type="button" id="cardSoundsBtn" class="btn btn--switch" aria-pressed="false" data-i18n="cardSounds.label">Sounds of the cards</button>
+                            <button type="button" id="vibrationBtn" class="btn btn--switch hidden" aria-pressed="false" data-i18n="vibration.label">Vibration</button>
+                            <button type="button" id="gameNoticeBtn" class="btn btn--switch hidden" aria-pressed="false" data-i18n="gameNotice.label">Notify when a game starts</button>
+                            <button type="button" id="speechBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.speech">Read moves aloud</button>
+                        </section>
+                        <button type="button" id="installBtn" class="btn hidden" data-i18n="install.button">Install the app</button>
                     </div>
-                    <button type="button" id="cardHintsBtn" class="btn btn--switch" aria-pressed="true" data-i18n="cardHints.label">Highlight suitable cards</button>
-                    <button type="button" id="turnSoundBtn" class="btn btn--switch" aria-pressed="false" data-i18n="turnSound.label">Sound: new game, your turn</button>
-                    <button type="button" id="cardSoundsBtn" class="btn btn--switch" aria-pressed="false" data-i18n="cardSounds.label">Sounds of the cards</button>
-                    <button type="button" id="vibrationBtn" class="btn btn--switch hidden" aria-pressed="false" data-i18n="vibration.label">Vibration</button>
-                    <button type="button" id="gameNoticeBtn" class="btn btn--switch hidden" aria-pressed="false" data-i18n="gameNotice.label">Notify when a game starts</button>
-                    <button type="button" id="speechBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.speech">Read moves aloud</button>
-                    <button type="button" id="fourColorsBtn" class="btn btn--switch" aria-pressed="false" data-i18n="access.fourColors">Four suit colours</button>
-                    <button type="button" id="installBtn" class="btn hidden" data-i18n="install.button">Install the app</button>
                 </div>
             </div>
         </dialog>
 
-        <dialog class="dialog dialog--list rules" id="rulesDialog" aria-labelledby="rules-heading">
-            <div class="dialog__body">
-                <div class="section-head">
-                    <h3 id="rules-heading" data-i18n="rules.title">How to play</h3>
+        <dialog class="dialog dialog--page" id="rulesDialog" aria-labelledby="rules-heading">
+            <div class="dialog__body poster-page poster-page--rules">
+                <div id="rulesPoster" class="poster-page__poster">
+                    <button type="button" id="rulesCloseBtn" class="btn btn--page" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                    <h3 id="rules-heading"><span id="rulesGame" class="poster-title"></span> <span data-i18n="rules.title">How to play</span></h3>
+                    <div id="rulesArt" class="poster-art" aria-hidden="true"></div>
                 </div>
-                <div id="rulesText"></div>
-                <div class="dialog__actions dialog__actions--sticky">
-                    <button type="button" id="rulesDoneBtn" class="btn btn--primary" data-i18n="rules.done">Got it</button>
-                </div>
+                <div id="rulesText" class="rules"></div>
             </div>
         </dialog>
 
-        <dialog class="dialog dialog--list" id="watchDialog" aria-labelledby="watch-heading">
-            <div class="dialog__body">
-                <div class="section-head">
-                    <h3 id="watch-heading" data-i18n="watch.heading">Games now</h3>
-                    <button type="button" id="watchCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
+        <!-- The games and the list of one of them: a phone shows one of both, see pages.css -->
+        <dialog class="dialog dialog--page" id="watchDialog" aria-labelledby="watch-heading">
+            <div id="watchColumns" class="dialog__body split">
+                <div class="split__kinds">
+                    <div class="page-bar">
+                        <button type="button" id="watchCloseBtn" class="btn btn--page" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                        <h3 id="watch-heading" class="poster-title" data-i18n="watch.heading">Games now</h3>
+                    </div>
+                    <!-- The buttons of the games are made by js/watch.ts -->
+                    <div id="watchKinds" class="bands" role="group" aria-labelledby="watch-heading"></div>
                 </div>
-                <ul id="watchRows" class="watch-list"></ul>
-                <p id="watchStatus" class="history-status" role="status"></p>
-                <button type="button" id="watchRefreshBtn" class="btn btn--history" data-i18n="watch.refresh">Refresh</button>
+                <section class="split__game" aria-labelledby="watchGame">
+                    <div id="watchHead" class="split__head">
+                        <button type="button" id="watchBackBtn" class="btn btn--page split__back" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                        <h4 id="watchGame" class="poster-title" tabindex="-1"></h4>
+                        <strong id="watchCount" class="poster-title split__figure" aria-hidden="true"></strong>
+                        <span class="split__note" data-i18n="watch.heading">Games now</span>
+                    </div>
+                    <ul id="watchRows" class="rows"></ul>
+                    <div class="loader" aria-hidden="true">
+                        <i data-kind="durak"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.5C5 15.5 2 12 2 8a5 5 0 0 1 10-1.5A5 5 0 0 1 22 8c0 4-3 7.5-10 13.5z"/></svg></i>
+                        <i data-kind="twenty_one"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a4.6 4.6 0 0 0-3.8 7.2A4.6 4.6 0 1 0 11 16.2c0 2.8-1 4.3-2.5 5.8h7c-1.5-1.5-2.5-3-2.5-5.8a4.6 4.6 0 1 0 2.8-7A4.6 4.6 0 0 0 12 2z"/></svg></i>
+                        <i data-kind="uno"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5l8 10.5-8 10.5-8-10.5z"/></svg></i>
+                        <i data-kind="poker"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C9 7 3 10 3 15a4.5 4.5 0 0 0 8 3c0 2-1 3-2.5 4h7c-1.5-1-2.5-2-2.5-4a4.5 4.5 0 0 0 8-3c0-5-6-8-9-13z"/></svg></i>
+                    </div>
+                    <p id="watchStatus" class="split__status" role="status"></p>
+                    <button type="button" id="watchSearchBtn" class="btn btn--primary hidden" data-i18n="watch.search">Find an opponent</button>
+                    <button type="button" id="watchRefreshBtn" class="btn" data-i18n="watch.refresh">Refresh</button>
+                </section>
             </div>
         </dialog>
 
         <!-- Leaderboard Section -->
-        <dialog class="dialog dialog--list" id="leaderboardSection" aria-labelledby="leaderboard-heading">
-            <div class="dialog__body">
-                <div class="section-head">
-                    <h3 id="leaderboard-heading">Best players</h3>
-                    <button type="button" id="leaderboardCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
+        <dialog class="dialog dialog--page" id="leaderboardSection" aria-labelledby="leaderboard-heading">
+            <div id="leaderboardPage" class="dialog__body poster-page">
+                <div id="leaderboardPoster" class="poster-page__poster poster-page__poster--podium">
+                    <button type="button" id="leaderboardCloseBtn" class="btn btn--page" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                    <h3 id="leaderboard-heading"><span id="leaderboardGame" class="poster-title"></span> <span data-i18n="leaderboard.open">Best players</span></h3>
+                    <ol id="podium" class="podium"></ol>
                 </div>
-                <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">
-                    <thead>
-                        <tr>
-                            <th scope="col" data-i18n="leaderboard.place">#</th>
-                            <th scope="col" data-i18n="leaderboard.player">Player</th>
-                            <th scope="col" data-i18n="leaderboard.rating">Rating</th>
-                            <th scope="col" data-i18n="leaderboard.wins">Wins</th>
-                            <th scope="col" data-i18n="leaderboard.losses">Losses</th>
-                        </tr>
-                    </thead>
-                    <tbody id="leaderboardRows"></tbody>
-                </table>
-                <p id="leaderboardStatus" class="history-status" role="status"></p>
-                <button type="button" id="leaderboardRetryBtn" class="btn btn--history hidden" data-i18n="leaderboard.retry">Try again</button>
+                <div class="poster-page__panel">
+                    <table id="leaderboardTable" class="leaderboard hidden" aria-labelledby="leaderboard-heading">
+                        <thead>
+                            <tr>
+                                <th scope="col" data-i18n="leaderboard.place">#</th>
+                                <th scope="col" data-i18n="leaderboard.player">Player</th>
+                                <th scope="col" data-i18n="leaderboard.rating">Rating</th>
+                                <th scope="col" data-i18n="leaderboard.wins">Wins</th>
+                                <th scope="col" data-i18n="leaderboard.losses">Losses</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboardRows"></tbody>
+                    </table>
+                    <div class="loader" aria-hidden="true">
+                        <i data-kind="durak"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.5C5 15.5 2 12 2 8a5 5 0 0 1 10-1.5A5 5 0 0 1 22 8c0 4-3 7.5-10 13.5z"/></svg></i>
+                        <i data-kind="twenty_one"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a4.6 4.6 0 0 0-3.8 7.2A4.6 4.6 0 1 0 11 16.2c0 2.8-1 4.3-2.5 5.8h7c-1.5-1.5-2.5-3-2.5-5.8a4.6 4.6 0 1 0 2.8-7A4.6 4.6 0 0 0 12 2z"/></svg></i>
+                        <i data-kind="uno"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5l8 10.5-8 10.5-8-10.5z"/></svg></i>
+                        <i data-kind="poker"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C9 7 3 10 3 15a4.5 4.5 0 0 0 8 3c0 2-1 3-2.5 4h7c-1.5-1-2.5-2-2.5-4a4.5 4.5 0 0 0 8-3c0-5-6-8-9-13z"/></svg></i>
+                    </div>
+                    <p id="leaderboardStatus" class="split__status" role="status"></p>
+                    <button type="button" id="leaderboardRetryBtn" class="btn btn--primary hidden" data-i18n="leaderboard.retry">Try again</button>
+                </div>
             </div>
         </dialog>
 
         <!-- The games of the player: the list with the ratings, then the finished games of the chosen one -->
-        <dialog class="dialog dialog--list" id="historySection" aria-labelledby="history-heading">
-            <div class="dialog__body">
-                <div class="section-head">
-                    <div class="history-head">
-                        <button type="button" id="historyBackBtn" class="btn history-back hidden" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
-                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-                        </button>
-                        <h3 id="history-heading">My games</h3>
+        <dialog class="dialog dialog--page" id="historySection" aria-labelledby="history-heading">
+            <div id="historyColumns" class="dialog__body split">
+                <div class="split__kinds">
+                    <div class="page-bar">
+                        <button type="button" id="historyCloseBtn" class="btn btn--page" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                        <h3 id="history-heading" class="poster-title" data-i18n="history.toggle">My games</h3>
                     </div>
-                    <button type="button" id="historyCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
+                    <!-- A button for every game, see js/playerStats.ts -->
+                    <ul id="userStatsRows" class="bands"></ul>
                 </div>
-                <!-- A button for every game, see js/playerStats.ts -->
-                <ul id="userStatsRows" class="user-stats"></ul>
-                <div id="historyGame" class="hidden">
-                    <p class="history-stats">
-                        <strong id="historyRating"></strong>
-                        <span id="historyRecord"></span>
-                    </p>
-                    <h4 class="history-title" data-i18n="history.heading">Finished games</h4>
-                    <ul id="historyList" class="history-list"></ul>
-                    <p id="historyStatus" class="history-status" role="status"></p>
-                    <button type="button" id="historyMoreBtn" class="btn btn--history hidden"></button>
-                </div>
+                <section id="historyGame" class="split__game" aria-labelledby="historyName">
+                    <div id="historyHead" class="split__head">
+                        <button type="button" id="historyBackBtn" class="btn btn--page split__back" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                        <h4 id="historyName" class="poster-title"></h4>
+                        <strong class="poster-title split__figure"><span class="visually-hidden" data-i18n="lobby.rating">Rating</span> <span id="historyRating"></span></strong>
+                        <span id="historyShare" class="split__share" aria-hidden="true"></span>
+                        <span id="historyRecord" class="split__note"></span>
+                    </div>
+                    <ul id="historyList" class="rows"></ul>
+                    <div class="loader" aria-hidden="true">
+                        <i data-kind="durak"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.5C5 15.5 2 12 2 8a5 5 0 0 1 10-1.5A5 5 0 0 1 22 8c0 4-3 7.5-10 13.5z"/></svg></i>
+                        <i data-kind="twenty_one"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a4.6 4.6 0 0 0-3.8 7.2A4.6 4.6 0 1 0 11 16.2c0 2.8-1 4.3-2.5 5.8h7c-1.5-1.5-2.5-3-2.5-5.8a4.6 4.6 0 1 0 2.8-7A4.6 4.6 0 0 0 12 2z"/></svg></i>
+                        <i data-kind="uno"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5l8 10.5-8 10.5-8-10.5z"/></svg></i>
+                        <i data-kind="poker"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C9 7 3 10 3 15a4.5 4.5 0 0 0 8 3c0 2-1 3-2.5 4h7c-1.5-1-2.5-2-2.5-4a4.5 4.5 0 0 0 8-3c0-5-6-8-9-13z"/></svg></i>
+                    </div>
+                    <p id="historyStatus" class="split__status" role="status"></p>
+                    <button type="button" id="historySearchBtn" class="btn btn--primary hidden" data-i18n="watch.search">Find an opponent</button>
+                    <button type="button" id="historyMoreBtn" class="btn hidden"></button>
+                </section>
             </div>
         </dialog>
 

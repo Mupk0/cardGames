@@ -42,9 +42,20 @@ function ensureToastContainer() {
         container = document.createElement('div');
         container.id = TOAST_CONTAINER_ID;
         container.className = 'toast-container';
-        document.body.appendChild(container);
+    }
+    // An open dialog covers everything that is not in it
+    const parent = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body;
+    if (container.parentElement !== parent) {
+        parent.appendChild(container);
+        parent.addEventListener("close", leaveDialog, { once: true });
     }
     return container;
+}
+
+/** The messages are not over yet when their dialog is closed. */
+function leaveDialog() {
+    const container = document.getElementById(TOAST_CONTAINER_ID);
+    if (container) document.body.appendChild(container);
 }
 
 /**

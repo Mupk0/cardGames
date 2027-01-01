@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
-import { choose, closeClients, giveUp, openClient, openGame, openHistory, register, stats } from "./players";
+import { choose, closeClients, giveUp, openClient, openGame, openHistory, openWatchList, register, stats } from "./players";
 import { test } from "./test";
 
 const HAND = "#hand .card[data-card]";
@@ -26,9 +26,9 @@ test("a whole game of Uno", async ({ browser }) => {
   const received: { type: string; hand?: string[]; drawn_card?: string }[] = [];
   watcher.on("websocket", (ws) => ws.on("framereceived", (f) => received.push(JSON.parse(String(f.payload)))));
   await register(watcher);
-  await choose(watcher, "watch");
+  await openWatchList(watcher, "uno");
   const row = watcher.locator(".watch-row", { hasText: name });
-  await expect(row).toContainText("Uno");
+  await expect(row).toBeVisible();
   await row.getByRole("button").click();
   await expect(watcher.locator("#hand .face-down")).toHaveCount(7);
   await expect(watcher.locator("#turnHint")).toContainText("Choosing a card: ");
@@ -77,8 +77,8 @@ test("a whole game of Uno", async ({ browser }) => {
   await winner.locator("#closeResultBtn").click();
   await expect(stats(winner, "uno")).toHaveText("Uno1512Wins: 1 · Losses: 0");
   await openHistory(winner, "uno");
-  await expect(winner.locator("#history-heading")).toHaveText("Uno");
-  await expect(winner.locator("#historyList li")).toContainText("1512 (+12)");
+  await expect(winner.locator("#historyName")).toHaveText("Uno");
+  await expect(winner.locator("#historyList li")).toContainText("+12");
 });
 
 test("a game of Uno with the bot goes on after a reload", async ({ browser }) => {
@@ -103,7 +103,7 @@ test("a game of Uno with the bot goes on after a reload", async ({ browser }) =>
   await page.locator("#gameMenu summary").click();
   await page.locator("#gameRulesBtn").click();
   await expect(page.locator("#rulesText")).toContainText("Be the first to play all your cards");
-  await page.locator("#rulesDoneBtn").click();
+  await page.locator("#rulesCloseBtn").click();
   await giveUp(page);
   await expect(page.locator("#gameResult")).toBeVisible();
 });
@@ -147,9 +147,11 @@ const misplaced = (page: Page) =>
   page.evaluate(() => {
     const box = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => el.offsetParent).map((el) => el.getBoundingClientRect());
     const [table] = box("#tableCards");
-    const parts = [...box(".uno-pile"), ...box(".uno-color, .uno-note, .uno-colors__btn")];
+    // The choice of a color takes the whole table, and covers the pile and the deck
+    const choice = box(".uno-colors__btn");
+    const parts = choice.length > 0 ? choice : box(".uno-pile, .uno-color, .uno-note");
     const [bar] = box(".player-bar");
-    const deck = box("#tableCards .deck .card, #tableCards .deck-size");
+    const deck = choice.length > 0 ? [] : box("#tableCards .deck .card, #tableCards .deck-size");
     const cross = (a: DOMRect, b: DOMRect) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
     const problems: string[] = [];
     if (document.documentElement.scrollWidth > innerWidth) problems.push("the page is too wide");

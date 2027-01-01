@@ -53,7 +53,7 @@ function noiseOf(ctx: AudioContext): AudioBuffer {
   return noise;
 }
 
-/** A card slides over the felt or is put on the table, `delay` milliseconds from now. */
+/** A card slides over the table or is put on the table, `delay` milliseconds from now. */
 export function playCard(sound: CardSound, delay = 0): void {
   const ctx = running(CARDS_KEY);
   if (!ctx) return;

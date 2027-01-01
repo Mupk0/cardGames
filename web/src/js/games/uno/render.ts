@@ -98,7 +98,7 @@ export function renderUno(): void {
   }
   const hud = {
     hint: hint(game, playerId), color: table.color, deckSize: table.deckSize, canDraw: table.canDraw,
-    canKeep: mine && !!game.uno.drawnCard,
+    canKeep: mine && !!game.uno.drawnCard, canCancel: !!table.choosing,
   };
   if (shouldApplySlice("unoHud", hud)) patchUnoHud(hud); // after the hand, which may get the focus
   renderOpponents({ players: game.players, playerId: bottomId }, { gameId: game.gameId, deckSize: table.deckSize });

@@ -426,8 +426,11 @@
     },
     {
       "name": "games",
-      "doc": "Games to watch, the strongest players first.",
-      "fields": [{ "name": "games", "type": "ListedGame[]" }]
+      "doc": "Games to watch, up to 10 of every kind, the strongest players first.",
+      "fields": [
+        { "name": "games", "type": "ListedGame[]" },
+        { "name": "count_by_kind", "type": "map<int>", "doc": "how many can be watched in every game, also those that are not listed; without the games that nobody plays" }
+      ]
     },
     { "name": "watch_state", "doc": "Somebody else's game, without anything that only one of the players knows.", "same_as": "game_state" },
     { "name": "twenty_one_watch_state", "doc": "The same for Twenty-one: the hand is empty and has 0 points.", "same_as": "twenty_one_state" },

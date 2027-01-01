@@ -115,10 +115,6 @@ test("only the keyboard outlines the menu after a dialog", async ({ browser }) =
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
   expect(await outline()).toBe("none");
-  await choose(page, "settings");
-  await page.mouse.click(5, 5); // outside of the dialog
-  await expect(dialog).toBeHidden();
-  expect(await outline()).toBe("none");
 
   await page.keyboard.press("Enter");
   await page.locator("#settingsBtn").focus();
@@ -129,52 +125,41 @@ test("only the keyboard outlines the menu after a dialog", async ({ browser }) =
   expect(await outline()).toBe("solid");
 });
 
-test("the lobby has equal spaces around it, and the cards are dealt on the page of a game", async ({ browser }) => {
-  const page = await openClient(browser);
+test("the posters fill the page, and a page of a game has its poster and its panel", async ({ browser }) => {
+  const page = await openClient(browser, { locale: "ru-RU" }); // the longer texts
   await register(page);
-  /** From the edge of the page to the block, and inside of it from the edges to the content and to the menu of the player */
-  const spaces = (first: string, last: string) =>
-    page.evaluate(([from, to]) => {
-      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      const lobby = box("#lobbySection");
-      const border = parseFloat(getComputedStyle(document.querySelector("#lobbySection")!).borderTopWidth);
-      return {
-        outside: Math.round(lobby.top - document.body.getBoundingClientRect().top - parseFloat(getComputedStyle(document.body).paddingTop)),
-        menu: Math.round(lobby.right - border - box("#userInfo").right),
-        top: Math.round(box(from).top - lobby.top - border),
-        bottom: Math.round(lobby.bottom - border - box(to).bottom),
-      };
-    }, [first, last]);
-  for (const [width, height, inside] of [[1280, 720, 24], [390, 844, 16]]) {
-    await page.setViewportSize({ width, height });
-    const equal = { outside: 12, menu: inside, top: inside, bottom: inside };
-    expect(await spaces("#gameChoice", "#gameChoice")).toEqual(equal);
-    await openGame(page);
-    expect(await spaces("#gameHead", ".lobby__links")).toEqual(equal);
-    await expect(page.locator("#lobbyFan .card").first()).toHaveCSS("animation-name", "deal-fan");
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+  const sizes = [[1280, 720], [1000, 800], [768, 1024], [390, 844], [360, 640], [320, 568], [844, 390], [568, 320]];
+  const check = async (screen: string, parts: string[]) => {
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const problems = () =>
+        page.evaluate((selectors) => {
+          const { scrollWidth, scrollHeight } = document.documentElement;
+          const found = scrollWidth > innerWidth || scrollHeight > innerHeight ? [`the page is too large: ${scrollWidth}x${scrollHeight}`] : [];
+          for (const el of selectors.flatMap((selector) => [...document.querySelectorAll(selector)])) {
+            const { left, top, right, bottom } = el.getBoundingClientRect();
+            if (left < 0 || top < 0 || right > innerWidth + 1 || bottom > innerHeight + 1) found.push(`${el.id || el.className} is outside`);
+          }
+          return found;
+        }, parts);
+      await expect.poll(problems, `${screen} ${width}x${height}`).toEqual([]);
+    }
+  };
+  await check("the list", [".poster", ".poster > :not(.poster-art)", "#userInfo"]);
+  for (const kind of ["durak", "twenty_one", "uno", "poker"] as const) {
+    await openGame(page, kind);
+    await check(kind, ["#gameTitle", ".lobby__panel > *:not(.hidden, .lobby__actions)", ".lobby__panel button:not(.hidden)", "#closeGamePageBtn"]);
     await page.locator("#closeGamePageBtn").click();
-    await expect(page.locator("#gameChoice")).toBeVisible();
   }
-});
-
-test("on a phone on its side the block of the lobby is as wide as its buttons", async ({ browser }) => {
-  const page = await openClient(browser, { viewport: { width: 844, height: 390 }, locale: "ru-RU" });
-  await register(page);
-  const PADDING = 12 + 4; // with the border
-  const sides = (content: string) =>
-    page.evaluate((selector) => {
-      const block = document.querySelector("#lobbySection")!.getBoundingClientRect();
-      const inside = document.querySelector(selector)!.getBoundingClientRect();
-      return [inside.left - block.left, block.right - inside.right].map(Math.round);
-    }, content);
-  expect(await sides("#gameChoiceButtons")).toEqual([PADDING, PADDING]);
-  await openGame(page);
-  expect(await sides(".lobby__actions")).toEqual([PADDING, PADDING]);
-  await page.locator("#searchBtn").click();
-  await expect(page.locator("#searchBtn")).toHaveClass(/search-btn--cancel/);
-  const [cards, menu] = await Promise.all([".lobby-backs .card:last-child", "#userInfo"].map(async (s) => (await page.locator(s).boundingBox())!));
-  expect(cards.x + cards.width).toBeLessThan(menu.x);
-  await page.locator("#searchBtn").click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openGame(page, "uno");
+  await expect(page.locator("#lobbyFan .card").first()).toHaveCSS("animation-name", "deal-fan");
+  expect((await box("#gameTitle")).x).toBeGreaterThan(640); // next to the poster
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [title, panel] = [await box("#gameTitle"), await box(".lobby__panel")];
+  expect(title.y + title.height).toBeLessThan(panel.y);
+  expect(panel.y + panel.height).toBeCloseTo(844, 0);
 });
 
 test("sign-in, lobby and search fit on a phone on its side", async ({ browser }) => {
@@ -204,6 +189,7 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await expect(page.locator("#forgotEmailError")).toBeVisible();
   await fits("forgotten password with an error");
 
+  await page.locator("#authBackBtn").click();
   await page.locator("#openRegisterBtn").click();
   await fits("registration");
   // What appears under the password does not move the button
@@ -227,13 +213,11 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await page.reload();
   await register(page, "a_long_");
   await fits("lobby");
-  await openGame(page);
-  await fits("the page of the game");
   await page.locator("#userInfo summary").click();
   await fits("menu");
   await page.setViewportSize({ width: 568, height: 270 });
   await expect(page.locator("#logoutBtn")).toBeInViewport({ ratio: 1 });
-  await page.locator("#userInfo summary").click();
+  await page.locator("#userInfo .menu__close").click();
   await choose(page, "settings");
   // With the settings that only some devices have
   await page.evaluate(() => document.querySelectorAll(".settings .hidden").forEach((el) => el.classList.remove("hidden")));
@@ -249,6 +233,8 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await setFont("", "");
   await page.keyboard.press("Escape");
   await expect(page.locator("#settingsDialog")).toBeHidden();
+  await openGame(page);
+  await fits("the page of the game");
   const search = page.locator("#searchBtn");
   await search.click();
   await expect(search).toHaveClass(/search-btn--cancel/);
@@ -260,30 +246,12 @@ test("sign-in, lobby and search fit on a phone on its side", async ({ browser })
   await page.locator("#cancelInviteBtn").click();
 });
 
-test("the theme is dark until the player chooses another one", async ({ browser }) => {
+test("the game is dark whatever the system prefers or was chosen earlier", async ({ browser }) => {
   const page = await openClient(browser, { colorScheme: "light" });
-  const html = page.locator("html");
-  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await expect(html).toHaveAttribute("data-theme", "dark");
-  expect(await background()).toBe("rgb(12, 42, 32)");
-
-  await register(page);
-  await choose(page, "settings");
-  await expect(page.locator('[data-theme-choice="dark"]')).toHaveAttribute("aria-pressed", "true");
-  await page.locator('[data-theme-choice="system"]').click();
-  await expect(html).toHaveAttribute("data-theme", "light");
-  expect(await background()).toBe("rgb(241, 245, 242)");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(html).toHaveAttribute("data-theme", "dark");
-
-  const light = page.locator('[data-theme-choice="light"]');
-  await light.click();
-  await expect(light).toHaveAttribute("aria-pressed", "true");
-  await expect(html).toHaveAttribute("data-theme", "light");
-  // The choice is remembered, and the page has it before the client starts
-  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.evaluate(() => localStorage.setItem("cardsgo_theme", "light")); // there was such a choice
   await page.reload();
-  await expect(html).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(21, 24, 31)");
 });
 
 test("players do not see the journal, and the choice of sound is remembered", async ({ browser }) => {
@@ -359,7 +327,7 @@ test("a new player can read the rules and is warned about missed turns", async (
   await expect(rules).toBeVisible();
   await expect(rules).toContainText("36 cards");
   await expect(rules.locator("h4")).toHaveCount(10);
-  await page.locator("#rulesDoneBtn").click();
+  await page.locator("#rulesCloseBtn").click();
   await expect(rules).toBeHidden();
 
   const me = await page.evaluate(() => localStorage.getItem("playerId") ?? "me");

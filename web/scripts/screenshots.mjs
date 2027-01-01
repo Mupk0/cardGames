@@ -49,7 +49,7 @@ const SHOTS = [
   "auth-start", "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
   "auth-new-password", "invite-guest-signin",
   "guest-lobby", "guest-menu", "guest-account", "guest-result",
-  "lobby", "game-page", "player-menu", "my-games", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
+  "lobby", "game-page", "player-menu", "my-games", "settings", "rules", "history-empty", "watch-kinds", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
   "game-throw-in", "game-table-full", "game-middle", "game-deck-empty", "game-opponent-no-cards",
@@ -58,13 +58,12 @@ const SHOTS = [
   "result-won", "result-lost", "result-gave-up", "result-draw",
   "rematch-waiting", "rematch-offered", "lobby-rematch-notice", "rematch-refused",
   "history", "leaderboard", "lobby-english", "connection-lost",
-  "lobby-light", "game-light",
   "twenty-one-lobby", "twenty-one-rules", "twenty-one-invite", "twenty-one-search",
-  "twenty-one-turn", "twenty-one-waiting", "twenty-one-middle", "twenty-one-light", "twenty-one-complete", "twenty-one-deal-end",
+  "twenty-one-turn", "twenty-one-waiting", "twenty-one-middle", "twenty-one-complete", "twenty-one-deal-end",
   "twenty-one-info", "twenty-one-result-won", "twenty-one-result-lost", "twenty-one-history",
-  "uno-lobby", "uno-rules", "uno-turn", "uno-waiting", "uno-light", "uno-colors", "uno-drawn", "uno-last-card",
+  "uno-lobby", "uno-rules", "uno-turn", "uno-waiting", "uno-colors", "uno-drawn", "uno-last-card",
   "uno-result-won", "uno-result-lost",
-  "poker-lobby", "poker-rules", "poker-start", "poker-turn", "poker-waiting", "poker-light", "poker-raise", "poker-all-in", "poker-showdown", "poker-fold",
+  "poker-lobby", "poker-rules", "poker-start", "poker-turn", "poker-waiting", "poker-raise", "poker-all-in", "poker-showdown", "poker-fold",
   "poker-result-won", "poker-result-lost",
 ];
 
@@ -147,14 +146,6 @@ async function capture(browser, base, device) {
     await page.screenshot({ path: join(dir, fileName(name)) });
   }
 
-  async function shotInLight(page, name) {
-    const setTheme = (theme) =>
-      page.evaluate((choice) => document.querySelector(`[data-theme-choice="${choice}"]`).click(), theme);
-    await setTheme("light");
-    await shot(page, name, { delay: 400 });
-    await setTheme("dark");
-  }
-
   let visitors = 0;
   async function open(url = base) {
     const context = await browser.newContext({
@@ -178,6 +169,7 @@ async function capture(browser, base, device) {
   }
   const openMenu = (page) => page.click("#userInfo summary:visible, #gameMenu summary:visible"); // one menu at the table
   async function choose(page, item) {
+    if (await page.isVisible("#closeGamePageBtn")) await page.click("#closeGamePageBtn"); // the menu is on the list of games
     await openMenu(page);
     await page.click(`#${item}Btn`);
   }
@@ -186,6 +178,11 @@ async function capture(browser, base, device) {
     await page.click(`#userStatsRows [data-kind="${kind}"]`);
   }
   const openGamePage = (page) => page.click('#gameChoiceButtons [data-kind="durak"]');
+  /** The menu of the player is there. */
+  async function showList(page) {
+    if (await page.isVisible("#closeGamePageBtn")) await page.click("#closeGamePageBtn");
+    await page.waitForSelector("#gameChoice:not(.hidden)");
+  }
   async function setLanguage(page, locale) {
     await choose(page, "settings");
     await page.click(`#settingsDialog [data-locale="${locale}"]`);
@@ -231,7 +228,7 @@ async function capture(browser, base, device) {
       await page.waitForFunction(() => document.querySelectorAll("#hand .card").length === 2, null, { timeout: 25_000 });
     }
     await wait(1500);
-    await playTwentyOne(pages, shot, shotInLight);
+    await playTwentyOne(pages, shot);
 
     const hostLost = await host.locator('#gameResult[data-outcome="lost"]').count();
     const [loser, winner] = hostLost ? pages : [other, host];
@@ -261,7 +258,7 @@ async function capture(browser, base, device) {
       await page.waitForFunction(() => document.querySelectorAll("#hand .card").length >= 7, null, { timeout: 25_000 });
     }
     await wait(1500);
-    await playUno(pages, shot, shotInLight);
+    await playUno(pages, shot);
 
     const firstLost = await first.locator('#gameResult[data-outcome="lost"]').count();
     const [loser, winner] = firstLost ? pages : [second, first];
@@ -286,7 +283,7 @@ async function capture(browser, base, device) {
     for (const page of pages) await page.click("#searchBtn");
     for (const page of pages) await page.waitForSelector("#hand .card", { timeout: 25_000 });
     await wait(1500);
-    await playPoker(pages, shot, shotInLight);
+    await playPoker(pages, shot);
 
     const firstLost = await first.locator('#gameResult[data-outcome="lost"]').count();
     const [loser, winner] = firstLost ? pages : [second, first];
@@ -328,24 +325,28 @@ async function capture(browser, base, device) {
   await register(second, names[1]);
 
   await shot(first, "lobby", { delay: 1500 });
-  await shotInLight(first, "lobby-light");
   await openGamePage(first);
   await shot(first, "game-page");
   await first.click("#rulesBtn");
   await shot(first, "rules");
   await first.keyboard.press("Escape");
+  await showList(first);
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");
-  for (const [item, name] of [["settings", "settings"], ["history", "my-games"], ["watch", "watch-list-empty"]]) {
+  for (const [item, name] of [["settings", "settings"], ["history", "my-games"], ["watch", "watch-kinds"]]) {
     await choose(first, item);
     await shot(first, name);
     await first.keyboard.press("Escape");
   }
+  await choose(first, "watch");
+  await first.locator('#watchKinds [data-kind="durak"]').click();
+  await shot(first, "watch-list-empty");
+  await first.keyboard.press("Escape");
   await openHistory(first, "durak");
   await shot(first, "history-empty");
   await first.keyboard.press("Escape");
-  await openGamePage(second);
+  for (const page of [first, second]) await openGamePage(page);
   await first.click("#inviteBtn");
   await first.waitForFunction(() => document.querySelector("#inviteLink").value);
   await shot(first, "invite-host");
@@ -416,6 +417,7 @@ async function capture(browser, base, device) {
   const watcher = await open();
   await register(watcher, names[2]);
   await choose(watcher, "watch");
+  await watcher.locator('#watchKinds [data-kind="durak"]').click();
   await watcher.waitForSelector(".watch-row");
   await shot(watcher, "watch-list", { delay: 600 });
   await watcher.locator(".watch-row button").first().click();
@@ -426,7 +428,6 @@ async function capture(browser, base, device) {
   await attacker.click("#fourColorsBtn");
   await attacker.keyboard.press("Escape");
   await shot(attacker, "game-four-colors", { delay: 400 });
-  await shotInLight(attacker, "game-light");
   await choose(attacker, "settings");
   await attacker.click("#fourColorsBtn");
   await attacker.keyboard.press("Escape");
@@ -448,13 +449,15 @@ async function capture(browser, base, device) {
 
   // ---- After the games
   await defender.click("#closeResultBtn");
+  await showList(defender);
   await openHistory(defender, "durak");
   await shot(defender, "history");
   await defender.keyboard.press("Escape");
-  if (await defender.isVisible("#gameChoice")) await openGamePage(defender);
+  await openGamePage(defender);
   await defender.click("#leaderboardBtn");
   await shot(defender, "leaderboard");
   await defender.keyboard.press("Escape");
+  await showList(defender);
   await setLanguage(defender, "en");
   await shot(defender, "lobby-english");
   await setLanguage(defender, FOR_README ? "en" : "ru");
@@ -570,7 +573,7 @@ async function playToTheEnd(players, shot) {
 }
 
 /** Plays Twenty-one: takes cards up to 16 points and takes a picture of every new kind of position. */
-async function playTwentyOne(players, shot, shotInLight) {
+async function playTwentyOne(players, shot) {
   for (let move = 0; move < 150; move++) {
     const turn = await byTurn(players);
     if (!turn) return;
@@ -593,7 +596,6 @@ async function playTwentyOne(players, shot, shotInLight) {
       await shot(opponent, "twenty-one-waiting");
     } else if (move > 5) {
       await shot(me, "twenty-one-middle");
-      await shotInLight(me, "twenty-one-light");
       if (await me.locator("#toggleGameInfoBtn").count()) {
         await me.click("#gameMenu summary");
         await me.click("#toggleGameInfoBtn");
@@ -610,7 +612,7 @@ async function playTwentyOne(players, shot, shotInLight) {
 }
 
 /** Plays Uno and takes a picture of every new kind of position. */
-async function playUno(players, shot, shotInLight) {
+async function playUno(players, shot) {
   for (let move = 0; move < 400; move++) {
     const turn = await byTurn(players);
     if (!turn) return;
@@ -624,7 +626,6 @@ async function playUno(players, shot, shotInLight) {
     } else if (move > 5 && (await playable.count())) {
       await shot(me, "uno-turn");
       await shot(opponent, "uno-waiting");
-      await shotInLight(me, "uno-light");
     }
     // The turn may pass on its own at any moment, so a click that is late is not an error
     if (await playable.count()) {
@@ -643,7 +644,7 @@ async function playUno(players, shot, shotInLight) {
 }
 
 /** Plays Poker: a few usual hands, then everything at once. Takes a picture of every kind of position. */
-async function playPoker(players, shot, shotInLight) {
+async function playPoker(players, shot) {
   for (let move = 0; move < 300; move++) {
     const turn = await byTurn(players);
     if (!turn) return;
@@ -663,7 +664,6 @@ async function playPoker(players, shot, shotInLight) {
     if (board >= 3 && (await can("#pokerCallBtn"))) {
       await shot(me, "poker-turn");
       await shot(opponent, "poker-waiting");
-      await shotInLight(me, "poker-light");
     }
     if (move > 14 && (await can("#pokerRaiseBtn"))) {
       await click("#pokerRaiseBtn");

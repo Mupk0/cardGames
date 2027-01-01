@@ -14,6 +14,9 @@ export interface InfoRow {
 /** The row that every game has. Its value is shown by the common code. */
 export const GAME_TIME: InfoRow = { id: "gameTime", label: "game.labelGameTime" };
 
+/** A drawing of our own, as SVG markup, or cards. */
+export type Picture = (() => string) | readonly CardCode[];
+
 /**
  * What the rest of the client needs from one kind of game. Everything else about its rules and its table stays
  * in its directory.
@@ -24,7 +27,13 @@ export interface GameModule {
   /** The keys of its name and of the text that goes with a link for a friend. */
   name: string;
   shareText: string;
-  /** The cards on its page in the lobby; the last one is its picture in the list of games. */
+  /** The keys of the title of its poster, if it is not the name, and of the word that is then next to the rating. */
+  sign?: { title: string; word: string };
+  /** The key of the aim of the game in one line. */
+  slogan: string;
+  /** SVG markup for its poster, our own, instead of the cards. */
+  drawing?(): string;
+  /** The cards on its poster. */
   fan: readonly CardCode[];
   /** Draws a card of this game, face up. */
   createCard(card: CardCode): HTMLElement;
@@ -57,12 +66,16 @@ export interface GameModule {
   info: readonly InfoRow[];
   /** The sections of the rules: the texts are `<section>.title` and `<section>.text`. */
   rules: readonly string[];
+  /** The cards under a section of the rules, and what each of them counts, if it is not obvious. */
+  rulePictures: Readonly<Record<string, { cards: readonly CardCode[]; notes?: readonly string[] }>>;
   /**
    * How a game can end by its rules: the texts of the result by `finish_reason`. `name` is the loser, and `watched`
    * is for those who are not in the game, about the `winner`; without it they get the text for one. The others are
    * common to all games.
    */
   finishReasons: Readonly<Record<string, { won: string; lost: string; draw?: string; watched?: string }>>;
+  /** The posters of the result. `lostTitle` is the key of the title for a player who has lost by the rules. */
+  result: { won: Picture; lost: Picture; lostTitle: string };
   /** How long the end by the rules can be looked at before the result covers it, if longer than usual. */
   lastLookMs?(): number;
 }

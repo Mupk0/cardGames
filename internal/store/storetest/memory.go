@@ -300,7 +300,7 @@ func (m *Memory) ListTurns(_ context.Context, startedBefore time.Time) ([]db.Tur
 }
 
 // ListRatedGames implements play.GameRepository.
-func (m *Memory) ListRatedGames(_ context.Context, limit int) ([]db.ActiveGame, error) {
+func (m *Memory) ListRatedGames(_ context.Context, perKind int) (db.RatedGames, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var games []db.ActiveGame
@@ -321,7 +321,14 @@ func (m *Memory) ListRatedGames(_ context.Context, limit int) ([]db.ActiveGame, 
 		games = append(games, active)
 	}
 	slices.SortFunc(games, func(a, b db.ActiveGame) int { return total(b) - total(a) })
-	return games[:min(limit, len(games))], nil
+	listed := db.RatedGames{ByKind: make(map[string]int)}
+	for _, g := range games {
+		listed.ByKind[g.Kind]++
+		if listed.ByKind[g.Kind] <= perKind {
+			listed.Games = append(listed.Games, g)
+		}
+	}
+	return listed, nil
 }
 
 // FilterFinishedGames implements play.GameRepository.

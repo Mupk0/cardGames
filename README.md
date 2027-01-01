@@ -24,7 +24,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 - Sounds of the cards and vibration, off until the player turns them on
 - Cards that cannot be played are dimmed, which can be turned off
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
-- Light and dark themes with the contrast of WCAG AA
+- A colour and a poster for every game, from the lobby to the table, always dark and with the contrast of WCAG AA
 - English and Russian, desktop and phone in both orientations
 - Installation as an app: from the settings, or from the menu of the browser if it does not offer it itself
 
@@ -104,6 +104,7 @@ Two browsers play real games on temporary servers and databases, which are delet
 | `make screenshots` | All the screens on a desktop and a phone, in `screenshots/`, about 5 minutes; `DEVICES=mobile` for the phone only. Not kept in git: the cards are random, and the pictures become outdated with every change of the interface |
 | `make readme-images` | The same in English, in `screenshots/en/`, with smaller copies of seven pictures in `docs/images/` for this page |
 | `make share-image` | `web/public/share.jpg`, which messengers show next to a link to the game |
+| `make icons` | The icons of the app in all sizes, from `web/src/assets/icon.svg` |
 
 To add a screen, put its name in the list `SHOTS` of `web/scripts/screenshots.mjs` and take it with `shot`. The script names the pictures of states that did not occur in the games: run it again.
 
@@ -135,6 +136,7 @@ migrations        database schema
 web               client: Vite and TypeScript
 web/public        files served under their own names: the manifest and the worker of the app, the offline page
 web/src/js/games  the client part of each game: its state, table, moves and texts
+web/src/*.css     the colours are at the top of styles.css, and the other files are named after their screens
 deploy            nginx, updates, backups and monitoring for a server
 ```
 
