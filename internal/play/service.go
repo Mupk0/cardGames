@@ -32,8 +32,8 @@ type GameRepository interface {
 	ListTurns(ctx context.Context, startedBefore time.Time) ([]db.Turn, error)
 	// FilterFinishedGames returns those of the given games that are finished.
 	FilterFinishedGames(ctx context.Context, gameIDs []string) ([]string, error)
-	// ListRatedGames returns unfinished rated games, those of the strongest players first.
-	ListRatedGames(ctx context.Context, limit int) ([]db.ActiveGame, error)
+	// ListRatedGames returns up to perKind unfinished rated games of every kind, those of the strongest players first.
+	ListRatedGames(ctx context.Context, perKind int) (db.RatedGames, error)
 }
 
 // Players provides information about players.

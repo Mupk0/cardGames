@@ -27,7 +27,8 @@ export function closeGamePage(): void {
   else setState({ gamePage: false });
 }
 
-function gameCard({ kind, name, fan, createCard }: GameModule): HTMLButtonElement {
+/** The button of a game in a list, with a note that the list fills in. */
+export function gameCard({ kind, name, fan, createCard }: GameModule, onClick: () => void): HTMLButtonElement {
   const card = document.createElement("button");
   card.type = "button";
   card.className = "game-card";
@@ -42,16 +43,29 @@ function gameCard({ kind, name, fan, createCard }: GameModule): HTMLButtonElemen
   note.className = "game-card__note";
   text.append(title, note);
   card.append(picture, text);
-  card.addEventListener("click", () => {
-    openGame(kind);
-    document.getElementById("gameTitle")?.focus(); // the pressed button has disappeared
-  });
+  card.addEventListener("click", onClick);
   return card;
+}
+
+/** Changes the note on every button of a list. */
+export function setGameNotes(listId: string, noteOf: (kind: string) => string): void {
+  document.querySelectorAll<HTMLElement>(`#${listId} .game-card`).forEach((card) => {
+    const note = card.querySelector(".game-card__note");
+    const text = noteOf(card.dataset.kind ?? "");
+    if (note && note.textContent !== text) note.textContent = text;
+  });
 }
 
 /** Also called when the language changes: the letters on the cards depend on it. */
 export function makeGameCards(): void {
-  document.getElementById("gameChoiceButtons")?.replaceChildren(...modules.map(gameCard));
+  document.getElementById("gameChoiceButtons")?.replaceChildren(
+    ...modules.map((module) =>
+      gameCard(module, () => {
+        openGame(module.kind);
+        document.getElementById("gameTitle")?.focus(); // the pressed button has disappeared
+      }),
+    ),
+  );
 }
 
 /** The rating of the player, which guests do not have. */
@@ -88,10 +102,6 @@ export function renderGameChoice(visible: boolean): void {
   pageShown = page;
   const lobby = document.getElementById("lobbySection");
   lobby?.classList.toggle("lobby--choosing", visible && !state.gamePage);
-  document.querySelectorAll<HTMLElement>("#gameChoiceButtons .game-card").forEach((card) => {
-    const note = card.querySelector(".game-card__note");
-    const text = gameNote(card.dataset.kind ?? "");
-    if (note && note.textContent !== text) note.textContent = text;
-  });
+  setGameNotes("gameChoiceButtons", gameNote);
   renderLobbyFan();
 }

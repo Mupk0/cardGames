@@ -183,7 +183,7 @@ Only rated games can be watched, and only by those who do not play. Watching end
 | `invite_closed` | — | The creator has cancelled the invite, or it has expired |
 | `bot_offer` | — | Nobody has been found for a while: the player may go on searching or send `accept_bot` |
 | `rematch` | `status`, `seconds` | `offered` — the offer is sent; `received` — the opponent offers a rematch and waits for `seconds`; `closed` — the opponent has refused or cannot play; `expired` — the player has not answered in time |
-| `games` | `games`: `game_id`, `kind`, `players` (`username`, `rating` in this game), `deck_size`, `elapsed_time` | Up to 10 games to watch, the strongest players first |
+| `games` | `games`: `game_id`, `kind`, `players` (`username`, `rating` in this game), `deck_size`, `elapsed_time`; `count_by_kind` | Up to 10 games to watch of every kind, the strongest players first. `count_by_kind` says how many there are, also those that are not listed, for example `{"durak": 12, "uno": 1}`, without the games that nobody plays |
 | `watch_state` | as in `game_state` | Somebody else's game. `hand`, `pending_attacks` and `pending_defence` are empty, `pickup` is shown as `defend`, and the order of `players` never changes |
 | `twenty_one_watch_state` | as in `twenty_one_state` | The same for Twenty-one. `hand` is empty and `points` is 0; `last_deal` has the open cards, as for the players |
 | `uno_watch_state` | as in `uno_state` | The same for Uno. `hand` is empty, and `drawn_card` is not sent |

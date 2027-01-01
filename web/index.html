@@ -342,6 +342,7 @@
                 <div class="lobby__links">
                     <button type="button" id="leaderboardBtn" class="link-btn" aria-expanded="false" aria-controls="leaderboardSection" data-i18n="leaderboard.open">Best players</button>
                     <button type="button" id="rulesBtn" class="link-btn" data-i18n="rules.open">Rules</button>
+                    <button type="button" id="watchKindBtn" class="link-btn" data-i18n="watch.open">Watch games</button>
                 </div>
             </div>
         </section>
@@ -438,8 +439,21 @@
                     <h3 id="watch-heading" data-i18n="watch.heading">Games now</h3>
                     <button type="button" id="watchCloseBtn" class="btn btn--icon" data-i18n-aria-label="dialog.close" data-i18n-title="dialog.close">✕</button>
                 </div>
-                <ul id="watchRows" class="watch-list"></ul>
-                <p id="watchStatus" class="history-status" role="status"></p>
+                <!-- The buttons of the games are made by js/watch.ts -->
+                <div id="watchColumns" class="watch">
+                    <div id="watchKinds" class="game-list watch__kinds" role="group" aria-labelledby="watch-heading"></div>
+                    <section class="watch__games" aria-labelledby="watchGame">
+                        <div class="watch__head">
+                            <button type="button" id="watchBackBtn" class="btn btn--icon" data-i18n-aria-label="lobby.allGames" data-i18n-title="lobby.allGames">
+                                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                            </button>
+                            <h4 id="watchGame" tabindex="-1"></h4>
+                        </div>
+                        <ul id="watchRows" class="watch-list"></ul>
+                        <p id="watchStatus" class="history-status" role="status"></p>
+                        <button type="button" id="watchSearchBtn" class="btn btn--primary hidden" data-i18n="watch.search">Find an opponent</button>
+                    </section>
+                </div>
                 <button type="button" id="watchRefreshBtn" class="btn btn--history" data-i18n="watch.refresh">Refresh</button>
             </div>
         </dialog>

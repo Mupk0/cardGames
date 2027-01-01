@@ -247,3 +247,66 @@ test("an offer of a rematch is refused if nobody accepts it in time", async ({ b
   await winner.locator("#historyCloseBtn").click();
   await expect(stats(winner)).toBeHidden();
 });
+
+test("games to watch are chosen by kind, also with the Back button of the browser", async ({ browser }) => {
+  const page = await openClient(browser, { viewport: { width: 375, height: 667 } });
+  const listed = (kind: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      game_id: `${kind}-${i}`, kind, deck_size: 20, elapsed_time: 65, players: [{ username: `${kind}_a${i}`, rating: 1600 }, { username: `${kind}_b${i}`, rating: 1500 }],
+    }));
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      if (JSON.parse(String(message)).type !== "list_games") return server.send(message);
+      ws.send(JSON.stringify({ type: "games", games: [...listed("durak", 10), ...listed("poker", 1)], count_by_kind: { durak: 12, poker: 1 } }));
+    });
+  });
+  await page.reload(); // the route works only for a page loaded after it
+  await register(page);
+
+  const kind = (name: string) => page.locator(`#watchKinds [data-kind="${name}"]`);
+  const rows = page.locator(".watch-row");
+  await choose(page, "watch");
+  await expect(kind("durak")).toContainText("Games: 12");
+  await expect(kind("uno")).toContainText("Games: 0");
+  await expect(page.locator("#watchRows")).toBeHidden();
+  await kind("durak").click();
+  await expect(rows).toHaveCount(10);
+  await expect(page.locator("#watchStatus")).toHaveText("10 of 12 games, the strongest players first");
+  await page.goBack();
+  await expect(kind("durak")).toBeFocused();
+  await kind("poker").click();
+  await expect(rows).toHaveCount(1);
+  await page.locator("#watchBackBtn").click();
+  await expect(kind("poker")).toBeVisible();
+
+  // Next to each other on a wide window
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await kind("poker").click();
+  await expect(rows).toHaveCount(1);
+  await kind("durak").click();
+  await expect(rows).toHaveCount(10);
+  await expect(kind("durak")).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#watchDialog")).toBeHidden();
+
+  // From the page of a game its own list opens at once, and the Back button leads to the page again
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openGame(page, "uno");
+  await page.locator("#watchKindBtn").click();
+  await expect(page.locator("#watchGame")).toHaveText("Uno");
+  await page.goBack();
+  await expect(page.locator("#watchDialog")).toBeHidden();
+  await expect(page.locator("#gameTitle")).toHaveText("Uno");
+
+  // Nobody plays it: the search begins on its page
+  await page.goBack();
+  await choose(page, "watch");
+  await kind("uno").click();
+  await page.locator("#watchSearchBtn").click();
+  await expect(page.locator("#searchGame")).toHaveText("Uno");
+  await page.locator("#searchBtn").click();
+  await expect(page.locator("#gameTitle")).toHaveText("Uno");
+  await page.goBack();
+  await expect(page.locator("#gameChoice")).toBeVisible();
+});

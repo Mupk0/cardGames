@@ -27,6 +27,7 @@ export function renderGuest(): void {
   document.getElementById("userAvatar")?.classList.toggle("player-menu__avatar--guest", guest);
   for (const id of ["menuGuestText", "menuUpgradeBtn", "menuLoginBtn"]) setVisible(id, guest && free);
   setVisible("watchBtn", !guest && free);
+  setVisible("watchKindBtn", !guest);
   for (const id of ["historyBtn", "logoutBtn"]) setVisible(id, !guest);
   setVisible("guestBanner", guest && screen === "lobby" && !state.gamePage);
   setVisible("resultGuestOffer", guest);

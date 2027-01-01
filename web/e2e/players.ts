@@ -96,6 +96,12 @@ export async function choose(page: Page, item: "history" | "logout" | "settings"
   await page.locator(`#${item}Btn`).click();
 }
 
+/** Opens the list of the games of one kind that can be watched. */
+export async function openWatchList(page: Page, kind = "durak"): Promise<void> {
+  await choose(page, "watch");
+  await page.locator(`#watchKinds [data-kind="${kind}"]`).click();
+}
+
 /** The results of the player in a game, in the dialog "My games". */
 export const stats = (page: Page, kind = "durak") => page.locator(`#userStatsRows [data-kind="${kind}"]`);
 

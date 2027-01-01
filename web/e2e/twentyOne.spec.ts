@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
-import { choose, closeClients, giveUp, openClient, openGame, openHistory, register, stats } from "./players";
+import { closeClients, giveUp, openClient, openGame, openHistory, openWatchList, register, stats } from "./players";
 import { test } from "./test";
 
 test.afterEach(closeClients);
@@ -40,10 +40,9 @@ test("a whole game of Twenty-one", async ({ browser }) => {
   const received: { type: string; hand?: string[]; points?: number }[] = [];
   watcher.on("websocket", (ws) => ws.on("framereceived", (f) => received.push(JSON.parse(String(f.payload)))));
   await register(watcher);
-  await choose(watcher, "watch");
+  await openWatchList(watcher, "twenty_one");
   const row = watcher.locator(".watch-row", { hasText: name });
   await expect(row).toContainText("(1500)");
-  await expect(row).toContainText("Twenty-one");
   await row.getByRole("button").click();
   await expect(watcher.locator("#hand .face-down")).toHaveCount(2);
   await expect(watcher.locator(".opponent-hand .face-down")).toHaveCount(2);

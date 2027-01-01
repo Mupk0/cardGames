@@ -1,5 +1,5 @@
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
-import { byRole, choose, closeClients, expectConnected, giveUp, HAND_SIZE, openClient, register, setLanguage, startGame } from "./players";
+import { byRole, closeClients, expectConnected, giveUp, HAND_SIZE, openClient, openWatchList, register, setLanguage, startGame } from "./players";
 import { test } from "./test";
 
 test.afterEach(closeClients);
@@ -403,7 +403,7 @@ test("a game can be watched without seeing the cards in the hands", async ({ bro
   await register(watcher);
 
   const open = async () => {
-    await choose(watcher, "watch");
+    await openWatchList(watcher);
     const row = watcher.locator(".watch-row", { hasText: names[0]! });
     await expect(row).toContainText(names[1]!);
     await row.getByRole("button").click();
@@ -442,7 +442,7 @@ test("a game can be watched without seeing the cards in the hands", async ({ bro
   await defender.locator("#pickUpBtn").click();
   await expect(attacker.locator(".table-card-pair")).toHaveCount(0);
 
-  await choose(watcher, "watch");
+  await openWatchList(watcher);
   await watcher.locator(".watch-row", { hasText: names[0]! }).getByRole("button").click();
   await expect(watcher.locator("#stopWatchBtn")).toBeVisible();
   await giveUp(attacker);

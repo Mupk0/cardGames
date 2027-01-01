@@ -1,13 +1,14 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeWatched, resultReason } from "./gameUi/gameResult";
 import { updateGameState } from "./game";
 import type { DurakMessage } from "./games/durak/state";
 import { handleActiveGame, handleError, handleNewGame } from "./lobby";
 import { bottomPlayerId, currentScreen, resetState, setState, state } from "./state";
 import { stopGameTimer } from "./timers";
-import { handleWatchState, stopWatching, watchGame } from "./watch";
+import { closeWatchList, handleGames, handleWatchState, initWatchList, openWatchedKind, openWatchList, showWatchKinds, stopWatching, watchGame } from "./watch";
 
 vi.mock("./notifications", () => ({ showError: vi.fn(), showInfo: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() }));
+vi.mock("./cards", async (original) => ({ ...(await original<object>()), createCardElement: () => ({ setAttribute: () => {} }) }));
 vi.mock("./websocket", () => ({ connectWebSocket: vi.fn() }));
 vi.mock("./accessibility", () => ({ announce: vi.fn(), speak: vi.fn() }));
 
@@ -101,5 +102,90 @@ describe("watching a game", () => {
     expect(result.watchedWinner).toBe("Ann");
     expect(resultReason(result)).toBe("Bob gave up.");
     expect(describeWatched({ ...end, winner: "" }).outcome).toBe("draw");
+  });
+});
+
+describe("the list of games to watch", () => {
+  const texts: Record<string, string> = {};
+  let rows: unknown[];
+  let picked: boolean;
+  let searchHidden: boolean;
+  let popstate: () => void;
+  let wide: boolean;
+  const games = (kind: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ game_id: `${kind}${i}`, kind, players: [], deck_size: 1, elapsed_time: 5 }));
+
+  beforeEach(() => {
+    wide = false;
+    const element = () => ({ dataset: {}, addEventListener: () => {}, append: () => {}, setAttribute: () => {} });
+    const known: Record<string, object> = {
+      watchRows: { replaceChildren: (...list: unknown[]) => (rows = list) },
+      watchColumns: { classList: { toggle: (_: string, on: boolean) => (picked = on) } },
+      watchSearchBtn: { classList: { toggle: (_: string, on: boolean) => (searchHidden = on) } },
+      watchGame: { set textContent(text: string) { texts.game = text; } },
+      watchStatus: { set textContent(text: string) { texts.status = text; } },
+    };
+    vi.stubGlobal("document", {
+      getElementById: (id: string) => known[id] ?? null, querySelector: () => null, querySelectorAll: () => [], createElement: element,
+    });
+    const entries: unknown[] = [null];
+    vi.stubGlobal("history", {
+      get state() { return entries.at(-1); },
+      pushState: vi.fn((entry: unknown) => entries.push(entry)),
+      replaceState: vi.fn((entry: unknown) => (entries[entries.length - 1] = entry)),
+      back: vi.fn(() => { entries.pop(); popstate(); }),
+    });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+    vi.stubGlobal("matchMedia", () => ({ matches: wide }));
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("addEventListener", (_: string, listener: () => void) => (popstate = listener));
+    initWatchList();
+    resetState();
+    setState({ playerId: "me" });
+    connect();
+  });
+  afterEach(() => {
+    closeWatchList();
+    vi.unstubAllGlobals();
+  });
+
+  it("has only the games of the chosen kind, and says when there are more", () => {
+    openWatchList("uno");
+    handleGames({ games: [...games("durak", 3), ...games("uno", 10)], count_by_kind: { durak: 3, uno: 12 } });
+    expect(picked).toBe(true);
+    expect(rows).toHaveLength(10);
+    expect(texts.status).toContain("12");
+    expect(searchHidden).toBe(true);
+  });
+
+  it("offers to search in a game that nobody plays, and understands an older server", () => {
+    openWatchList("uno");
+    handleGames({ games: games("durak", 3) });
+    expect(rows).toHaveLength(0);
+    expect(searchHidden).toBe(false);
+    openWatchedKind();
+    expect(state).toMatchObject({ gamePage: true, chosenKind: "uno" });
+    expect(history.back).not.toHaveBeenCalled(); // it would close the page of the game
+  });
+
+  it("goes back to the page of the game, or to all games", () => {
+    openWatchList("uno");
+    history.back();
+    handleGames({ games: games("uno", 1) });
+    expect(rows).toHaveLength(0); // closed
+    openWatchList("uno");
+    showWatchKinds();
+    expect(picked).toBe(false);
+    handleGames({ games: games("durak", 1) });
+    expect(rows).toHaveLength(1); // still open
+  });
+
+  it("leaves the history alone on a wide window, where the kinds stay on the screen", () => {
+    wide = true;
+    openWatchList("uno");
+    closeWatchList();
+    expect(history.pushState).not.toHaveBeenCalled();
+    expect(history.back).not.toHaveBeenCalled();
   });
 });

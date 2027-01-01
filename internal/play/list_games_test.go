@@ -16,12 +16,12 @@ type countingRepo struct {
 	err   error
 }
 
-func (r *countingRepo) ListRatedGames(ctx context.Context, _ int) ([]db.ActiveGame, error) {
+func (r *countingRepo) ListRatedGames(ctx context.Context, _ int) (db.RatedGames, error) {
 	r.calls++
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return db.RatedGames{}, ctx.Err()
 	}
-	return []db.ActiveGame{{ID: "1"}}, r.err
+	return db.RatedGames{Games: []db.ActiveGame{{ID: "1"}}}, r.err
 }
 
 func TestListOfGamesIsShared(t *testing.T) {
@@ -31,7 +31,7 @@ func TestListOfGamesIsShared(t *testing.T) {
 		gone, cancel := context.WithCancel(t.Context())
 		cancel() // others get the same answer, so it must not depend on who has asked
 		for _, ctx := range []context.Context{gone, t.Context(), t.Context()} {
-			if games, err := s.ratedGames(ctx); err != nil || len(games) != 1 {
+			if games, err := s.ratedGames(ctx); err != nil || len(games.Games) != 1 {
 				t.Errorf("games = %v, %v", games, err)
 			}
 		}

@@ -14,7 +14,7 @@ import (
 	"github.com/Mupk0/cardGames/internal/util"
 )
 
-// maxListedGames is how many games are offered to watch at once.
+// maxListedGames is how many games of every kind are offered to watch at once.
 const maxListedGames = 10
 
 // listedGamesAge is how old the list of games to watch may be. It is the same for everybody, so however often players
@@ -25,11 +25,11 @@ const listedGamesAge = time.Second
 type listedGames struct {
 	sync.Mutex
 	at    time.Time
-	games []db.ActiveGame // not to be changed
+	games db.RatedGames // not to be changed
 	err   error
 }
 
-func (s *Service) ratedGames(ctx context.Context) ([]db.ActiveGame, error) {
+func (s *Service) ratedGames(ctx context.Context) (db.RatedGames, error) {
 	s.listed.Lock()
 	defer s.listed.Unlock()
 	if time.Since(s.listed.at) >= listedGamesAge {
@@ -48,15 +48,15 @@ func (s *Service) ListGames(ctx context.Context, playerID string) {
 		s.conns.SendError(ctx, playerID, err)
 		return
 	}
-	list := make([]message.ListedGame, 0, len(active))
-	for _, g := range active {
+	list := make([]message.ListedGame, 0, len(active.Games))
+	for _, g := range active.Games {
 		listed := message.ListedGame{GameID: g.ID, Kind: g.Kind, DeckSize: g.DeckSize, ElapsedTime: max(0, int(time.Since(g.StartTime).Seconds()))}
 		for _, p := range g.Players {
 			listed.Players = append(listed.Players, message.ListedPlayer(p))
 		}
 		list = append(list, listed)
 	}
-	s.conns.Send(ctx, playerID, message.Games{Type: message.TypeGames, Games: list})
+	s.conns.Send(ctx, playerID, message.Games{Type: message.TypeGames, Games: list, CountByKind: active.ByKind})
 }
 
 // Watch sends the state of a game to a player who does not take part in it, now and after every move. It

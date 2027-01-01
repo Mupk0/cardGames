@@ -20,7 +20,7 @@ import { batch, emptyGameState, setGame, setState, state } from "./state";
 import { startGameTimer, stopGameTimer } from "./timers";
 import { signalNewGame } from "./turnSignal";
 import { log } from "./utils";
-import { resumeWatching, watchFailed } from "./watch";
+import { openWatchedKind, resumeWatching, watchFailed } from "./watch";
 import { connectWebSocket } from "./websocket";
 
 export function handleNewGame(gameId: string) {
@@ -148,6 +148,13 @@ export function playAgain(): void {
     if (!state.isSearchingForGame) {
         toggleSearch();
     }
+    document.getElementById("searchBtn")?.focus(); // the pressed button has disappeared
+}
+
+/** Nobody plays the game whose list is open: the player can begin. */
+export function searchFromWatchList(): void {
+    openWatchedKind();
+    if (!state.isSearchingForGame) toggleSearch();
     document.getElementById("searchBtn")?.focus(); // the pressed button has disappeared
 }
 

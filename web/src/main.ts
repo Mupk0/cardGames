@@ -37,7 +37,7 @@ import { cancelInvite, copyInvite, createInvite, readInviteLink, shareInvite } f
 import { initInstall, install, registerServiceWorker } from "./js/install";
 import { closeHistory, loadMoreHistory, openHistory, renderHistory, showGameList } from "./js/history";
 import { closeLeaderboard, refreshLeaderboard, renderLeaderboard, toggleLeaderboard } from "./js/leaderboard";
-import { playAgain, rejoinGame, stopSearch, toggleSearch } from "./js/lobby";
+import { playAgain, rejoinGame, searchFromWatchList, stopSearch, toggleSearch } from "./js/lobby";
 import { dealFan, renderLobbyCards } from "./js/lobbyView";
 import { closeMenu, initMenus } from "./js/menus";
 import { handleMessage } from "./js/messages";
@@ -51,7 +51,7 @@ import { initGameNotice, toggleGameNotice } from "./js/gameNotice";
 import { initSound, toggleCardSounds, toggleTurnSound, toggleVibration } from "./js/sound";
 import { initTurnSignal } from "./js/turnSignal";
 import { clearAuthForms, initGameInfo, refreshGameInfoI18n, revealPassword, toggleGameInfo } from "./js/ui";
-import { closeWatchList, openWatchList, refreshWatchList, renderWatchList, stopWatching } from "./js/watch";
+import { closeWatchList, initWatchList, openWatchList, refreshWatchList, renderWatchList, showWatchKinds, stopWatching } from "./js/watch";
 import { renderView } from "./js/view";
 import { initWakeLock } from "./js/wakeLock";
 import { playInThisTab, reconnectAfterOffline, reconnectNow, setConnectionHandlers } from "./js/websocket";
@@ -201,7 +201,10 @@ bindClick("watchBtn", () => {
   closeMenu();
   openWatchList();
 });
+bindClick("watchKindBtn", () => openWatchList(state.chosenKind));
 bindClick("watchCloseBtn", closeWatchList);
+bindClick("watchBackBtn", showWatchKinds);
+bindClick("watchSearchBtn", searchFromWatchList);
 bindClick("watchRefreshBtn", refreshWatchList);
 bindClick("stopWatchBtn", stopWatching);
 bindClick("cancelInviteBtn", cancelInvite);
@@ -281,6 +284,7 @@ window.addEventListener("load", () => {
   initMenus();
   initGameInfo();
   initGameChoice();
+  initWatchList();
   renderLobbyCards();
   dealFan("authFan");
   bindDialog("historySection", closeHistory);

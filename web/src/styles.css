@@ -4,6 +4,7 @@
    dark. contrast.test.ts checks the pairs of colours that carry text or meaning. */
 :root,
 .lobby,
+.game-card,
 .auth-card,
 .table-cards,
 .trump-call {
@@ -947,7 +948,51 @@ button:disabled {
     color: var(--color-text-secondary);
     font-size: var(--font-sm);
 }
-/* Games to watch */
+/* Games to watch: the kinds, then the list of one of them; next to each other if there is space */
+.watch:not(.watch--picked) .watch__games,
+.watch--picked .watch__kinds {
+    display: none;
+}
+.watch {
+    margin-bottom: var(--spacing-md);
+}
+.watch__head {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
+}
+.watch__head h4 {
+    margin: 0;
+    font-size: var(--font-lg);
+}
+#watchSearchBtn {
+    margin: 0 0 var(--spacing-md);
+}
+/* The same width as in js/watch.ts */
+@media (min-width: 800px) {
+    #watchDialog {
+        width: 760px;
+    }
+    .watch {
+        display: grid;
+        grid-template-columns: 250px minmax(0, 1fr);
+        gap: var(--spacing-xl);
+        align-items: start;
+    }
+    .watch.watch .watch__kinds {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+    .watch.watch .watch__games {
+        display: block;
+    }
+    .watch .game-card[aria-current="true"] {
+        border-color: var(--accent);
+    }
+    #watchBackBtn {
+        display: none;
+    }
+}
 .watch-list {
     margin: 0;
     padding: 0;
@@ -1923,7 +1968,9 @@ button:disabled {
 }
 .lobby__links {
     display: flex;
-    gap: var(--spacing-md);
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 var(--spacing-md);
 }
 .lobby__links .link-btn {
     margin: 0;

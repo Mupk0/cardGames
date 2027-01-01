@@ -35,6 +35,8 @@ for (const colorScheme of ["dark", "light"] as const) {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await choose(page, "watch");
+    await check(page, "kinds of games to watch");
+    await page.locator('#watchKinds [data-kind="uno"]').click();
     await check(page, "games to watch");
     await page.keyboard.press("Escape");
 

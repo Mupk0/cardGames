@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
-import { choose, closeClients, giveUp, openClient, openGame, openHistory, register, stats } from "./players";
+import { choose, closeClients, giveUp, openClient, openGame, openHistory, openWatchList, register, stats } from "./players";
 import { test } from "./test";
 
 const HAND = "#hand .card[data-card]";
@@ -26,9 +26,9 @@ test("a whole game of Uno", async ({ browser }) => {
   const received: { type: string; hand?: string[]; drawn_card?: string }[] = [];
   watcher.on("websocket", (ws) => ws.on("framereceived", (f) => received.push(JSON.parse(String(f.payload)))));
   await register(watcher);
-  await choose(watcher, "watch");
+  await openWatchList(watcher, "uno");
   const row = watcher.locator(".watch-row", { hasText: name });
-  await expect(row).toContainText("Uno");
+  await expect(row).toBeVisible();
   await row.getByRole("button").click();
   await expect(watcher.locator("#hand .face-down")).toHaveCount(7);
   await expect(watcher.locator("#turnHint")).toContainText("Choosing a card: ");

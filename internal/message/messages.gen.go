@@ -51,7 +51,7 @@ const (
 	TypeError               = "error"                  // The last command has failed.
 	TypeUserInfo            = "user_info"              // The profile of the player.
 	TypeActiveGame          = "active_game"            // The unfinished game of the player.
-	TypeGames               = "games"                  // Games to watch, the strongest players first.
+	TypeGames               = "games"                  // Games to watch, up to 10 of every kind, the strongest players first.
 	TypeWatchState          = "watch_state"            // Somebody else's game, without anything that only one of the players knows.
 	TypeTwentyOneWatchState = "twenty_one_watch_state" // The same for Twenty-one: the hand is empty and has 0 points.
 	TypeUnoWatchState       = "uno_watch_state"        // The same for Uno: the hand is empty.
@@ -705,10 +705,11 @@ type ActiveGame struct {
 	Data ActiveGameData `json:"data"`
 }
 
-// Games: Games to watch, the strongest players first.
+// Games: Games to watch, up to 10 of every kind, the strongest players first.
 type Games struct {
-	Type  string       `json:"type"` // TypeGames
-	Games []ListedGame `json:"games"`
+	Type        string         `json:"type"` // TypeGames
+	Games       []ListedGame   `json:"games"`
+	CountByKind map[string]int `json:"count_by_kind"` // how many can be watched in every game, also those that are not listed; without the games that nobody plays
 }
 
 // WatchState: Somebody else's game, without anything that only one of the players knows.

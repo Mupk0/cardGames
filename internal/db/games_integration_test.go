@@ -147,12 +147,12 @@ func TestListRatedGames(t *testing.T) {
 	if _, err := testDB.Conn().Exec(`UPDATE games SET rated = false WHERE id = $1`, friendly.ID); err != nil {
 		t.Fatal(err)
 	}
-	games, err := testDB.ListRatedGames(t.Context(), 1000)
+	listed, err := testDB.ListRatedGames(t.Context(), 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
-	for _, listed := range games {
+	for _, listed := range listed.Games {
 		if listed.ID == finished.ID || listed.ID == friendly.ID {
 			t.Errorf("listed: %+v", listed)
 		}
@@ -165,6 +165,44 @@ func TestListRatedGames(t *testing.T) {
 	}
 	if !found {
 		t.Error("the game is not listed")
+	}
+}
+
+// Strong players of one game must not push out another game. The kinds are not real, so no other test has games of them.
+func TestListRatedGamesOfEveryKind(t *testing.T) {
+	setKind := func(g *GameModel, kind string, rating int) {
+		t.Helper()
+		if _, err := testDB.Conn().Exec(`UPDATE games SET kind = $2 WHERE id = $1`, g.ID, kind); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := testDB.Conn().Exec(`INSERT INTO ratings (user_id, kind, rating) VALUES ($1, $2, $3)`, g.PlayerIDs[0], kind, rating); err != nil {
+			t.Fatal(err)
+		}
+	}
+	strongest, strong, third, weak, friendly := storedGame(t), storedGame(t), storedGame(t), storedGame(t), storedGame(t)
+	setKind(third, "test_a", 2500)
+	setKind(strongest, "test_a", 2900)
+	setKind(strong, "test_a", 2700)
+	setKind(weak, "test_b", 1000)
+	setKind(friendly, "test_b", 2900)
+	if _, err := testDB.Conn().Exec(`UPDATE games SET rated = false WHERE id = $1`, friendly.ID); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := testDB.ListRatedGames(t.Context(), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, g := range listed.Games {
+		if g.Kind == "test_a" || g.Kind == "test_b" {
+			ids = append(ids, g.ID)
+		}
+	}
+	if want := []string{strongest.ID, strong.ID, weak.ID}; !slices.Equal(ids, want) {
+		t.Errorf("games = %v, want %v", ids, want)
+	}
+	if listed.ByKind["test_a"] != 3 || listed.ByKind["test_b"] != 1 {
+		t.Errorf("numbers = %v", listed.ByKind)
 	}
 }
 

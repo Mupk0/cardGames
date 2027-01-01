@@ -49,7 +49,7 @@ const SHOTS = [
   "auth-start", "auth-login", "auth-register", "auth-register-errors", "auth-login-wrong-password", "auth-forgot-password",
   "auth-new-password", "invite-guest-signin",
   "guest-lobby", "guest-menu", "guest-account", "guest-result",
-  "lobby", "game-page", "player-menu", "my-games", "settings", "rules", "history-empty", "watch-list-empty", "invite-host", "search",
+  "lobby", "game-page", "player-menu", "my-games", "settings", "rules", "history-empty", "watch-kinds", "watch-list-empty", "invite-host", "search",
   "game-trump-call", "game-attack", "game-waiting", "game-attack-selected", "game-opponent-selected-face-down",
   "game-defend", "game-opponent-defends", "game-defend-several", "game-defend-ready", "game-defend-must-pick-up", "game-all-beaten",
   "game-throw-in", "game-table-full", "game-middle", "game-deck-empty", "game-opponent-no-cards",
@@ -337,11 +337,15 @@ async function capture(browser, base, device) {
   await openMenu(first);
   await shot(first, "player-menu");
   await first.keyboard.press("Escape");
-  for (const [item, name] of [["settings", "settings"], ["history", "my-games"], ["watch", "watch-list-empty"]]) {
+  for (const [item, name] of [["settings", "settings"], ["history", "my-games"], ["watch", "watch-kinds"]]) {
     await choose(first, item);
     await shot(first, name);
     await first.keyboard.press("Escape");
   }
+  await choose(first, "watch");
+  await first.locator('#watchKinds [data-kind="durak"]').click();
+  await shot(first, "watch-list-empty");
+  await first.keyboard.press("Escape");
   await openHistory(first, "durak");
   await shot(first, "history-empty");
   await first.keyboard.press("Escape");
@@ -416,6 +420,7 @@ async function capture(browser, base, device) {
   const watcher = await open();
   await register(watcher, names[2]);
   await choose(watcher, "watch");
+  await watcher.locator('#watchKinds [data-kind="durak"]').click();
   await watcher.waitForSelector(".watch-row");
   await shot(watcher, "watch-list", { delay: 600 });
   await watcher.locator(".watch-row button").first().click();

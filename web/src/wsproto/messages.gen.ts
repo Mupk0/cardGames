@@ -609,10 +609,12 @@ export interface ActiveGameMessage {
   data: ActiveGameData;
 }
 
-/** Games to watch, the strongest players first. */
+/** Games to watch, up to 10 of every kind, the strongest players first. */
 export interface GamesMessage {
   type: "games";
   games: ListedGame[];
+  /** how many can be watched in every game, also those that are not listed; without the games that nobody plays */
+  count_by_kind: Record<string, number>;
 }
 
 /** Somebody else's game, without anything that only one of the players knows. */
