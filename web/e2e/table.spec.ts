@@ -370,7 +370,9 @@ test("the cards on the table keep their size during a round, and all of them can
         })
       );
       await expect(page.locator(".table-card-pair")).toHaveCount(n);
-      const seen = await page.evaluate(() => {
+      const seen = await page.evaluate(async () => {
+        // The hand takes the size of the table just before a frame is drawn, so the second frame shows what players see
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const board = document.querySelector(".board")!.getBoundingClientRect();
         const pairs = [...document.querySelectorAll(".table-card-pair")].map((el) => el.getBoundingClientRect());
         const cards = [...document.querySelectorAll<HTMLElement>(".table-card-pair .card")];
