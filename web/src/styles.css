@@ -1,52 +1,15 @@
-/* CSS Custom Properties (Variables) for Theming */
-
-/* The game is always dark. contrast.test.ts checks the pairs of colours that carry text or meaning. */
-:root {
-    color-scheme: dark;
-
-    --color-bg-primary: #0c2a20;
-    --color-bg-secondary: #123a2c;
-    --color-bg-tertiary: #28594a;
-    --color-bg-hover: #376e5d;
-    --color-border-control: #8fb3a3;
-    --hover: rgba(255, 255, 255, 0.1);
-
-    --color-text-primary: #f1f6f3;
-    --color-text-secondary: #b4cdc1;
-
-    --color-success: #35c08c;
-    --color-error: #ff7b6e;
-    --color-warning: #f59e0b;
-    --color-info: #f2c14e;
-    --color-on-status: #04241c;
-    --switch-off: rgba(0, 0, 0, 0.35);
-
-    /* The game around the table */
-    --room: #143f30;
-    --room-dark: #061510;
-    --room-edge: #0f3f2d;
-    --on-room: #ffffff;
-    --on-room-muted: #cfe0d8;
-    --panel: #0f3f2d;
-    --panel-edge: #1f6b4f;
-    --plate: rgba(6, 21, 16, 0.88);
-    --plate-edge: #59635e;
-    --ring-track: rgba(255, 255, 255, 0.2);
-    --ring-warn: #ff9f43;
-    --ring-critical: #ff6b5e;
-    --card-edge: #b9b5a8;
-    --suit-red: #ffb8b0;
-    --suit-diamonds: #a5cdff;
-    --suit-clubs: #7fe3a5;
-}
+/* The colours and the sizes of the whole game. It is always dark; contrast.test.ts checks the pairs of colours that carry
+   text or meaning. */
 
 /* The posters: every game has its colour, a deeper one for its table, and the text on them. Everything else, such as the
    bars of the players and the panels, lies on the ink. The signal is the time and the main button */
 :root {
+    color-scheme: dark;
     --font-text: "Golos Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
     --font-poster: "Dela Gothic One", "Arial Black", sans-serif;
     --ink: #15181f;
     --ink-line: #3a4050;
+    --ink-raised: #2a303c; /* a quiet button, a row under the mouse */
     --on-ink: #ffffff;
     --on-ink-muted: #d5d9e2;
     --signal: #f0b41c;
@@ -60,9 +23,19 @@
     --on-won: #15181f;
     --lost: #1f5fc4;
     --on-lost: #ffffff;
-    /* Mistakes and losses on the ink */
+    /* States on the ink */
     --bad: #ffb8b0;
+    --good: #7fe3b5;
+    --warning: #ffc266;
     --loss: #a5cdff;
+    /* The square with the time when little of it is left */
+    --ring-warn: #ff9f43;
+    --ring-critical: #ff6b5e;
+    /* Cards */
+    --card-edge: #b9b5a8;
+    --suit-red: #ffb8b0;
+    --suit-diamonds: #a5cdff;
+    --suit-clubs: #7fe3a5;
 }
 [data-kind="durak"] {
     --poster: #c8242f;
@@ -87,16 +60,6 @@
     --on-poster: #ffffff;
 }
 
-/* The felt is lighter than the page: the usual colours of the states are hard to read on it */
-.lobby,
-.table-cards,
-.trump-call {
-    --color-success: #7fe3b5;
-    --color-error: #ffb8b0;
-    --color-warning: #ffc266;
-    color: var(--color-text-primary);
-}
-
 :root {
     /* Spacing */
     --spacing-xs: 4px;
@@ -104,8 +67,6 @@
     --spacing-md: 12px;
     --spacing-lg: 16px;
     --spacing-xl: 20px;
-    --spacing-2xl: 24px;
-    --spacing-3xl: 30px;
     
     /* Border Radius */
     --radius-sm: 4px;
@@ -118,12 +79,8 @@
     --font-md: 16px;
     --font-lg: 18px;
     --font-xl: 20px;
-    --font-2xl: 24px;
-    --font-3xl: 32px;
     
     /* Shadows */
-    --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.2);
-    --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.3);
     --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.3);
     
     /* Transitions */
@@ -137,8 +94,8 @@
 
 body { 
     font-family: var(--font-text);
-    background: var(--color-bg-primary); 
-    color: var(--color-text-primary); 
+    background: var(--ink); 
+    color: var(--on-ink); 
     padding: var(--spacing-sm) var(--spacing-xl) var(--spacing-xl);
     margin: 0;
 }
@@ -153,7 +110,7 @@ h1 {
 }
 
 .section {
-    background: var(--color-bg-secondary);
+    background: var(--ink);
     border-radius: var(--radius-lg);
     padding: var(--spacing-xl);
     margin-bottom: var(--spacing-xl);
@@ -161,41 +118,41 @@ h1 {
 
 .section h3 {
     margin-top: 0;
-    color: var(--color-info);
+    color: var(--signal);
 }
 
 /* Form Elements */
 input, button {
     padding: 10px var(--spacing-lg);
     border-radius: var(--radius-md);
-    border: 1px solid var(--color-border-control);
+    border: 1px solid var(--on-ink-muted);
     font-family: inherit; /* the browser has its own one for them, which may be wider */
     font-size: var(--font-sm);
 }
 
 input {
-    background: var(--color-bg-primary);
-    color: var(--color-text-primary);
+    background: var(--ink);
+    color: var(--on-ink);
     width: 200px;
     transition: var(--transition-fast);
 }
 input:focus {
     outline: none;
-    border-color: var(--color-info);
+    border-color: var(--signal);
     box-shadow: 0 0 0 2px rgba(242, 193, 78, 0.25);
 }
 input.input-error {
-    border-color: var(--color-error);
+    border-color: var(--bad);
     box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
 }
 input.input-valid {
-    border-color: var(--color-success);
+    border-color: var(--good);
     box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
 }
 
 button {
-    background: var(--accent);
-    color: #3a2a05;
+    background: var(--signal);
+    color: var(--on-signal);
     cursor: pointer;
     border: none;
     margin-right: var(--spacing-sm);
@@ -204,12 +161,12 @@ button {
 }
 
 button:hover { 
-    background: #ffd166;
+    background: var(--signal-hover);
 }
 
 button:disabled {
-    background: var(--color-bg-hover);
-    color: var(--color-text-primary);
+    background: var(--ink-line);
+    color: var(--on-ink);
     cursor: not-allowed;
     opacity: 0.5;
 }
@@ -223,12 +180,12 @@ button:disabled {
     display: block;
     margin-bottom: var(--spacing-xs);
     font-size: var(--font-sm);
-    color: var(--color-text-primary);
+    color: var(--on-ink);
 }
 
 /* Field Error Messages */
 .field-error {
-    color: var(--color-error);
+    color: var(--bad);
     font-size: var(--font-xs);
     margin-top: var(--spacing-xs);
     min-height: 16px;
@@ -252,7 +209,7 @@ button:disabled {
 .strength-bar {
     width: 100%;
     height: 4px;
-    background: var(--color-bg-tertiary);
+    background: var(--ink-raised);
     border-radius: 2px;
     overflow: hidden;
     margin-bottom: var(--spacing-xs);
@@ -266,19 +223,19 @@ button:disabled {
 }
 
 .strength-bar-fill.strength-1 {
-    background: var(--color-error);
+    background: var(--bad);
 }
 
 .strength-bar-fill.strength-2 {
-    background: var(--color-warning);
+    background: var(--warning);
 }
 
 .strength-bar-fill.strength-3 {
-    background: var(--color-info);
+    background: var(--signal);
 }
 
 .strength-bar-fill.strength-4 {
-    background: var(--color-success);
+    background: var(--good);
 }
 
 .strength-label {
@@ -288,19 +245,19 @@ button:disabled {
 }
 
 .strength-label.strength-1 {
-    color: var(--color-error);
+    color: var(--bad);
 }
 
 .strength-label.strength-2 {
-    color: var(--color-warning);
+    color: var(--warning);
 }
 
 .strength-label.strength-3 {
-    color: var(--color-info);
+    color: var(--signal);
 }
 
 .strength-label.strength-4 {
-    color: var(--color-success);
+    color: var(--good);
 }
 
 /* Utility Classes */
@@ -315,255 +272,10 @@ button:disabled {
     display: grid !important;
 }
 
-.visible {
-    display: block !important;
-}
-
-.flex {
-    display: flex;
-}
-
-.flex-column {
-    flex-direction: column;
-}
-
-.flex-center {
-    justify-content: center;
-    align-items: center;
-}
-
-.flex-wrap {
-    flex-wrap: wrap;
-}
-
-.gap-sm {
-    gap: var(--spacing-sm);
-}
-
-.gap-md {
-    gap: var(--spacing-md);
-}
-
-.gap-lg {
-    gap: var(--spacing-lg);
-}
-
-.gap-xl {
-    gap: var(--spacing-xl);
-}
-
-.gap-2xl {
-    gap: var(--spacing-2xl);
-}
-
-.text-center {
-    text-align: center;
-}
-
-.text-bold {
-    font-weight: bold;
-}
-
-.text-xs {
-    font-size: var(--font-xs);
-}
-
-.text-sm {
-    font-size: var(--font-sm);
-}
-
-.text-md {
-    font-size: var(--font-md);
-}
-
-.text-lg {
-    font-size: var(--font-lg);
-}
-
-.text-xl {
-    font-size: var(--font-xl);
-}
-
-.text-2xl {
-    font-size: var(--font-2xl);
-}
-
-.text-3xl {
-    font-size: var(--font-3xl);
-}
-
-.text-primary {
-    color: var(--color-text-primary);
-}
-
-.text-secondary {
-    color: var(--color-text-secondary);
-}
-
-.text-success {
-    color: var(--color-success);
-}
-
-.text-error {
-    color: var(--color-error);
-}
-
-.text-warning {
-    color: var(--color-warning);
-}
-
-.text-info {
-    color: var(--color-info);
-}
-
-.bg-primary {
-    background: var(--color-bg-primary);
-}
-
-.bg-secondary {
-    background: var(--color-bg-secondary);
-}
-
-.bg-tertiary {
-    background: var(--color-bg-tertiary);
-}
-
-.p-sm {
-    padding: var(--spacing-sm);
-}
-
-.p-md {
-    padding: var(--spacing-md);
-}
-
-.p-lg {
-    padding: var(--spacing-lg);
-}
-
-.p-xl {
-    padding: var(--spacing-xl);
-}
-
-.m-sm {
-    margin: var(--spacing-sm);
-}
-
-.m-md {
-    margin: var(--spacing-md);
-}
-
-.m-lg {
-    margin: var(--spacing-lg);
-}
-
-.m-xl {
-    margin: var(--spacing-xl);
-}
-
-.mb-sm {
-    margin-bottom: var(--spacing-sm);
-}
-
-.mb-md {
-    margin-bottom: var(--spacing-md);
-}
-
-.mb-lg {
-    margin-bottom: var(--spacing-lg);
-}
-
-.mb-xl {
-    margin-bottom: var(--spacing-xl);
-}
-
-.mt-sm {
-    margin-top: var(--spacing-sm);
-}
-
-.mt-md {
-    margin-top: var(--spacing-md);
-}
-
-.mt-lg {
-    margin-top: var(--spacing-lg);
-}
-
-.mt-xl {
-    margin-top: var(--spacing-xl);
-}
-
-.rounded-sm {
-    border-radius: var(--radius-sm);
-}
-
-.rounded-md {
-    border-radius: var(--radius-md);
-}
-
-.rounded-lg {
-    border-radius: var(--radius-lg);
-}
-
-.border {
-    border: 1px solid var(--color-bg-tertiary);
-}
-
-.border-2 {
-    border: 2px solid var(--color-bg-tertiary);
-}
-
-.border-3 {
-    border: 3px solid var(--color-bg-tertiary);
-}
-
-.border-dashed {
-    border-style: dashed;
-}
-
-.cursor-default {
-    cursor: default;
-}
-
-.cursor-pointer {
-    cursor: pointer;
-}
-
-.cursor-not-allowed {
-    cursor: not-allowed;
-}
-
-.pointer-events-none {
-    pointer-events: none;
-}
-
-.opacity-30 {
-    opacity: 0.3;
-}
-
-.opacity-50 {
-    opacity: 0.5;
-}
-
-.opacity-60 {
-    opacity: 0.6;
-}
-
-.opacity-80 {
-    opacity: 0.8;
-}
-
-.relative {
-    position: relative;
-}
-
-.absolute {
-    position: absolute;
-}
-
 /* Game Info Styles */
 .info-label {
     font-size: var(--font-xs);
-    color: var(--color-text-secondary);
+    color: var(--on-ink-muted);
     margin-bottom: 5px;
 }
 
@@ -573,52 +285,29 @@ button:disabled {
 }
 
 .info-value.current-player {
-    color: var(--color-success);
-}
-
-.info-value.other-player {
-    color: var(--color-warning);
+    color: var(--good);
 }
 
 .info-value.attacker {
-    color: var(--color-info);
+    color: var(--signal);
 }
 
 .info-value.defender {
-    color: var(--color-warning);
-}
-
-/* Hand Container */
-.hand-container {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 10px;
-    padding: var(--spacing-lg);
-    background: var(--color-bg-primary);
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--color-bg-tertiary);
-    min-height: 120px;
-    align-items: center;
-    justify-content: center;
+    color: var(--warning);
 }
 
 /* Log Section */
 #log {
     height: 200px;
-    background: var(--color-bg-primary);
+    background: var(--ink);
     padding: 10px;
     margin-top: 10px;
     overflow-y: auto;
     font-family: 'Courier New', monospace;
     font-size: var(--font-xs);
     border-radius: var(--radius-md);
-    border: 1px solid var(--color-bg-tertiary);
+    border: 1px solid var(--ink-raised);
 }
-
-/* Table Cards */
-/* Drag and drop zone styles */
-/* Board drag-over styles removed - no longer showing visual feedback */
 
 /* Loading Spinners and Progress Indicators */
 .button-loading {
@@ -650,7 +339,7 @@ button:disabled {
     left: 0;
     right: 0;
     bottom: 0;
-    background: color-mix(in srgb, var(--color-bg-primary) 90%, transparent);
+    background: color-mix(in srgb, var(--ink) 90%, transparent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -668,14 +357,14 @@ button:disabled {
 .loading-spinner {
     width: 40px;
     height: 40px;
-    border: 4px solid var(--color-bg-tertiary);
-    border-top-color: var(--color-info);
+    border: 4px solid var(--ink-raised);
+    border-top-color: var(--signal);
     border-radius: 50%;
     animation: spin 1s linear infinite;
 }
 
 .loading-message {
-    color: var(--color-text-primary);
+    color: var(--on-ink);
     font-size: var(--font-md);
     font-weight: bold;
 }
@@ -694,8 +383,8 @@ button:disabled {
     width: auto;
     height: auto;
     padding: var(--spacing-sm) var(--spacing-md);
-    background: var(--accent);
-    color: #3a2a05;
+    background: var(--signal);
+    color: var(--on-signal);
     border-radius: var(--radius-md);
     z-index: 10001;
 }
@@ -705,14 +394,6 @@ button:disabled {
     font-weight: bold;
     border: none;
     border-radius: var(--radius-md);
-}
-.btn--sm {
-    font-size: 12px;
-}
-.game-time-display {
-    font-size: 16px;
-    font-weight: bold;
-    color: var(--color-success);
 }
 .app-log {
     max-height: 280px;
@@ -737,7 +418,6 @@ button:disabled {
 .container {
     --block-margin: 12px;
     --block-border: 8px;
-    --block-radius: 28px;
     --block-padding: 24px;
     /* The title of the block and the buttons next to it */
     --title-row: 44px;
@@ -786,7 +466,7 @@ button:disabled {
     gap: var(--spacing-xs);
 }
 .app-header :is(.reconnect-btn, .locale-btn, summary):focus-visible {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--signal);
     outline-offset: 2px;
     opacity: 1;
 }
@@ -810,12 +490,11 @@ button:disabled {
     align-items: center;
     gap: var(--spacing-sm);
     padding: 3px 12px 3px 3px;
-    color: var(--on-felt); /* it lies on the felt, which is dark */
-    background: var(--felt-dark);
+    color: var(--on-ink);
     border-radius: 20px;
 }
 .player-menu__avatar {
-    border: 2px solid var(--accent);
+    border: 2px solid var(--signal);
     display: grid;
     flex: none;
     place-items: center;
@@ -823,7 +502,7 @@ button:disabled {
     height: 32px;
     font-size: var(--font-xs);
     font-weight: bold;
-    background: var(--felt-dark);
+    background: var(--ink);
     border-radius: 50%;
 }
 .player-menu__name {
@@ -850,18 +529,18 @@ button:disabled {
     display: block;
     margin: var(--spacing-sm) auto 0;
     padding: 4px 8px;
-    color: var(--on-felt-muted);
+    color: var(--on-ink-muted);
     background: none;
     font-size: var(--font-sm);
     text-decoration: underline;
 }
 .link-btn:hover {
-    color: var(--on-felt);
+    color: var(--on-ink);
     background: none;
 }
 .field-hint {
     margin-top: var(--spacing-xs);
-    color: var(--on-felt-muted);
+    color: var(--on-ink-muted);
     font-size: var(--font-xs);
 }
 /* The error says the same */
@@ -880,17 +559,16 @@ button:disabled {
     width: 44px;
     margin: 0;
     padding: 0 11px;
-    color: var(--on-felt-muted);
+    color: var(--on-ink-muted);
     background: none;
 }
 .password-field__eye:hover {
-    color: var(--on-felt);
+    color: var(--on-ink);
     background: none;
 }
 .password-field__eye[aria-pressed="false"] .icon__off {
     display: none;
 }
-/* The dark circle with a light edge is seen on the felt, and is not as loud as the main button */
 .btn--back {
     position: absolute;
     left: 0;
@@ -900,27 +578,27 @@ button:disabled {
     height: 44px;
     margin: 0;
     padding: 0;
-    color: var(--on-felt);
-    background: var(--felt-dark);
-    border: 2px solid var(--on-felt-muted);
+    color: var(--on-ink);
+    background: var(--ink);
+    border: 2px solid var(--on-ink-muted);
     border-radius: 50%;
 }
 .btn--back:hover {
-    color: var(--felt-dark);
-    background: var(--on-felt);
+    color: var(--ink);
+    background: var(--on-ink);
 }
 /* The time to accept runs out from right to left, see showTimeLeft */
 .btn.btn--countdown,
 .btn.btn--countdown:hover {
-    background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 100% 100% #b89552;
+    background: linear-gradient(var(--signal), var(--signal)) no-repeat 0 0 / 100% 100% #b89552;
 }
 .btn--outline {
-    color: var(--color-text-primary);
+    color: var(--on-ink);
     background: none;
-    border: 1px solid var(--color-text-secondary);
+    border: 1px solid var(--on-ink-muted);
 }
 .btn--outline:hover {
-    background: var(--hover);
+    background: var(--ink-raised);
 }
 /* No room for the name next to the title */
 @media (max-width: 760px), (orientation: landscape) and (max-height: 560px) {
@@ -946,7 +624,7 @@ button:disabled {
 }
 /* ---- Journal: for debugging, so it does not draw attention ---- */
 .log-section {
-    color: var(--color-text-secondary);
+    color: var(--on-ink-muted);
 }
 .log-heading {
     display: inline;

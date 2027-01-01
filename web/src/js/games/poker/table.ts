@@ -80,13 +80,13 @@ export function patchPokerTable(slice: PokerTableSlice): void {
   over.append(title, createBet(slice.theirs, "theirs"));
   const under = element("div", "poker-under");
   under.append(slice.note ? element("div", "poker-note", slice.note) : createBet(slice.mine, "mine"));
-  const felt = element("div", "poker-felt");
-  felt.append(over, createBoard(slice), under);
-  if (slice.message) felt.append(element("div", "poker-message", slice.message));
+  const table = element("div", "poker-table");
+  table.append(over, createBoard(slice), under);
+  if (slice.message) table.append(element("div", "poker-message", slice.message));
   // The cards are dealt from the middle: there is no deck to look at
   const deck = element("div", "deck poker-deck");
   deck.setAttribute("aria-hidden", "true");
-  document.getElementById("tableCards")?.replaceChildren(deck, felt);
+  document.getElementById("tableCards")?.replaceChildren(deck, table);
 }
 
 export interface PokerInfoSlice {

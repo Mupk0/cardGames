@@ -1,20 +1,13 @@
 /* The table as a poster: one colour from edge to edge, with the bars of the two players on the ink. The body has the class
-   while a game is on the screen, see view.ts. This goes over the oval table of game.css, and games.css has what is
+   while a game is on the screen, see view.ts. This goes over the layout of game.css, and games.css has what is
    different in the other games. Everything needed for a move still fits on the screen. */
 body.poster-table {
     /* The height of a bar, and the side of the square with the time */
     --bar: 76px;
-    --panel: var(--ink);
-    --panel-edge: var(--ink-line);
-    --color-bg-tertiary: #2a303c;
-    --color-bg-hover: var(--ink-line);
-    --plate-edge: var(--ink-line);
-    --on-room: var(--on-ink);
-    --on-room-muted: var(--on-ink-muted);
     padding: 0;
     background: var(--ink);
 }
-/* The name is repeated to be stronger than the rules for the oval table */
+/* The name is repeated to be stronger than the rules of game.css */
 .poster-table .container.container.container {
     max-width: none;
     min-height: 100vh;
@@ -35,12 +28,7 @@ body.poster-table {
     padding: 0;
     color: var(--on-poster);
     background: var(--table);
-    border: none;
     border-radius: 0;
-}
-/* Whose turn it is, the yellow square says */
-.poster-table .game-section::after {
-    content: none;
 }
 
 /* ---- Players ---- */
@@ -188,9 +176,6 @@ body.poster-table {
     padding: 14px 12px 0;
     color: inherit;
 }
-.poster-table .table-cards::before {
-    content: none;
-}
 .table-sign {
     position: absolute;
     z-index: -1;
@@ -298,7 +283,7 @@ body.poster-table {
 
 /* ---- Hand ---- */
 .poster-table .hand {
-    --fan: 0.55; /* flatter than on the oval table: large cards would reach the bar below */
+    --fan: 0.55; /* flatter than game.css has it: large cards would reach the bar below */
     /* Not higher with more cards: the table would get lower and its cards smaller, and the hand follows their size */
     height: calc(var(--row) + 46px);
     padding-inline: 18px;

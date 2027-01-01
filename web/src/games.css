@@ -307,9 +307,9 @@
     --number: 11dvh; /* the pot */
     --gap: 6px;
     --around: 42px; /* the label and the bet next to the pot */
-    --felt: calc(var(--height) - var(--buttons) - var(--hand-box) - var(--note));
+    --between: calc(var(--height) - var(--buttons) - var(--hand-box) - var(--note));
     --pot: min(var(--number), 17vw);
-    --board-card: min(var(--felt) - var(--pot) - var(--around) - 54px, (100vw - 24px - 4 * var(--gap)) / 3.5);
+    --board-card: min(var(--between) - var(--pot) - var(--around) - 54px, (100vw - 24px - 4 * var(--gap)) / 3.5);
 }
 .poster-table [data-kind="poker"] #tableCardsContainer:not(.hidden) {
     display: grid;
@@ -354,7 +354,7 @@
     margin: 0;
     visibility: hidden;
 }
-.poker-felt {
+.poker-table {
     --card-height: var(--board-card);
     --card-width: calc(var(--card-height) * 0.7);
     position: relative;
@@ -542,11 +542,11 @@
     color: var(--on-ink);
     font-size: 14px;
     font-weight: 600;
-    background: var(--color-bg-tertiary);
+    background: var(--ink-raised);
     border-radius: 4px;
 }
 .btn.poker-panel__btn:hover {
-    background: var(--color-bg-hover);
+    background: var(--ink-line);
 }
 .btn.poker-panel__step {
     flex: none;
@@ -882,7 +882,7 @@
     .poster-table [data-kind="poker"] .table-cards {
         padding: 0 12px;
     }
-    .poker-felt {
+    .poker-table {
         grid-template: var(--card-height) 38px / var(--over) minmax(0, 1fr); /* whatever the text next to the board */
         column-gap: 12px;
     }

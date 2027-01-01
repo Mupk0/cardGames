@@ -24,7 +24,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 - Sounds of the cards and vibration, off until the player turns them on
 - Cards that cannot be played are dimmed, which can be turned off
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
-- Dark screens with the contrast of WCAG AA
+- A colour and a poster for every game, from the lobby to the table, always dark and with the contrast of WCAG AA
 - English and Russian, desktop and phone in both orientations
 - Installation as an app: from the settings, or from the menu of the browser if it does not offer it itself
 
@@ -135,6 +135,7 @@ migrations        database schema
 web               client: Vite and TypeScript
 web/public        files served under their own names: the manifest and the worker of the app, the offline page
 web/src/js/games  the client part of each game: its state, table, moves and texts
+web/src/*.css     the colours are at the top of styles.css, and the other files are named after their screens
 deploy            nginx, updates, backups and monitoring for a server
 ```
 

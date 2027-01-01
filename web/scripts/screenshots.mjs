@@ -169,6 +169,7 @@ async function capture(browser, base, device) {
   }
   const openMenu = (page) => page.click("#userInfo summary:visible, #gameMenu summary:visible"); // one menu at the table
   async function choose(page, item) {
+    if (await page.isVisible("#closeGamePageBtn")) await page.click("#closeGamePageBtn"); // the menu is on the list of games
     await openMenu(page);
     await page.click(`#${item}Btn`);
   }

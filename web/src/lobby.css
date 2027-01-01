@@ -234,6 +234,12 @@ body:not(.poster-lobby--list, .poster-auth) .app-title {
     font-weight: 600;
     line-height: 1.25;
 }
+/* The fan of cards begins further to the left than the other pictures */
+@media (orientation: portrait) {
+    .poster:has(> .poster-art--cards) .poster__note {
+        max-width: 46%;
+    }
+}
 .poster .poster-art {
     --card-height: min(17dvh, 38vw);
     position: absolute;
@@ -510,7 +516,7 @@ body:not(.poster-lobby--list, .poster-auth) .app-title {
     color: var(--on-ink);
     font-size: 16px;
     text-overflow: ellipsis;
-    background: #2a303c;
+    background: var(--ink-raised);
     border-color: var(--on-ink-muted);
     border-radius: 4px;
 }
