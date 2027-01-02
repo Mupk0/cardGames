@@ -8,6 +8,7 @@ import { shouldApplySlice } from "../../gameUi/sliceCache";
 import { bottomPlayerId, type GameStateShape, state } from "../../state";
 import { type DurakHudSlice, patchDurakHud } from "./hud";
 import { durakMotion } from "./motion";
+import { markTrumpBeats } from "./moments";
 import { playCard } from "./moves";
 import {
   attackContext,
@@ -145,5 +146,7 @@ export function renderDurak(): void {
       if (handChanged) showHand(hand);
     });
   }
+  const chosen = Object.fromEntries(Object.entries(table.pendingDefence).filter(([attack]) => !table.tableCardsToRender[attack]));
+  markTrumpBeats(gs.gameId, { ...table.tableCardsToRender, ...chosen }, table.trumpSuit);
   renderOpponents({ players: shownPlayers(gs), playerId: bottomPlayerId(state) }, { gameId: gs.gameId, deckSize: gs.durak.deckSize });
 }

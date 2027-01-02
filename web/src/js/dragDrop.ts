@@ -5,9 +5,11 @@
 
 import type { CardCode } from "../gameTypes";
 import { motionAllowed } from "./dom";
+import { effectsAllowed } from "./effectsSetting";
 import { noteDrop } from "./gameUi/cardMotion";
 import { showWarning } from "./notifications";
 import { state } from "./state";
+import { type Swing, swingStep } from "./swing";
 
 export interface DropRules {
     /** Why the card cannot be played there, null if it can. `target` is `data-drop-target`, null for the table itself. */
@@ -33,6 +35,9 @@ interface Drag {
     time: number;
     /** The picture under the pointer; null until the pointer has moved far enough */
     image: HTMLElement | null;
+    /** Where the middle of the picture is */
+    held: [number, number];
+    swing: Swing;
 }
 
 /** Shorter movements are clicks and taps */
@@ -87,7 +92,7 @@ function handleStart(e: PointerEvent, card: CardCode, from: Origin) {
         if (drag.pointerId !== e.pointerId) return; // another finger
         cancelDrag(); // the browser has not told how the last one ended
     }
-    drag = { pointerId: e.pointerId, mouse, card, from, x: e.clientX, y: e.clientY, time: e.timeStamp, image: null };
+    drag = { pointerId: e.pointerId, mouse, card, from, x: e.clientX, y: e.clientY, time: e.timeStamp, image: null, held: [e.clientX, e.clientY], swing: { angle: 0, speed: 0 } };
 }
 
 function createDragImage({ card, from, pointerId }: Drag): HTMLElement | null {
@@ -118,6 +123,28 @@ function heldAt(e: PointerEvent, { mouse }: Drag): [number, number] {
     return [e.clientX, e.clientY - (mouse ? 0 : TOUCH_LIFT_PX)];
 }
 
+function placeImage({ image, held: [x, y], swing }: Drag) {
+    if (image) image.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${swing.angle}deg)`;
+}
+
+/** The card swings until it is released. */
+function startSwing(held: Drag) {
+    let [lastX] = held.held;
+    let lastTime = performance.now();
+    const step = (now: number) => {
+        if (drag !== held) return;
+        const ms = now - lastTime;
+        if (ms > 0) {
+            held.swing = swingStep(held.swing, (held.held[0] - lastX) / ms, ms);
+            [lastX] = held.held;
+            lastTime = now;
+            placeImage(held);
+        }
+        requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+}
+
 function handleMove(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.pointerId) return;
     if (drag.mouse && !(e.buttons & 1)) {
@@ -131,9 +158,12 @@ function handleMove(e: PointerEvent) {
             drag = null;
             return;
         }
+        drag.held = heldAt(e, drag);
+        if (effectsAllowed()) startSwing(drag);
     }
     const [x, y] = heldAt(e, drag);
-    drag.image.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    drag.held = [x, y];
+    placeImage(drag);
     markTarget(isOverTable(x, y) ? targetAt(x, y) : null);
 }
 
@@ -219,7 +249,7 @@ function returnToPlace(image: HTMLElement, card: CardCode, from: Origin) {
     const { a, b } = new DOMMatrix(transform);
     const end = `translate(${left + width / 2}px, ${top + height / 2}px) translate(-50%, -50%) rotate(${Math.atan2(b, a)}rad)`;
     const animation = image.animate(
-        { transform: [`${image.style.transform} rotate(0rad)`, end], boxShadow: [getComputedStyle(image).boxShadow, boxShadow] },
+        { transform: [image.style.transform, end], boxShadow: [getComputedStyle(image).boxShadow, boxShadow] },
         { duration: RETURN_MS, easing: 'ease-out', fill: 'forwards' }
     );
     animation.onfinish = finish;

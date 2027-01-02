@@ -652,3 +652,17 @@ button:disabled {
     font-weight: normal;
     cursor: pointer;
 }
+
+/* What is left of the last screen while the next one comes, see js/screenMotion.ts */
+.screen-ghost {
+    position: fixed;
+    overflow: hidden;
+    pointer-events: none;
+}
+.screen-ghost--under {
+    z-index: -1;
+}
+.screen-ghost--over {
+    z-index: 50;
+    background: var(--poster);
+}

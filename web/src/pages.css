@@ -674,6 +674,15 @@
         gap: 0 24px;
         padding-block: 4px;
     }
+    /* There is no room for it under the switches */
+    .settings-page__main {
+        position: relative;
+    }
+    .settings #installBtn {
+        position: absolute;
+        top: 7px;
+        right: 20px;
+    }
     .settings .btn.btn,
     .settings .settings__choice .btn {
         min-height: 30px;

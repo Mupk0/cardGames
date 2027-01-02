@@ -8,6 +8,7 @@ import { shouldApplySlice } from "../../gameUi/sliceCache";
 import { bottomPlayerId, type GameStateShape, state } from "../../state";
 import { createUnoCard } from "./card";
 import { patchUnoHud } from "./hud";
+import { withPileMoments } from "./moments";
 import { playCard } from "./moves";
 import { lastCardTexts } from "./news";
 import { canMove, cardProblem, sortUnoCards } from "./rules";
@@ -86,8 +87,9 @@ export function renderUno(): void {
   const handChanged = shouldApplySlice("hand", hand);
   if (tableChanged || handChanged) {
     const choosing = !!document.querySelector(".uno-colors");
+    const pile = { gameId: game.gameId, top: table.pile[table.pile.length - 1] ?? "", color: table.color, choosing: !!table.choosing };
     withCardMotion(motion(game, bottomId), () => {
-      if (tableChanged) patchUnoTable(table);
+      if (tableChanged) withPileMoments(pile, () => patchUnoTable(table));
       if (handChanged) {
         patchHand({
           watched, hand: sortUnoCards(game.hand), emptyText: t("game.handEmpty"), away: laid ? [laid] : [], createCard: createUnoCard, useOf, onPlay: playCard,

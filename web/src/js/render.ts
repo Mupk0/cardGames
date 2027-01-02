@@ -9,6 +9,7 @@
 import { withErrorBoundary } from "./errorHandler";
 import { currentModule } from "./games";
 import { showGameParts } from "./gameUi/gameParts";
+import { introducePlayers } from "./gameUi/intro";
 import { type GameHudPatchSlice, patchGameHudFromSlice } from "./gameUi/patchHud";
 import { shouldApplySlice } from "./gameUi/sliceCache";
 import { state } from "./state";
@@ -36,4 +37,5 @@ export const renderGame = withErrorBoundary(() => {
   renderWatchControls();
   renderHud();
   currentModule().render();
+  introducePlayers();
 }, "GameRenderer");

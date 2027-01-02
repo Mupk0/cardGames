@@ -6,6 +6,7 @@
   "app.gameStartedTitle": "🃏 Партия началась — Карты на двоих",
   "turnSound.label": "Звук: партия и ваш ход",
   "cardHints.label": "Подсветка подходящих карт",
+  "effects.label": "Эффекты и переходы",
   "tableColor.label": "Цвет фона",
   "tableColor.green": "Зелёный",
   "tableColor.red": "Красный",

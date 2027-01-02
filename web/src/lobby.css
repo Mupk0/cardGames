@@ -213,6 +213,16 @@ body:not(.poster-lobby--list, .poster-auth) .app-title {
 .poster:hover {
     background: var(--poster);
 }
+/* Towards the mouse, see js/posterTilt.ts. A little larger, so that there is no gap at its edges */
+@media (prefers-reduced-motion: no-preference) {
+    .poster {
+        transition: transform var(--transition-fast) ease-out;
+    }
+    .poster--tilted {
+        z-index: 1;
+        transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(1.03);
+    }
+}
 .poster:focus-visible {
     outline: 4px solid var(--on-poster);
     outline-offset: -8px;

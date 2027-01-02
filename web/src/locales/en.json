@@ -6,6 +6,7 @@
   "app.gameStartedTitle": "🃏 The game has started — Cards for Two",
   "turnSound.label": "Sound: new game, your turn",
   "cardHints.label": "Highlight suitable cards",
+  "effects.label": "Effects and transitions",
   "tableColor.label": "Table colour",
   "tableColor.green": "Green",
   "tableColor.red": "Red",

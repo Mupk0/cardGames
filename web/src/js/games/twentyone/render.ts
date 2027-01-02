@@ -7,6 +7,7 @@ import { playerName } from "../../gameUi/playerName";
 import { shouldApplySlice } from "../../gameUi/sliceCache";
 import { bottomPlayerId, type GameStateShape, state } from "../../state";
 import { patchTwentyOneHud, type TwentyOneHudSlice } from "./hud";
+import { markBestHands } from "./moments";
 import { dealerText, dealTitle, describeHand, isTie, stoppedText } from "./news";
 import { isTwoAces } from "./points";
 import { patchTwentyOneTable, type TwentyOneTableSlice } from "./table";
@@ -131,6 +132,9 @@ export function renderTwentyOne(): void {
       });
     });
   }
+  // The cards of the opponent are known only when they lie on the table
+  const laid = table.finished?.hands.map(({ playerId: id, cards, total }) => ({ playerId: id, cards, points: total, selector: `.deal-end__hand[data-player="${CSS.escape(id)}"] .deal-end__total` }));
+  markBestHands(motionId(gs), laid ?? [{ playerId, cards: gs.hand, points: gs.twentyOne.points, selector: ".hand-worth__total" }]);
   if (shouldApplySlice("twentyOneHud", hud)) patchTwentyOneHud(hud); // after the hand, which may get the focus
   renderOpponents({ players: gs.players, playerId: bottomId }, { gameId: motionId(gs), deckSize: table.deckSize });
 }

@@ -4,6 +4,7 @@
 
 import { createFaceDownCardElement } from "../cards";
 import { motionAllowed } from "../dom";
+import { effectsAllowed } from "../effectsSetting";
 import { playCard, playMove } from "../sound";
 import { announceTrump, hideTrumpCall } from "./effects";
 
@@ -177,7 +178,13 @@ function captureCards({ table, selected, hidden, discarding, covered }: TableEle
   };
 }
 
-interface Flight { from: Place; startAt: number; faceDown: boolean }
+interface Flight {
+  from: Place;
+  startAt: number;
+  faceDown: boolean;
+  /** How far the card turns on its way, in degrees */
+  spin?: number;
+}
 
 /** Cards on their way: by the code, or by the number for the face-down cards of the opponent. */
 const flights = new Map<string, Flight>();
@@ -197,7 +204,7 @@ function fly(key: string, el: HTMLElement, flight: Flight): void {
     return;
   }
   flights.set(key, flight);
-  arrive(el, flight.from, delay);
+  arrive(el, flight.from, delay, flight.spin);
   if (flight.faceDown) turn(el, true, delay);
 }
 
@@ -213,7 +220,7 @@ export function endCardMotion(): void {
 }
 
 /** Starts the card at another place. `translate` and `scale` leave the tilt in the fan as it is. */
-function arrive(el: HTMLElement, from: Place, delay: number): void {
+function arrive(el: HTMLElement, from: Place, delay: number, spin = 0): void {
   const to = placeOf(el);
   motionEndsAt = Math.max(motionEndsAt, performance.now() + delay + FLIGHT_MS);
   el.animate(
@@ -221,6 +228,7 @@ function arrive(el: HTMLElement, from: Place, delay: number): void {
       translate: [`${from.x - to.x}px ${from.y - to.y}px`, "0 0"],
       scale: [String(from.width / to.width), "1"],
       zIndex: ["5", "5"], // above the cards that lie still
+      ...(spin !== 0 && { rotate: [`${spin}deg`, "0deg"] }),
     },
     { id: MOVE_ID, duration: FLIGHT_MS, delay, easing: EASING, fill: "backwards" }
   );
@@ -248,8 +256,13 @@ function turn(el: HTMLElement, faceUp: boolean, delay: number): void {
   if (faceUp) animation.onfinish = () => back.remove();
 }
 
+/** The cards that somebody has to take fall apart like a fan: the turn of each of them. */
+export function fanSpin(i: number, count: number): number {
+  return effectsAllowed() ? (i - (count - 1) / 2) * Math.min(50, 240 / count) : 0;
+}
+
 /** Sends a picture of a card that is no longer on the table. */
-function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: number, faceDown: boolean): void {
+function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: number, faceDown: boolean, spin = 0): void {
   const ghost = el.cloneNode(true) as HTMLElement;
   // Only a picture: nothing may find it as a card
   for (const name of ghost.getAttributeNames()) if (name !== "style") ghost.removeAttribute(name);
@@ -260,7 +273,8 @@ function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: num
   ghost.style.setProperty("--card-height", `${from.width / 0.7}px`);
   ghost.style.left = `${from.x}px`;
   ghost.style.top = `${from.y}px`;
-  ghost.style.transform = `translate(-50%, -50%) ${tilt}`;
+  const transform = `translate(-50%, -50%) ${tilt === "none" ? "" : tilt}`;
+  ghost.style.transform = transform;
   document.body.append(ghost);
   motionEndsAt = Math.max(motionEndsAt, performance.now() + delay + FLIGHT_MS);
   if (faceDown) turn(ghost, false, delay);
@@ -270,6 +284,7 @@ function leave(el: HTMLElement, tilt: string, from: Place, to: Place, delay: num
       scale: ["1", String(to.width / from.width)],
       opacity: [1, 1, 0],
       offset: [0, 0.8, 1],
+      ...(spin !== 0 && { transform: [`${transform} rotate(0deg)`, `${transform} rotate(${spin}deg)`] }),
     },
     { id: MOVE_ID, duration: FLIGHT_MS, delay, easing: "ease-in-out", fill: "both" }
   ).onfinish = () => ghost.remove();
@@ -347,7 +362,8 @@ export function withCardMotion(game: MotionGame, rebuild: () => void): void {
   plan.returned.forEach((card, i) => {
     const place = before.places.get(card)!;
     const from = takeDropPlace(card, place) ?? place;
-    fly(card, after.elements.get(card)!, { from, startAt: now + i * STEP_MS, faceDown: false });
+    const spin = before.table.includes(card) ? fanSpin(i, plan.returned.length) : 0;
+    fly(card, after.elements.get(card)!, { from, startAt: now + i * STEP_MS, faceDown: false, spin });
   });
   plan.mine.forEach((card, i) => {
     const place = before.places.get(card)!;
@@ -372,7 +388,7 @@ export function withCardMotion(game: MotionGame, rebuild: () => void): void {
     const toPlayer = plan.taken.length > 0 && takerPlace;
     const to = toPlayer ? takerPlace : pile && { ...placeOf(pile), width: pileCard?.offsetWidth ?? from.width };
     if (!to) return;
-    leave(before.elements.get(card)!, tilts.get(card)!, from, to, i * STEP_MS, !toPlayer);
+    leave(before.elements.get(card)!, tilts.get(card)!, from, to, i * STEP_MS, !toPlayer, toPlayer ? fanSpin(i, gone.length) : 0);
   });
   // The pile grows when the cards reach it
   if (plan.discarded.length > 0) {
