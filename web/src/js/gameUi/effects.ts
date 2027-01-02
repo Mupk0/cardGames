@@ -1,8 +1,10 @@
-// Short effects that mark the moments of a game. None of them runs if the system asks for less motion.
+// Short effects that mark the moments of a game. None of them runs if the player has turned
+// them off or the system asks for less motion.
 
 import { t } from "../../i18n/i18n";
 import { createSuitElement, getSuitColor } from "../cards";
-import { motionAllowed, setText } from "../dom";
+import { setText } from "../dom";
+import { effectsAllowed } from "../effectsSetting";
 
 const TRUMP_MS = 1500;
 const SALUTE_PIECES = 40;
@@ -15,6 +17,7 @@ function suitElement(suit: string, className: string): HTMLElement {
 /** Shows the trump suit in the middle of the table for a moment. Screen readers find it next to the deck. */
 export function announceTrump(suit: string, delay: number): void {
   hideTrumpCall();
+  if (!effectsAllowed()) return;
   const call = document.createElement("div");
   call.className = "trump-call";
   call.setAttribute("aria-hidden", "true");
@@ -36,7 +39,7 @@ export function hideTrumpCall(): void {
 /** Suits fly out from behind the picture on the poster of the result and fall down. */
 export function salute(): void {
   const poster = document.querySelector(".game-result__poster");
-  if (!poster || !motionAllowed()) return;
+  if (!poster || !effectsAllowed()) return;
   endSalute();
   const box = document.createElement("div");
   box.className = "salute";
@@ -78,7 +81,7 @@ export function countAt(from: number, to: number, elapsed: number): number {
 
 /** Counts the number in the element up to its new value. Stops as soon as `isCurrent` is false. */
 export function countUp(id: string, from: number, to: number, isCurrent: () => boolean): void {
-  if (!motionAllowed()) return setText(id, String(to));
+  if (!effectsAllowed()) return setText(id, String(to));
   // Screen readers wait for the final number
   const region = document.getElementById(id)?.closest('[role="status"]');
   region?.setAttribute("aria-busy", "true");

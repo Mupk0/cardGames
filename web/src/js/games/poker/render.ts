@@ -10,6 +10,7 @@ import { shouldApplySlice } from "../../gameUi/sliceCache";
 import { bottomPlayerId, type GameStateShape, state } from "../../state";
 import { canMove, highestBet, potBet } from "./bets";
 import { moveSlider, patchPokerHud, patchPokerPanel, type PokerHudSlice, type PokerPanelSlice } from "./hud";
+import { withChipMoves } from "./moments";
 import { kickerPlace, shownName } from "./names";
 import { foldText, resultTitle } from "./news";
 import { type ShownGame, shownGame } from "./shown";
@@ -164,7 +165,13 @@ export function renderPoker(): void {
   lastHand = { gameId: lastGameId, number: shown.number };
 
   const table = tableSlice(game, shown, bottomId, topId, playerId);
-  if (shouldApplySlice("table", table)) patchPokerTable(table); // the cards are dealt from it
+  if (shouldApplySlice("table", table)) {
+    const ended = shown.result ?? (shown.hands ? null : poker.folded);
+    const winner = ended && { number: ended.number, id: ended.winner_id };
+    const { number, pot, stacks, bets } = shown;
+    // The cards are dealt from it
+    withChipMoves({ gameId: lastGameId, number, pot, stacks, bets, winner }, bottomId, () => patchPokerTable(table));
+  }
   const info = infoSlice(game, shown, bottomId, topId, playerId);
   if (shouldApplySlice("pokerInfo", info)) patchPokerInfo(info);
   showHand(game, shown, bottomId);

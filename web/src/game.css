@@ -250,6 +250,78 @@
     color: var(--suit-red);
 }
 
+/* Who plays against whom, while the cards are dealt: see js/gameUi/intro.ts */
+.intro {
+    position: absolute;
+    z-index: 20;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    overflow: hidden;
+    pointer-events: none;
+}
+.intro__player {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    min-width: 0;
+    padding: 4px 24px 6px;
+    color: var(--on-poster);
+    background: var(--poster);
+}
+.intro__player--mine {
+    justify-content: flex-end;
+    color: var(--on-ink);
+    background: var(--ink);
+}
+.intro .intro__name {
+    overflow: hidden;
+    line-height: 1.35;
+    font-size: clamp(22px, 5vw, 44px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.intro__rating {
+    font-size: clamp(16px, 2.4vw, 22px);
+    font-weight: 700;
+}
+
+/* The special moments of the games, see js/gameUi/moments.ts */
+:is(.moment-ring, .moment-chip) {
+    position: fixed;
+    z-index: 90;
+    pointer-events: none;
+}
+.moment-ring {
+    border: 6px solid var(--signal);
+    border-radius: 50%;
+}
+.moment-chip {
+    width: 20px;
+    height: 20px;
+    background: radial-gradient(circle, #fff 34%, transparent 37%), repeating-conic-gradient(#3a2a05 0 30deg, var(--signal) 0 60deg);
+    border: 1px solid #3a2a05;
+    border-radius: 50%;
+}
+.moment-dim {
+    position: absolute;
+    z-index: -1; /* the cards and the numbers stay bright */
+    inset: 0;
+    background: radial-gradient(ellipse, transparent 20%, rgba(0, 0, 0, 0.7) 80%);
+    pointer-events: none;
+}
+.moment-flood {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.moment-flood > div {
+    position: absolute;
+    border-radius: 50%;
+}
+
 /* ---- Players ---- */
 .game-top,
 .player-bar {

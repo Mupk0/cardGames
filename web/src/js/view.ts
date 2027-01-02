@@ -15,7 +15,8 @@ import { closeMenu } from "./menus";
 import { renderPlayerStats } from "./playerStats";
 import { renderRematch } from "./rematch";
 import { renderGame } from "./render";
-import { currentScreen, state } from "./state";
+import { type Place, withScreenMotion } from "./screenMotion";
+import { currentScreen, type Screen, state } from "./state";
 import { closeWatchList } from "./watch";
 import { updateTurnSignal } from "./turnSignal";
 import { showPlayer, showPlayerName, syncConnection } from "./ui";
@@ -30,7 +31,8 @@ export function renderView(): void {
     shownPlayerId = state.playerId;
   }
   showPlayerName(shownName(state.username));
-  showScreen();
+  const screen = currentScreen(state);
+  withScreenMotion(placeOf(screen), state.chosenKind, () => showScreen(screen));
   syncConnection();
   closeOutdatedDialogs();
   if (state.gameState.open) renderGame(); // after the table has become visible, or its cards could not move
@@ -38,8 +40,12 @@ export function renderView(): void {
   keepScreenOn(currentScreen(state) === "game");
 }
 
-function showScreen(): void {
-  const screen = currentScreen(state);
+function placeOf(screen: Screen): Place {
+  if (screen === "lobby" || screen === "rejoin") return state.gamePage ? "page" : "list";
+  return screen === "game" || screen === "result" ? "table" : screen;
+}
+
+function showScreen(screen: Screen): void {
   const playing = screen === "game" || screen === "result";
   setVisible("authSection", screen === "auth");
   document.body.classList.toggle("poster-auth", screen === "auth");

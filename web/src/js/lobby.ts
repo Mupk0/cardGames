@@ -9,6 +9,7 @@ import { hasBot, playBot } from "./bot";
 import { openGame } from "./gameChoice";
 import { chosenModule, currentModule, gameChanged } from "./games";
 import { expectDeal } from "./gameUi/cardMotion";
+import { expectIntro } from "./gameUi/intro";
 import { dismissGameResult } from "./gameUi/gameResult";
 import { continueInvite, endInvite } from "./invite";
 import { hideLoadingOverlay, preventDoubleSubmission, showLoadingOverlay } from "./loading";
@@ -27,6 +28,7 @@ import { connectWebSocket } from "./websocket";
 export function handleNewGame(gameId: string) {
     log(t("journal.gameFound"));
     expectDeal();
+    expectIntro();
     signalNewGame(state.isSearchingForGame || !!state.invite);
     batch(() => {
         endInvite();

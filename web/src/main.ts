@@ -50,6 +50,8 @@ import { closeMenu, initMenus } from "./js/menus";
 import { drawFixedPictures } from "./js/posterArt";
 import { handleMessage } from "./js/messages";
 import { initCardHints, toggleCardHints } from "./js/cardHints";
+import { initEffects, toggleEffects } from "./js/effectsSetting";
+import { initPosterTilt } from "./js/posterTilt";
 import { initTableColor } from "./js/tableColor";
 import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessibility";
 import { closeResult, offerRematch } from "./js/rematch";
@@ -171,6 +173,7 @@ bindClick("historyBtn", () => {
 });
 bindClick("leaderboardBtn", toggleLeaderboard);
 bindClick("cardHintsBtn", toggleCardHints);
+bindClick("effectsBtn", toggleEffects);
 bindClick("speechBtn", toggleSpeech);
 bindClick("fourColorsBtn", toggleFourColors);
 bindClick("settingsBtn", () => {
@@ -300,10 +303,12 @@ window.addEventListener("load", () => {
   initWakeLock();
   initAccessibility();
   initCardHints();
+  initEffects();
   initTableColor();
   initMenus();
   initGameInfo();
   initGameChoice();
+  initPosterTilt();
   initWatchList();
   renderLobbyCards();
   drawFixedPictures();

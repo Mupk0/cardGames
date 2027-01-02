@@ -22,6 +22,7 @@ Real-time one-on-one card games, [durak](https://en.wikipedia.org/wiki/Durak), t
 - Reconnection to an unfinished game, even after a restart of the server, and the result of a game that ended without the player
 - Sound and system notifications about a new game, and a sign that the opponent has lost the connection
 - Sounds of the cards and vibration, off until the player turns them on
+- Posters that grow into the pages of their games, an introduction of the players, and effects for the special moments of every game. They hold up no move, and can be turned off
 - Cards that cannot be played are dimmed, which can be turned off
 - Mouse, touch and keyboard controls, moves read aloud, four-colour suits
 - A colour and a poster for every game, and four colours of the table to choose from, always dark and with the contrast of WCAG AA
