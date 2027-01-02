@@ -234,6 +234,10 @@ body:not(.poster-lobby--list, .poster-auth) .app-title {
     font-weight: 600;
     line-height: 1.25;
 }
+/* A guest has no rating */
+.poster__note:has(> [data-note]:empty) {
+    display: none;
+}
 /* The fan of cards begins further to the left than the other pictures */
 @media (orientation: portrait) {
     .poster:has(> .poster-art--cards) .poster__note {

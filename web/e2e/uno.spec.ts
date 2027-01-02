@@ -154,6 +154,8 @@ const misplaced = (page: Page) =>
     const deck = choice.length > 0 ? [] : box("#tableCards .deck .card, #tableCards .deck-size");
     const cross = (a: DOMRect, b: DOMRect) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
     const problems: string[] = [];
+    const heights = ["#hand .card", ".uno-pile .card"].map((selector) => document.querySelector<HTMLElement>(selector)?.offsetHeight);
+    if (heights[0] && heights[1] && heights[0] !== heights[1]) problems.push(`the cards have different sizes: ${heights}`);
     if (document.documentElement.scrollWidth > innerWidth) problems.push("the page is too wide");
     if (document.documentElement.scrollHeight > innerHeight) problems.push("the page is too high");
     parts.forEach((p, i) => {

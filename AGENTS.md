@@ -29,7 +29,7 @@ Read [docs/STATE_CONTRACT.md](docs/STATE_CONTRACT.md) before changing `internal/
 - Only one server instance is supported.
 - In the client, what only one game has is in its directory, `web/src/js/games/durak`, `twentyone`, `uno` or `poker`; the rest uses it through `GameModule` (`games/module.ts`).
 - In the client, change the state only with `setState`, `setGame` and, for the parts of the games, `setDurak`, `setTwentyOne`, `setUno` and `setPoker`; the screen follows from it in `web/src/js/view.ts`. Never put data from the server into `innerHTML`.
-- In the client, take colours from the variables at the top of `web/src/styles.css`. The game is always dark; every kind of game has the colours of its poster and its table there, by `data-kind`.
+- In the client, take colours from the variables at the top of `web/src/styles.css`. The game is always dark; every kind of game has the colours of its poster there, by `data-kind`. The player chooses the colour of the tables, `data-table`; only Uno shows the color in play instead.
 
 ## Branches
 

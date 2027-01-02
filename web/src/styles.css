@@ -40,8 +40,6 @@
 [data-kind="durak"] {
     --poster: #c8242f;
     --table: #8a2a33;
-    --table-sign-red: #a13f48;
-    --table-sign-black: #6e1d25;
     --on-poster: #ffffff;
 }
 [data-kind="twenty_one"] {
@@ -58,6 +56,28 @@
     --poster: #1b7a3d;
     --table: #14612f;
     --on-poster: #ffffff;
+}
+/* The player chooses the colour of the tables in the settings, see js/tableColor.ts: it is the same in all games. Only
+   the table of Uno has the color in play, see games.css. The mark is what outlines a card on the table */
+:is(.game-section, .loading-section--dealing):not([data-kind="uno"]),
+[data-table-color="green"] {
+    --table: #14612f;
+    --on-poster: #ffffff;
+    --mark: var(--signal);
+}
+[data-table="red"] :is(.game-section, .loading-section--dealing):not([data-kind="uno"]),
+[data-table-color="red"] {
+    --table: #8a2a33;
+}
+[data-table="blue"] :is(.game-section, .loading-section--dealing):not([data-kind="uno"]),
+[data-table-color="blue"] {
+    --table: #184fa6;
+}
+[data-table="yellow"] :is(.game-section, .loading-section--dealing):not([data-kind="uno"]),
+[data-table-color="yellow"] {
+    --table: #e3a612;
+    --on-poster: #15181f;
+    --mark: #15181f;
 }
 
 :root {

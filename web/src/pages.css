@@ -223,12 +223,12 @@
 }
 /* Over the table, but never over the time and the buttons of the move: see measureBar in js/dom.ts */
 .poster-table .game-menu .menu__items {
-    inset: auto 0 var(--bar-bottom, 0) var(--bar-left, 0);
+    inset: auto var(--bar-right, 0) var(--bar-bottom, 0) 0;
     max-height: calc(100vh - var(--bar-bottom, 0px));
     padding-bottom: 10px;
 }
 .poster-table .game-menu[open]::before {
-    inset: 0 0 var(--bar-bottom, 0) var(--bar-left, 0);
+    inset: 0 var(--bar-right, 0) var(--bar-bottom, 0) 0;
 }
 .game-menu .menu__head {
     min-height: 60px;
@@ -354,13 +354,13 @@
 /* A question: at the bottom, above the time and the buttons of the move */
 .dialog--ask[open] {
     position: fixed;
-    inset: auto 0 var(--bar-bottom, 0) var(--bar-left, 0);
+    inset: auto var(--bar-right, 0) var(--bar-bottom, 0) 0;
     width: auto;
     max-width: none;
     margin: 0;
 }
 .dialog--ask::backdrop {
-    inset: 0 0 var(--bar-bottom, 0) var(--bar-left, 0);
+    inset: 0 var(--bar-right, 0) var(--bar-bottom, 0) 0;
     background: rgba(0, 0, 0, 0.6);
 }
 .dialog--ask .dialog__body {
@@ -517,6 +517,29 @@
     color: var(--ink);
     background: var(--on-ink);
 }
+.settings__choice--colors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 8px;
+}
+.settings .settings__choice--colors .btn.btn {
+    display: grid;
+    place-items: center;
+    color: var(--on-poster, var(--on-ink));
+    background: var(--table);
+    border-color: transparent;
+}
+.settings .settings__choice--colors .btn.btn[aria-pressed="true"] {
+    border-color: var(--on-ink);
+}
+/* A tick: the chosen one is not told by the edge alone */
+.settings__choice--colors .btn[aria-pressed="true"]::after {
+    content: "";
+    width: 7px;
+    height: 14px;
+    border: solid currentColor;
+    border-width: 0 3px 3px 0;
+    transform: translateY(-2px) rotate(45deg);
+}
 /* A switch at the right edge */
 .settings .btn--switch {
     display: flex;
@@ -616,6 +639,16 @@
         margin: 0;
         font-size: 15px;
     }
+    .settings__choice--colors {
+        grid-template-columns: 1fr repeat(4, 38px);
+        gap: 0 4px;
+        margin-top: 4px;
+    }
+    .settings__choice--colors .btn[aria-pressed="true"]::after {
+        width: 5px;
+        height: 10px;
+        border-width: 0 2px 2px 0;
+    }
     .settings__choice span {
         grid-column: auto;
         margin: 0;
@@ -638,7 +671,7 @@
 }
 @media (orientation: landscape) and (max-height: 330px) {
     .settings {
-        gap: 2px 24px;
+        gap: 0 24px;
         padding-block: 4px;
     }
     .settings .btn.btn,
@@ -646,6 +679,12 @@
         min-height: 30px;
         padding-block: 1px;
         font-size: 13px;
+    }
+    .settings__choice--colors {
+        margin-top: 1px;
+    }
+    .settings .settings__choice--colors .btn.btn {
+        min-height: 24px;
     }
 }
 
@@ -1046,6 +1085,7 @@
     margin: 0;
     font-size: 17px;
     font-weight: 600;
+    row-gap: 8px; /* the letter Д goes below the line */
 }
 .poster-page__poster .poster-title {
     font-size: clamp(32px, 11vw, 48px);
@@ -1630,7 +1670,7 @@ body.poster-notice {
     }
     /* Next to the column with the players */
     .poster-table:not(:has(.game-over)) .toast-container {
-        left: calc(50% + 90px);
+        left: calc(50% - 90px);
         max-width: calc(100% - 200px);
     }
     .toast {

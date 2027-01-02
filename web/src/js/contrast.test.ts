@@ -59,8 +59,10 @@ it.each(["durak", "twenty_one", "uno", "poker"])("the poster and the table of %s
   ]).toEqual([]);
 });
 
-it("the trump behind the cards of Durak does not hide the texts on it", () => {
-  expect(unclear(poster("durak"), 4.5, ["--on-poster"], ["--table-sign-red", "--table-sign-black"])).toEqual([]);
+it.each(["green", "red", "blue", "yellow"])("a %s table is clear", (color) => {
+  const table = { "--on-poster": "#ffffff", "--mark": page["--signal"], ...tokens(styles, `[data-table-color="${color}"] {`) };
+  if (table["--mark"].startsWith("var")) table["--mark"] = page["--signal"];
+  expect([...unclear(table, 4.5, ["--on-poster"], ["--table"]), ...unclear(table, 3, ["--mark"], ["--table"])]).toEqual([]);
 });
 
 it.each(["R", "Y", "G", "B"])("the table of Uno is clear in the color %s", (color) => {

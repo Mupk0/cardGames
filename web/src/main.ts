@@ -50,6 +50,7 @@ import { closeMenu, initMenus } from "./js/menus";
 import { drawFixedPictures } from "./js/posterArt";
 import { handleMessage } from "./js/messages";
 import { initCardHints, toggleCardHints } from "./js/cardHints";
+import { initTableColor } from "./js/tableColor";
 import { initAccessibility, toggleFourColors, toggleSpeech } from "./js/accessibility";
 import { closeResult, offerRematch } from "./js/rematch";
 import { sendMessage } from "./js/socket";
@@ -299,6 +300,7 @@ window.addEventListener("load", () => {
   initWakeLock();
   initAccessibility();
   initCardHints();
+  initTableColor();
   initMenus();
   initGameInfo();
   initGameChoice();

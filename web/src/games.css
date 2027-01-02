@@ -1,5 +1,5 @@
 /* The tables of Twenty-one, Uno and Poker: what differs from the poster of Durak in table.css. On each of them one thing
-   is huge: the score, the color in play, the pot. The size of the cards follows only from the size of the screen, so
+   is huge: the points, the color in play, the pot. The size of the cards follows only from the size of the screen, so
    nothing moves during a game. */
 
 /* ---- What they have in common ---- */
@@ -29,9 +29,10 @@
     background: var(--on-ink-muted);
 }
 
-/* ---- Twenty-one: the score ---- */
+/* ---- Twenty-one: the points of the own hand, and the score ---- */
 .poster-table .game-section[data-kind="twenty_one"]:not(.hidden) {
-    --card-height: clamp(72px, (var(--height) - 46px) * 0.29, 190px);
+    /* As large as the open cards at the end of a deal: two hands with their points, and the band between them */
+    --card-height: min(clamp(72px, (var(--height) - 46px) * 0.29, 190px), (var(--height) - 100px) / 2 - var(--worth) - 24px);
     --pile-card: clamp(60px, var(--height) * 0.13, 88px);
     --score: min(var(--height) * 0.19, 34vw);
     --worth: min(var(--height) * 0.11, 20vw);
@@ -39,15 +40,20 @@
 .poster-table [data-kind="twenty_one"] .table-cards {
     grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
     align-items: center;
+    column-gap: 20px;
     padding: 12px 20px 0;
 }
 .poster-table [data-kind="twenty_one"] .deck {
     grid-area: 2 / 1;
 }
 .deal-score {
-    grid-area: 1 / 1 / 2 / 3;
+    grid-area: 2 / 2;
     min-width: 0;
     text-align: center;
+}
+/* A watcher sees no points: the score has their place */
+.deal-score:not(:has(+ .hand-worth)) {
+    grid-area: 1 / 1 / 2 / 3;
 }
 .deal-score__players {
     display: grid;
@@ -64,7 +70,7 @@
 }
 .deal-score__number {
     font-family: var(--font-poster);
-    font-size: var(--score);
+    font-size: var(--worth);
     line-height: 1;
 }
 .deal-score__name {
@@ -82,9 +88,8 @@
     white-space: nowrap;
 }
 .hand-worth {
-    grid-area: 2 / 2;
-    justify-self: end;
-    text-align: right;
+    grid-area: 1 / 1 / 2 / 3;
+    text-align: center;
 }
 .hand-worth__label {
     font-size: 15px;
@@ -93,8 +98,11 @@
 .hand-worth__total,
 .deal-end__total {
     font-family: var(--font-poster);
-    font-size: var(--worth);
+    font-size: var(--score);
     line-height: 1;
+}
+.deal-end__total {
+    font-size: var(--worth);
 }
 /* A finished deal: both hands lie open, with a band between them that says who has won. The empty hand gives its place */
 .poster-table [data-kind="twenty_one"] .hand:empty {
@@ -102,8 +110,6 @@
 }
 .poster-table [data-kind="twenty_one"] .table-cards > .deal-end {
     --row: min(100vw - 40px, 560px);
-    --card-height: min(190px, (var(--height) - 100px) / 2 - var(--worth) - 24px);
-    --card-width: calc(var(--card-height) * 0.7);
     display: grid;
     grid-area: 1 / 1 / 3 / 3;
     grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -179,9 +185,8 @@
     --table: var(--ink);
 }
 .poster-table .game-section[data-kind="uno"]:not(.hidden) {
-    --card-height: clamp(84px, (var(--height) - 46px) * 0.21, 170px);
+    --card-height: clamp(84px, (var(--height) - 46px) * 0.24, 190px);
     --pile-card: clamp(70px, var(--height) * 0.2, 150px);
-    --top-card: clamp(100px, var(--height) * 0.27, 210px);
 }
 .poster-table [data-kind="uno"] .table-cards {
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr);
@@ -218,8 +223,6 @@
     grid-area: 2 / 1;
 }
 .uno-pile {
-    --card-height: var(--top-card);
-    --card-width: calc(var(--card-height) * 0.7);
     position: relative;
     grid-area: 2 / 2;
     width: var(--card-width);
@@ -299,17 +302,20 @@
 
 /* ---- Poker: the pot ---- */
 .poster-table .game-section[data-kind="poker"]:not(.hidden) {
-    --own: clamp(120px, 24dvh, 220px); /* the own cards */
-    --hand-box: calc(var(--own) + 24px);
+    --hand-box: calc(var(--card-height) + 24px + var(--choice));
     --note: 40px; /* the blinds */
     --buttons: 72px;
     --choice: 104px; /* the choice of a bet */
     --number: 11dvh; /* the pot */
     --gap: 6px;
     --around: 42px; /* the label and the bet next to the pot */
-    --between: calc(var(--height) - var(--buttons) - var(--hand-box) - var(--note));
     --pot: min(var(--number), 17vw);
-    --board-card: min(var(--between) - var(--pot) - var(--around) - 54px, (100vw - 24px - 4 * var(--gap)) / 3.5);
+    /* The cards on the table and the own ones are the same: two rows of them, or five cards next to each other */
+    --card-height: min(
+        (var(--height) - var(--buttons) - var(--note) - var(--choice) - var(--pot) - var(--around) - 78px) / 2,
+        (100vw - 24px - 4 * var(--gap)) / 3.5,
+        240px
+    );
 }
 .poster-table [data-kind="poker"] #tableCardsContainer:not(.hidden) {
     display: grid;
@@ -338,7 +344,7 @@
 .poker-share {
     height: 6px;
     margin-top: 3px;
-    background: linear-gradient(90deg, var(--signal) calc(var(--share) * 100% - 2px), transparent 0 calc(var(--share) * 100% + 2px), var(--on-poster) 0);
+    background: linear-gradient(90deg, var(--mark) calc(var(--share) * 100% - 2px), transparent 0 calc(var(--share) * 100% + 2px), var(--on-ink) 0);
 }
 .poster-table [data-kind="poker"] .table-cards {
     grid-row: 2;
@@ -355,8 +361,6 @@
     visibility: hidden;
 }
 .poker-table {
-    --card-height: var(--board-card);
-    --card-width: calc(var(--card-height) * 0.7);
     position: relative;
     display: grid;
     grid-template: auto auto 38px / minmax(0, 1fr);
@@ -437,8 +441,9 @@
     box-sizing: border-box;
     width: var(--card-width);
     height: var(--card-height);
-    border: 2px dashed rgba(255, 255, 255, 0.55);
+    border: 2px dashed var(--on-poster);
     border-radius: 8px;
+    opacity: 0.55;
 }
 .poker-under {
     grid-area: 3 / 1;
@@ -491,10 +496,8 @@
 .poster-table [data-kind="poker"] .opponent-hand .card {
     margin-inline: 2px;
 }
-/* The choice of a bet takes its place from the hand, whose cards get smaller, and nothing else moves */
+/* The choice of a bet takes the place around the hand, and nothing else moves */
 .poster-table [data-kind="poker"] .hand {
-    --card-height: var(--own);
-    --card-width: calc(var(--card-height) * 0.7);
     height: var(--hand-box);
     min-height: 0;
     box-sizing: border-box;
@@ -557,7 +560,6 @@
 /* An upright screen: under the line with the time are the choice of a bet and the buttons, over the whole width */
 @media (max-width: 899px) and (min-height: 561px), (max-width: 899px) and (orientation: portrait) {
     .poster-table [data-kind="poker"] .hand {
-        --card-height: min(var(--own), var(--hand-box) - var(--taken, 0px) - 12px);
         height: calc(var(--hand-box) - var(--taken, 0px));
         padding-block: 4px;
     }
@@ -612,7 +614,6 @@
         --score: 68px; /* four notes fit under it */
     }
     .poster-table .game-section[data-kind="poker"]:not(.hidden) {
-        --own: 122px;
         --buttons: 58px;
         --choice: 80px;
         --number: 7.5dvh;
@@ -637,13 +638,13 @@
 /* ---- A wide screen ---- */
 @media (min-width: 700px) and (min-height: 561px) {
     .poster-table .game-section[data-kind="twenty_one"]:not(.hidden) {
-        --card-height: clamp(72px, (var(--height) - 46px) * 0.34, 230px);
+        --card-height: min(clamp(72px, (var(--height) - 46px) * 0.34, 230px), (var(--height) - 100px) / 2 - var(--worth) - 24px);
         --pile-card: clamp(80px, var(--height) * 0.22, 150px);
         --score: min(var(--height) * 0.24, 17vw);
         --worth: min(var(--height) * 0.18, 13vw);
     }
     .poster-table [data-kind="twenty_one"] .table-cards {
-        grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr);
         padding: 12px 40px 0;
     }
     .poster-table [data-kind="twenty_one"] .deck {
@@ -651,10 +652,11 @@
         margin: 0;
     }
     .deal-score {
-        grid-area: 1 / 2;
-    }
-    .hand-worth {
         grid-area: 1 / 3;
+    }
+    .hand-worth,
+    .deal-score:not(:has(+ .hand-worth)) {
+        grid-area: 1 / 2;
     }
     .poster-table [data-kind="twenty_one"] .table-cards > .deal-end {
         grid-area: 1 / 1 / 2 / 4;
@@ -664,9 +666,8 @@
     }
 
     .poster-table .game-section[data-kind="uno"]:not(.hidden) {
-        --card-height: clamp(84px, (var(--height) - 46px) * 0.27, 190px);
-        --pile-card: clamp(90px, var(--height) * 0.3, 190px);
-        --top-card: clamp(110px, var(--height) * 0.38, 240px);
+        --card-height: clamp(84px, (var(--height) - 46px) * 0.32, 220px);
+        --pile-card: clamp(90px, var(--height) * 0.27, 190px);
     }
     .poster-table [data-kind="uno"] .table-cards {
         grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto auto minmax(0, 1fr);
@@ -686,9 +687,11 @@
     }
 }
 @media (min-width: 900px) and (min-height: 561px) {
+    .poster-table .game-section[data-kind="twenty_one"]:not(.hidden) {
+        --card-height: clamp(72px, (var(--height) - 46px) * 0.34, 230px);
+    }
     .poster-table [data-kind="twenty_one"] .table-cards > .deal-end {
         --row: calc((100vw - 120px) / 2);
-        --card-height: min(230px, var(--height) - 120px - var(--worth) - 40px);
         grid-area: 1 / 1 / 2 / 4;
         grid-template: auto minmax(0, 1fr) / 1fr 1fr;
         column-gap: 40px;
@@ -704,6 +707,7 @@
     .poster-table .game-section[data-kind="poker"]:not(.hidden) {
         --note: 0px;
         --buttons: 0px;
+        --choice: 0px;
         --gap: 12px;
     }
     .poster-table [data-kind="poker"] .table-note {
@@ -779,13 +783,13 @@
     }
 
     .poster-table .game-section[data-kind="twenty_one"]:not(.hidden) {
-        --card-height: clamp(64px, 33dvh, 140px);
+        --card-height: clamp(64px, min(33dvh, 80dvh - 124px), 140px);
         --pile-card: clamp(54px, 20dvh, 84px);
         --score: min(20dvh, 11vw);
         --worth: min(20dvh, 10vw);
     }
     .poster-table [data-kind="twenty_one"] .table-cards {
-        grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) minmax(64px, auto);
+        grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) minmax(0, 1.2fr);
         padding: 4px 16px 0;
     }
     .poster-table [data-kind="twenty_one"] .deck {
@@ -793,7 +797,7 @@
         margin: 0;
     }
     .deal-score {
-        grid-area: 1 / 2;
+        grid-area: 1 / 3;
     }
     .deal-score__players {
         margin-bottom: 2px;
@@ -802,12 +806,12 @@
         font-size: 14px;
         line-height: 1.2;
     }
-    .hand-worth {
-        grid-area: 1 / 3;
+    .hand-worth,
+    .deal-score:not(:has(+ .hand-worth)) {
+        grid-area: 1 / 2;
     }
     .poster-table [data-kind="twenty_one"] .table-cards > .deal-end {
         --row: calc((100vw - var(--side) - 56px) / 2);
-        --card-height: min(150px, 100dvh - 90px - var(--worth) - 34px);
         grid-area: 1 / 1 / 2 / 4;
         grid-template: auto minmax(0, 1fr) / 1fr 1fr;
         column-gap: 24px;
@@ -822,9 +826,8 @@
     }
 
     .poster-table .game-section[data-kind="uno"]:not(.hidden) {
-        --card-height: clamp(64px, 31dvh, 120px);
-        --pile-card: clamp(70px, 29dvh, 110px);
-        --top-card: clamp(84px, 37dvh, 145px);
+        --card-height: clamp(70px, 34dvh, 132px);
+        --pile-card: clamp(64px, 29dvh, 110px);
     }
     .poster-table [data-kind="uno"] .table-cards {
         grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto auto minmax(0, 1fr);
@@ -836,7 +839,7 @@
         padding: 0;
     }
     .uno-color__name {
-        font-size: clamp(18px, 3.4vw, 26px);
+        font-size: clamp(16px, 3.2vw, 26px);
     }
     .poster-table [data-kind="uno"] .deck {
         grid-area: 1 / 2;
@@ -866,15 +869,11 @@
     /* The pot is on the left of the board */
     .poster-table .game-section[data-kind="poker"]:not(.hidden) {
         --side: clamp(176px, 24vw, 204px);
-        --own: clamp(92px, 33dvh, 140px);
-        --hand-box: calc(var(--own) + 20px);
+        --hand-box: calc(var(--card-height) + 20px);
         --note: 30px;
         --over: clamp(96px, 17vw, 150px);
         --pot: min(15dvh, 8vw);
-        --board-card: min(
-            100dvh - var(--hand-box) - var(--note) - 42px,
-            (100vw - var(--side) - var(--over) - 36px - 4 * var(--gap)) / 3.5
-        );
+        --card-height: min((100dvh - var(--note) - 62px) / 2, (100vw - var(--side) - var(--over) - 36px - 4 * var(--gap)) / 3.5);
     }
     .poster-table [data-kind="poker"] .table-note {
         padding: 4px 12px 0;
@@ -891,6 +890,7 @@
         align-self: center;
         align-content: center;
         justify-items: start;
+        grid-template-columns: minmax(0, 1fr); /* a long name is cut */
         height: auto;
         padding: 0;
     }
@@ -902,7 +902,7 @@
         font-size: 14px;
     }
     .poker-title--pot strong {
-        font-size: min(var(--pot), 1.15 * var(--over) / var(--digits, 1));
+        font-size: min(var(--pot), 1.05 * var(--over) / var(--digits, 1));
     }
     .poker-bet {
         font-size: 14px;

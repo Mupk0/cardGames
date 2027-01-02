@@ -1,5 +1,5 @@
 import { expect, type WebSocketRoute } from "@playwright/test";
-import { choose, closeClients, expectConnected, HAND_SIZE, inviteLink, openClient, openGame, PASSWORD, register, startGame } from "./players";
+import { choose, closeClients, expectConnected, giveUp, HAND_SIZE, inviteLink, openClient, openGame, PASSWORD, register, startGame } from "./players";
 import { openSite } from "./site";
 import { test } from "./test";
 
@@ -252,6 +252,34 @@ test("the game is dark whatever the system prefers or was chosen earlier", async
   await page.reload();
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(21, 24, 31)");
+});
+
+test("the player chooses the colour of the table, and Uno keeps its own", async ({ browser }) => {
+  const page = await openClient(browser);
+  await register(page);
+  const color = () => page.locator("#gameSection").evaluate((el) => getComputedStyle(el).backgroundColor);
+  await openGame(page);
+  await page.locator("#playBotBtn").click();
+  await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  expect(await color()).toBe("rgb(20, 97, 47)");
+  await choose(page, "settings");
+  const blue = page.getByRole("button", { name: "Blue" });
+  await blue.click();
+  await expect(blue).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#settingsCloseBtn").click();
+  expect(await color()).toBe("rgb(24, 79, 166)");
+  await page.reload();
+  await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE);
+  expect(await color()).toBe("rgb(24, 79, 166)"); // remembered
+  await giveUp(page);
+  await page.locator("#closeResultBtn").click();
+  await page.locator("#closeGamePageBtn").click();
+  await openGame(page, "uno");
+  await page.locator("#playBotBtn").click();
+  await expect(page.locator("#hand .card")).toHaveCount(HAND_SIZE + 1);
+  const inPlay = { R: "rgb(138, 42, 51)", Y: "rgb(227, 166, 18)", G: "rgb(20, 97, 47)", B: "rgb(24, 79, 166)" };
+  const shown = await page.locator("#gameSection").evaluate((el) => [el.dataset.color, getComputedStyle(el).backgroundColor]);
+  expect(shown[1]).toBe(inPlay[shown[0] as keyof typeof inPlay]);
 });
 
 test("players do not see the journal, and the choice of sound is remembered", async ({ browser }) => {

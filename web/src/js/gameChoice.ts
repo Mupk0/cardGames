@@ -98,9 +98,9 @@ export function makeGameCards(): void {
   );
 }
 
-/** The rating of the player, which guests do not have. */
+/** The rating of the player. Guests have none, and nothing instead of it. */
 export function gameNote(kind: string): string {
-  return state.guest ? t("guest.gameNote") : t("game.result.rating", { rating: statsIn(kind).rating });
+  return state.guest ? "" : t("game.result.rating", { rating: statsIn(kind).rating });
 }
 
 /** Makes the list and takes the last choice, unless this page no longer has that game. */
@@ -133,7 +133,6 @@ export function renderGameChoice(visible: boolean, inviting = false): void {
   setVisible("gameTitle", page || inviting);
   setVisible("gameAbout", page);
   setVisible("gameStats", !state.guest);
-  setVisible("gameGuestNote", state.guest);
   const { rating, wins, losses } = statsIn(kind);
   setText("pageRating", String(rating));
   setText("pageWins", String(wins));

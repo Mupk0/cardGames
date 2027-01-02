@@ -35,7 +35,7 @@ it("shows the names of guests in words, and the others as they are", () => {
 
 it("has no rating on the cards of the games", () => {
   setState({ guest: true });
-  expect(gameNote("durak")).toBe("With a guest or the bot");
+  expect(gameNote("durak")).toBe("");
 });
 
 describe("the menu", () => {

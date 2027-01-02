@@ -140,7 +140,7 @@
     outline-offset: -3px;
 }
 .card:focus-visible {
-    outline: 3px solid var(--signal);
+    outline: 3px solid var(--mark, var(--signal));
     outline-offset: 2px;
     z-index: 21;
 }
@@ -565,7 +565,7 @@
     width: var(--card-width);
     height: var(--card-height);
     background: rgba(242, 193, 78, 0.35);
-    border: 2px solid var(--signal);
+    border: 2px solid var(--mark, var(--signal));
     border-radius: 8px;
     pointer-events: none;
 }
@@ -577,7 +577,7 @@
     display: none;
 }
 .drag-over-zone .card--selected {
-    outline: 3px solid var(--signal);
+    outline: 3px solid var(--mark, var(--signal));
 }
 /* See cardSize.ts */
 .card-size {
@@ -587,7 +587,7 @@
 }
 .card.target-choice {
     cursor: pointer;
-    outline: 3px solid var(--signal);
+    outline: 3px solid var(--mark, var(--signal));
 }
 .card.target-choice:focus-visible {
     outline-color: var(--on-ink);
@@ -657,7 +657,7 @@
     box-shadow: 0 0 0 2px #061510;
 }
 .card.poker-card--best {
-    outline: 3px solid var(--signal);
+    outline: 3px solid var(--mark, var(--signal));
     outline-offset: -1px;
 }
 .card.poker-card--other {
@@ -861,8 +861,7 @@
     }
 }
 
-/* ---- A phone on its side: the players are on the left, the buttons on the right, and the cards get the
-   whole height ---- */
+/* ---- A phone on its side: the players and the buttons are on the right, and the cards get the whole height ---- */
 @media (orientation: landscape) and (max-height: 560px) {
     :root {
         /* 64px is everything around the cards; the table and the hand together are 2.36 cards high */
@@ -878,21 +877,20 @@
     }
     .game-section:not(.hidden) {
         display: grid;
-        grid-template: minmax(0, 1fr) auto / var(--side) minmax(0, 1fr);
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) var(--side);
         gap: 0 var(--spacing-sm);
         margin-bottom: 0;
         padding: 4px;
     }
     .game-top {
         padding: 6px 0 0 8px;
-        grid-area: 1 / 1;
+        grid-area: 1 / 2;
         align-items: flex-start;
         min-width: 0;
     }
     #tableCardsContainer {
-        grid-area: 1 / 2;
+        grid-area: 1 / 1;
         min-width: 0;
-        margin-right: calc(var(--side) + var(--spacing-sm));
     }
     .table-cards {
         min-height: calc(var(--card-height) * 1.36 + 8px);
@@ -903,10 +901,9 @@
         --discard-card: min(44px, var(--full-height) * 0.6);
     }
     .hand {
-        grid-area: 2 / 2;
+        grid-area: 2 / 1;
         min-width: 0;
         min-height: calc(var(--row) + 28px);
-        margin-right: calc(var(--side) + var(--spacing-sm)); /* in the middle of the screen, like the table */
         padding: 12px 0 16px;
     }
     .hand .hand-card--playable {
@@ -947,7 +944,7 @@
     }
     .player-bar {
         display: block;
-        grid-area: 1 / 1 / 3; /* both rows: a long text must not stretch the row of the hand */
+        grid-area: 1 / 2 / 3; /* both rows: a long text must not stretch the row of the hand */
         align-self: end;
         min-width: 0;
         height: auto;

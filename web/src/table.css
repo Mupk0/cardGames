@@ -61,8 +61,13 @@ body.poster-table {
     border: none;
     border-radius: 0;
 }
+/* The cards of the opponent are next to the name, and a longer note does not move them */
+.poster-table .opponent-panel .player-plate {
+    flex: 0 1 auto;
+}
 .poster-table .opponent-text {
     flex: 1;
+    min-width: 84px;
     max-width: none;
 }
 .poster-table .player-name {
@@ -97,11 +102,11 @@ body.poster-table {
 .poster-table .opponent-hand {
     --card-height: calc(var(--bar) - 24px);
     flex: none;
-    justify-content: flex-end;
+    justify-content: flex-start;
     width: calc(var(--card-width) * 2.8);
 }
 .poster-table .opponent-hand .card {
-    margin-inline: calc((min(var(--card-width) * 0.36, (100% - var(--card-width)) / var(--gaps)) - var(--card-width)) / 2);
+    margin-inline: 0 calc(min(var(--card-width) * 0.36, (100% - var(--card-width)) / var(--gaps)) - var(--card-width));
 }
 .poster-table .game-actions {
     position: static;
@@ -153,14 +158,16 @@ body.poster-table {
     right: 12px;
     color: var(--on-ink);
 }
-/* The button to reconnect takes the place of the opponent's cards */
+/* The button to reconnect is next to the menu. On a phone it takes the place of the opponent's cards */
 .poster-table .container.container.container .app-header {
     top: calc((var(--bar) - 44px) / 2);
     right: 68px;
     min-height: 44px;
 }
-.poster-table .app-header--offline ~ .game-section .opponent-hand {
-    visibility: hidden;
+@media (max-width: 699px), (max-height: 560px) {
+    .poster-table .app-header--offline ~ .game-section .opponent-hand {
+        visibility: hidden;
+    }
 }
 
 /* ---- Table: the trump with the deck above the pairs ---- */
@@ -176,6 +183,7 @@ body.poster-table {
     padding: 14px 12px 0;
     color: inherit;
 }
+/* The sign of the color in play in Uno, as the background of the table */
 .table-sign {
     position: absolute;
     z-index: -1;
@@ -185,12 +193,6 @@ body.poster-table {
     line-height: 1;
     transform: translate(-50%, -44%);
     pointer-events: none;
-}
-.table-sign--red {
-    color: var(--table-sign-red);
-}
-.table-sign--black {
-    color: var(--table-sign-black);
 }
 .table-trump {
     grid-area: 1 / 1;
@@ -207,6 +209,11 @@ body.poster-table {
 }
 .table-trump__name::first-letter {
     text-transform: uppercase;
+}
+.table-trump__sign {
+    width: fit-content;
+    margin-top: 4px;
+    font-size: calc(var(--pile-card) * 0.62);
 }
 /* It grows a little before it disappears, and must not make the page wider */
 .poster-table .trump-call {
@@ -259,28 +266,6 @@ body.poster-table {
     grid-area: 2 / 1 / 3 / 4;
     height: 100%;
 }
-/* Where a card that beats the attack goes */
-.defend-place {
-    position: absolute;
-    z-index: 0;
-    top: 21%;
-    left: 31%;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    box-sizing: border-box;
-    width: var(--card-width);
-    height: var(--card-height);
-    padding-bottom: 4px;
-    overflow: hidden;
-    font-size: min(14px, var(--card-height) * 0.13);
-    font-weight: 600;
-    border: 2px dashed var(--on-poster);
-    border-radius: 8px;
-    transform: rotate(6deg);
-    pointer-events: none;
-}
-
 /* ---- Hand ---- */
 .poster-table .hand {
     --fan: 0.55; /* flatter than game.css has it: large cards would reach the bar below */
@@ -370,7 +355,8 @@ body.poster-table {
     }
 }
 
-/* ---- A phone on its side: both players are in a column on the left ---- */
+/* ---- A phone on its side: both players and the buttons are in a column on the right, the deck and the beaten cards
+   on the left ---- */
 @media (orientation: landscape) and (max-height: 560px) {
     body.poster-table {
         --bar: 52px;
@@ -382,13 +368,14 @@ body.poster-table {
         --head: 0px;
         --pile-card: clamp(54px, 18dvh, 76px);
         --across: calc(100vw - var(--side) - var(--piles) - 32px);
-        grid-template: minmax(0, 1fr) auto / var(--side) minmax(0, 1fr);
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) var(--side);
         gap: 0;
-        background: linear-gradient(90deg, var(--ink) var(--side), var(--table) 0);
+        background: linear-gradient(270deg, var(--ink) var(--side), var(--table) 0);
     }
     .poster-table .game-top {
         position: relative;
         display: block;
+        align-self: start; /* or it would cover the buttons */
         height: auto;
         padding: 0;
         background: none;
@@ -410,6 +397,9 @@ body.poster-table {
     .poster-table .player-avatar {
         font-size: 17px;
     }
+    .poster-table .opponent-text {
+        min-width: 0;
+    }
     .poster-table .opponent-panel .player-rating {
         display: none;
     }
@@ -419,9 +409,6 @@ body.poster-table {
         margin-left: 52px;
         width: calc(100% - 60px);
     }
-    .poster-table .opponent-hand .card {
-        margin-inline: 0 calc(min(var(--card-width) * 0.36, (100% - var(--card-width)) / var(--gaps)) - var(--card-width));
-    }
     .poster-table .game-menu {
         position: absolute;
         top: calc(var(--bar) + 2px);
@@ -430,44 +417,48 @@ body.poster-table {
     }
     .poster-table .game-info {
         top: 4px;
-        left: calc(var(--side) + 4px);
-        right: 4px;
+        left: 4px;
+        right: calc(var(--side) + 4px);
     }
     .poster-table .container.container.container .app-header {
         top: calc(var(--bar) + 2px);
-        right: auto;
-        left: 52px;
+        right: 8px;
     }
     .poster-table #tableCardsContainer {
         margin: 0;
     }
     .poster-table .table-cards {
-        grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) var(--piles);
+        grid-template: auto auto minmax(0, 1fr) / var(--piles) minmax(0, 1fr);
         min-height: calc(var(--card-height) * 1.36 + 8px);
         margin-bottom: -14px; /* under the hand: there are no cards above */
         padding: 8px 12px 0;
     }
     .table-trump {
-        grid-area: 1 / 2;
         padding: 0;
         font-size: 14px;
-        text-align: right;
     }
     .table-trump__name {
         font-size: clamp(16px, 2.4vw, 20px);
     }
+    .table-trump__sign {
+        margin-top: 2px;
+        font-size: clamp(18px, 8dvh, 32px);
+    }
     .poster-table .deck {
-        grid-area: 2 / 2;
-        justify-self: end;
-        margin-top: 10px;
+        grid-area: 2 / 1;
+        height: calc(var(--deck-card) + 24px);
+        margin-top: clamp(4px, 2.5dvh, 10px);
+    }
+    .poster-table .deck-suit {
+        margin-left: 0;
     }
     .poster-table .discard {
         --discard-card: 34px;
-        grid-area: 3 / 2;
-        place-self: start end;
+        grid-area: 3 / 1;
+        place-self: start;
     }
     .poster-table .board {
-        grid-area: 1 / 1 / 4 / 2;
+        grid-area: 1 / 2 / 4 / 3;
     }
     .poster-table .hand {
         --fan: 0.35;

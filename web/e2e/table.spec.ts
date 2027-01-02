@@ -38,6 +38,13 @@ test("the whole game fits on the screen and can be played from the keyboard", as
     const tops = await pages[0].locator("#hand .card").evaluateAll((all) => all.map((el) => (el as HTMLElement).offsetTop));
     expect(new Set(tops).size, `${width}px`).toBe(1);
   }
+  // On its side the phone has the players and the buttons on the right, and the deck on the left
+  await pages[0].setViewportSize({ width: 844, height: 390 });
+  const left = (selector: string) => pages[0].locator(selector).evaluate((el) => el.getBoundingClientRect().left);
+  const edge = await left(".player-bar");
+  expect(edge).toBeGreaterThan(600);
+  expect(await left(".opponent-panel")).toBe(edge);
+  for (const part of ["#tableCards .table-trump", "#tableCards .deck", "#tableCards .discard"]) expect(await left(part), part).toBeLessThan(40);
   await pages[0].setViewportSize({ width: 1280, height: 720 });
   // The squares with the time are in the corners
   const box = async (selector: string) => (await pages[0].locator(selector).boundingBox())!;
@@ -423,7 +430,7 @@ test("a long hand fits on a phone, and its size settles at once", async ({ brows
         const bar = document.querySelector(".player-status")!.getBoundingClientRect();
         return {
           settled: card() === before,
-          inside: rects.every((r) => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom <= bar.top || r.left >= bar.right)),
+          inside: rects.every((r) => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom <= bar.top || r.right <= bar.left)),
           scroll: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight],
         };
       });

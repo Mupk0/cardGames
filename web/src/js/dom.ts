@@ -21,14 +21,14 @@ export const isWide = () => matchMedia("(min-width: 800px)").matches;
 
 /**
  * Notes where the time and the buttons of the move are, so that a menu or a question over the table leaves them in sight:
- * at the bottom, or on the left of a phone on its side.
+ * at the bottom, or on the right of a phone on its side.
  */
 export function measureBar(): void {
     const bar = document.querySelector(".game-section:not(.hidden, .game-over) .player-bar")?.getBoundingClientRect();
     const aside = !!bar && bar.width < innerWidth / 2;
     const style = document.documentElement?.style;
     if (!style) return; // tests have no page
-    style.setProperty("--bar-left", `${bar && aside ? bar.right : 0}px`);
+    style.setProperty("--bar-right", `${bar && aside ? innerWidth - bar.left : 0}px`);
     style.setProperty("--bar-bottom", `${bar && !aside ? innerHeight - bar.top : 0}px`);
 }
 
