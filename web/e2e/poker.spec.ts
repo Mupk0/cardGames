@@ -188,6 +188,9 @@ const misplaced = (page: Page) =>
       const sides = [r.left - OUTLINE - table.left, table.right - r.right - OUTLINE, r.top - OUTLINE - table.top, table.bottom - r.bottom - OUTLINE];
       if (Math.min(...sides) < 0) problems.push(`card ${i} of the board is not on the table`);
     });
+    const own = document.querySelector<HTMLElement>("#hand .card");
+    const open = document.querySelector<HTMLElement>(".poker-board > *")!;
+    if (own && Math.abs(own.offsetHeight - open.offsetHeight) > 1) problems.push(`the own cards have another size: ${own.offsetHeight} and ${open.offsetHeight}`);
     if (board[0].height < 40) problems.push(`the board is too small: ${board[0].height}`);
 
     const parts: [string, DOMRect][] = [

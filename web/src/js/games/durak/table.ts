@@ -46,7 +46,7 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
 
   tableCardsContainer.classList.remove("hidden");
 
-  if (slice.trumpSuit) tableCardsEl.append(...createTrump(slice.trumpSuit));
+  if (slice.trumpSuit) tableCardsEl.append(createTrump(slice.trumpSuit));
   tableCardsEl.appendChild(createDeck(slice.trumpCard, slice.trumpSuit, slice.deckSize || 0));
 
   const board = document.createElement("div");
@@ -78,12 +78,6 @@ export function patchGameTableFromSlice(slice: GameTablePatchSlice): void {
           const chosenEl = createSelectedCard(chosen, slice.trumpSuit);
           chosenEl.classList.add("defend-card-overlay");
           pair.appendChild(chosenEl);
-        } else {
-          const place = document.createElement("div");
-          place.className = "defend-place";
-          place.setAttribute("aria-hidden", "true");
-          place.textContent = t("game.defendPlace");
-          pair.appendChild(place);
         }
       }
       row.appendChild(pair);
